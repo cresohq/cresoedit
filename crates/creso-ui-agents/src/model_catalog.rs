@@ -3,23 +3,19 @@
 //! Fetched from each CLI once per app session (on first use) and merged with what open chats
 //! reported. Nothing is hard-coded.
 
-mod live_menu;
-pub use live_menu::{known_catalog_menu, live_catalog_menu};
-
 use std::collections::HashMap;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::thinking::{
     ThinkingChoice, keep_model_efforts, model_thought_options, thinking_choices,
 };
 use creso_agents::{ConfigOption, ModelInfo, ProbedModels, ProviderId, probe_models};
-use creso_kit::{App, BorrowAppContext, Global};
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Fetch state of one provider's model list.
 #[derive(Debug, Clone)]
-enum ModelFetch {
+pub enum ModelFetch {
     Loading,
     Ready(ProbedModels),
     Failed(String),
@@ -31,17 +27,21 @@ pub struct ModelCatalog {
     by_provider: HashMap<ProviderId, ModelFetch>,
 }
 
-impl Global for ModelCatalog {}
-
 /// Callbacks waiting for a provider's list to finish loading. Kept apart from [`ModelCatalog`]
 /// so registering one does not rebuild the views that read the catalog.
 #[derive(Default)]
-struct CatalogWaiters(Vec<Waiter>);
+pub struct CatalogWaiters(Vec<Waiter>);
+
+impl std::fmt::Debug for CatalogWaiters {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CatalogWaiters")
+            .finish_non_exhaustive()
+    }
+}
 
 /// A callback for a provider's list.
-type Waiter = (ProviderId, Box<dyn FnOnce(&mut App)>);
-
-impl Global for CatalogWaiters {}
+type Waiter = (ProviderId, Box<dyn FnOnce(&mut Cx<'_>)>);
 
 /// What a model menu shows.
 #[derive(Debug)]
@@ -53,17 +53,14 @@ pub struct ModelMenu {
 
 impl ModelCatalog {
     /// Starts fetching `provider`'s models unless they are loaded or loading.
-    pub fn ensure(provider: ProviderId, cx: &mut App) {
+    pub fn ensure(provider: ProviderId, cx: &mut Cx<'_>) {
         let state = cx
             .try_global::<Self>()
             .and_then(|catalog| catalog.by_provider.get(&provider));
         if matches!(state, Some(ModelFetch::Loading | ModelFetch::Ready(_))) {
             return;
         }
-        let Some(profiles) = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|p| p.config.clone())
-        else {
+        let Some(profiles) = cx.profiles().cloned() else {
             return;
         };
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
@@ -102,7 +99,11 @@ impl ModelCatalog {
 
     /// Fetches `provider`'s models if needed and runs `done` once the list is ready, failed, or
     /// could not be fetched (right away when nothing is loading).
-    pub fn when_settled(provider: ProviderId, cx: &mut App, done: impl FnOnce(&mut App) + 'static) {
+    pub fn when_settled(
+        provider: ProviderId,
+        cx: &mut Cx<'_>,
+        done: impl FnOnce(&mut Cx<'_>) + 'static,
+    ) {
         Self::ensure(provider, cx);
         if !Self::is_loading(provider, cx) {
             done(cx);
@@ -116,7 +117,8 @@ impl ModelCatalog {
         });
     }
 
-    fn set(provider: ProviderId, state: ModelFetch, cx: &mut App) {
+    /// Records the fetch state of `provider`'s list and tells who waits for it.
+    pub fn set(provider: ProviderId, state: ModelFetch, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
         }
@@ -143,7 +145,7 @@ impl ModelCatalog {
     }
 
     /// Fetched models plus those open chats of `provider` reported (read when a menu opens).
-    pub fn menu(provider: ProviderId, cx: &App) -> ModelMenu {
+    pub fn menu(provider: ProviderId, cx: &ReadCx<'_>) -> ModelMenu {
         let fetched = cx
             .try_global::<Self>()
             .and_then(|catalog| catalog.by_provider.get(&provider));
@@ -153,7 +155,7 @@ impl ModelCatalog {
             Some(ModelFetch::Failed(err)) => (&[], false, Some(err.clone())),
             None => (&[], false, None),
         };
-        let profiles = cx.try_global::<SharedAgentProfiles>().map(|p| &p.config);
+        let profiles = cx.profiles();
         let sessions = cx
             .try_global::<AgentRegistry>()
             .into_iter()
@@ -177,7 +179,7 @@ impl ModelCatalog {
     pub fn thought_options(
         provider: ProviderId,
         model: Option<&str>,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Vec<ConfigOption> {
         let probed = cx
             .try_global::<Self>()
@@ -223,13 +225,13 @@ impl ModelCatalog {
     pub fn thinking_menu(
         provider: ProviderId,
         model: Option<&str>,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Vec<ThinkingChoice> {
         thinking_choices(&Self::thought_options(provider, model, cx))
     }
 
     /// `true` while `provider`'s list is being fetched.
-    pub fn is_loading(provider: ProviderId, cx: &App) -> bool {
+    pub fn is_loading(provider: ProviderId, cx: &ReadCx<'_>) -> bool {
         cx.try_global::<Self>()
             .and_then(|catalog| catalog.by_provider.get(&provider))
             .is_some_and(|fetch| matches!(fetch, ModelFetch::Loading))

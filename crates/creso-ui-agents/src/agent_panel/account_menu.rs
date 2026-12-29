@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{AccountProfile, AgentProfilesConfig};
-use creso_kit::{App, Global};
 use creso_ssh::RemotePath;
 
 use super::AgentSessionState;
@@ -17,18 +17,16 @@ use super::AgentSessionState;
 #[derive(Debug, Default)]
 pub struct StoredApiKeyStatus(Option<bool>);
 
-impl Global for StoredApiKeyStatus {}
-
 impl StoredApiKeyStatus {
     /// The last read result, or `None` when the store was not read yet.
     #[must_use]
-    pub fn get(cx: &App) -> Option<bool> {
+    pub fn get(cx: &ReadCx<'_>) -> Option<bool> {
         cx.try_global::<Self>().and_then(|status| status.0)
     }
 
     /// Records the result of a read or write of the stored key. Leaves the global untouched
     /// when nothing changed.
-    pub fn record(stored: bool, cx: &mut App) {
+    pub fn record(stored: bool, cx: &mut Cx<'_>) {
         if Self::get(cx) != Some(stored) {
             cx.set_global(Self(Some(stored)));
         }

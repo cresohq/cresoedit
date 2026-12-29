@@ -1,5 +1,7 @@
+use crate::agent_panel::state::Activity;
+use crate::context::Clock;
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use creso_agents::{
     AgentEvent, AgentRunState, ApprovalMode, AutonomousTurnCause, BackgroundTask,
@@ -41,7 +43,7 @@ fn apply(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
         event,
         ApprovalMode::Ask,
         None,
-        Instant::now(),
+        Clock::system(),
     )
 }
 
@@ -80,16 +82,16 @@ fn autonomous(cause: AutonomousTurnCause) -> AgentEvent {
 #[test]
 fn running_task_blocks_parking_until_it_ends() {
     let mut session = connected_session();
-    assert!(session.can_auto_park_after_turn());
+    assert!(session.can_auto_park_after_turn(SystemTime::now()));
 
     assert!(matches!(
         apply(&mut session, shell_task(BackgroundTaskState::Running)),
         Effect::BackgroundChanged
     ));
-    assert!(!session.can_park_subprocess());
-    assert!(!session.can_auto_park_after_turn());
-    assert!(session.has_background_work());
-    assert_eq!(session.activity_label(), "Running in background");
+    assert!(!session.can_park_subprocess(SystemTime::now()));
+    assert!(!session.can_auto_park_after_turn(SystemTime::now()));
+    assert!(session.has_background_work(SystemTime::now()));
+    assert_eq!(session.activity(SystemTime::now()), Activity::Background);
     // The same state again is no change.
     assert!(matches!(
         apply(&mut session, shell_task(BackgroundTaskState::Running)),
@@ -97,16 +99,16 @@ fn running_task_blocks_parking_until_it_ends() {
     ));
 
     apply(&mut session, shell_task(BackgroundTaskState::Completed));
-    assert!(session.can_auto_park_after_turn());
-    assert!(!session.has_background_work());
-    assert_eq!(session.activity_label(), "Ready");
+    assert!(session.can_auto_park_after_turn(SystemTime::now()));
+    assert!(!session.has_background_work(SystemTime::now()));
+    assert_eq!(session.activity(SystemTime::now()), Activity::Ready);
 }
 
 #[test]
 fn pending_wakeup_blocks_parking_until_cancelled() {
     let mut session = connected_session();
     apply(&mut session, wakeup_in(1_200));
-    assert!(!session.can_park_subprocess());
+    assert!(!session.can_park_subprocess(SystemTime::now()));
 
     apply(
         &mut session,
@@ -115,7 +117,7 @@ fn pending_wakeup_blocks_parking_until_cancelled() {
             change: WakeupChange::Cancelled,
         },
     );
-    assert!(session.can_park_subprocess());
+    assert!(session.can_park_subprocess(SystemTime::now()));
 }
 
 #[test]
@@ -172,7 +174,7 @@ fn agent_started_turn_shows_why_streams_and_ends() {
         last,
         Some((ChatMessageRole::Assistant, "CI is green.".into(), false))
     );
-    assert!(session.can_auto_park_after_turn());
+    assert!(session.can_auto_park_after_turn(SystemTime::now()));
 
     // The next agent-started turn gets its own notice and reply.
     apply(
@@ -232,22 +234,22 @@ fn content_without_a_turn_is_shown_but_does_not_leave_the_chat_working() {
         .last()
         .map(|m| (m.text.clone(), m.is_streaming));
     assert_eq!(last, Some(("> Task stopped by user".into(), false)));
-    assert!(session.can_auto_park_after_turn());
+    assert!(session.can_auto_park_after_turn(SystemTime::now()));
 }
 
 #[test]
 fn user_cancel_of_a_pending_wakeup_leaves_the_chat_idle_and_parkable() {
     let mut session = connected_session();
     apply(&mut session, wakeup_in(1_200));
-    assert!(session.has_background_work());
-    assert!(!session.can_auto_park_after_turn());
+    assert!(session.has_background_work(SystemTime::now()));
+    assert!(!session.can_auto_park_after_turn(SystemTime::now()));
 
     assert!(session.background.cancel_wakeup(SystemTime::now()));
     assert_eq!(session.run_state, AgentRunState::Idle);
-    assert!(!session.has_background_work());
+    assert!(!session.has_background_work(SystemTime::now()));
     assert!(session.background.wakeup(SystemTime::now()).is_none());
-    assert!(session.can_auto_park_after_turn());
-    assert_eq!(session.activity_label(), "Ready");
+    assert!(session.can_auto_park_after_turn(SystemTime::now()));
+    assert_eq!(session.activity(SystemTime::now()), Activity::Ready);
 
     // Parking keeps the note for the agent's next prompt.
     session.mark_parked();
@@ -261,7 +263,7 @@ fn cancelled_wakeup_that_fires_anyway_is_stopped() {
     apply(&mut session, wakeup_in(1));
     assert!(session.background.cancel_wakeup(SystemTime::now()));
     // The running task keeps the CLI, and so its timer.
-    assert!(!session.can_park_subprocess());
+    assert!(!session.can_park_subprocess(SystemTime::now()));
 
     assert!(matches!(
         apply(&mut session, autonomous(AutonomousTurnCause::Unknown)),
@@ -344,13 +346,13 @@ fn subagent_statuses(session: &AgentSessionState) -> Vec<SubagentStatus> {
 #[test]
 fn a_working_subagent_keeps_an_idle_chats_process_until_it_ends() {
     let mut session = session_with_subagent();
-    assert!(session.has_background_work());
-    assert!(!session.can_park_subprocess());
+    assert!(session.has_background_work(SystemTime::now()));
+    assert!(!session.can_park_subprocess(SystemTime::now()));
     assert_eq!(active_subagents(&session.messages).len(), 1);
 
     apply(&mut session, subagent(SubagentState::Completed));
-    assert!(!session.has_background_work());
-    assert!(session.can_park_subprocess());
+    assert!(!session.has_background_work(SystemTime::now()));
+    assert!(session.can_park_subprocess(SystemTime::now()));
     assert_eq!(subagent_statuses(&session), [SubagentStatus::Completed]);
 }
 
@@ -368,7 +370,7 @@ fn a_subagent_stops_with_its_process() {
     parked.mark_parked();
     for session in [exited, parked] {
         assert_eq!(subagent_statuses(&session), [SubagentStatus::Stopped]);
-        assert!(!session.has_background_work());
+        assert!(!session.has_background_work(SystemTime::now()));
         assert_eq!(active_subagents(&session.messages).len(), 0);
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::agent_panel::AgentSessionState;
+use crate::testing::TestHost;
 use creso_agents::ProviderId;
 
 #[test]
@@ -29,8 +30,8 @@ done
         registry: Arc::default(),
         window: 1,
     };
-    let cx = creso_kit::TestAppContext::single();
-    let executor = cx.update(|app| app.background_executor().clone());
+    let cx = TestHost::new();
+    let executor = cx.update(|app| app.background_executor());
     let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
     cx.update(|app| AgentRegistry::init(&[], app));
     for id in 1..=2 {

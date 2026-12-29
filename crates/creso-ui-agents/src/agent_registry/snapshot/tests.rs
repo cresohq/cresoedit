@@ -15,6 +15,7 @@ fn ctx<'a>(
         profiles,
         cli_statuses,
         api_key_stored: None,
+        now: std::time::SystemTime::now(),
     }
 }
 

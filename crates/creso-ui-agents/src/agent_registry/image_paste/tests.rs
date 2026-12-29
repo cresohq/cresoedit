@@ -2,9 +2,10 @@ use std::error::Error;
 use std::path::Path;
 
 use creso_agents::{AgentError, AttachedImage, ProviderId};
-use creso_kit::{App, BorrowAppContext};
 
 use super::*;
+use crate::context::ReadCx;
+use crate::testing::TestHost;
 
 /// A valid 1×1 RGBA PNG.
 fn pixel() -> Result<AttachedImage, serde_json::Error> {
@@ -26,7 +27,7 @@ fn session(local_id: LocalSessionId, chat_id: &str, cwd: &Path) -> AgentSessionS
     )
 }
 
-fn add_chat(cwd: &Path, local_id: LocalSessionId, chat_id: &str, cx: &mut App) {
+fn add_chat(cwd: &Path, local_id: LocalSessionId, chat_id: &str, cx: &mut Cx<'_>) {
     let canonical = normalize_workspace_path(cwd);
     cx.update_global::<AgentRegistry, _>(|reg, _| {
         reg.ensure_workspace_mut(&canonical, true)
@@ -35,7 +36,7 @@ fn add_chat(cwd: &Path, local_id: LocalSessionId, chat_id: &str, cx: &mut App) {
     });
 }
 
-fn chat<'a>(cwd: &Path, chat_id: &str, cx: &'a App) -> Option<&'a AgentSessionState> {
+fn chat<'a>(cwd: &Path, chat_id: &str, cx: &'a ReadCx<'_>) -> Option<&'a AgentSessionState> {
     cx.global::<AgentRegistry>()
         .workspace(cwd)?
         .session_by_chat_id(chat_id)
@@ -43,7 +44,7 @@ fn chat<'a>(cwd: &Path, chat_id: &str, cx: &'a App) -> Option<&'a AgentSessionSt
 
 #[test]
 fn finishes_in_the_original_chat_without_touching_another_project() -> Result<(), Box<dyn Error>> {
-    let cx = creso_kit::TestAppContext::single();
+    let cx = TestHost::new();
     let project_a = Path::new("/nonexistent/creso-paste-a");
     let project_b = Path::new("/nonexistent/creso-paste-b");
     let image = pixel()?;
@@ -89,7 +90,7 @@ fn finishes_in_the_original_chat_without_touching_another_project() -> Result<()
 
 #[test]
 fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<dyn Error>> {
-    let cx = creso_kit::TestAppContext::single();
+    let cx = TestHost::new();
     let project = Path::new("/nonexistent/creso-paste-shared");
     let image = pixel()?;
     cx.update(|app| -> Result<(), Box<dyn Error>> {
@@ -121,7 +122,7 @@ fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<
 
 #[test]
 fn a_closed_chat_or_evicted_project_is_stale() -> Result<(), Box<dyn Error>> {
-    let cx = creso_kit::TestAppContext::single();
+    let cx = TestHost::new();
     let project = Path::new("/nonexistent/creso-paste-gone");
     cx.update(|app| -> Result<(), Box<dyn Error>> {
         AgentRegistry::init(&[], app);

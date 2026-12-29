@@ -1,20 +1,22 @@
-//! App services used by the agent session registry.
+//! What belongs to the editor.
+//!
+//! Open files, dialogs, extensions, the local history, Creso Pilot, and environments: the chat logic reaches it only through these two traits, and every call says
+//! what happens when there is no editor.
 
+use std::any::Any;
 use std::collections::HashSet;
 use std::path::Path;
 
-use creso_agents::{CwdRestore, LocalSessionId, SessionLaunchSpec};
+use creso_agents::{AgentProfilesConfig, CwdRestore, LocalSessionId, SessionLaunchSpec};
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
-use creso_kit::{App, Global, Task};
 use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
+use crate::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use crate::agent_registry::{EphemeralResult, TurnActivity};
-
-type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
-type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> SessionMcp;
+use crate::context::{ReadCx, Task};
 
 /// The MCP servers a session was started with, as shown in the agent panel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,54 +62,164 @@ pub enum QueueEdit {
     Discard,
 }
 
-/// App-provided services for desktop windows, chat launches, and optional integrations.
-#[derive(Debug, Clone, Copy)]
-pub struct AgentHost {
-    pub config: fn(&App) -> Option<&AppConfig>,
-    pub launch_environment: LaunchEnvironment,
-    pub attach_mcp: AttachMcp,
-    pub revoke_chat: fn(&Path, &str, &App),
-    pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
-    pub pilot_control: fn(&Path, PilotControl, &mut App),
-    /// Reads, changes, or runs a routine for the Remote Companion.
-    pub routine_action: fn(&Path, RoutineAction, RoutineReply, &mut App),
-    pub sync_remote_workspaces: fn(bool, &mut App),
-    pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
-    /// Files the turns of a chat changed, read from the local history in the background.
-    pub chat_file_changes: fn(&Path, &str, &mut App) -> Task<Vec<ChatFileChange>>,
-    pub notify_desktop_agents_batch: fn(&Path, DesktopUpdateBatch, &mut App),
-    pub tick_desktop_clocks: fn(&mut App),
-    /// Runs once a project's chat store has loaded, for the windows attached to it: fixes
-    /// their chat selection and reruns an active chat search over the loaded chats.
-    pub reconcile_window_selections: fn(&Path, &HashSet<u64>, Vec<String>, &mut App),
-    pub cli_notice: fn(bool, &str, &mut App),
-    pub notify_all_windows: fn(&mut App),
-    pub ephemeral_result: fn(u64, LocalSessionId, EphemeralResult, &mut App),
-    pub update_queue_edit: fn(&Path, &str, u64, QueueEdit, &mut App) -> bool,
-    pub refresh_git: fn(&Path, &mut App) -> bool,
-    pub select_chat: fn(&Path, &str, &mut App),
-    pub pin_timeline: fn(&Path, &str, &mut App),
-}
+/// What the logic asks the editor. The answers here hold when there is no editor.
+pub trait ReadEditor {
+    /// The settings. Without an editor: none, and every feature keeps its default.
+    fn config(&self) -> Option<&AppConfig> {
+        None
+    }
 
-impl Global for AgentHost {}
+    /// The accounts and preferences of the agent CLIs. Without them no chat can start.
+    fn profiles(&self) -> Option<&AgentProfilesConfig>;
 
-impl AgentHost {
-    /// Reads the app integration when installed.
-    pub fn get(cx: &App) -> Option<Self> {
-        cx.try_global::<Self>().copied()
+    /// The environment of an agent for `project`: `own`, and what the environments of the project
+    /// add. Without an editor: only `own`.
+    fn launch_environment(
+        &self,
+        _project: &Path,
+        own: &[(String, String)],
+    ) -> Vec<(String, String)> {
+        own.to_vec()
+    }
+
+    /// Adds the MCP servers for the chat `chat_id` to `spec`. Without an editor: none.
+    fn attach_mcp(
+        &self,
+        _spec: &mut SessionLaunchSpec,
+        _project: &Path,
+        _run_cwd: &Path,
+        _chat_id: &str,
+    ) -> SessionMcp {
+        SessionMcp::default()
+    }
+
+    /// The agent of a chat is gone: its access to the MCP server ends. Without an editor there is
+    /// no such access.
+    fn revoke_chat(&self, _project: &Path, _chat_id: &str) {}
+
+    /// How to create the folder of a chat again when it is missing (a removed worktree). Without
+    /// an editor: it stays missing, and the agent reports it.
+    fn restore_cwd(
+        &self,
+        _project: &Path,
+        _run_cwd: &Path,
+        _chat_title: &str,
+    ) -> Option<CwdRestore> {
+        None
+    }
+
+    /// Whether the folder at `path` is being renamed: nothing may open, load, or save there.
+    /// Without an editor nobody renames folders.
+    fn is_moving(&self, _path: &Path) -> bool {
+        false
+    }
+
+    /// Whether the local history records what the turns of a chat change. Without an editor: no,
+    /// and a chat that goes on with another agent gets no list of changed files.
+    fn records_history(&self) -> bool {
+        false
     }
 }
 
+/// What the logic tells the editor. Without an editor nobody listens, unless a call says
+/// something else.
+pub trait Editor: ReadEditor {
+    /// Saves the accounts and preferences of the agent CLIs.
+    fn save_profiles(&mut self, profiles: AgentProfilesConfig);
+
+    /// A command for Creso Pilot from the Remote Companion. Without an editor Creso Pilot does
+    /// not run, and the command is dropped.
+    fn pilot_control(&mut self, _project: &Path, _action: PilotControl) {}
+
+    /// Reads, changes, or runs a routine for the Remote Companion. Without an editor `reply` is
+    /// dropped, which answers that there are no routines.
+    fn routine_action(&mut self, _project: &Path, _action: RoutineAction, _reply: RoutineReply) {}
+
+    /// Sends the open projects to the Remote Companion, if they changed or with `force`.
+    fn sync_remote_workspaces(&mut self, _force: bool) {}
+
+    /// A turn started, changed files, or ended, for the local history.
+    fn record_turn_activity(&mut self, _activity: TurnActivity, _project: &Path) {}
+
+    /// Files the turns of a chat changed, read from the local history in the background. Without
+    /// an editor: none.
+    fn chat_file_changes(&mut self, _project: &Path, _chat_id: &str) -> Task<Vec<ChatFileChange>> {
+        Task::ready(Vec::new())
+    }
+
+    /// The chats of `project` changed: its windows draw what changed.
+    fn chats_changed(&mut self, _project: &Path, _update: DesktopUpdateBatch) {}
+
+    /// A second passed while a turn runs: the windows draw their clocks.
+    fn tick_clocks(&mut self) {}
+
+    /// The chats of `project` were loaded: `windows` choose one of `visible_chats` and search
+    /// again.
+    fn chats_loaded(
+        &mut self,
+        _project: &Path,
+        _windows: &HashSet<u64>,
+        _visible_chats: Vec<String>,
+    ) {
+    }
+
+    /// A CLI was installed, updated, or signed in, or that failed.
+    fn cli_notice(&mut self, _success: bool, _message: &str) {}
+
+    /// Something every window shows changed (CLIs, accounts, usage).
+    fn redraw_all(&mut self) {}
+
+    /// The hidden session `local_id` of `window` ended.
+    fn ephemeral_result(
+        &mut self,
+        _window: u64,
+        _local_id: LocalSessionId,
+        _result: EphemeralResult,
+    ) {
+    }
+
+    /// Asks the windows about a queued prompt somebody may be editing. Without an editor nobody
+    /// edits it: `false`.
+    fn queue_edit(
+        &mut self,
+        _project: &Path,
+        _chat_id: &str,
+        _prompt_id: u64,
+        _action: QueueEdit,
+    ) -> bool {
+        false
+    }
+
+    /// Lets a window that shows `project` read its Git state again. Without one: `false`, and the
+    /// logic reads it itself.
+    fn refresh_git(&mut self, _project: &Path) -> bool {
+        false
+    }
+
+    /// The windows that show `project` open the chat.
+    fn select_chat(&mut self, _project: &Path, _chat_id: &str) {}
+
+    /// The windows that show the chat scroll to its end.
+    fn pin_timeline(&mut self, _project: &Path, _chat_id: &str) {}
+
+    /// The usage limit of `account` was lifted: what else waits for it (Creso Pilot) goes on.
+    fn limit_lifted(&mut self, _account: &LimitResetAccount, _lift: LimitLift) {}
+
+    /// The program itself, for the callbacks it left with the logic. Without an editor: none.
+    fn program(&mut self) -> Option<&mut dyn Any> {
+        None
+    }
+}
+
+/// Adds the MCP servers and the guidance for delegation to `spec`.
 pub(crate) fn attach(
     spec: &mut SessionLaunchSpec,
     project: &Path,
     run_cwd: &Path,
     chat_id: &str,
-    cx: &App,
+    cx: &ReadCx<'_>,
 ) -> SessionMcp {
-    let mut mcp = AgentHost::get(cx).map_or_else(SessionMcp::default, |host| {
-        (host.attach_mcp)(spec, project, run_cwd, chat_id, cx)
-    });
+    let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id);
     if mcp.delegation_tools.attached()
         && let Some(guidance) = AgentRegistry::launch_guidance(spec.provider, cx)
     {
@@ -119,34 +231,4 @@ pub(crate) fn attach(
         }
     }
     mcp
-}
-
-pub(crate) fn revoke_chat(project: &Path, chat_id: &str, cx: &App) {
-    if let Some(host) = AgentHost::get(cx) {
-        (host.revoke_chat)(project, chat_id, cx);
-    }
-}
-
-pub(crate) fn chat_cwd_restore(
-    project: &Path,
-    run_cwd: &Path,
-    chat_title: &str,
-    cx: &App,
-) -> Option<CwdRestore> {
-    AgentHost::get(cx).and_then(|host| (host.restore_cwd)(project, run_cwd, chat_title, cx))
-}
-
-pub(crate) fn agent_launch_env(
-    cx: &App,
-    cwd: &Path,
-    own: &[(String, String)],
-) -> Vec<(String, String)> {
-    AgentHost::get(cx).map_or_else(
-        || own.to_vec(),
-        |host| (host.launch_environment)(cx, cwd, own),
-    )
-}
-
-pub(crate) fn config(cx: &App) -> Option<&AppConfig> {
-    AgentHost::get(cx).and_then(|host| (host.config)(cx))
 }

@@ -3,23 +3,22 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::context::{Cx, ReadCx};
 use async_channel::Receiver;
 use creso_agents::{AgentEvent, BackgroundTaskState, LocalSessionId};
-use creso_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;
-use super::background_follow::FollowEnd;
+use super::background_follow::{FollowEnd, FollowKey};
 use super::events::AUTO_PARK_AFTER_TURN_DELAY;
 use super::runtime::normalize_workspace_path;
-use creso_ui_shared::background_task::FollowKey;
 
 impl AgentRegistry {
     /// The agent started a turn on its own: save the notice and run the working timer.
     pub(super) fn handle_autonomous_turn_started(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(canonical_cwd, local_id, cx);
@@ -32,8 +31,9 @@ impl AgentRegistry {
     pub(super) fn handle_background_changed(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
+        let now = cx.time();
         let settled = cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_throttled(canonical_cwd, local_id, cx);
             reg.workspaces
@@ -42,7 +42,7 @@ impl AgentRegistry {
                 .is_some_and(|s| {
                     !s.messages.is_empty()
                         && !s.run_state.is_busy()
-                        && !s.background.keeps_alive(SystemTime::now())
+                        && !s.background.keeps_alive(now)
                 })
         });
         if settled {
@@ -57,13 +57,13 @@ impl AgentRegistry {
     /// eviction again once the wake-up has expired without starting a turn (a turn that does
     /// start ends with its own check). Does nothing while a window shows the workspace, no
     /// wake-up is pending, or a recheck is already scheduled.
-    pub(super) fn schedule_wakeup_eviction_recheck(canonical_cwd: &Path, cx: &mut App) {
+    pub(super) fn schedule_wakeup_eviction_recheck(canonical_cwd: &Path, cx: &mut Cx<'_>) {
         let deadline = cx.try_global::<Self>().and_then(|reg| {
             let rt = reg.workspaces.get(canonical_cwd)?;
             if rt.eviction_recheck_at.is_some() {
                 return None;
             }
-            rt.wakeup_eviction_deadline(SystemTime::now())
+            rt.wakeup_eviction_deadline(cx.time())
         });
         let Some(deadline) = deadline else {
             return;
@@ -73,9 +73,7 @@ impl AgentRegistry {
                 rt.eviction_recheck_at = Some(deadline);
             }
         });
-        let delay = deadline
-            .duration_since(SystemTime::now())
-            .unwrap_or_default();
+        let delay = deadline.duration_since(cx.time()).unwrap_or_default();
         let canonical_cwd = canonical_cwd.to_path_buf();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(delay).await;
@@ -99,7 +97,7 @@ impl AgentRegistry {
     }
 
     /// After the auto-park delay: report the turn's end to a waiting watcher, then park.
-    fn schedule_settled_check(canonical_cwd: PathBuf, local_id: LocalSessionId, cx: &App) {
+    fn schedule_settled_check(canonical_cwd: PathBuf, local_id: LocalSessionId, cx: &ReadCx<'_>) {
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(AUTO_PARK_AFTER_TURN_DELAY)
@@ -118,11 +116,9 @@ impl AgentRegistry {
         canonical_cwd: PathBuf,
         local_id: LocalSessionId,
         deadline: SystemTime,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) {
-        let delay = deadline
-            .duration_since(SystemTime::now())
-            .unwrap_or_default();
+        let delay = deadline.duration_since(cx.time()).unwrap_or_default();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(delay).await;
             cx.update(|cx| Self::fire_turn_watcher(&canonical_cwd, local_id, None, false, cx));
@@ -136,7 +132,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         task_id: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
@@ -153,7 +149,7 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         task_id: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let stoppable = cx.try_global::<Self>().and_then(|registry| {
             let session = registry
@@ -180,16 +176,17 @@ impl AgentRegistry {
     /// Cancels the pending wake-up of `local_id` (the Stop button next to it). The wake-up no
     /// longer keeps the CLI process alive: a chat with no other background work is parked right
     /// away, which ends the CLI's timer, and the agent hears about it with the next prompt.
-    pub fn cancel_wakeup(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+    pub fn cancel_wakeup(cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        let now = cx.time();
         let cancelled = cx.update_global::<Self, _>(|reg, _| {
             reg.workspaces
                 .get_mut(&canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))
-                .is_some_and(|s| s.background.cancel_wakeup(SystemTime::now()))
+                .is_some_and(|s| s.background.cancel_wakeup(now))
         });
         if !cancelled {
             return;
@@ -201,7 +198,7 @@ impl AgentRegistry {
 
     /// Cancel request from the Remote Companion, like the desktop Stop button next to the
     /// wake-up.
-    pub(super) fn cancel_remote_wakeup(cwd: &Path, chat_id: &str, cx: &mut App) {
+    pub(super) fn cancel_remote_wakeup(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         let local_id = cx.try_global::<Self>().and_then(|registry| {
             registry
                 .workspaces
@@ -218,7 +215,7 @@ impl AgentRegistry {
 
     /// The agent started the turn of a wake-up the user cancelled (its CLI kept running for
     /// other background work): stop that turn.
-    pub(super) fn stop_cancelled_wakeup_turn(local_id: LocalSessionId, cx: &App) {
+    pub(super) fn stop_cancelled_wakeup_turn(local_id: LocalSessionId, cx: &ReadCx<'_>) {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
@@ -234,7 +231,7 @@ impl AgentRegistry {
     pub fn follow_background_task(
         local_id: LocalSessionId,
         task_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Option<Receiver<BackgroundTaskState>> {
         let running = cx.try_global::<Self>().is_some_and(|registry| {
             registry
@@ -259,7 +256,7 @@ impl AgentRegistry {
     }
 
     /// Ends the follow tabs of work that `event` ends (a task, or the whole agent CLI).
-    pub(super) fn end_background_follows(event: &AgentEvent, cx: &mut App) {
+    pub(super) fn end_background_follows(event: &AgentEvent, cx: &mut Cx<'_>) {
         let Some(end) = FollowEnd::from_event(event) else {
             return;
         };

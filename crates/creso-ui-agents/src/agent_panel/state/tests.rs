@@ -72,13 +72,6 @@ fn stored_chat_restores_message_ids_and_drops_placeholder_remote_id() {
 }
 
 #[test]
-fn formats_elapsed_time_with_seconds_or_minutes() {
-    assert_eq!(format_elapsed(Duration::from_secs(59)), "59s");
-    assert_eq!(format_elapsed(Duration::from_secs(60)), "1:00");
-    assert_eq!(format_elapsed(Duration::from_secs(126)), "2:06");
-}
-
-#[test]
 fn parks_only_idle_connected_sessions_and_preserves_history() {
     let mut session = AgentSessionState::new(
         7,
@@ -92,17 +85,17 @@ fn parks_only_idle_connected_sessions_and_preserves_history() {
     session.hub_connected = true;
     session.run_state = AgentRunState::Idle;
     session.push_message(ChatMessageRole::User, "keep me".into(), Vec::new(), false);
-    assert!(session.can_park_subprocess());
+    assert!(session.can_park_subprocess(SystemTime::now()));
 
     session.run_state = AgentRunState::Working;
-    assert!(!session.can_park_subprocess());
+    assert!(!session.can_park_subprocess(SystemTime::now()));
 
     session.run_state = AgentRunState::Idle;
     session.mark_parked();
     assert!(!session.hub_connected);
     assert_eq!(session.run_state, AgentRunState::Idle);
     assert_eq!(session.message_text(1), Some("keep me"));
-    assert!(!session.can_park_subprocess());
+    assert!(!session.can_park_subprocess(SystemTime::now()));
 }
 
 #[test]
@@ -134,7 +127,7 @@ fn account_switch_marks_history_handoff_and_round_trips_through_store() {
         ollama: None,
         custom_server: None,
     };
-    session.adopt_switched_account(9, &profile);
+    session.adopt_switched_account(9, &profile, Instant::now());
     assert_eq!(session.local_id, 9);
     assert!(session.needs_history_handoff);
     assert_eq!(session.remote_session_id, None);

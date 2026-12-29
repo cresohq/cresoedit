@@ -2,24 +2,24 @@
 //! no agent runs in the folder.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use creso_kit::{App, BorrowAppContext, Task};
+use crate::context::{Cx, ReadCx, Task};
 
 use super::delegation::RunHost;
 use super::{AgentRegistry, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 use creso_agents::AgentError;
-use creso_ui_shared::moving_folder;
 
 impl WorkspaceAgentRuntime {
     /// Whether unloading would interrupt an agent or lose something not saved with the chats.
     /// Planned messages do not count: they are saved and continue after loading again.
     #[must_use]
-    pub fn blocks_unload(&self) -> bool {
+    pub fn blocks_unload(&self, now: SystemTime) -> bool {
         self.load_state == StoreLoadState::Loading
             || !self.restoring_chats.is_empty()
             || self.has_active_work()
             || self.has_live_target()
-            || self.has_background_work()
+            || self.has_background_work(now)
             || self.has_usage_limit_continues()
     }
 }
@@ -30,9 +30,9 @@ impl AgentRegistry {
     /// # Errors
     ///
     /// A message while its folder is being renamed.
-    pub(super) fn startable_path(cwd: &Path, cx: &App) -> Result<PathBuf, String> {
+    pub(super) fn startable_path(cwd: &Path, cx: &ReadCx<'_>) -> Result<PathBuf, String> {
         let canonical = normalize_workspace_path(cwd);
-        if moving_folder::is_moving(&canonical, cx) {
+        if cx.is_moving(&canonical) {
             return Err(String::from(tr!(
                 "agents.shared.project_folder_is_being_renamed"
             )));
@@ -42,15 +42,15 @@ impl AgentRegistry {
 
     /// Whether the project at `canonical_cwd` can be unloaded now.
     #[must_use]
-    pub fn can_unload(canonical_cwd: &Path, cx: &App) -> bool {
+    pub fn can_unload(canonical_cwd: &Path, cx: &ReadCx<'_>) -> bool {
         cx.try_global::<Self>()
             .and_then(|registry| registry.workspaces.get(canonical_cwd))
-            .is_none_or(|runtime| !runtime.blocks_unload())
+            .is_none_or(|runtime| !runtime.blocks_unload(cx.time()))
     }
 
     /// Stops the idle agents of the project at `canonical_cwd` and forgets it, also while it is
     /// open in a window or pinned. The task resolves once its chats are on disk.
-    pub fn unload_workspace(canonical_cwd: &Path, cx: &mut App) -> Task<Result<(), AgentError>> {
+    pub fn unload_workspace(canonical_cwd: &Path, cx: &mut Cx<'_>) -> Task<Result<(), AgentError>> {
         if !cx.has_global::<Self>() {
             return Task::ready(Ok(()));
         }
@@ -65,7 +65,7 @@ impl AgentRegistry {
     /// Whether the project at `canonical_cwd` is loaded, and then whether it is pinned for the
     /// Remote Companion.
     #[must_use]
-    pub fn loaded_pin(canonical_cwd: &Path, cx: &App) -> Option<bool> {
+    pub fn loaded_pin(canonical_cwd: &Path, cx: &ReadCx<'_>) -> Option<bool> {
         cx.try_global::<Self>()?
             .workspaces
             .get(canonical_cwd)
@@ -74,7 +74,7 @@ impl AgentRegistry {
 
     /// Loads a project again after [`Self::unload_workspace`], also without a window: its planned
     /// messages are only sent while it is loaded.
-    pub fn reload_workspace(canonical_cwd: PathBuf, pinned: bool, cx: &mut App) {
+    pub fn reload_workspace(canonical_cwd: PathBuf, pinned: bool, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -86,7 +86,7 @@ impl AgentRegistry {
     }
 
     /// Saves the chats of a workspace in the background, closes its agents, and removes it.
-    pub(super) fn remove_workspace(&mut self, canonical_cwd: &Path, cx: &mut App) {
+    pub(super) fn remove_workspace(&mut self, canonical_cwd: &Path, cx: &mut Cx<'_>) {
         let Some(mut runtime) = self.workspaces.remove(canonical_cwd) else {
             return;
         };

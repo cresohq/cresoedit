@@ -54,9 +54,8 @@ use std::path::{Path, PathBuf};
 use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 use creso_pilot::FleetEvent;
 
-pub use creso_ui_agents::model_catalog::{
-    ModelCatalog, ModelChoice, known_catalog_menu, live_catalog_menu,
-};
+pub use creso_ui_agents::live_menu::{known_catalog_menu, live_catalog_menu};
+pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice};
 pub use follow::Follow;
 pub use indicator::PilotIndicator;
 pub use project::PilotProject;
@@ -121,7 +120,7 @@ impl PilotHub {
         let entity = cx.new(|_| PilotProject::new(project.to_path_buf()));
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
-            creso_ui_agents::agent_registry::AgentRegistry::on_account_limit_reset(
+            creso_ui_agents::editor::on_account_limit_reset(
                 limit_reset::on_account_limit_reset,
                 cx,
             );

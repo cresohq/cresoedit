@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::claude_mode::{MODE_OPTION_ID, PERMISSION_OPTION_ID};
 use creso_agents::{ConfigOption, LocalSessionId, ProviderId};
-use creso_kit::{App, BorrowAppContext};
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use creso_remote::{ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto};
 use tracing::warn;
@@ -16,7 +16,6 @@ use super::chat_start::ChatStart;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::DormantChoice;
 use crate::model_catalog::ModelCatalog;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl AgentRegistry {
     /// A model or option change from the Companion: recorded without starting the CLI when the
@@ -27,7 +26,7 @@ impl AgentRegistry {
         chat_id: &str,
         option_id: String,
         value: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if option_id == PERMISSION_OPTION_ID {
             Self::handle_remote_permission(cwd, chat_id, &value, cx);
@@ -62,7 +61,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         option_id: &str,
         value: &str,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> bool {
         cx.global::<Self>()
             .workspaces
@@ -72,7 +71,7 @@ impl AgentRegistry {
             .is_some_and(|s| s.is_unoffered_model(option_id, value))
     }
 
-    fn is_claude_chat(cwd: &Path, local_id: LocalSessionId, cx: &App) -> bool {
+    fn is_claude_chat(cwd: &Path, local_id: LocalSessionId, cx: &ReadCx<'_>) -> bool {
         cx.global::<Self>()
             .workspaces
             .get(&normalize_workspace_path(cwd))
@@ -87,7 +86,7 @@ impl AgentRegistry {
         profile_id: Option<&str>,
         start: ChatStart,
         initial_prompt: Option<&str>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         match Self::create_chat(cwd, provider, profile_id, start, initial_prompt, None, cx) {
             Ok(created) => Self::select_chat_in_attached_windows(cwd, &created.chat_id, cx),
@@ -101,7 +100,7 @@ impl AgentRegistry {
         cwd: &Path,
         provider: ProviderId,
         reply: ProviderModelsReply,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let cwd = normalize_workspace_path(cwd);
         ModelCatalog::when_settled(provider, cx, move |cx| {
@@ -117,7 +116,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         option_id: &str,
         value: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let canonical_cwd = normalize_workspace_path(cwd);
         let Some((provider, model)) = cx
@@ -161,19 +160,16 @@ impl AgentRegistry {
     }
 }
 
-fn provider_models(cwd: &Path, provider: ProviderId, cx: &App) -> ProviderModelsDto {
+fn provider_models(cwd: &Path, provider: ProviderId, cx: &ReadCx<'_>) -> ProviderModelsDto {
     let menu = ModelCatalog::menu(provider, cx);
-    let (preferred_model, preferred_config) = cx
-        .try_global::<SharedAgentProfiles>()
-        .map_or_default(|shared| {
-            let config = &shared.config;
-            (
-                config
-                    .preferred_model_for_workspace(cwd, provider)
-                    .map(ToOwned::to_owned),
-                config.preferred_config_for_workspace(cwd, provider),
-            )
-        });
+    let (preferred_model, preferred_config) = cx.profiles().map_or_default(|config| {
+        (
+            config
+                .preferred_model_for_workspace(cwd, provider)
+                .map(ToOwned::to_owned),
+            config.preferred_config_for_workspace(cwd, provider),
+        )
+    });
     let models = menu
         .choices
         .into_iter()

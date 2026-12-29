@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use creso_agents::ProviderId;
 use creso_kit::component::menu::PopupMenu;
-use creso_kit::{Context, Window};
+use creso_kit::{App, Context, Window};
 
-use super::ModelCatalog;
+use crate::editor::{AppChats as _, with_app};
+use crate::model_catalog::ModelCatalog;
 
 /// Fills a dropdown menu with `fill` and fetches `provider`'s list if needed. A menu opened while
 /// the list is loading is filled again once it arrives, as a menu builds its items only on open.
@@ -23,7 +24,7 @@ where
     let Some(provider) = provider else {
         return fill(menu, cx);
     };
-    ModelCatalog::ensure(provider, cx);
+    ModelCatalog::ensure(provider, &mut cx.chats());
     known_catalog_menu(menu, provider, window, cx, fill)
 }
 
@@ -39,18 +40,19 @@ pub fn known_catalog_menu<F>(
 where
     F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
 {
-    if ModelCatalog::is_loading(provider, cx) {
+    if ModelCatalog::is_loading(provider, &cx.chats_ref()) {
         let open_menu = cx.weak_entity();
         let window = window.window_handle();
         let fill = Rc::clone(fill);
-        ModelCatalog::when_settled(provider, cx, move |cx| {
+        let refill = move |cx: &mut App| {
             // The menu or its window may be closed by now.
             let _ = window.update(cx, |_, window, cx| {
                 let _ = open_menu.update(cx, |menu, cx| {
                     menu.rebuild(window, cx, |menu, _, cx| fill(menu, cx));
                 });
             });
-        });
+        };
+        ModelCatalog::when_settled(provider, &mut cx.chats(), |cx| with_app(cx, refill));
     }
     fill(menu, cx)
 }
@@ -67,8 +69,9 @@ mod tests {
         TestAppContext, VisualTestContext, Window, div,
     };
 
-    use super::super::{ModelCatalog, ModelFetch};
     use super::live_catalog_menu;
+    use crate::editor::AppChats as _;
+    use crate::model_catalog::{ModelCatalog, ModelFetch};
 
     const PROVIDER: ProviderId = ProviderId::Codex;
 
@@ -93,11 +96,11 @@ mod tests {
     #[creso_kit::test]
     fn an_open_menu_shows_the_models_once_they_are_loaded(cx: &mut TestAppContext) {
         cx.update(creso_kit::init);
-        cx.update(|cx| ModelCatalog::set(PROVIDER, ModelFetch::Loading, cx));
+        cx.update(|cx| ModelCatalog::set(PROVIDER, ModelFetch::Loading, &mut cx.chats()));
         let (_, cx) = cx.add_window_view(|window, cx| {
             MenuHost(PopupMenu::build(window, cx, |menu, window, cx| {
                 let fill = Rc::new(|menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-                    let choices = ModelCatalog::menu(PROVIDER, cx).choices;
+                    let choices = ModelCatalog::menu(PROVIDER, &cx.chats_ref()).choices;
                     choices
                         .into_iter()
                         .fold(menu.item(PopupMenuItem::new("Default")), |menu, choice| {
@@ -123,7 +126,7 @@ mod tests {
         };
         // Outside of a window update, like the task that fetches the list.
         TestAppContext::update(cx, |cx| {
-            ModelCatalog::set(PROVIDER, ModelFetch::Ready(probed), cx);
+            ModelCatalog::set(PROVIDER, ModelFetch::Ready(probed), &mut cx.chats());
         });
         assert_eq!(drawn_items(cx), 3, "the open menu lists the loaded models");
     }

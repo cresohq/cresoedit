@@ -3,13 +3,13 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use creso_kit::App;
+use crate::context::Cx;
 use creso_remote::{QueuedPromptEditError, SchedulePromptError, SchedulePromptRequest};
 
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
-use crate::host::{self, AgentHost, QueueEdit};
+use crate::host::QueueEdit;
 
 impl AgentRegistry {
     /// Removes queued prompt `prompt_id` of `chat_id` like the desktop trash button: closes a
@@ -18,7 +18,7 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         prompt_id: u64,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), QueuedPromptEditError> {
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
@@ -27,9 +27,7 @@ impl AgentRegistry {
             remove_unsent_prompt(session, prompt_id)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))?;
-        let resume = AgentHost::get(cx).is_some_and(|host| {
-            (host.update_queue_edit)(&canonical, chat_id, prompt_id, QueueEdit::Discard, cx)
-        });
+        let resume = cx.queue_edit(&canonical, chat_id, prompt_id, QueueEdit::Discard);
         Self::notify_workspace_windows(&canonical, cx);
         if resume {
             Self::dispatch_next_queued_prompt(&canonical, local_id, cx);
@@ -43,14 +41,17 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         request: &SchedulePromptRequest,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), SchedulePromptError> {
-        let enabled = host::config(cx).is_none_or(|config| config.planned_messages_enabled);
+        let enabled = cx
+            .config()
+            .is_none_or(|config| config.planned_messages_enabled);
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(SchedulePromptError::Missing)?;
+        let now = cx.time();
         Self::with_session_mut(&canonical, local_id, true, cx, |session| {
-            plan_prompt(session, enabled, request, SystemTime::now())
+            plan_prompt(session, enabled, request, now)
         })
         .unwrap_or(Err(SchedulePromptError::Missing))?;
         Self::persist_live_session(&canonical, local_id, cx);

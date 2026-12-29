@@ -1,3 +1,4 @@
+use crate::agent_panel::state::Activity;
 use std::error::Error;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -65,7 +66,10 @@ fn arms_from_snapshot_or_text_and_queues_plain_continue_ahead_of_queued_prompts(
         armed.as_ref().map(|p| (p.send_at, p.source)),
         Some((expected_send, ResetTimeSource::UsageSnapshot))
     );
-    assert_eq!(session.activity_label(), "Waiting for usage limit reset");
+    assert_eq!(
+        session.activity(SystemTime::now()),
+        Activity::WaitingForLimit
+    );
 
     // Before send_at: does not fire.
     let before = expected_send - Duration::from_secs(1);
@@ -140,8 +144,8 @@ fn runtime_keeps_workspace_alive_while_waiting_on_usage_limit() -> Result<(), Bo
     let mut session = make_session(1, "codex-1");
     session.mark_parked();
     rt.sessions.push(session);
-    assert!(rt.should_evict());
-    assert!(!rt.shows_without_window());
+    assert!(rt.should_evict(SystemTime::now()));
+    assert!(!rt.shows_without_window(SystemTime::now()));
 
     if let Some(s) = rt.sessions.first_mut() {
         let armed = arm_session_usage_limit_continue(
@@ -153,8 +157,8 @@ fn runtime_keeps_workspace_alive_while_waiting_on_usage_limit() -> Result<(), Bo
         assert!(armed.is_some());
     }
     assert!(rt.has_usage_limit_continues());
-    assert!(!rt.should_evict());
-    assert!(rt.shows_without_window());
+    assert!(!rt.should_evict(SystemTime::now()));
+    assert!(rt.shows_without_window(SystemTime::now()));
     assert!(earliest_usage_limit_send_at([&rt]).is_some());
 
     // Cancelling allows eviction again.
@@ -162,8 +166,8 @@ fn runtime_keeps_workspace_alive_while_waiting_on_usage_limit() -> Result<(), Bo
         s.usage_limit_continue = None;
     }
     assert!(!rt.has_usage_limit_continues());
-    assert!(rt.should_evict());
-    assert!(!rt.shows_without_window());
+    assert!(rt.should_evict(SystemTime::now()));
+    assert!(!rt.shows_without_window(SystemTime::now()));
     assert!(earliest_usage_limit_send_at([&rt]).is_none());
     Ok(())
 }

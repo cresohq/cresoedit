@@ -1,3 +1,4 @@
+use crate::context::Clock;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -66,7 +67,7 @@ fn step(session: &mut AgentSessionState, event: AgentEvent, mode: ApprovalMode) 
         event,
         mode,
         &PathBuf::from("/workspace"),
-        Instant::now(),
+        Clock::system(),
     )
 }
 

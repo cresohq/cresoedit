@@ -47,13 +47,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::context::{Cx, ReadCx, Task};
 use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
-use creso_kit::{AnyWeakEntity, App, BorrowAppContext, Global, Task, WindowId};
 use creso_remote::WorkspaceSnapshot;
 
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use background_follow::BackgroundFollows;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub use chat_start::ChatStart;
 pub use cli_cache::SharedCliState;
@@ -85,7 +84,6 @@ pub struct AgentRegistry {
     pump_task: Option<Task<()>>,
     timer_task: Option<Task<()>>,
     usage_limit_timer_task: Option<Task<()>>,
-    desktop_panels: HashMap<u64, AnyWeakEntity>,
     /// Terminal tabs that follow a background command, waiting for its end.
     background_follows: BackgroundFollows,
 }
@@ -99,17 +97,10 @@ impl std::fmt::Debug for AgentRegistry {
     }
 }
 
-impl Global for AgentRegistry {}
-
 impl AgentRegistry {
-    /// Weak handles of the agent panels attached to desktop windows.
-    pub const fn desktop_panels(&self) -> &HashMap<u64, AnyWeakEntity> {
-        &self.desktop_panels
-    }
-
     /// Initializes the global [`AgentRegistry`] during app bootstrap and pre-registers any
     /// projects pinned for always-available Remote Companion access.
-    pub fn init(pinned_projects: &[PathBuf], cx: &mut App) {
+    pub fn init(pinned_projects: &[PathBuf], cx: &mut Cx<'_>) {
         let hub =
             AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
         Self::init_with(
@@ -125,7 +116,7 @@ impl AgentRegistry {
         hub: AgentHub,
         store_dir: PathBuf,
         pinned_projects: &[PathBuf],
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let rx = hub.event_receiver();
 
@@ -161,7 +152,6 @@ impl AgentRegistry {
             pump_task: Some(pump_task),
             timer_task: None,
             usage_limit_timer_task: None,
-            desktop_panels: HashMap::new(),
             background_follows: BackgroundFollows::default(),
         });
 
@@ -199,7 +189,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         notify: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
         f: impl FnOnce(&mut crate::agent_panel::AgentSessionState) -> R,
     ) -> Option<R> {
         if !cx.has_global::<Self>() {
@@ -218,7 +208,7 @@ impl AgentRegistry {
     }
 
     /// Persists a single live session inside `cwd` asynchronously.
-    pub fn persist_live_session(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+    pub fn persist_live_session(cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -229,15 +219,14 @@ impl AgentRegistry {
     }
 
     /// Attaches a desktop window to `cwd` and loads its persisted chats on demand.
-    pub fn attach_window(cwd: &Path, window_id: WindowId, panel: AnyWeakEntity, cx: &mut App) {
+    pub fn attach_window(cwd: &Path, window: u64, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
         let canonical = normalize_workspace_path(cwd);
         let needs_load = cx.update_global::<Self, _>(|reg, _| {
-            reg.desktop_panels.insert(window_id.as_u64(), panel);
             let rt = reg.ensure_workspace_mut(&canonical, false);
-            rt.attached_windows.insert(window_id.as_u64());
+            rt.attached_windows.insert(window);
             rt.load_state == StoreLoadState::Unloaded
         });
         if needs_load {
@@ -251,24 +240,22 @@ impl AgentRegistry {
     ///
     /// Cancels any window-owned ephemeral commit sessions and evicts the workspace runtime only
     /// if it is neither pinned for remote access nor running an active agent turn.
-    pub fn detach_window(cwd: &Path, window_id: WindowId, cx: &mut App) {
+    pub fn detach_window(cwd: &Path, window: u64, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
         let canonical = normalize_workspace_path(cwd);
-        let win_u64 = window_id.as_u64();
         cx.update_global::<Self, _>(|reg, _| {
-            reg.desktop_panels.remove(&win_u64);
             let mut ephemeral_to_close = Vec::new();
             if let Some(rt) = reg.workspaces.get_mut(&canonical) {
-                rt.attached_windows.remove(&win_u64);
+                rt.attached_windows.remove(&window);
                 for s in &rt.sessions {
-                    if s.ephemeral && s.owner_window_id == Some(win_u64) {
+                    if s.ephemeral && s.owner_window_id == Some(window) {
                         ephemeral_to_close.push(s.local_id);
                     }
                 }
                 rt.sessions
-                    .retain(|s| !(s.ephemeral && s.owner_window_id == Some(win_u64)));
+                    .retain(|s| !(s.ephemeral && s.owner_window_id == Some(window)));
             }
             for local_id in ephemeral_to_close {
                 reg.close_hub_session(local_id);
@@ -279,7 +266,7 @@ impl AgentRegistry {
     }
 
     /// Reconciles the set of projects pinned for always-available Remote Companion access.
-    pub fn set_pinned_projects(pinned: &[PathBuf], cx: &mut App) {
+    pub fn set_pinned_projects(pinned: &[PathBuf], cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -289,6 +276,7 @@ impl AgentRegistry {
             .map(|p| normalize_workspace_path(p))
             .collect();
 
+        let now = cx.time();
         let (to_load, to_evict) = cx.update_global::<Self, _>(|reg, _| {
             let mut to_load = Vec::new();
             let mut to_evict = Vec::new();
@@ -296,7 +284,7 @@ impl AgentRegistry {
             for (path, rt) in &mut reg.workspaces {
                 let now_pinned = canonical_set.contains(path);
                 rt.pinned_for_remote = now_pinned;
-                if rt.should_evict() {
+                if rt.should_evict(now) {
                     to_evict.push(path.clone());
                 }
             }
@@ -320,9 +308,8 @@ impl AgentRegistry {
     }
 
     /// Loads `WorkspaceChatStore` for `canonical_cwd` off the UI thread and hydrates dormant chats.
-    pub fn load_workspace_store_async(canonical_cwd: PathBuf, cx: &mut App) {
-        if !cx.has_global::<Self>() || creso_ui_shared::moving_folder::is_moving(&canonical_cwd, cx)
-        {
+    pub fn load_workspace_store_async(canonical_cwd: PathBuf, cx: &mut Cx<'_>) {
+        if !cx.has_global::<Self>() || cx.is_moving(&canonical_cwd) {
             return;
         }
         let should_start = cx.update_global::<Self, _>(|reg, _| {
@@ -418,7 +405,7 @@ impl AgentRegistry {
     pub fn remote_sync_fingerprint(
         open_window_git: &HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>>,
         has_connected_clients: bool,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -429,18 +416,17 @@ impl AgentRegistry {
             return hasher.finish();
         }
         let default_profiles = creso_agents::AgentProfilesConfig::default();
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or(&default_profiles, |g| &g.config);
+        let profiles = cx.profiles().unwrap_or(&default_profiles);
         let default_cli = BTreeMap::new();
         let cli_statuses = cx
             .try_global::<SharedCliState>()
             .map_or(&default_cli, |g| &g.cli_statuses);
 
         let api_key_stored = StoredApiKeyStatus::get(cx);
+        let now = cx.time();
         let reg = cx.global::<Self>();
         for (path, rt) in &reg.workspaces {
-            if !rt.listed_in_companion() {
+            if !rt.listed_in_companion(now) {
                 continue;
             }
             hash_workspace_remote_state(
@@ -449,6 +435,7 @@ impl AgentRegistry {
                     profiles,
                     cli_statuses,
                     api_key_stored,
+                    now,
                 },
                 open_window_git.get(path).map(std::sync::Arc::as_ref),
                 &mut hasher,
@@ -464,30 +451,30 @@ impl AgentRegistry {
     pub fn build_remote_snapshots(
         open_window_git: &HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>>,
         has_connected_clients: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> BTreeMap<String, WorkspaceSnapshot> {
         if !cx.has_global::<Self>() {
             return BTreeMap::new();
         }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         let cli_statuses = cx
             .try_global::<SharedCliState>()
             .map_or_default(|g| g.cli_statuses.clone());
 
         let api_key_stored = StoredApiKeyStatus::get(cx);
+        let now = cx.time();
         let context = snapshot::SwitchContext {
             profiles: &profiles,
             cli_statuses: &cli_statuses,
             api_key_stored,
+            now,
         };
         let (snapshots, headless_git_needed) = cx.update_global::<Self, _>(|reg, _| {
             let mut snapshots = BTreeMap::new();
             let mut headless_git_needed = Vec::new();
 
             for (path, rt) in &mut reg.workspaces {
-                if !rt.listed_in_companion() {
+                if !rt.listed_in_companion(now) {
                     continue;
                 }
                 let live_git = open_window_git.get(path).map(std::sync::Arc::as_ref);
@@ -513,7 +500,7 @@ impl AgentRegistry {
     }
 
     /// Broadcasts `codex_network_access` changes to all live sessions in the hub.
-    pub fn set_codex_network_access_all(enabled: bool, cx: &App) {
+    pub fn set_codex_network_access_all(enabled: bool, cx: &ReadCx<'_>) {
         if cx.has_global::<Self>() {
             cx.global::<Self>()
                 .hub
@@ -523,7 +510,7 @@ impl AgentRegistry {
 
     /// Flushes all workspace chat stores synchronously and stops every agent subprocess during
     /// application quit (`⌘Q`).
-    pub fn shutdown_all(cx: &mut App) {
+    pub fn shutdown_all(cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -558,7 +545,7 @@ impl AgentRegistry {
 
     /// Flushes and removes a workspace runtime if it is neither pinned, open in a window, nor
     /// running active or background work.
-    pub fn evict_if_unused(canonical_cwd: &Path, cx: &mut App) {
+    pub fn evict_if_unused(canonical_cwd: &Path, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -567,7 +554,7 @@ impl AgentRegistry {
             let Some(runtime) = reg.workspaces.get(canonical_cwd) else {
                 return;
             };
-            if !runtime.should_evict() {
+            if !runtime.should_evict(cx.time()) {
                 return;
             }
             reg.remove_workspace(canonical_cwd, cx);
@@ -578,7 +565,7 @@ impl AgentRegistry {
         &mut self,
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) {
         self.persist_live_session_snapshot(canonical_cwd, local_id, false, cx);
     }
@@ -588,7 +575,7 @@ impl AgentRegistry {
         &mut self,
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) {
         self.persist_live_session_snapshot(canonical_cwd, local_id, true, cx);
     }
@@ -598,9 +585,13 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         throttle: bool,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) {
-        if throttle && !self.persistence.can_schedule_stream_persist(canonical_cwd) {
+        if throttle
+            && !self
+                .persistence
+                .can_schedule_stream_persist(canonical_cwd, cx.now())
+        {
             return;
         }
         let Some(rt) = self.workspaces.get_mut(canonical_cwd) else {

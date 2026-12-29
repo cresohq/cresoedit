@@ -9,16 +9,15 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::context::Cx;
 use creso_agents::{
     ALL_PROVIDERS, AccountProfile, AccountQuota, AgentProfilesConfig, ProviderId, QuotaProbeSpec,
     UsageSnapshot, cached_account_quota, read_account_quota, read_codex_rate_limits,
 };
-use creso_core::clock::unix_secs;
-use creso_kit::{App, BorrowAppContext, Global};
+use creso_core::clock::unix_seconds;
 use creso_remote::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
 };
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::debug;
 
 use crate::agent_registry::SharedCliState;
@@ -135,11 +134,9 @@ pub struct AccountUsageStore {
     running: usize,
 }
 
-impl Global for AccountUsageStore {}
-
 impl AccountUsageStore {
     /// Answers `reply` with the accounts, once it is known which CLIs are installed.
-    pub fn answer(force: bool, reply: AccountUsageReply, cx: &mut App) {
+    pub fn answer(force: bool, reply: AccountUsageReply, cx: &mut Cx<'_>) {
         let Some(detected) = SharedCliState::wait_for_detection(cx) else {
             reply.respond(Self::overview(force, cx));
             return;
@@ -154,10 +151,8 @@ impl AccountUsageStore {
 
     /// The accounts with their last known limits. Starts reading those whose values are missing
     /// or old (`force`: all but the ones read a moment ago) and marks them as refreshing.
-    fn overview(force: bool, cx: &mut App) -> AccountUsageResponse {
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|shared| shared.config.clone());
+    fn overview(force: bool, cx: &mut Cx<'_>) -> AccountUsageResponse {
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         let accounts: Vec<AccountProfile> = cx
             .try_global::<SharedCliState>()
             .map_or_default(|cli| usage_accounts(&profiles, |provider| cli.is_installed(provider)))
@@ -167,7 +162,7 @@ impl AccountUsageStore {
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
         }
-        let now = Instant::now();
+        let now = cx.now();
         let due: Vec<&AccountProfile> = accounts
             .iter()
             .filter(|profile| {
@@ -196,7 +191,7 @@ impl AccountUsageStore {
             Self::start_reads(cx);
         }
 
-        let now_secs = unix_secs();
+        let now_secs = unix_seconds(cx.time());
         let store = cx.global::<Self>();
         AccountUsageResponse {
             accounts: accounts
@@ -217,7 +212,7 @@ impl AccountUsageStore {
     /// Takes over what a live Codex chat of `profile_id` just read: its reset credits for
     /// Settings, and its limits, so the Usage view does not start an app server for them (only
     /// once a phone has opened the view).
-    pub fn record_codex(profile_id: &str, usage: UsageSnapshot, cx: &mut App) {
+    pub fn record_codex(profile_id: &str, usage: UsageSnapshot, cx: &mut Cx<'_>) {
         // Only a full read of the limits carries credits; other account updates repeat windows
         // of unknown age.
         let Some(credits) = &usage.reset_credits else {
@@ -227,9 +222,9 @@ impl AccountUsageStore {
         if usage.quota_windows.is_empty() || !cx.has_global::<Self>() {
             return;
         }
+        let now = cx.now();
         cx.update_global::<Self, _>(|store, _| {
             let reads = store.accounts.entry(profile_id.to_owned()).or_default();
-            let now = Instant::now();
             reads.codex = Some((usage, now));
             reads.attempted_at = Some(now);
             reads.signed_out = false;
@@ -237,7 +232,7 @@ impl AccountUsageStore {
     }
 
     /// Starts waiting reads up to [`MAX_PARALLEL_READS`].
-    fn start_reads(cx: &mut App) {
+    fn start_reads(cx: &mut Cx<'_>) {
         let jobs: Vec<ReadJob> = cx.update_global::<Self, _>(|store, _| {
             let free = MAX_PARALLEL_READS.saturating_sub(store.running);
             let count = free.min(store.queue.len());
@@ -250,10 +245,11 @@ impl AccountUsageStore {
             cx.spawn(async move |cx| {
                 let result = read.await;
                 cx.update(|cx| {
+                    let now = cx.now();
                     cx.update_global::<Self, _>(|store, _| {
                         store.running = store.running.saturating_sub(1);
                         let reads = store.accounts.entry(id).or_default();
-                        reads.finish(result, Instant::now());
+                        reads.finish(result, now);
                     });
                     Self::start_reads(cx);
                 });

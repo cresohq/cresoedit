@@ -1,6 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use creso_agents::{AgentRunState, ProviderId};
 
@@ -8,12 +9,12 @@ use super::{AgentSessionState, hash_session_remote_state, session_to_chat_detail
 
 fn fingerprint(session: &AgentSessionState) -> u64 {
     let mut hasher = DefaultHasher::new();
-    hash_session_remote_state(session, &mut hasher);
+    hash_session_remote_state(session, SystemTime::now(), &mut hasher);
     hasher.finish()
 }
 
 fn steering_flags(session: &AgentSessionState) -> (bool, bool) {
-    let detail = session_to_chat_detail("workspace", session, 0, None);
+    let detail = session_to_chat_detail("workspace", session, 0, None, SystemTime::now());
     (detail.offers_steering, detail.can_steer)
 }
 

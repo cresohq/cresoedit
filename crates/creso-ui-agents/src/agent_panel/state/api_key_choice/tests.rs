@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Instant;
 
 use creso_agents::{API_KEY_ACCOUNT_LABEL, AccountProfile, ProviderId};
 
@@ -94,7 +95,7 @@ fn the_choice_survives_a_restart_and_resets_on_another_account() {
 
     let mut personal = profile(ProviderId::Claude, false);
     personal.id = String::from("claude-personal");
-    session.adopt_switched_account(3, &personal);
+    session.adopt_switched_account(3, &personal, Instant::now());
     assert_eq!(session.api_key_choice, None);
     assert!(!session.uses_api_key(&personal));
 }

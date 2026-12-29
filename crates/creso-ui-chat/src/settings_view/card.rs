@@ -6,6 +6,7 @@ use creso_kit::{
     App, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder as _, px, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use super::DETECTING_LABEL;
 use super::search::CODEX_NETWORK_LABEL;
@@ -27,7 +28,7 @@ fn provider_card_status(
     // Opening this page starts detection; until it reports, the status is unknown.
     let pending = !running
         && cx
-            .try_global::<SharedCliState>()
+            .chat_state::<SharedCliState>()
             .is_none_or(|cli| cli.is_pending(provider));
     if pending {
         return (String::from(DETECTING_LABEL.text()), theme.muted_foreground);
@@ -162,7 +163,7 @@ pub(super) fn render_provider_settings_card(
             .is_some_and(|settings| settings.expanded_providers.contains(&provider));
     let theme = cx.theme();
     let muted = theme.muted_foreground;
-    let cli = cx.try_global::<SharedCliState>();
+    let cli = cx.chat_state::<SharedCliState>();
     let status = cli.and_then(|cli| cli.cli_statuses.get(&provider));
     let task = cli.and_then(|cli| cli.cli_tasks.get(&provider));
     let running = task.is_some_and(|t| t.running);

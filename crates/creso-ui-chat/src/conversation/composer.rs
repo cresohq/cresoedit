@@ -19,6 +19,7 @@ use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -350,7 +351,7 @@ impl AgentPanelView {
                             &cwd,
                             local_id,
                             true,
-                            cx,
+                            &mut cx.chats(),
                             |s| {
                                 if idx < s.attachments.len() {
                                     s.attachments.remove(idx);

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use creso_core::agent_delegation::AgentDelegationSettings;
 
@@ -78,7 +78,7 @@ pub trait DelegationSession {
     /// A plan waits for the user.
     fn has_pending_plan(&self) -> bool;
     /// The CLI must stay open for background tasks or a wake-up.
-    fn keeps_alive(&self) -> bool;
+    fn keeps_alive(&self, now: SystemTime) -> bool;
     /// Error of the last turn.
     fn last_error(&self) -> Option<&str>;
     /// Usage and cost so far.
@@ -109,6 +109,10 @@ pub trait DelegationHost {
     /// Current time.
     fn now(&self) -> Instant {
         Instant::now()
+    }
+    /// Current wall-clock time.
+    fn time(&self) -> SystemTime {
+        SystemTime::now()
     }
     /// The runs, once there was one.
     fn book(&self) -> Option<&DelegationBook>;

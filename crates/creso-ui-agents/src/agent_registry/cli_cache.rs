@@ -11,19 +11,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::context::{Cx, ReadCx, Task};
 use creso_agents::{
     ALL_PROVIDERS, AccountLogin, AccountProfile, AgentProfilesConfig, CliStatus, CliTaskEvent,
     ProviderId, detect_clis, find_standalone_claude_cli, probe_account_hint, spawn_account_login,
     spawn_install_cli, spawn_update_cli,
 };
-use creso_kit::{App, BorrowAppContext, Global, Task};
 
 use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
 use super::snapshot::resolve_provider_binary_from_cache;
 use crate::agent_panel::CliTaskProgress;
-use crate::host::{self, AgentHost};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Periodic background CLI re-probe interval so long-running sessions notice updates.
 const CLI_REFRESH_INTERVAL: Duration = Duration::from_hours(4);
@@ -64,11 +62,9 @@ impl std::fmt::Debug for SharedCliState {
     }
 }
 
-impl Global for SharedCliState {}
-
 impl SharedCliState {
     /// Initializes the global CLI state during app bootstrap without probing any CLI.
-    pub fn init(cx: &mut App) {
+    pub fn init(cx: &mut Cx<'_>) {
         let (cli_task_tx, cli_task_rx) = async_channel::unbounded();
 
         let pump_task = cx.spawn(async move |cx| {
@@ -116,20 +112,20 @@ impl SharedCliState {
     /// Starts detection of the enabled providers unless it already ran or runs.
     ///
     /// Call this wherever an agent feature is used; repeated calls are cheap and share one run.
-    pub fn ensure_detected(cx: &mut App) {
+    pub fn ensure_detected(cx: &mut Cx<'_>) {
         Self::ensure_scope(DetectionScope::Enabled, cx);
     }
 
     /// Like [`Self::ensure_detected`], including disabled providers (Settings → Providers).
-    pub fn ensure_all_detected(cx: &mut App) {
+    pub fn ensure_all_detected(cx: &mut Cx<'_>) {
         Self::ensure_scope(DetectionScope::All, cx);
     }
 
     /// Starts detection of the enabled providers and returns a receiver that closes once no run
     /// is in progress, or `None` when every enabled provider is already known.
-    pub fn wait_for_detection(cx: &mut App) -> Option<async_channel::Receiver<()>> {
+    pub fn wait_for_detection(cx: &mut Cx<'_>) -> Option<async_channel::Receiver<()>> {
         Self::ensure_detected(cx);
-        let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
+        let profiles = cx.profiles()?;
         let state = cx.try_global::<Self>()?;
         if state.enabled_known(profiles) || !state.detection.is_running() {
             return None;
@@ -139,14 +135,11 @@ impl SharedCliState {
         Some(rx)
     }
 
-    fn ensure_scope(scope: DetectionScope, cx: &mut App) {
-        let (Some(state), Some(profiles)) = (
-            cx.try_global::<Self>(),
-            cx.try_global::<SharedAgentProfiles>(),
-        ) else {
+    fn ensure_scope(scope: DetectionScope, cx: &mut Cx<'_>) {
+        let (Some(state), Some(profiles)) = (cx.try_global::<Self>(), cx.profiles()) else {
             return;
         };
-        let wanted = wanted_providers(scope, &profiles.config);
+        let wanted = wanted_providers(scope, profiles);
         // Compare first: updating the global counts as a change for retained views.
         if !state.detection.needs(&wanted) {
             return;
@@ -197,7 +190,7 @@ impl SharedCliState {
     pub fn resolve_binary(
         provider: ProviderId,
         profiles: &AgentProfilesConfig,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Option<PathBuf> {
         let statuses = cx.try_global::<Self>().map(|state| &state.cli_statuses);
         statuses.map_or_else(
@@ -210,7 +203,7 @@ impl SharedCliState {
     }
 
     /// Probes every provider CLI and its account hints again (Settings → Providers "Re-check").
-    pub fn recheck_all(probe_cwd: Option<PathBuf>, cx: &mut App) {
+    pub fn recheck_all(probe_cwd: Option<PathBuf>, cx: &mut Cx<'_>) {
         Self::refresh(ALL_PROVIDERS, probe_cwd, cx);
     }
 
@@ -218,7 +211,7 @@ impl SharedCliState {
     fn refresh(
         providers: impl IntoIterator<Item = ProviderId>,
         probe_cwd: Option<PathBuf>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if !cx.has_global::<Self>() {
             return;
@@ -233,7 +226,7 @@ impl SharedCliState {
     }
 
     /// Starts the periodic re-probe once the first run has started.
-    fn arm_refresh_timer(cx: &mut App) {
+    fn arm_refresh_timer(cx: &mut Cx<'_>) {
         if !cx.update_global::<Self, _>(|state, _| state.detection.arm_refresh_timer()) {
             return;
         }
@@ -241,13 +234,11 @@ impl SharedCliState {
             loop {
                 cx.background_executor().timer(CLI_REFRESH_INTERVAL).await;
                 cx.update(|cx| {
-                    let (Some(state), Some(profiles)) = (
-                        cx.try_global::<Self>(),
-                        cx.try_global::<SharedAgentProfiles>(),
-                    ) else {
+                    let (Some(state), Some(profiles)) = (cx.try_global::<Self>(), cx.profiles())
+                    else {
                         return;
                     };
-                    let wanted = wanted_providers(DetectionScope::Enabled, &profiles.config);
+                    let wanted = wanted_providers(DetectionScope::Enabled, profiles);
                     if let Some(targets) = state.detection.refresh_targets(&wanted) {
                         Self::refresh(targets, None, cx);
                     }
@@ -258,15 +249,14 @@ impl SharedCliState {
     }
 
     /// Probes `providers` (statuses and account hints) on the background executor.
-    fn start_run(providers: Option<BTreeSet<ProviderId>>, cx: &mut App) {
+    fn start_run(providers: Option<BTreeSet<ProviderId>>, cx: &mut Cx<'_>) {
         let Some(providers) = providers else {
             return;
         };
-        if !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles_cfg) = cx.profiles().cloned() else {
             return;
-        }
+        };
         Self::arm_refresh_timer(cx);
-        let profiles_cfg = cx.global::<SharedAgentProfiles>().config.clone();
         let custom_binaries = profiles_cfg.custom_binaries;
         let profiles: Vec<_> = profiles_cfg
             .profiles
@@ -322,7 +312,7 @@ impl SharedCliState {
     }
 
     /// Stores a finished run's results, starts the queued run, and refreshes all windows.
-    fn finish_run(result: RunResult, cx: &mut App) {
+    fn finish_run(result: RunResult, cx: &mut Cx<'_>) {
         let (statuses, claude_cli_path, hints) = result;
         if !cx.has_global::<Self>() {
             return;
@@ -340,8 +330,9 @@ impl SharedCliState {
             }
             next
         });
-        if !hints.is_empty() && cx.has_global::<SharedAgentProfiles>() {
-            let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
+        if !hints.is_empty()
+            && let Some(mut updated_cfg) = cx.profiles().cloned()
+        {
             let mut changed = false;
             for (profile, hint) in hints {
                 if updated_cfg.profile_by_id(&profile.id) == Some(&profile) {
@@ -350,28 +341,26 @@ impl SharedCliState {
                 }
             }
             if changed {
-                cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-                    shared.persist(updated_cfg);
-                });
+                cx.save_profiles(updated_cfg);
             }
         }
         Self::auto_update_outdated(cx);
         Self::start_run(next, cx);
-        notify_all_windows(cx);
+        cx.redraw_all();
     }
 
     /// Updates enabled, outdated CLIs without asking while `auto_update_agent_clis` is on.
     ///
     /// Each newer version is tried once per provider and session; the next newer version is
     /// tried again.
-    fn auto_update_outdated(cx: &mut App) {
-        if !host::config(cx).is_none_or(|config| config.auto_update_agent_clis) {
+    fn auto_update_outdated(cx: &mut Cx<'_>) {
+        if !cx
+            .config()
+            .is_none_or(|config| config.auto_update_agent_clis)
+        {
             return;
         }
-        let Some(profiles) = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|shared| shared.config.clone())
-        else {
+        let Some(profiles) = cx.profiles().cloned() else {
             return;
         };
         let targets = cx.update_global::<Self, _>(|state, _| {
@@ -388,7 +377,7 @@ impl SharedCliState {
     }
 
     /// Starts the official standalone CLI installer for `provider`.
-    pub fn install_cli(provider: ProviderId, cx: &mut App) -> bool {
+    pub fn install_cli(provider: ProviderId, cx: &mut Cx<'_>) -> bool {
         let label = tr!(
             "agents.cli_cache.installing",
             provider = provider.display_name()
@@ -399,7 +388,7 @@ impl SharedCliState {
     }
 
     /// Starts the in-app CLI updater for `provider`.
-    pub fn update_cli(provider: ProviderId, cx: &mut App) -> bool {
+    pub fn update_cli(provider: ProviderId, cx: &mut Cx<'_>) -> bool {
         let label = tr!(
             "agents.cli_cache.updating",
             provider = provider.display_name()
@@ -414,18 +403,13 @@ impl SharedCliState {
     fn start_cli_task(
         provider: ProviderId,
         action_label: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
         spawn: impl FnOnce(Option<&CliStatus>, Option<PathBuf>, async_channel::Sender<CliTaskEvent>),
     ) -> bool {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().filter(|_| cx.has_global::<Self>()) else {
             return false;
-        }
-        let custom = cx
-            .global::<SharedAgentProfiles>()
-            .config
-            .custom_binaries
-            .get(&provider)
-            .cloned();
+        };
+        let custom = profiles.custom_binaries.get(&provider).cloned();
         let started = cx.update_global::<Self, _>(|state, _| {
             let entry = state.cli_tasks.entry(provider).or_default();
             if entry.running {
@@ -443,7 +427,7 @@ impl SharedCliState {
             true
         });
         if started {
-            notify_all_windows(cx);
+            cx.redraw_all();
         }
         started
     }
@@ -455,14 +439,13 @@ impl SharedCliState {
     pub fn trigger_account_login(
         provider: ProviderId,
         profile_id: Option<&str>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<Option<AccountLogin>, String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
             return Err(String::from(tr!(
                 "agents.cli_cache.cli_service_unavailable"
             )));
-        }
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
+        };
         let custom = profiles.custom_binaries.get(&provider).cloned();
         let Some(binary) = Self::resolve_binary(provider, &profiles, cx).or_else(|| {
             (provider == ProviderId::Claude)
@@ -498,12 +481,12 @@ impl SharedCliState {
             Ok(Some(login))
         });
         if matches!(result, Ok(Some(_))) {
-            notify_all_windows(cx);
+            cx.redraw_all();
         }
         result
     }
 
-    fn apply_cli_task_event(event: CliTaskEvent, cx: &mut App) {
+    fn apply_cli_task_event(event: CliTaskEvent, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -542,19 +525,11 @@ impl SharedCliState {
                 Self::refresh([provider], None, cx);
             }
         }
-        notify_all_windows(cx);
+        cx.redraw_all();
     }
 
-    fn broadcast_status_notice(success: bool, message: &str, cx: &mut App) {
-        if let Some(host) = AgentHost::get(cx) {
-            (host.cli_notice)(success, message, cx);
-        }
-    }
-}
-
-fn notify_all_windows(cx: &mut App) {
-    if let Some(host) = AgentHost::get(cx) {
-        (host.notify_all_windows)(cx);
+    fn broadcast_status_notice(success: bool, message: &str, cx: &mut Cx<'_>) {
+        cx.cli_notice(success, message);
     }
 }
 

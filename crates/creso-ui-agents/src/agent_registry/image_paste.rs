@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::context::Cx;
 use creso_agents::{AgentError, AttachedImage, ContextAttachment, LocalSessionId};
-use creso_kit::{App, BorrowAppContext};
 
 use super::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
@@ -44,7 +44,7 @@ impl AgentRegistry {
     pub fn begin_image_paste(
         cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Option<PendingImagePaste> {
         if !cx.has_global::<Self>() {
             return None;
@@ -68,7 +68,7 @@ impl AgentRegistry {
     pub fn finish_image_paste(
         paste: &PendingImagePaste,
         decoded: Result<AttachedImage, AgentError>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> ImagePasteOutcome {
         if !cx.has_global::<Self>() {
             return ImagePasteOutcome::Stale;

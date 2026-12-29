@@ -13,7 +13,7 @@ use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
     CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
 };
-use creso_core::clock::unix_secs;
+use creso_core::clock::unix_seconds;
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
     ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState, ScheduledPromptDto,
@@ -75,7 +75,13 @@ pub fn build_workspace_snapshot(
             idx,
             ChatDetailDto {
                 switch: Some(chat_switch_options(session, context)),
-                ..session_to_chat_detail(&workspace_id, session, persisted_ts, approval)
+                ..session_to_chat_detail(
+                    &workspace_id,
+                    session,
+                    persisted_ts,
+                    approval,
+                    context.now,
+                )
             },
         ));
     }
@@ -193,7 +199,7 @@ pub fn hash_workspace_remote_state(
     hash_git_remote_state(live_git, runtime.git_cache.as_ref(), hasher);
     let mut workspace_approval = None;
     for session in runtime.visible_sessions(profiles) {
-        hash_session_remote_state(session, hasher);
+        hash_session_remote_state(session, context.now, hasher);
         switch_options::hash_session_switch_state(session, hasher);
         shown_approval_mode(
             session,
@@ -286,7 +292,11 @@ fn hash_git_remote_state(
     }
 }
 
-fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHasher) {
+fn hash_session_remote_state(
+    session: &AgentSessionState,
+    now: SystemTime,
+    hasher: &mut DefaultHasher,
+) {
     session.chat_id.hash(hasher);
     session.provider.hash(hasher);
     session.profile_label.hash(hasher);
@@ -377,12 +387,16 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
         .as_ref()
         .map(|pending| pending.send_at)
         .hash(hasher);
-    hash_background_remote_state(&session.background, hasher);
+    hash_background_remote_state(&session.background, now, hasher);
 }
 
 /// Hashes what the companion shows of background work: a task or subagent starting, changing, or ending, or
 /// the wake-up changing or expiring. A task's output never reaches the hash.
-fn hash_background_remote_state(work: &BackgroundWork, hasher: &mut DefaultHasher) {
+fn hash_background_remote_state(
+    work: &BackgroundWork,
+    now: SystemTime,
+    hasher: &mut DefaultHasher,
+) {
     if work.is_empty() && !work.is_running() {
         0_u8.hash(hasher);
         return;
@@ -398,7 +412,7 @@ fn hash_background_remote_state(work: &BackgroundWork, hasher: &mut DefaultHashe
         task.name.hash(hasher);
         task.description.hash(hasher);
     }
-    if let Some(wakeup) = work.wakeup(SystemTime::now()) {
+    if let Some(wakeup) = work.wakeup(now) {
         wakeup.at.hash(hasher);
         wakeup.reason.hash(hasher);
     }
@@ -474,6 +488,7 @@ fn session_to_chat_detail(
     st: &AgentSessionState,
     updated_at_secs: u64,
     approval: Option<ApprovalMode>,
+    now: SystemTime,
 ) -> ChatDetailDto {
     let background_tasks = BackgroundTaskDto::from_work(&st.background);
     let summary = ChatSummaryDto {
@@ -493,7 +508,7 @@ fn session_to_chat_detail(
         updated_at_secs,
         last_error: st.last_error.clone(),
         background_task_count: st.background.running_count(),
-        background_wakeup: BackgroundWakeupDto::from_work(&st.background, SystemTime::now()),
+        background_wakeup: BackgroundWakeupDto::from_work(&st.background, now),
         usage_limit_continue_at_secs: st
             .usage_limit_continue
             .as_ref()
@@ -523,7 +538,7 @@ fn session_to_chat_detail(
         approval_mode: approval,
         switch: None,
         usage: st.usage.clone(),
-        usage_limits: UsageLimitDto::from_windows(&st.usage.quota_windows, unix_secs()),
+        usage_limits: UsageLimitDto::from_windows(&st.usage.quota_windows, unix_seconds(now)),
     }
 }
 

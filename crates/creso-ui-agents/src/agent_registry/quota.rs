@@ -7,19 +7,18 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{AccountProfile, AgentHub, LocalSessionId, ProviderId, QuotaProbeSpec};
-use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
 use super::runtime::WorkspaceAgentRuntime;
 use crate::agent_panel::AgentSessionState;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl AgentRegistry {
     /// Triggers a usage refresh on live sessions matching `provider` and `profile_id`, or probes
     /// once off-thread when only parked/restored ACP sessions exist for that account.
-    pub fn refresh_usage_for_profile(provider: ProviderId, profile_id: &str, cx: &App) {
+    pub fn refresh_usage_for_profile(provider: ProviderId, profile_id: &str, cx: &ReadCx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -47,7 +46,7 @@ impl AgentRegistry {
     }
 
     /// Triggers a forced usage refresh on either a live or parked/restored session.
-    pub fn refresh_usage(local_id: LocalSessionId, cx: &App) {
+    pub fn refresh_usage(local_id: LocalSessionId, cx: &ReadCx<'_>) {
         Self::refresh_session_quota(local_id, true, cx);
     }
 
@@ -55,11 +54,11 @@ impl AgentRegistry {
     ///
     /// Live sessions already probe on connect and after turns, and the process-wide quota cache
     /// enforces both the 60 s auto-refresh TTL and HTTP 429 `Retry-After` backoff.
-    pub fn ensure_usage_probed(local_id: LocalSessionId, cx: &App) {
+    pub fn ensure_usage_probed(local_id: LocalSessionId, cx: &ReadCx<'_>) {
         Self::refresh_session_quota(local_id, false, cx);
     }
 
-    fn refresh_session_quota(local_id: LocalSessionId, force: bool, cx: &App) {
+    fn refresh_session_quota(local_id: LocalSessionId, force: bool, cx: &ReadCx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -80,9 +79,7 @@ impl AgentRegistry {
             return;
         }
 
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         let profile = session
             .profile_id
             .as_deref()
@@ -105,7 +102,7 @@ impl AgentRegistry {
     /// showed, after the profile switched between its own sign-in and the stored API key.
     /// Chats with their own "Use API key" choice keep it, and connected chats keep the mode their
     /// CLI started with as their own choice: the new default applies to new chats.
-    pub fn reset_profile_account(profile: &AccountProfile, cx: &mut App) {
+    pub fn reset_profile_account(profile: &AccountProfile, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -136,14 +133,12 @@ impl AgentRegistry {
     pub(super) fn seed_cached_quota_for_sessions(
         canonical_cwd: &Path,
         ids: &[LocalSessionId],
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if ids.is_empty() || !cx.has_global::<Self>() {
             return;
         }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(canonical_cwd) else {
                 return;

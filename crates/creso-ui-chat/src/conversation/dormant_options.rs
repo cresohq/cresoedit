@@ -7,6 +7,7 @@ use creso_agents::{
     AgentProfilesConfig, AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId,
 };
 use creso_kit::App;
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::AgentSessionState;
 use creso_ui_pilot::pilot::{ModelCatalog, ModelChoice};
@@ -71,8 +72,8 @@ pub(super) fn composer_fallback_options(
     let preferred_config = profiles.preferred_config_for_workspace(&session.cwd, provider);
     let effective_model =
         effective_dormant_model(session.selected_model.as_deref(), preferred_model);
-    let known_models = ModelCatalog::menu(provider, cx);
-    let known_thought = ModelCatalog::thought_options(provider, effective_model, cx);
+    let known_models = ModelCatalog::menu(provider, &cx.chats_ref());
+    let known_thought = ModelCatalog::thought_options(provider, effective_model, &cx.chats_ref());
     fallback_composer_options(
         &session.config_options,
         session.selected_model.as_deref(),

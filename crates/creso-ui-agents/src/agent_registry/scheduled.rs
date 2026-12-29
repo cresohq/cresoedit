@@ -2,18 +2,18 @@
 
 use std::{path::Path, time::SystemTime};
 
+use crate::context::Cx;
 use creso_agents::{LocalSessionId, ScheduledPrompt};
-use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;
 
 impl AgentRegistry {
-    pub(super) fn drain_due_scheduled_prompts(cx: &mut App) {
+    pub(super) fn drain_due_scheduled_prompts(cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
-        let now = SystemTime::now();
+        let now = cx.time();
         let ready = cx.update_global::<Self, _>(|registry, _| {
             let mut ready = Vec::new();
             // Planned messages send while the app runs, with or without an open window.
@@ -35,7 +35,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         id: u64,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let queued = Self::with_session_mut(cwd, local_id, false, cx, |session| {
             queue_selected_prompt(session, id)
@@ -47,7 +47,7 @@ impl AgentRegistry {
     }
 
     /// Connects a parked chat if needed and starts sending its queued prompts.
-    pub(super) fn start_prompt_queue(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+    pub(super) fn start_prompt_queue(cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
         let needs_connection = cx
             .global::<Self>()
             .workspaces

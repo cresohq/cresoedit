@@ -6,13 +6,12 @@
 
 use std::path::Path;
 
+use crate::context::Cx;
 use creso_agents::{
     AccountProfile, AgentError, AgentProfilesConfig, CredentialStore, LocalSessionId, ProviderId,
     SessionAccess, SessionLaunchSpec,
 };
-use creso_kit::{App, BorrowAppContext};
 use creso_remote::{AccountSwitch, ChatSwitchReply, RemoteCommand};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::{info, warn};
 
 use super::runtime::normalize_workspace_path;
@@ -96,13 +95,10 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         profile_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<AccountSwitchOutcome, String> {
         let canonical = normalize_workspace_path(cwd);
-        let Some(mut profiles) = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|shared| shared.config.clone())
-        else {
+        let Some(mut profiles) = cx.profiles().cloned() else {
             return Err(String::from(tr!(
                 "agents.shared.agent_profiles_unavailable"
             )));
@@ -185,7 +181,7 @@ impl AgentRegistry {
         profile: &creso_agents::AccountProfile,
         mut spec: creso_agents::SessionLaunchSpec,
         was_connected: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<LocalSessionId, String> {
         if !cx.has_global::<Self>() {
             return Err(String::from(tr!(
@@ -209,14 +205,8 @@ impl AgentRegistry {
                     s.profile_id.clone(),
                 )
             });
-        if let (Some(meta), Some(profiles)) =
-            (&session_meta, cx.try_global::<SharedAgentProfiles>())
-        {
-            super::reconnect::fit_account_switch_spec(
-                &mut spec,
-                meta.3.as_deref(),
-                &profiles.config,
-            );
+        if let (Some(meta), Some(profiles)) = (&session_meta, cx.profiles()) {
+            super::reconnect::fit_account_switch_spec(&mut spec, meta.3.as_deref(), profiles);
         }
         let start_model = spec.initial_model.clone();
         let mcp = match session_meta {
@@ -239,7 +229,7 @@ impl AgentRegistry {
                     if let Some(rt) = reg.workspaces.get_mut(&canonical)
                         && let Some(s) = rt.session_mut(local_id)
                     {
-                        s.adopt_switched_account(live_id, profile);
+                        s.adopt_switched_account(live_id, profile, cx.now());
                         s.selected_model = start_model;
                         s.set_mcp(mcp);
                     }
@@ -259,7 +249,7 @@ impl AgentRegistry {
                         s.selected_model = start_model;
                     }
                     if let Some(chat_id) = failed_chat_id {
-                        crate::host::revoke_chat(&canonical, &chat_id, cx);
+                        cx.revoke_chat(&canonical, &chat_id);
                     }
                     reg.persist_live_session_inner(&canonical, local_id, cx);
                     Err(msg)
@@ -277,13 +267,13 @@ impl AgentRegistry {
         profiles: &mut AgentProfilesConfig,
         provider: ProviderId,
         profile_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), String> {
         profiles
             .set_active_profile(provider, profile_id)
             .map_err(|err| err.to_string())?;
         let config = profiles.clone();
-        cx.update_global::<SharedAgentProfiles, _>(|shared, _| shared.persist(config));
+        cx.save_profiles(config);
         Ok(())
     }
 
@@ -295,8 +285,8 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         use_api_key: bool,
-        cx: &mut App,
-        done: impl FnOnce(Result<bool, String>, &mut App) + 'static,
+        cx: &mut Cx<'_>,
+        done: impl FnOnce(Result<bool, String>, &mut Cx<'_>) + 'static,
     ) {
         if !use_api_key || StoredApiKeyStatus::get(cx) == Some(true) {
             let result = Self::choose_session_api_key(cwd, local_id, use_api_key, cx);
@@ -343,7 +333,7 @@ impl AgentRegistry {
     }
 
     /// An account, API key, or provider choice from the Remote Companion.
-    pub(super) fn dispatch_remote_switch(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
+    pub(super) fn dispatch_remote_switch(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
         match cmd {
             RemoteCommand::SwitchChatAccount {
                 chat_id,
@@ -367,7 +357,7 @@ impl AgentRegistry {
         chat_id: &str,
         switch: AccountSwitch,
         reply: ChatSwitchReply,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             reply.respond(Err(String::from(tr!(
@@ -397,7 +387,7 @@ impl AgentRegistry {
         chat_id: &str,
         provider: ProviderId,
         reply: ChatSwitchReply,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let result = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             .ok_or_else(|| String::from(tr!("agents.shared.this_chat_is_no_longer_open")))

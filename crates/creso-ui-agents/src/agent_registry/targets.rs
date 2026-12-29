@@ -2,12 +2,12 @@
 #[cfg(all(test, unix))]
 mod tests;
 use super::AgentRegistry;
+use crate::context::{Cx, Executor, ReadCx};
 use creso_agents::{LocalSessionId, chat_store::TargetBinding};
 use creso_extension_api::targets::{CAPABILITY, Contribution, Phase, Prepare, Prepared, Status};
 use creso_extensions::session::{
     CallOptions, RefreshSink, Session, SessionConfig, SessionKey, SessionProgram, SessionRegistry,
 };
-use creso_kit::{App, BackgroundExecutor, BorrowAppContext};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -109,7 +109,7 @@ impl Offer {
         self,
         cwd: &Path,
         chat_id: &str,
-        executor: &BackgroundExecutor,
+        executor: &Executor,
     ) -> Result<(Target, Updates), String> {
         let repo = creso_git::GitRepo::discover(cwd).map_err(error)?;
         let base = repo
@@ -288,7 +288,7 @@ impl std::fmt::Debug for Updates {
 }
 
 impl Updates {
-    pub fn watch(self, cwd: PathBuf, chat: String, cx: &App) {
+    pub fn watch(self, cwd: PathBuf, chat: String, cx: &ReadCx<'_>) {
         cx.spawn(async move |cx| {
             loop {
                 let next = if self.refresh.recv().await.is_ok()
@@ -318,7 +318,7 @@ impl Updates {
 }
 
 impl AgentRegistry {
-    pub fn target_status(cwd: &Path, id: LocalSessionId, next: Status, cx: &mut App) -> bool {
+    pub fn target_status(cwd: &Path, id: LocalSessionId, next: Status, cx: &mut Cx<'_>) -> bool {
         let active = cx.update_global::<Self, _>(|reg, _| {
             let s = reg.workspaces.get_mut(cwd)?.session_mut(id)?;
             let t = s.target.as_mut()?;
@@ -340,7 +340,7 @@ impl AgentRegistry {
         }
         active.is_some()
     }
-    pub fn target_shutdown(cx: &App) -> Vec<async_channel::Receiver<()>> {
+    pub fn target_shutdown(cx: &ReadCx<'_>) -> Vec<async_channel::Receiver<()>> {
         cx.try_global::<Self>()
             .into_iter()
             .flat_map(|r| r.workspaces.values())

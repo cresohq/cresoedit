@@ -1,10 +1,9 @@
 use std::path::Path;
 
+use crate::context::Cx;
 use creso_agents::{LocalSessionId, ProviderId};
-use creso_kit::{App, BorrowAppContext};
 
 use super::{AgentRegistry, SharedCliState};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl AgentRegistry {
     /// Moves a chat to a fresh, dormant session. Its history is sent with the next prompt.
@@ -15,14 +14,13 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         provider: ProviderId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().filter(|_| cx.has_global::<Self>()) else {
             return Err(String::from(tr!(
                 "agents.shared.agent_registry_unavailable"
             )));
-        }
-        let profiles = &cx.global::<SharedAgentProfiles>().config;
+        };
         if !profiles.is_provider_enabled(provider)
             || !cx
                 .try_global::<SharedCliState>()
@@ -34,6 +32,7 @@ impl AgentRegistry {
             ));
         }
 
+        let profiles = profiles.clone();
         cx.update_global::<Self, Result<_, String>>(|registry, cx| {
             let session = registry
                 .workspaces
@@ -51,7 +50,6 @@ impl AgentRegistry {
                 )));
             }
 
-            let profiles = &cx.global::<SharedAgentProfiles>().config;
             let profile = profiles.active_profile(provider);
             let model = profiles
                 .preferred_model_for_workspace(&session.cwd, provider)
@@ -66,7 +64,7 @@ impl AgentRegistry {
                 .session_index
                 .insert(new_id, canonical_cwd.to_path_buf());
             registry.persist_live_session_inner(canonical_cwd, new_id, cx);
-            crate::host::revoke_chat(canonical_cwd, &chat_id, cx);
+            cx.revoke_chat(canonical_cwd, &chat_id);
             Ok(())
         })?;
 

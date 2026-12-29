@@ -8,19 +8,19 @@
 mod host;
 
 use std::path::Path;
-use std::time::Instant;
+use std::time::SystemTime;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::creso_mcp::delegation::{
     ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets, system_prompt_channel,
 };
 use creso_agents::delegation::{DelegationCall, ProbeKey, TargetProblems, target_problems};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_core::agent_delegation::AgentDelegationSettings;
-use creso_kit::{App, BorrowAppContext};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::info;
 
 pub(super) use self::host::RunHost;
+pub use self::host::{Delegations, Knowledge};
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
@@ -29,10 +29,13 @@ use crate::model_catalog::ModelCatalog;
 impl AgentRegistry {
     /// The targets a chat could delegate to right now.
     #[must_use]
-    pub fn delegation_targets(settings: &AgentDelegationSettings, cx: &App) -> Vec<ResolvedTarget> {
+    pub fn delegation_targets(
+        settings: &AgentDelegationSettings,
+        cx: &ReadCx<'_>,
+    ) -> Vec<ResolvedTarget> {
         let mut targets = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|profiles| resolve_targets(settings, &profiles.config));
+            .profiles()
+            .map_or_default(|profiles| resolve_targets(settings, profiles));
         fit_efforts(&mut targets, |provider, model| {
             ModelCatalog::thought_options(provider, model, cx)
         });
@@ -41,13 +44,13 @@ impl AgentRegistry {
 
     /// Why targets cannot run now, as far as CresoEdit knows without probing.
     #[must_use]
-    pub fn target_problems(cx: &App) -> TargetProblems {
-        target_problems(host::knowledge(cx), Instant::now())
+    pub fn target_problems(cx: &ReadCx<'_>) -> TargetProblems {
+        target_problems(host::knowledge(cx), (cx.now(), cx.time()))
     }
 
     /// Starts a delegated run for `call`, or acts on an earlier one (see
     /// [`creso_agents::delegation::start`]).
-    pub fn delegate(call: DelegationCall, cx: &mut App) {
+    pub fn delegate(call: DelegationCall, cx: &mut Cx<'_>) {
         creso_agents::delegation::start(&mut RunHost(cx), call);
     }
 
@@ -56,7 +59,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         launch_call_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         creso_agents::delegation::stop_run(
             &mut RunHost(cx),
@@ -67,17 +70,18 @@ impl AgentRegistry {
     }
 
     /// Remembers which delegation targets are ready, from a probe of their CLIs.
-    pub fn record_target_readiness(results: Vec<(ProbeKey, Option<String>)>, cx: &mut App) {
+    pub fn record_target_readiness(results: Vec<(ProbeKey, Option<String>)>, cx: &mut Cx<'_>) {
         creso_agents::delegation::record_readiness(&mut RunHost(cx), results);
     }
 
     /// The guidance for the system prompt of a new connection of a chat with the delegation
     /// tools, when `provider` has that channel and a target is usable.
-    pub(crate) fn launch_guidance(provider: ProviderId, cx: &App) -> Option<String> {
+    pub(crate) fn launch_guidance(provider: ProviderId, cx: &ReadCx<'_>) -> Option<String> {
         if !system_prompt_channel(provider) {
             return None;
         }
-        let settings = crate::host::config(cx)
+        let settings = cx
+            .config()
             .map(|config| &config.agent_delegation)
             .filter(|settings| settings.is_active())?;
         delegation_guidance(&Self::delegation_targets(settings, cx), settings)
@@ -85,7 +89,7 @@ impl AgentRegistry {
 
     /// Whether the user turned delegation on for chat `chat_id` of `project`.
     #[must_use]
-    pub fn chat_delegation_enabled(project: &Path, chat_id: &str, cx: &App) -> bool {
+    pub fn chat_delegation_enabled(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> bool {
         cx.try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
             .and_then(|runtime| runtime.session_by_chat_id(chat_id))
@@ -94,7 +98,7 @@ impl AgentRegistry {
 
     /// The provider of chat `chat_id` of `project`, when it is open.
     #[must_use]
-    pub fn chat_provider(project: &Path, chat_id: &str, cx: &App) -> Option<ProviderId> {
+    pub fn chat_provider(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> Option<ProviderId> {
         cx.try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
             .and_then(|runtime| runtime.session_by_chat_id(chat_id))
@@ -103,7 +107,12 @@ impl AgentRegistry {
 
     /// Turns delegation on or off for one chat. An idle connected chat is parked so its next
     /// message reconnects with (or without) the delegation tools.
-    pub fn set_chat_delegation(cwd: &Path, local_id: LocalSessionId, enabled: bool, cx: &mut App) {
+    pub fn set_chat_delegation(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        enabled: bool,
+        cx: &mut Cx<'_>,
+    ) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -133,15 +142,17 @@ impl AgentRegistry {
     pub(in crate::agent_registry) fn close_if_restart_due(
         canonical: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
-        let active = crate::host::config(cx).is_some_and(|c| c.agent_delegation.is_active());
+        let active = cx.config().is_some_and(|c| c.agent_delegation.is_active());
+        let now = cx.time();
         let chat_id = cx.update_global::<Self, _>(|reg, _| {
             let runtime = reg.workspaces.get(canonical)?;
             let chat_id = runtime
                 .session(local_id)
                 .filter(|session| {
-                    delegation_restart_due(session, active) || session.is_model_restart_due()
+                    delegation_restart_due(session, active, now)
+                        || session.is_model_restart_due(now)
                 })?
                 .chat_id
                 .clone();
@@ -152,17 +163,17 @@ impl AgentRegistry {
             Some(chat_id)
         });
         if let Some(chat_id) = chat_id {
-            crate::host::revoke_chat(canonical, &chat_id, cx);
+            cx.revoke_chat(canonical, &chat_id);
         }
     }
 }
 
 /// Whether connected chat `session` started with other delegation tools than it now wants
 /// (`active`: delegation is on in Settings) and can reconnect without losing anything.
-fn delegation_restart_due(session: &AgentSessionState, active: bool) -> bool {
+fn delegation_restart_due(session: &AgentSessionState, active: bool, now: SystemTime) -> bool {
     session.mcp.delegate_wanted != (active && session.delegation.enabled)
         && session.target.is_none()
-        && session.can_restart_before_prompt()
+        && session.can_restart_before_prompt(now)
 }
 
 #[cfg(test)]

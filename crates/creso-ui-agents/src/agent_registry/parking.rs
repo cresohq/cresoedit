@@ -3,23 +3,23 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::context::Cx;
 use creso_agents::LocalSessionId;
-use creso_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;
-use crate::agent_panel::AgentSessionState;
 
 impl AgentRegistry {
     /// Parks every idle connected CLI subprocess across all workspaces except `except`.
-    pub fn park_idle_subprocesses(except: Option<LocalSessionId>, cx: &mut App) {
+    pub fn park_idle_subprocesses(except: Option<LocalSessionId>, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
+        let now = cx.time();
         let parked: Vec<(PathBuf, String)> = cx.update_global::<Self, _>(|reg, _| {
             let mut to_park: Vec<(PathBuf, LocalSessionId)> = Vec::new();
             for (path, rt) in &reg.workspaces {
-                for local_id in rt.parkable_session_ids(except) {
+                for local_id in rt.parkable_session_ids(except, now) {
                     to_park.push((path.clone(), local_id));
                 }
             }
@@ -37,21 +37,22 @@ impl AgentRegistry {
             parked
         });
         for (path, chat_id) in parked {
-            crate::host::revoke_chat(&path, &chat_id, cx);
+            cx.revoke_chat(&path, &chat_id);
         }
     }
 
     /// Parks a single session if it is still idle and safely resumable.
-    pub fn park_session_if_auto_parkable(local_id: LocalSessionId, cx: &mut App) {
+    pub fn park_session_if_auto_parkable(local_id: LocalSessionId, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
+        let now = cx.time();
         let parked = cx.update_global::<Self, _>(|reg, _| {
             let path = reg.session_index.get(&local_id)?.clone();
             let rt = reg.workspaces.get_mut(&path)?;
             let can_park = rt
                 .session(local_id)
-                .is_some_and(AgentSessionState::can_auto_park_after_turn);
+                .is_some_and(|s| s.can_auto_park_after_turn(now));
             if !can_park {
                 return None;
             }
@@ -65,7 +66,7 @@ impl AgentRegistry {
         });
         if let Some((cwd, chat_id)) = parked {
             if let Some(chat_id) = chat_id {
-                crate::host::revoke_chat(&cwd, &chat_id, cx);
+                cx.revoke_chat(&cwd, &chat_id);
             }
             Self::notify_workspace_windows(&cwd, cx);
         }
@@ -76,10 +77,11 @@ impl AgentRegistry {
     pub(super) fn restart_before_queue(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
+        let now = cx.time();
         let due = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
-            s.model_restart.holds_queue = s.is_model_restart_due();
+            s.model_restart.holds_queue = s.is_model_restart_due(now);
             s.model_restart.holds_queue
         }) == Some(true);
         if due {

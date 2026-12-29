@@ -1,5 +1,6 @@
 use creso_agents::ProviderId;
 use creso_kit::{IntoElement, StatefulInteractiveElement};
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::{Chat, ChatContext, ChatRenderContext};
 use creso_ui_agents::agent_registry::SharedCliState;
@@ -27,7 +28,7 @@ impl Chat {
     /// Hides the toast until a CLI offers a newer version or another CLI becomes outdated.
     pub(crate) fn postpone_cli_updates(&self, cx: &mut ChatContext<'_>) {
         let outdated = self.outdated_updatable_clis(cx);
-        let offered = offered_versions(&outdated, cx.try_global::<SharedCliState>())
+        let offered = offered_versions(&outdated, cx.chat_state::<SharedCliState>())
             .map(|(provider, version)| OfferedCli::new(provider, version))
             .collect();
         CliUpdateLater::dismiss(offered, cx);
@@ -38,7 +39,7 @@ impl Chat {
     fn cli_update_toast_detail(outdated: &[ProviderId], cx: &ChatRenderContext<'_>) -> String {
         if let (Some(provider), 1) = (outdated.first(), outdated.len()) {
             let status = cx
-                .try_global::<SharedCliState>()
+                .chat_state::<SharedCliState>()
                 .and_then(|cli| cli.cli_statuses.get(provider));
             match (
                 status.and_then(|s| s.version.as_deref()),
@@ -67,7 +68,7 @@ impl Chat {
     pub fn render_cli_update_toast(&self, cx: &ChatRenderContext<'_>) -> Option<impl IntoElement> {
         if self.chat_window().cli_update_toast_dismissed
             || cx
-                .try_global::<SharedCliState>()
+                .chat_state::<SharedCliState>()
                 .is_some_and(SharedCliState::detecting)
         {
             return None;
@@ -76,7 +77,7 @@ impl Chat {
         if outdated.is_empty()
             || !CliUpdateLater::shows(
                 cx,
-                offered_versions(&outdated, cx.try_global::<SharedCliState>()),
+                offered_versions(&outdated, cx.chat_state::<SharedCliState>()),
             )
         {
             return None;

@@ -1,3 +1,4 @@
+use crate::context::Clock;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -119,7 +120,7 @@ fn reduce(chat: &mut AgentSessionState, event: AgentEvent) {
         event,
         ApprovalMode::Ask,
         None,
-        Instant::now(),
+        Clock::system(),
     );
 }
 
@@ -197,7 +198,7 @@ fn a_fresh_session_remembers_the_replaced_remote_session() {
     };
     let mut chat = session(ProviderId::Codex);
     chat.remote_session_id = Some(String::from("old-thread"));
-    chat.adopt_switched_account(2, &profile);
+    chat.adopt_switched_account(2, &profile, Instant::now());
     assert_eq!(chat.remote_session_id, None);
     assert_eq!(
         chat.previous_remote_session_id.as_deref(),

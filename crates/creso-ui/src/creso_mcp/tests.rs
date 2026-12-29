@@ -1,5 +1,5 @@
+use creso_ui_agents::context::Clock;
 use std::path::PathBuf;
-use std::time::Instant;
 
 use creso_agents::{
     AgentEvent, ApprovalMode, PermissionOption, PermissionOptionKind, PermissionRequest, ProviderId,
@@ -54,7 +54,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
             event(),
             ApprovalMode::Ask,
             None,
-            Instant::now()
+            Clock::system()
         ),
         Effect::WaitForApproval
     ));
@@ -73,9 +73,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
             Some(&mut session),
             event(),
             ApprovalMode::Ask,
-            None,
-            Instant::now()
-        ),
+            None, Clock::system()),
         Effect::Approve {
             request_id,
             option_id

@@ -125,8 +125,7 @@ impl WorkspaceAgentRuntime {
 
     /// True if any session's agent still runs background tasks or waits for a wake-up.
     #[must_use]
-    pub fn has_background_work(&self) -> bool {
-        let now = SystemTime::now();
+    pub fn has_background_work(&self, now: SystemTime) -> bool {
         self.sessions
             .iter()
             .any(|session| session.background.keeps_alive(now))
@@ -156,10 +155,10 @@ impl WorkspaceAgentRuntime {
     /// Planned messages count like other keep-alive work, so a project that only waits to send
     /// one stays on the phone until it has been sent or removed.
     #[must_use]
-    pub fn shows_without_window(&self) -> bool {
+    pub fn shows_without_window(&self, now: SystemTime) -> bool {
         self.pinned_for_remote
             || self.has_active_work()
-            || self.has_background_work()
+            || self.has_background_work(now)
             || self.has_usage_limit_continues()
             || self.has_scheduled_prompts()
     }
@@ -167,8 +166,8 @@ impl WorkspaceAgentRuntime {
     /// True if Remote Companion snapshots include this workspace: an open window always counts;
     /// otherwise its folder must still exist and something must keep it listed.
     #[must_use]
-    pub fn listed_in_companion(&self) -> bool {
-        self.is_window_open() || (self.root_dir_exists && self.shows_without_window())
+    pub fn listed_in_companion(&self, now: SystemTime) -> bool {
+        self.is_window_open() || (self.root_dir_exists && self.shows_without_window(now))
     }
 
     /// True if any session still has in-memory planned messages waiting for a wall-clock send.
@@ -191,14 +190,14 @@ impl WorkspaceAgentRuntime {
     /// True when this runtime can safely be dropped from memory without interrupting remote access
     /// or in-flight agent turns.
     #[must_use]
-    pub fn should_evict(&self) -> bool {
+    pub fn should_evict(&self, now: SystemTime) -> bool {
         !self.pinned_for_remote
             && self.attached_windows.is_empty()
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
             && !self.has_live_target()
-            && !self.has_background_work()
+            && !self.has_background_work(now)
             && !self.has_scheduled_prompts()
             && !self.has_usage_limit_continues()
     }
@@ -220,7 +219,7 @@ impl WorkspaceAgentRuntime {
 
     /// Counts the chats per status for the status bar badge.
     #[must_use]
-    pub fn status_counts(&self, profiles: &AgentProfilesConfig) -> StatusCounts {
+    pub fn status_counts(&self, profiles: &AgentProfilesConfig, now: SystemTime) -> StatusCounts {
         let mut counts = StatusCounts::default();
         for session in &self.sessions {
             if !session.ephemeral && !profiles.is_provider_enabled(session.provider) {
@@ -233,7 +232,7 @@ impl WorkspaceAgentRuntime {
                 AgentRunState::WaitingForApproval => {
                     counts.approvals = counts.approvals.saturating_add(1);
                 }
-                AgentRunState::Idle if session.has_background_work() => {
+                AgentRunState::Idle if session.has_background_work(now) => {
                     counts.background = counts.background.saturating_add(1);
                 }
                 AgentRunState::Idle | AgentRunState::Error => {}
@@ -474,10 +473,14 @@ impl WorkspaceAgentRuntime {
 
     /// Returns `local_id`s of every session whose subprocess can be parked right now.
     #[must_use]
-    pub fn parkable_session_ids(&self, except: Option<LocalSessionId>) -> Vec<LocalSessionId> {
+    pub fn parkable_session_ids(
+        &self,
+        except: Option<LocalSessionId>,
+        now: SystemTime,
+    ) -> Vec<LocalSessionId> {
         self.sessions
             .iter()
-            .filter(|session| except != Some(session.local_id) && session.can_park_subprocess())
+            .filter(|session| except != Some(session.local_id) && session.can_park_subprocess(now))
             .map(|session| session.local_id)
             .collect()
     }

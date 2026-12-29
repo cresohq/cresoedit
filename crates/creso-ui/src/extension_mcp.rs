@@ -24,6 +24,7 @@ use creso_extensions::addons::NativeExtension;
 use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
 use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues};
 use creso_kit::{App, BorrowAppContext as _, Global};
+use creso_ui_agents::editor::AppChats as _;
 
 use self::model::{
     Offered, PreparedServer, Secrets, enabled_servers, fingerprint_with_builtin, launches,
@@ -288,7 +289,7 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
 /// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
 pub(crate) fn mark_changed_sessions(cx: &mut App) {
     let builtin_active = crate::creso_mcp::is_active(cx);
-    let Some(registry) = cx.try_global::<AgentRegistry>() else {
+    let Some(registry) = cx.chat_state::<AgentRegistry>() else {
         return;
     };
     let changes: Vec<(PathBuf, Vec<(creso_agents::LocalSessionId, bool)>)> = registry
@@ -315,7 +316,7 @@ pub(crate) fn mark_changed_sessions(cx: &mut App) {
     if changes.is_empty() {
         return;
     }
-    cx.update_global::<AgentRegistry, _>(|registry, _| {
+    cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
         for (cwd, sessions) in &changes {
             let Some(runtime) = registry.workspaces.get_mut(cwd) else {
                 continue;
@@ -328,6 +329,6 @@ pub(crate) fn mark_changed_sessions(cx: &mut App) {
         }
     });
     for (cwd, _) in changes {
-        AgentRegistry::notify_workspace_windows(&cwd, cx);
+        AgentRegistry::notify_workspace_windows(&cwd, &mut cx.chats());
     }
 }

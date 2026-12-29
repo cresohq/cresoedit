@@ -1,8 +1,8 @@
 //! Transitions for work the agent does without a prompt of ours: background tasks, a scheduled
 //! wake-up, and the turns the agent starts on its own.
 
+use crate::context::Clock;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
 
 use creso_agents::{AgentRunState, AutonomousTurnCause, ChatMessageRole};
 
@@ -17,9 +17,12 @@ use crate::agent_panel::state::AgentSessionState;
 pub(super) fn apply_autonomous_turn(
     session: &mut AgentSessionState,
     cause: &AutonomousTurnCause,
-    now: Instant,
+    clock: Clock,
 ) -> Effect {
-    let wall_now = SystemTime::now();
+    let Clock {
+        now,
+        time: wall_now,
+    } = clock;
     session.background.turn_started(cause, wall_now);
     // Stopping now would cancel a prompt of the user's that still runs.
     let user_turn = session.autonomous_notice.is_none() && session.run_state.is_busy();

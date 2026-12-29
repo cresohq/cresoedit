@@ -66,6 +66,7 @@ fn a_claude_chat_lists_its_accounts_the_key_choice_and_other_providers()
         profiles: &profiles,
         cli_statuses: &cli,
         api_key_stored: Some(false),
+        now: std::time::SystemTime::now(),
     };
     let session = chat(ProviderId::Claude, Some(&work.id));
 
@@ -101,6 +102,7 @@ fn busy_chats_and_providers_without_accounts_offer_less() {
         profiles: &profiles,
         cli_statuses: &cli,
         api_key_stored: None,
+        now: std::time::SystemTime::now(),
     };
     let mut session = chat(ProviderId::Pi, None);
     session.run_state = AgentRunState::Working;
@@ -121,6 +123,7 @@ fn the_fingerprint_follows_account_key_and_busy_changes() {
             profiles: &profiles,
             cli_statuses: &cli,
             api_key_stored: stored,
+            now: std::time::SystemTime::now(),
         };
         let mut hasher = DefaultHasher::new();
         context.hash(&mut hasher);

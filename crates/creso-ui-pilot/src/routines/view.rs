@@ -15,6 +15,7 @@ use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
 use creso_pilot::routine::{Routine, new_routine_id};
 use creso_remote::routine_version;
+use creso_ui_agents::editor::AppChats as _;
 use jiff::tz::TimeZone;
 
 use super::RoutineProject;
@@ -96,7 +97,7 @@ impl RoutinesView {
             || default_provider(&self.project.read(cx).project, cx),
             |r| r.provider.clone(),
         );
-        ModelCatalog::ensure(provider.provider, cx);
+        ModelCatalog::ensure(provider.provider, &mut cx.chats());
         let Some(today) = local_date(unix_secs_signed(), &TimeZone::system()) else {
             tracing::warn!("routines: the system clock is outside the supported date range");
             return;

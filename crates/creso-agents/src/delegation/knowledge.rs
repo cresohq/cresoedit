@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use creso_core::clock::unix_secs;
+use creso_core::clock::unix_seconds;
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 use tracing::info;
@@ -186,9 +186,12 @@ pub fn record_readiness<H: DelegationHost>(host: &mut H, results: Vec<(ProbeKey,
     }
 }
 
-/// Why targets cannot run at `at`, as far as `known` tells without probing.
+/// Why targets cannot run now, as far as `known` tells without probing.
 #[must_use]
-pub fn target_problems(known: Option<&DelegationKnowledge>, at: Instant) -> TargetProblems {
+pub fn target_problems(
+    known: Option<&DelegationKnowledge>,
+    (at, time): (Instant, SystemTime),
+) -> TargetProblems {
     TargetProblems {
         limits: known.map_or_else(AccountLimits::default, |known| known.limits.clone()),
         probes: known.map_or_else(BTreeMap::new, |known| {
@@ -199,7 +202,7 @@ pub fn target_problems(known: Option<&DelegationKnowledge>, at: Instant) -> Targ
                 .map(|(key, (problem, _))| (key.clone(), problem.clone()))
                 .collect()
         }),
-        now: unix_secs(),
+        now: unix_seconds(time),
         tz: TimeZone::system(),
     }
 }
@@ -217,7 +220,7 @@ pub fn note_usage_limit<H: DelegationHost>(
     let Some(session) = host.session(project, local_id) else {
         return;
     };
-    let Some(limit) = session_limit(session, error, &ZonedDateTime::now()) else {
+    let Some(limit) = session_limit(session, error, &crate::local_time(host.time())) else {
         return;
     };
     let Some(account) = host
@@ -227,10 +230,9 @@ pub fn note_usage_limit<H: DelegationHost>(
         return;
     };
     let until = limit.until();
+    let now = unix_seconds(host.time());
     info!(provider = %account.provider, until, "Account in its usage limit");
-    host.knowledge_mut()
-        .limits
-        .record(account, until, unix_secs());
+    host.knowledge_mut().limits.record(account, until, now);
 }
 
 #[cfg(test)]

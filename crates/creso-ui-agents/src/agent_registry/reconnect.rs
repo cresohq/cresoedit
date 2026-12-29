@@ -1,14 +1,12 @@
 //! Attaching a dormant chat to a new CLI subprocess (see `ensure_session_connected`).
 
 use std::path::Path;
-use std::time::Instant;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{
     AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, ChatProfile,
     ChatStartOptions, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
 };
-use creso_kit::{App, BorrowAppContext};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use super::AgentRegistry;
 
@@ -35,14 +33,14 @@ pub(super) fn missing_profile_notice(
 
 /// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
 /// provider's active profile. Returns whether any chat changed.
-pub(super) fn leave_vanished_server_profiles(chats: &mut [StoredChat], cx: &App) -> bool {
-    let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
+pub(super) fn leave_vanished_server_profiles(chats: &mut [StoredChat], cx: &ReadCx<'_>) -> bool {
+    let Some(profiles) = cx.profiles() else {
         return false;
     };
     // Every chat has to be checked, so this does not stop at the first one that moved.
     let mut changed = false;
     for chat in chats {
-        changed |= profiles.config.leave_vanished_server_profile(chat);
+        changed |= profiles.leave_vanished_server_profile(chat);
     }
     changed
 }
@@ -77,12 +75,9 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         use_api_key: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<bool, String> {
-        let Some(profiles) = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|p| p.config.clone())
-        else {
+        let Some(profiles) = cx.profiles().cloned() else {
             return Err(String::from(tr!(
                 "agents.shared.agent_profiles_unavailable"
             )));
@@ -145,7 +140,7 @@ impl AgentRegistry {
             return Ok(false);
         };
         if reconnected {
-            crate::host::revoke_chat(&canonical, &chat_id, cx);
+            cx.revoke_chat(&canonical, &chat_id);
         }
         Self::notify_workspace_windows(&canonical, cx);
         Ok(true)
@@ -157,7 +152,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         profiles: &AgentProfilesConfig,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         cx.update_global::<Self, _>(|reg, cx| {
             let moved = reg
@@ -175,7 +170,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         message: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         cx.update_global::<Self, _>(|reg, _| {
             if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
@@ -194,7 +189,7 @@ impl AgentRegistry {
         provider: ProviderId,
         profile: Option<&AccountProfile>,
         (spec, mcp): (SessionLaunchSpec, crate::host::SessionMcp),
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> LocalSessionId {
         let new_id = cx.update_global::<Self, _>(|reg, cx| match reg.hub.spawn_session(spec) {
             Ok(live_id) => {
@@ -206,7 +201,7 @@ impl AgentRegistry {
                     s.set_mcp(mcp);
                     s.hub_connected = true;
                     s.run_state = AgentRunState::Connecting;
-                    s.turn_started_at = Some(Instant::now());
+                    s.turn_started_at = Some(cx.now());
                     s.last_error = None;
                 }
                 reg.session_index.remove(&local_id);
@@ -228,7 +223,7 @@ impl AgentRegistry {
                     s.run_state = AgentRunState::Error;
                 }
                 if let Some(chat_id) = failed_chat_id {
-                    crate::host::revoke_chat(canonical_cwd, &chat_id, cx);
+                    cx.revoke_chat(canonical_cwd, &chat_id);
                 }
                 local_id
             }

@@ -79,6 +79,7 @@ fn a_mark_changes_the_companion_fingerprint() {
             profiles: &profiles,
             cli_statuses: &cli_statuses,
             api_key_stored: None,
+            now: std::time::SystemTime::now(),
         };
         let mut hasher = DefaultHasher::new();
         hash_workspace_remote_state(runtime, context, None, &mut hasher);

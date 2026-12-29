@@ -3,7 +3,8 @@ use std::time::{Duration, SystemTime};
 
 use creso_agents::{AgentRunState, ProviderId, ScheduledWakeup, WAKEUP_GRACE, WakeupChange};
 use creso_core::keep_awake::KeepAwakeMode;
-use creso_kit::{App, BorrowAppContext, TestAppContext};
+use creso_kit::{App, TestAppContext};
+use creso_ui_agents::editor::AppChats as _;
 
 use super::KeepAwake;
 use crate::agent_registry::AgentRegistry;
@@ -11,7 +12,7 @@ use creso_ui_agents::agent_panel::state::AgentSessionState;
 
 fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
     cx.update(|cx| {
-        AgentRegistry::init(&[], cx);
+        AgentRegistry::init(&[], &mut cx.chats());
         KeepAwake::init(mode, cx);
     });
 }
@@ -38,7 +39,7 @@ fn set_chat(cx: &mut App, edit: impl FnOnce(&mut AgentSessionState)) {
     );
     chat.run_state = AgentRunState::Idle;
     edit(&mut chat);
-    cx.update_global::<AgentRegistry, _>(|registry, _| {
+    cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
         registry.ensure_workspace_mut(&cwd, false).sessions = vec![chat];
     });
 }

@@ -3,14 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::delegation::{self as runs, DelegationHost as _};
 use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
     SteerOutcome,
 };
-use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use super::delegation::RunHost;
@@ -20,8 +20,7 @@ use super::queue_policy::{QueueAction, queue_action};
 use super::turn_activity::{TurnActivity, edit_claim};
 use crate::agent_panel::state::handoff_files::HandoffFiles;
 use crate::agent_panel::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
-use crate::host::{AgentHost, QueueEdit};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use crate::host::QueueEdit;
 
 /// Short grace window after `TurnCompleted` before auto-parking an idle CLI subprocess.
 ///
@@ -50,14 +49,12 @@ fn queue_desktop_update(
 impl AgentRegistry {
     /// Applies a drained batch of hub events on the UI thread, coalescing desktop window
     /// notifications per workspace so streaming bursts never flood `cx.defer` or starve frames.
-    pub(super) fn apply_agent_event_batch(events: Vec<AgentEvent>, cx: &mut App) {
+    pub(super) fn apply_agent_event_batch(events: Vec<AgentEvent>, cx: &mut Cx<'_>) {
         if events.is_empty() || !cx.has_global::<Self>() {
             return;
         }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
-        let now = Instant::now();
+        let profiles = cx.profiles().cloned().unwrap_or_default();
+        let clock = cx.clock();
         let mut pending_notifications: BTreeMap<PathBuf, DesktopUpdateBatch> = BTreeMap::new();
 
         for event in events {
@@ -77,7 +74,7 @@ impl AgentRegistry {
                 .contains_key(&local_id)
             {
                 let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-                match Self::handle_archive_event(&canonical_cwd, local_id, event, mode, now, cx) {
+                match Self::handle_archive_event(&canonical_cwd, local_id, event, mode, clock, cx) {
                     Some(event) => event,
                     None => continue,
                 }
@@ -108,9 +105,9 @@ impl AgentRegistry {
                     event,
                     mode,
                     Some(canonical_cwd.as_path()),
-                    now,
+                    clock,
                 );
-                let history = TurnActivity::after_event(session.as_deref(), was_busy, claim);
+                let history = TurnActivity::after_event(session.as_deref(), was_busy, claim, clock);
                 if commands_reported && let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) {
                     runtime.remember_commands(local_id);
                 }
@@ -121,10 +118,8 @@ impl AgentRegistry {
                 };
                 (effect, history, synced_cwds)
             });
-            if let Some(history) = history
-                && let Some(host) = AgentHost::get(cx)
-            {
-                (host.record_turn_activity)(history, &canonical_cwd, cx);
+            if let Some(history) = history {
+                cx.record_turn_activity(history, &canonical_cwd);
             }
 
             let update = match &effect {
@@ -159,7 +154,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         effect: Effect,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         match effect {
             Effect::None => {
@@ -184,18 +179,7 @@ impl AgentRegistry {
                 });
                 Self::dispatch_next_queued_prompt(canonical_cwd, local_id, cx);
             }
-            Effect::TitleChanged => {
-                let should_park_now = cx.update_global::<Self, _>(|reg, cx| {
-                    reg.persist_live_session_inner(canonical_cwd, local_id, cx);
-                    reg.workspaces
-                        .get(canonical_cwd)
-                        .and_then(|rt| rt.session(local_id))
-                        .is_some_and(|s| !s.messages.is_empty() && s.can_auto_park_after_turn())
-                });
-                if should_park_now {
-                    Self::park_session_if_auto_parkable(local_id, cx);
-                }
-            }
+            Effect::TitleChanged => Self::handle_title_changed(canonical_cwd, local_id, cx),
             Effect::WaitForApproval => {
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
@@ -264,11 +248,25 @@ impl AgentRegistry {
         }
     }
 
+    fn handle_title_changed(canonical_cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
+        let now = cx.time();
+        let should_park_now = cx.update_global::<Self, _>(|reg, cx| {
+            reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+            reg.workspaces
+                .get(canonical_cwd)
+                .and_then(|rt| rt.session(local_id))
+                .is_some_and(|s| !s.messages.is_empty() && s.can_auto_park_after_turn(now))
+        });
+        if should_park_now {
+            Self::park_session_if_auto_parkable(local_id, cx);
+        }
+    }
+
     fn handle_session_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         message: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         runs::note_usage_limit(&mut RunHost(cx), canonical_cwd, local_id, Some(&message));
         // A failed turn waits on no subagent; a failed subagent ends its run below.
@@ -290,7 +288,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         requeued: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(canonical_cwd, local_id, cx);
@@ -301,7 +299,7 @@ impl AgentRegistry {
         }
     }
 
-    fn sync_account_hint(canonical_cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+    fn sync_account_hint(canonical_cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
         let hint_update = cx
             .global::<Self>()
             .workspaces
@@ -313,21 +311,18 @@ impl AgentRegistry {
                     .map(|pid| (s, pid, s.account_label.clone()))
             });
         if let Some((session, profile_id, account_label)) = hint_update
-            && let Some(shared) = cx.try_global::<SharedAgentProfiles>()
+            && let Some(shared) = cx.profiles()
             // A chat on its own "Use API key" choice signs in differently from its profile.
             && !shared
-                .config
                 .profile_by_id(&profile_id)
                 .is_some_and(|profile| session.overrides_api_key(profile))
         {
             let provider = session.provider;
             let codex_usage =
                 (provider == creso_agents::ProviderId::Codex).then(|| session.usage.clone());
-            let mut updated = shared.config.clone();
+            let mut updated = shared.clone();
             updated.update_account_hint(provider, Some(&profile_id), account_label);
-            cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-                shared.persist(updated);
-            });
+            cx.save_profiles(updated);
             if let Some(usage) = codex_usage {
                 crate::account_usage::AccountUsageStore::record_codex(&profile_id, usage, cx);
             }
@@ -339,7 +334,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         stop_reason: Option<&str>,
         outcome: TurnOutcome,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
         if !cancelled {
@@ -382,7 +377,7 @@ impl AgentRegistry {
         Self::schedule_auto_park(local_id, canonical_cwd.to_path_buf(), cx);
     }
 
-    fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &App) {
+    fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &ReadCx<'_>) {
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(AUTO_PARK_AFTER_TURN_DELAY)
@@ -399,7 +394,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         outcome: TurnOutcome,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if outcome == TurnOutcome::WaitingForPlan {
             return;
@@ -439,7 +434,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         failure: EphemeralFailure,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if runs::fail_child(
             &mut RunHost(cx),
@@ -468,18 +463,16 @@ impl AgentRegistry {
         owner_window_id: u64,
         local_id: LocalSessionId,
         result: EphemeralResult,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
-        if let Some(host) = AgentHost::get(cx) {
-            (host.ephemeral_result)(owner_window_id, local_id, result, cx);
-        }
+        cx.ephemeral_result(owner_window_id, local_id, result);
     }
 
     pub fn continue_prompt_queue(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         stop_reason: Option<&str>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if !cx.has_global::<Self>() {
             return;
@@ -510,7 +503,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         prompt_id: u64,
         allow_plan_rejection: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), AgentError> {
         let local_id = Self::ensure_session_connected(cwd, local_id, cx);
         let Some(has_plan) = Self::with_session_mut(cwd, local_id, false, cx, |session| {
@@ -573,7 +566,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         prompt_id: u64,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), AgentError> {
         let Some(prompt) = Self::with_session_mut(cwd, local_id, true, cx, |s| {
             if let Some(t) = &s.target {
@@ -605,7 +598,7 @@ impl AgentRegistry {
     pub fn dispatch_next_queued_prompt(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if !cx.has_global::<Self>() {
             return;
@@ -661,7 +654,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         chat_id: &str,
         item_id: u64,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         Self::window_editing_queue_item(canonical_cwd, chat_id, item_id, true, cx)
     }
@@ -673,17 +666,14 @@ impl AgentRegistry {
         chat_id: &str,
         item_id: u64,
         resume_queue: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
-        AgentHost::get(cx).is_some_and(|host| {
-            (host.update_queue_edit)(
-                canonical_cwd,
-                chat_id,
-                item_id,
-                QueueEdit::Check { resume_queue },
-                cx,
-            )
-        })
+        cx.queue_edit(
+            canonical_cwd,
+            chat_id,
+            item_id,
+            QueueEdit::Check { resume_queue },
+        )
     }
 }
 

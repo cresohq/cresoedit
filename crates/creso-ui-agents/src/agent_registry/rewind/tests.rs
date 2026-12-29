@@ -4,11 +4,12 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AgentRunState, ChatMessageRole, LocalSessionId, ProviderId};
-use creso_kit::{App, BorrowAppContext, TestAppContext};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::normalize_workspace_path;
+use crate::context::ReadCx;
+use crate::testing::TestHost;
 
 /// The same id in both projects proves the lookup goes by project, not by id alone.
 const CHAT: LocalSessionId = 7;
@@ -36,7 +37,7 @@ fn rewinding_chat(cwd: &Path) -> AgentSessionState {
 /// Two projects with one rewinding chat each and no window attached: the window that started
 /// the rewind closed or switched to another project.
 fn detached_projects(
-    cx: &TestAppContext,
+    cx: &TestHost,
 ) -> Result<(tempfile::TempDir, PathBuf, PathBuf), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;
     std::fs::create_dir_all(temp.path().join("first"))?;
@@ -56,7 +57,7 @@ fn detached_projects(
     Ok((temp, first, second))
 }
 
-fn chat(cwd: &Path, app: &App) -> Option<(bool, Vec<String>, Option<String>)> {
+fn chat(cwd: &Path, app: &ReadCx<'_>) -> Option<(bool, Vec<String>, Option<String>)> {
     let chat = app
         .global::<AgentRegistry>()
         .workspace(cwd)?
@@ -72,7 +73,7 @@ fn texts(list: &[&str]) -> Vec<String> {
 #[test]
 fn cancelled_or_failed_rewind_unlocks_the_chat_after_its_window_left() -> Result<(), Box<dyn Error>>
 {
-    let cx = TestAppContext::single();
+    let cx = TestHost::new();
     let (_temp, first, second) = detached_projects(&cx)?;
     cx.update(|app| {
         assert_eq!(
@@ -91,7 +92,7 @@ fn cancelled_or_failed_rewind_unlocks_the_chat_after_its_window_left() -> Result
 
 #[test]
 fn successful_rewind_trims_only_the_chat_in_its_own_project() -> Result<(), Box<dyn Error>> {
-    let cx = TestAppContext::single();
+    let cx = TestHost::new();
     let (_temp, first, second) = detached_projects(&cx)?;
     cx.update(|app| {
         assert_eq!(
@@ -107,7 +108,7 @@ fn successful_rewind_trims_only_the_chat_in_its_own_project() -> Result<(), Box<
 
 #[test]
 fn finished_rewind_lets_a_project_without_windows_unload() -> Result<(), Box<dyn Error>> {
-    let cx = TestAppContext::single();
+    let cx = TestHost::new();
     let (_temp, first, _second) = detached_projects(&cx)?;
     cx.update(|app| {
         AgentRegistry::evict_if_unused(&first, app);
@@ -122,7 +123,7 @@ fn finished_rewind_lets_a_project_without_windows_unload() -> Result<(), Box<dyn
 
 #[test]
 fn unsent_replacement_prompt_stays_in_the_chat() -> Result<(), Box<dyn Error>> {
-    let cx = TestAppContext::single();
+    let cx = TestHost::new();
     let (_temp, first, second) = detached_projects(&cx)?;
     cx.update(|app| {
         AgentRegistry::finish_rewind(&first, CHAT, Some(2), app);

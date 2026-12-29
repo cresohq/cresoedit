@@ -7,10 +7,9 @@
 
 use std::time::SystemTime;
 
+use crate::context::Cx;
 use creso_agents::delegation::clear_known_limit;
 use creso_agents::{AgentProfilesConfig, ChatProfile, ProviderId, ResetTimeSource};
-use creso_kit::{App, BorrowAppContext, Global};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::info;
 
 use super::super::AgentRegistry;
@@ -26,46 +25,27 @@ pub struct LimitResetAccount {
     pub profile_id: String,
 }
 
-/// Called after an account's usage limit was lifted, with how it was lifted.
-pub type LimitResetHook = fn(&LimitResetAccount, LimitLift, &mut App);
-
-/// Hooks told about lifted limits (Creso Pilot registers one).
-#[derive(Default)]
-struct LimitResetHooks(Vec<LimitResetHook>);
-
-impl Global for LimitResetHooks {}
-
 impl AgentRegistry {
-    /// Registers `hook`, called after any account's usage limit was lifted.
-    pub fn on_account_limit_reset(hook: LimitResetHook, cx: &mut App) {
-        if !cx.has_global::<LimitResetHooks>() {
-            cx.set_global(LimitResetHooks::default());
-        }
-        cx.update_global::<LimitResetHooks, _>(|hooks, _| {
-            if !hooks.0.contains(&hook) {
-                hooks.0.push(hook);
-            }
-        });
-    }
-
     /// `account`'s usage limit is free again: every chat on it that waits for the limit sends
     /// `continue` now, and the hooks retry what waits for it.
-    pub fn account_limit_reset(account: &LimitResetAccount, cx: &mut App) {
+    pub fn account_limit_reset(account: &LimitResetAccount, cx: &mut Cx<'_>) {
         Self::lift_account_limit(account, LimitLift::Redeemed, cx);
     }
 
     /// Lets what waits on `account` continue; see [`LimitLift`] for which chats.
-    pub(super) fn lift_account_limit(account: &LimitResetAccount, lift: LimitLift, cx: &mut App) {
+    pub(super) fn lift_account_limit(
+        account: &LimitResetAccount,
+        lift: LimitLift,
+        cx: &mut Cx<'_>,
+    ) {
         clear_known_limit(
             &mut RunHost(cx),
             account.provider,
             Some(&account.profile_id),
         );
         if cx.has_global::<Self>() {
-            let profiles = cx
-                .try_global::<SharedAgentProfiles>()
-                .map_or_default(|shared| shared.config.clone());
-            let now = SystemTime::now();
+            let profiles = cx.profiles().cloned().unwrap_or_default();
+            let now = cx.time();
             let released = cx.update_global::<Self, _>(|reg, _| {
                 let sessions = reg
                     .workspaces
@@ -83,12 +63,7 @@ impl AgentRegistry {
                 Self::reschedule_usage_limit_timer(cx);
             }
         }
-        let hooks = cx
-            .try_global::<LimitResetHooks>()
-            .map_or_else(Vec::new, |hooks| hooks.0.clone());
-        for hook in hooks {
-            hook(account, lift, cx);
-        }
+        cx.limit_lifted(account, lift);
     }
 }
 

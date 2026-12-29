@@ -6,6 +6,7 @@ use creso_kit::App;
 use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
 use creso_ui_agents::agent_panel::account_menu::ApiKeyMenu;
 pub(crate) use creso_ui_agents::agent_panel::account_menu::StoredApiKeyStatus;
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::ChatHandle;
 
@@ -26,7 +27,7 @@ pub(super) fn add_menu_items(
     workspace: &ChatHandle,
     cx: &App,
 ) -> PopupMenu {
-    let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(cx));
+    let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(&cx.chats_ref()));
     for (label, use_api_key, enabled) in [
         (tr!("agents.api_key_choice.account_sign_in"), false, true),
         (model.key_label, true, model.key_enabled),
@@ -49,7 +50,7 @@ pub(super) fn add_menu_items(
 /// Keeps the cache in step with the settings form, which reads and writes the key itself.
 pub(super) fn record_settings_result(result: &Result<bool, AgentError>, cx: &mut App) {
     if let Ok(stored) = result {
-        StoredApiKeyStatus::record(*stored, cx);
+        StoredApiKeyStatus::record(*stored, &mut cx.chats());
     }
 }
 

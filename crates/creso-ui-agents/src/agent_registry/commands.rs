@@ -5,15 +5,14 @@
 //! identically with or without an open window. Subprocess parking lives in `parking.rs`.
 
 use std::path::Path;
-use std::time::Instant;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
     clamp_chat_title, format_history_handoff,
 };
-use creso_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;
@@ -23,9 +22,7 @@ use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
-use crate::host::agent_launch_env;
 use crate::model_catalog::ModelCatalog;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 mod handoff_files;
 mod turn_control;
@@ -74,15 +71,14 @@ impl AgentRegistry {
         start: ChatStart,
         initial_prompt: Option<&str>,
         reuse_title: Option<String>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<CreatedChat, String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
             return Err(String::from(tr!(
                 "agents.shared.agent_registry_unavailable"
             )));
-        }
+        };
         SharedCliState::ensure_detected(cx);
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
             return Err(tr!(
                 "agents.shared.is_disabled_enable_it_in_settings",
@@ -117,11 +113,12 @@ impl AgentRegistry {
         if let Some((_, t)) = &start.target {
             spec.cwd = t.location()?.to_path_buf();
         }
-        spec.extra_env = agent_launch_env(cx, &canonical_cwd, &[]);
+        spec.extra_env = cx.launch_environment(&canonical_cwd, &[]);
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
         let mcp =
             Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);
 
+        let now = cx.now();
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
                 .hub
@@ -141,6 +138,7 @@ impl AgentRegistry {
             if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
             }
+            state.turn_started_at = Some(now);
             state.target = target;
             state.set_mcp(mcp);
             runtime.sessions.push(state);
@@ -151,7 +149,7 @@ impl AgentRegistry {
             })
         });
         if created.is_err() {
-            crate::host::revoke_chat(&canonical_cwd, &chat_id, cx);
+            cx.revoke_chat(&canonical_cwd, &chat_id);
         }
         let created = created?;
 
@@ -170,7 +168,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         provider: ProviderId,
         target: Option<(String, super::targets::Target)>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> (String, Option<super::targets::Target>) {
         if let Some((id, target)) = target {
             return (id, Some(target));
@@ -186,7 +184,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         profiles: &creso_agents::AgentProfilesConfig,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Option<DormantConnectInfo> {
         let s = cx
             .global::<Self>()
@@ -200,7 +198,7 @@ impl AgentRegistry {
             Some(t) => (t.location().ok()?.to_path_buf(), None),
             None => (
                 s.cwd.clone(),
-                crate::host::chat_cwd_restore(canonical_cwd, &s.cwd, &s.title, cx),
+                cx.restore_cwd(canonical_cwd, &s.cwd, &s.title),
             ),
         };
         Some(DormantConnectInfo {
@@ -224,7 +222,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         chat_id: &str,
         targeted: bool,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> crate::host::SessionMcp {
         if targeted {
             return crate::host::SessionMcp::default();
@@ -237,9 +235,9 @@ impl AgentRegistry {
     pub fn ensure_session_connected(
         cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> LocalSessionId {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        if !cx.has_global::<Self>() {
             return local_id;
         }
         Self::park_idle_subprocesses(Some(local_id), cx);
@@ -247,7 +245,9 @@ impl AgentRegistry {
 
         let canonical_cwd = normalize_workspace_path(cwd);
         Self::close_if_restart_due(&canonical_cwd, local_id, cx);
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
+        let Some(profiles) = cx.profiles().cloned() else {
+            return local_id;
+        };
         Self::leave_vanished_server_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
             return local_id;
@@ -313,7 +313,7 @@ impl AgentRegistry {
             codex_network_access: full_auto || profiles.codex_network_access,
             oneshot_text: false,
             access: creso_agents::SessionAccess::for_chat(full_auto),
-            extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
+            extra_env: cx.launch_environment(&canonical_cwd, &extra_env),
             restore_cwd,
             mcp_servers: Vec::new(),
             system_instructions: None,
@@ -338,13 +338,14 @@ impl AgentRegistry {
         attachments: &[ContextAttachment],
         changed_files: &[HandoffFileChange],
         author: ChatMessageRole,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
         let note = creso_agents::delegation::next_note(&RunHost(cx), &canonical_cwd, local_id);
+        let now = cx.now();
         let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
             let s = reg
                 .workspaces
@@ -395,7 +396,7 @@ impl AgentRegistry {
             s.background.forget_cancelled_note();
             s.push_message(author, prompt.to_owned(), attachments.to_vec(), false);
             s.run_state = AgentRunState::Working;
-            s.turn_started_at = Some(Instant::now());
+            s.turn_started_at = Some(now);
             s.last_turn_duration = None;
             s.text_needs_break = false;
             s.last_error = None;
@@ -424,7 +425,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         accepted: bool,
         reason: Option<String>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
         if !cx.has_global::<Self>() {
             return Ok(());
@@ -458,7 +459,7 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))
-                .is_some_and(|s| s.finish_plan_review(&request_id, decision, Instant::now()));
+                .is_some_and(|s| s.finish_plan_review(&request_id, decision, cx.now()));
             let send_res = reg.hub.respond_plan(local_id, request_id, accepted, reason);
             if accepted {
                 let has_mode = reg
@@ -499,7 +500,7 @@ impl AgentRegistry {
     pub(super) fn dispatch_plan_continue_if_needed(
         cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
@@ -526,7 +527,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         option_id: String,
         value: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
         if !cx.has_global::<Self>() {
             return Ok(());
@@ -595,10 +596,8 @@ impl AgentRegistry {
         // agent right here would fail the change it is still applying.
         if is_model
             && provider.is_some_and(|provider| {
-                cx.try_global::<SharedAgentProfiles>().is_some_and(|p| {
-                    p.config
-                        .model_change_needs_restart(provider, profile_id.as_deref())
-                })
+                cx.profiles()
+                    .is_some_and(|p| p.model_change_needs_restart(provider, profile_id.as_deref()))
             })
         {
             Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
@@ -614,7 +613,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         raw_title: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;

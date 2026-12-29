@@ -43,7 +43,9 @@ use crate::chat_column::in_column;
 use crate::selectable_markdown::selectable_markdown_view;
 use crate::session_tab::session_status_color;
 use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
+
+use crate::labels::format_elapsed;
 
 use creso_agents::{AgentRunState, ProviderId, is_workspace_trust_error};
 use creso_kit::component::{
@@ -179,8 +181,12 @@ impl AgentPanelView {
         let usage_limit_label = session.state.usage_limit_continue.as_ref().map(|pending| {
             usage_limit::usage_limit_status_label(pending, &jiff::ZonedDateTime::now())
         });
-        let base_state_label = usage_limit_label.unwrap_or_else(|| {
-            match (session.state.run_state, session.state.elapsed_label()) {
+        let elapsed = session
+            .state
+            .turn_duration(Instant::now())
+            .map(format_elapsed);
+        let base_state_label =
+            usage_limit_label.unwrap_or_else(|| match (session.state.run_state, elapsed) {
                 (AgentRunState::Idle, _) if let Some(label) = background_label => label,
                 (AgentRunState::Working, Some(elapsed)) => {
                     tr!("agents.conversation.working_2", elapsed)
@@ -199,8 +205,7 @@ impl AgentPanelView {
                     String::from(tr!("agents.conversation.approval_needed"))
                 }
                 (AgentRunState::Error, _) => String::from(tr!("agents.shared.error")),
-            }
-        });
+            });
         let state_label = if queued_count == 0 {
             base_state_label
         } else {

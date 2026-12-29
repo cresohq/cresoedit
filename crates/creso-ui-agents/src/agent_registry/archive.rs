@@ -1,14 +1,13 @@
 //! Background archive reads and CLI reconnects shared by desktop and Remote Companion.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
+use crate::context::{Clock, Cx};
 use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
     SessionLaunchSpec, StoredChat,
 };
 use creso_core::clock::unix_millis;
-use creso_kit::{App, BorrowAppContext};
 
 use super::archive_restore::{
     CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,
@@ -18,9 +17,8 @@ use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
-type RestoreCallback = Box<dyn FnOnce(Result<String, String>, &mut App)>;
+type RestoreCallback = Box<dyn FnOnce(Result<String, String>, &mut Cx<'_>)>;
 
 /// How an archived chat comes back.
 enum ArchiveReturn {
@@ -41,14 +39,22 @@ impl AgentRegistry {
     /// Archives an active chat session, closes its subprocess, and persists the store.
     ///
     /// Returns the archived chat title if non-empty history was archived.
-    pub fn archive_session(cwd: &Path, local_id: LocalSessionId, cx: &mut App) -> Option<String> {
+    pub fn archive_session(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut Cx<'_>,
+    ) -> Option<String> {
         Self::archive_sessions(cwd, &[local_id], cx).pop()
     }
 
     /// Archives several chats: stores every one with messages, persists the store once, and
     /// closes their sessions. Rewinding chats are skipped; nothing happens until the store has
     /// loaded. Returns the titles of the chats that went into the archive.
-    pub fn archive_sessions(cwd: &Path, local_ids: &[LocalSessionId], cx: &mut App) -> Vec<String> {
+    pub fn archive_sessions(
+        cwd: &Path,
+        local_ids: &[LocalSessionId],
+        cx: &mut Cx<'_>,
+    ) -> Vec<String> {
         if !cx.has_global::<Self>() || local_ids.is_empty() {
             return Vec::new();
         }
@@ -88,7 +94,7 @@ impl AgentRegistry {
                 }
             }
             for chat_id in archived_chat_ids {
-                crate::host::revoke_chat(&canonical_cwd, &chat_id, cx);
+                cx.revoke_chat(&canonical_cwd, &chat_id);
             }
             if !titles.is_empty() {
                 let snapshot = rt.chat_store.take_persist_snapshot();
@@ -116,14 +122,11 @@ impl AgentRegistry {
     pub fn restore_archived_chat(
         cwd: &Path,
         chat_id: &str,
-        cx: &mut App,
-        done: impl FnOnce(Result<String, String>, &mut App) + 'static,
+        cx: &mut Cx<'_>,
+        done: impl FnOnce(Result<String, String>, &mut Cx<'_>) + 'static,
     ) {
         let cwd = normalize_workspace_path(cwd);
-        let Some(profiles) = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|p| p.config.clone())
-        else {
+        let Some(profiles) = cx.profiles().cloned() else {
             done(
                 Err(String::from(tr!(
                     "agents.shared.agent_registry_unavailable"
@@ -206,11 +209,11 @@ impl AgentRegistry {
         cwd: &Path,
         entry: &ArchivedChat,
         mut stored: StoredChat,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<ArchiveReturn, String> {
         let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map(|profiles| profiles.config.clone())
+            .profiles()
+            .cloned()
             .ok_or_else(|| String::from(tr!("agents.shared.agent_profiles_unavailable")))?;
         if !cx
             .try_global::<Self>()
@@ -267,7 +270,7 @@ impl AgentRegistry {
             oneshot_text: false,
             access: creso_agents::SessionAccess::Interactive,
             extra_env: Vec::new(),
-            restore_cwd: crate::host::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
+            restore_cwd: cx.restore_cwd(cwd, &stored.cwd, &stored.title),
             mcp_servers: Vec::new(),
             system_instructions: None,
         };
@@ -275,7 +278,7 @@ impl AgentRegistry {
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {
-                crate::host::revoke_chat(cwd, &stored.id, cx);
+                cx.revoke_chat(cwd, &stored.id);
                 tr!("agents.archive.failed_to_resume_archived_chat", err)
             })?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
@@ -289,7 +292,7 @@ impl AgentRegistry {
         entry: &ArchivedChat,
         mut session: AgentSessionState,
         done: RestoreCallback,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         // A restored chat counts as opened when it joins the list, so the sidebar lists it first.
         session.opened_at_ms = unix_millis();
@@ -328,15 +331,21 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         event: AgentEvent,
         mode: ApprovalMode,
-        now: Instant,
-        cx: &mut App,
+        clock: Clock,
+        cx: &mut Cx<'_>,
     ) -> Option<AgentEvent> {
         if matches!(event, AgentEvent::Connected { .. }) {
             return Self::finish_archive_connection(cwd, local_id, None, cx).then_some(event);
         }
         let step = cx.update_global::<Self, _>(|reg, _| {
             let connection = reg.archive_connections.get_mut(&local_id)?;
-            Some(step_restore(&mut connection.session, event, mode, cwd, now))
+            Some(step_restore(
+                &mut connection.session,
+                event,
+                mode,
+                cwd,
+                clock,
+            ))
         })?;
         match step {
             RestoreStep::Loading {
@@ -369,7 +378,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         failure: Option<String>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let finished = cx.update_global::<Self, _>(|reg, _| {
             let ArchiveConnection {
@@ -458,15 +467,14 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         accepted: bool,
         reason: Option<String>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), AgentError> {
+        let now = cx.now();
         let result = cx.update_global::<Self, _>(|reg, _| {
-            let Some(request_id) =
-                reg.archive_connections
-                    .get_mut(&local_id)
-                    .and_then(|connection| {
-                        answer_plan(&mut connection.session, accepted, Instant::now())
-                    })
+            let Some(request_id) = reg
+                .archive_connections
+                .get_mut(&local_id)
+                .and_then(|connection| answer_plan(&mut connection.session, accepted, now))
             else {
                 return Ok(());
             };
@@ -478,7 +486,7 @@ impl AgentRegistry {
 
     /// Stops restoring the archived chat `chat_id`: drops an open request of its agent and
     /// closes the agent. The chat stays archived.
-    pub fn cancel_archive_restore(cwd: &Path, chat_id: &str, cx: &mut App) {
+    pub fn cancel_archive_restore(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -498,7 +506,7 @@ impl AgentRegistry {
         chat_id: &str,
         result: Result<String, String>,
         done: RestoreCallback,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if !cx.has_global::<Self>() {
             return;
@@ -519,7 +527,7 @@ impl AgentRegistry {
     }
 
     /// Permanently deletes an archived chat from its workspace.
-    pub fn delete_archived_chat(cwd: &Path, chat_id: &str, cx: &mut App) -> bool {
+    pub fn delete_archived_chat(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
@@ -546,7 +554,7 @@ impl AgentRegistry {
 
     /// Permanently deletes the archived chats in `chat_ids`, skipping any being restored.
     /// Persists once and returns how many were removed.
-    pub fn delete_archived_chats(cwd: &Path, chat_ids: &[String], cx: &mut App) -> usize {
+    pub fn delete_archived_chats(cwd: &Path, chat_ids: &[String], cx: &mut Cx<'_>) -> usize {
         if !cx.has_global::<Self>() || chat_ids.is_empty() {
             return 0;
         }

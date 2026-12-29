@@ -2,17 +2,16 @@
 
 use std::path::Path;
 
+use crate::context::Cx;
 use creso_agents::{
     ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, oneshot_low_effort_config,
 };
-use creso_kit::{App, BorrowAppContext, WindowId};
 use tracing::info;
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::events::EPHEMERAL_TOOL_REFUSED;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// What one hidden oneshot session asks for.
 pub struct EphemeralRequest {
@@ -66,9 +65,9 @@ impl AgentRegistry {
     /// Returns an error if the registry or provider is unavailable, or the CLI fails to start.
     pub fn spawn_ephemeral_session(
         cwd: &Path,
-        owner_window: WindowId,
+        owner_window: u64,
         request: EphemeralRequest,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<LocalSessionId, String> {
         let EphemeralRequest {
             provider,
@@ -76,12 +75,11 @@ impl AgentRegistry {
             title,
             prompt,
         } = request;
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
             return Err(String::from(tr!(
                 "agents.shared.agent_registry_unavailable"
             )));
-        }
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
+        };
         if !profiles.is_provider_enabled(provider) {
             return Err(tr!(
                 "agents.shared.is_disabled_enable_it_in_settings",
@@ -116,6 +114,7 @@ impl AgentRegistry {
             system_instructions: None,
         };
 
+        let now = cx.now();
         let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {
             let local_id = reg.hub.spawn_session(spec).map_err(|err| {
                 tr!(
@@ -135,8 +134,9 @@ impl AgentRegistry {
                 None,
                 String::from(title),
             );
+            state.turn_started_at = Some(now);
             state.ephemeral = true;
-            state.owner_window_id = Some(owner_window.as_u64());
+            state.owner_window_id = Some(owner_window);
             state.prompt_queue.enqueue(prompt, Vec::new());
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
@@ -149,7 +149,7 @@ impl AgentRegistry {
     }
 
     /// Closes and removes a hidden ephemeral session without persisting it to the chat store.
-    pub fn discard_ephemeral_session(local_id: LocalSessionId, cx: &mut App) {
+    pub fn discard_ephemeral_session(local_id: LocalSessionId, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::context::ReadCx;
 use creso_agents::{AgentError, ChatStorePersistSnapshot, WorkspaceChatStore};
-use creso_kit::App;
 use tracing::warn;
 
 /// Minimum gap between crash-recovery checkpoints while a turn is still streaming.
@@ -55,8 +55,8 @@ impl ChatPersistenceTracker {
     /// Callers MUST check this before materializing `StoredChat` / taking a persistence snapshot
     /// so throttled streaming deltas perform zero allocations on the UI thread.
     #[must_use]
-    pub(super) fn can_schedule_stream_persist(&self, cwd: &Path) -> bool {
-        should_schedule_stream_persist(self.last_scheduled.get(cwd), Instant::now())
+    pub(super) fn can_schedule_stream_persist(&self, cwd: &Path, now: Instant) -> bool {
+        should_schedule_stream_persist(self.last_scheduled.get(cwd), now)
     }
 
     /// Schedules an asynchronous, single-flight coalesced atomic write of `snapshot` for `cwd`.
@@ -64,7 +64,7 @@ impl ChatPersistenceTracker {
         &mut self,
         cwd: PathBuf,
         snapshot: ChatStorePersistSnapshot,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) {
         self.schedule(cwd, snapshot, cx);
     }
@@ -77,9 +77,9 @@ impl ChatPersistenceTracker {
         &mut self,
         cwd: PathBuf,
         snapshot: ChatStorePersistSnapshot,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> bool {
-        if !self.can_schedule_stream_persist(&cwd) {
+        if !self.can_schedule_stream_persist(&cwd, cx.now()) {
             return false;
         }
         self.schedule(cwd, snapshot, cx);
@@ -88,8 +88,6 @@ impl ChatPersistenceTracker {
 
     /// Synchronously writes `snapshot` for `cwd` during application shutdown.
     pub(super) fn flush_sync(&mut self, cwd: &Path, snapshot: ChatStorePersistSnapshot) {
-        self.last_scheduled
-            .insert(cwd.to_path_buf(), Instant::now());
         self.next_revision = self.next_revision.saturating_add(1);
         let revision = self.next_revision;
         flush_chat_snapshot_sync(snapshot, (&self.store_dir, cwd), revision, &self.slots);
@@ -120,8 +118,8 @@ impl ChatPersistenceTracker {
     pub(super) fn settle_task(
         &self,
         cwd: PathBuf,
-        cx: &App,
-    ) -> creso_kit::Task<Result<(), AgentError>> {
+        cx: &ReadCx<'_>,
+    ) -> crate::context::Task<Result<(), AgentError>> {
         let slots = Arc::clone(&self.slots);
         let store_dir = self.store_dir.clone();
         cx.background_executor().spawn(async move {
@@ -135,16 +133,16 @@ impl ChatPersistenceTracker {
     pub(super) fn load_task(
         &self,
         cwd: PathBuf,
-        cx: &App,
-    ) -> creso_kit::Task<(bool, WorkspaceChatStore)> {
+        cx: &ReadCx<'_>,
+    ) -> crate::context::Task<(bool, WorkspaceChatStore)> {
         let slots = Arc::clone(&self.slots);
         let store_dir = self.store_dir.clone();
         cx.background_executor()
             .spawn(async move { load_workspace(&slots, &store_dir, &cwd) })
     }
 
-    fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &App) {
-        self.last_scheduled.insert(cwd.clone(), Instant::now());
+    fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &ReadCx<'_>) {
+        self.last_scheduled.insert(cwd.clone(), cx.now());
         self.next_revision = self.next_revision.saturating_add(1);
         let revision = self.next_revision;
 
@@ -332,10 +330,6 @@ fn retain_failed_save(
 fn log_save_failure(err: &AgentError) {
     warn!(
         error = %err,
-        message = %creso_ui_shared::user_error::user_message(
-            creso_ui_shared::user_error::ErrorDomain::Agent,
-            format!("could not save chat ({err})")
-        ),
         "Failed to persist workspace agent chat store"
     );
 }

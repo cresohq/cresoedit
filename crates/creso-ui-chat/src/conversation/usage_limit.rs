@@ -9,6 +9,7 @@ use creso_kit::component::{
     button::{Button, ButtonVariants},
 };
 use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
+use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
 use crate::schedule::format_send_at;
@@ -78,7 +79,11 @@ impl AgentPanelView {
                             ))
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 let cwd = this.bound_agent_cwd(cx);
-                                AgentRegistry::cancel_usage_limit_continue(&cwd, local_id, cx);
+                                AgentRegistry::cancel_usage_limit_continue(
+                                    &cwd,
+                                    local_id,
+                                    &mut cx.chats(),
+                                );
                                 cx.notify();
                             })),
                     ),

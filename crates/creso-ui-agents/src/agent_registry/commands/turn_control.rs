@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
+use crate::context::Cx;
 use creso_agents::delegation as runs;
 use creso_agents::{AgentRunState, LocalSessionId};
-use creso_kit::{App, BorrowAppContext};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::delegation::RunHost;
@@ -19,7 +19,7 @@ impl AgentRegistry {
     pub fn cancel_turn(
         cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
         if !cx.has_global::<Self>() {
             return Ok(());
@@ -43,7 +43,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         request_id: String,
         option_id: String,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
         if !cx.has_global::<Self>() {
             return Ok(());

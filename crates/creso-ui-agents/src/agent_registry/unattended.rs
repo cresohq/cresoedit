@@ -9,11 +9,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, ProviderId, SessionLaunchSpec,
     WAKEUP_GRACE,
 };
-use creso_kit::{App, BorrowAppContext, Global};
 use tracing::info;
 
 use super::AgentRegistry;
@@ -22,7 +22,6 @@ use super::commands::CreatedChat;
 use super::delegation::RunHost;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use watchers::WatcherMap;
 
 /// How a watched chat's turn ended.
@@ -40,7 +39,7 @@ pub struct TurnEnd {
     pub limited_until: Option<u64>,
 }
 
-type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut App)>;
+type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut Cx<'_>)>;
 
 struct TurnWatcher {
     callback: TurnCallback,
@@ -52,9 +51,15 @@ struct TurnWatcher {
 /// One-shot callbacks keyed by canonical project and chat id (chat ids are only unique per
 /// project). Only exists once a feature registered a watcher.
 #[derive(Default)]
-struct TurnWatchers(WatcherMap<TurnWatcher>);
+pub struct TurnWatchers(WatcherMap<TurnWatcher>);
 
-impl Global for TurnWatchers {}
+impl std::fmt::Debug for TurnWatchers {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TurnWatchers")
+            .finish_non_exhaustive()
+    }
+}
 
 /// Parameters of an unattended chat.
 pub struct UnattendedChat<'a> {
@@ -114,15 +119,14 @@ impl AgentRegistry {
     /// Returns an error if the registry or provider is unavailable, or the CLI fails to start.
     pub fn create_unattended_chat(
         chat: UnattendedChat<'_>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<CreatedChat, String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
             return Err(String::from(tr!(
                 "agents.shared.agent_registry_unavailable"
             )));
-        }
+        };
         let provider = chat.provider;
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
             return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
         }
@@ -159,7 +163,7 @@ impl AgentRegistry {
             codex_network_access: chat.full_auto || profiles.codex_network_access,
             oneshot_text: false,
             access: creso_agents::SessionAccess::for_chat(chat.full_auto),
-            extra_env: crate::host::agent_launch_env(cx, &canonical_cwd, &chat.env),
+            extra_env: cx.launch_environment(&canonical_cwd, &chat.env),
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
@@ -169,6 +173,7 @@ impl AgentRegistry {
                 .alloc_chat_id(provider)
         });
         let mcp = crate::host::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
+        let now = cx.now();
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
                 .hub
@@ -184,6 +189,7 @@ impl AgentRegistry {
                 initial_model,
                 chat.title,
             );
+            state.turn_started_at = Some(now);
             state.title_locked = true;
             state.full_auto = chat.full_auto;
             state.run_env = chat.env;
@@ -198,7 +204,7 @@ impl AgentRegistry {
             })
         });
         if created.is_err() {
-            crate::host::revoke_chat(&canonical_cwd, &chat_id, cx);
+            cx.revoke_chat(&canonical_cwd, &chat_id);
         }
         let created = created?;
         info!(
@@ -216,14 +222,11 @@ impl AgentRegistry {
     pub fn preferred_config(
         project: &Path,
         provider: ProviderId,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> BTreeMap<String, String> {
-        cx.try_global::<SharedAgentProfiles>()
-            .map_or_else(BTreeMap::new, |shared| {
-                shared
-                    .config
-                    .preferred_config_for_workspace(&normalize_workspace_path(project), provider)
-            })
+        cx.profiles().map_or_else(BTreeMap::new, |shared| {
+            shared.preferred_config_for_workspace(&normalize_workspace_path(project), provider)
+        })
     }
 
     /// Sends `prompt` to an existing chat for an unattended turn.
@@ -239,7 +242,7 @@ impl AgentRegistry {
         provider: ProviderId,
         prompt: &str,
         env: Vec<(String, String)>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), String> {
         let canonical_cwd = normalize_workspace_path(project);
         if prompt.trim().is_empty() {
@@ -247,7 +250,7 @@ impl AgentRegistry {
                 "agents.unattended.the_automatic_prompt_is_empty"
             )));
         }
-        let session_of = |cx: &App| {
+        let session_of = |cx: &ReadCx<'_>| {
             cx.try_global::<Self>()
                 .and_then(|reg| reg.workspaces.get(&canonical_cwd))
                 .and_then(|rt| rt.session_by_chat_id(chat_id))
@@ -274,8 +277,8 @@ impl AgentRegistry {
             ));
         }
         let enabled = cx
-            .try_global::<SharedAgentProfiles>()
-            .is_some_and(|p| p.config.is_provider_enabled(provider));
+            .profiles()
+            .is_some_and(|p| p.is_provider_enabled(provider));
         if !enabled {
             return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
         }
@@ -321,21 +324,26 @@ impl AgentRegistry {
     }
 
     /// `true` when `chat_id` is one of `project`'s archived chats (restorable).
-    pub fn is_archived_chat(project: &Path, chat_id: &str, cx: &App) -> bool {
-        let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
+    pub fn is_archived_chat(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> bool {
+        let Some(profiles) = cx.profiles() else {
             return false;
         };
         cx.try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
             .is_some_and(|rt| {
-                rt.visible_archived_chats(&profiles.config)
+                rt.visible_archived_chats(profiles)
                     .any(|chat| chat.id == chat_id)
             })
     }
 
     /// Newest chat of `project` whose CLI runs in `run_cwd`, else the newest archived chat
     /// titled `title` (archived chats do not keep their folder).
-    pub fn newest_chat_in(project: &Path, run_cwd: &Path, title: &str, cx: &App) -> Option<String> {
+    pub fn newest_chat_in(
+        project: &Path,
+        run_cwd: &Path,
+        title: &str,
+        cx: &ReadCx<'_>,
+    ) -> Option<String> {
         let rt = cx
             .try_global::<Self>()?
             .workspaces
@@ -348,7 +356,7 @@ impl AgentRegistry {
         {
             return Some(active.chat_id.clone());
         }
-        let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
+        let profiles = cx.profiles()?;
         rt.visible_archived_chats(profiles)
             .filter(|chat| chat.title == title)
             .max_by_key(|chat| chat.updated_at_secs)
@@ -363,8 +371,8 @@ impl AgentRegistry {
     pub fn watch_turn_end(
         project: &Path,
         chat_id: String,
-        callback: impl FnOnce(TurnEnd, &mut App) + 'static,
-        cx: &mut App,
+        callback: impl FnOnce(TurnEnd, &mut Cx<'_>) + 'static,
+        cx: &mut Cx<'_>,
     ) {
         Self::register_turn_watcher(project, chat_id, false, callback, cx);
     }
@@ -374,8 +382,8 @@ impl AgentRegistry {
     pub fn watch_pilot_turn_end(
         project: &Path,
         chat_id: String,
-        callback: impl FnOnce(TurnEnd, &mut App) + 'static,
-        cx: &mut App,
+        callback: impl FnOnce(TurnEnd, &mut Cx<'_>) + 'static,
+        cx: &mut Cx<'_>,
     ) {
         Self::register_turn_watcher(project, chat_id, true, callback, cx);
     }
@@ -384,8 +392,8 @@ impl AgentRegistry {
         project: &Path,
         chat_id: String,
         handles_usage_limit: bool,
-        callback: impl FnOnce(TurnEnd, &mut App) + 'static,
-        cx: &mut App,
+        callback: impl FnOnce(TurnEnd, &mut Cx<'_>) + 'static,
+        cx: &mut Cx<'_>,
     ) {
         let canonical_cwd = normalize_workspace_path(project);
         if !cx.has_global::<TurnWatchers>() {
@@ -405,14 +413,18 @@ impl AgentRegistry {
 
     /// `true` when `canonical_cwd`'s chat `chat_id` is currently watched by Creso Pilot's own
     /// retry machine.
-    pub(super) fn is_pilot_watched_chat(canonical_cwd: &Path, chat_id: &str, cx: &App) -> bool {
+    pub(super) fn is_pilot_watched_chat(
+        canonical_cwd: &Path,
+        chat_id: &str,
+        cx: &ReadCx<'_>,
+    ) -> bool {
         cx.try_global::<TurnWatchers>()
             .and_then(|watchers| watchers.0.get(canonical_cwd, chat_id))
             .is_some_and(|watcher| watcher.handles_usage_limit)
     }
 
     /// Drops the pending turn callback of `project`'s chat `chat_id`.
-    pub fn unwatch_turn_end(project: &Path, chat_id: &str, cx: &mut App) {
+    pub fn unwatch_turn_end(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         let canonical_cwd = normalize_workspace_path(project);
         let watched = cx
             .try_global::<TurnWatchers>()
@@ -430,7 +442,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         error: Option<String>,
         cancelled: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if cx
             .try_global::<TurnWatchers>()
@@ -438,7 +450,7 @@ impl AgentRegistry {
         {
             return;
         }
-        let now = SystemTime::now();
+        let now = cx.time();
         let Some((session, handles_usage_limit)) = cx
             .global::<Self>()
             .workspaces
@@ -478,7 +490,7 @@ impl AgentRegistry {
     pub(super) fn accept_plan_if_unattended(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let unattended_plan = cx
             .global::<Self>()
@@ -492,14 +504,14 @@ impl AgentRegistry {
     }
 
     /// Stop or disable an automation before its normal turn callback fires.
-    pub fn stop_automation(project: &Path, chat_id: &str, cx: &mut App) {
+    pub fn stop_automation(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         Self::unwatch_turn_end(project, chat_id, cx);
         Self::end_automation(&normalize_workspace_path(project), chat_id, cx);
     }
 
     /// Approval and network access are process launch options. Retire the privileged CLI
     /// before the chat can accept another prompt, even if it is idle or still connecting.
-    fn end_automation(cwd: &Path, chat_id: &str, cx: &mut App) {
+    fn end_automation(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         let local_id = cx
             .try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(cwd))

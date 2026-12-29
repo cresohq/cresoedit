@@ -7,6 +7,7 @@
 use creso_agents::ProviderId;
 use creso_core::GitProfile;
 use creso_kit::TestAppContext;
+use creso_ui_agents::editor::AppChats as _;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{DismissModal, RunSetupWizard};
@@ -59,7 +60,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
 
     // CLI probing must NOT have started while still on Welcome (#309).
     let cli_started_early = harness.read_workspace(cx, |_, cx| {
-        cx.try_global::<SharedCliState>()
+        cx.chat_state::<SharedCliState>()
             .is_some_and(|cli| !cli.cli_statuses.is_empty())
     });
     assert!(!cli_started_early);

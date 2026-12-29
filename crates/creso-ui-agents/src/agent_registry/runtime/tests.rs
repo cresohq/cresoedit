@@ -53,8 +53,8 @@ fn background_work_keeps_a_windowless_workspace_in_the_companion()
     let cwd = PathBuf::from("/nonexistent/creso-background");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
     rt.sessions.push(make_session(1, "claude-1", &cwd));
-    assert!(!rt.has_background_work());
-    assert!(!rt.shows_without_window());
+    assert!(!rt.has_background_work(SystemTime::now()));
+    assert!(!rt.shows_without_window(SystemTime::now()));
 
     let session = rt.sessions.first_mut().ok_or("missing session")?;
     session.background.apply_task(creso_agents::BackgroundTask {
@@ -66,10 +66,10 @@ fn background_work_keeps_a_windowless_workspace_in_the_companion()
         state: creso_agents::BackgroundTaskState::Running,
         output_file: None,
     });
-    assert!(rt.has_background_work());
-    assert!(rt.shows_without_window());
+    assert!(rt.has_background_work(SystemTime::now()));
+    assert!(rt.shows_without_window(SystemTime::now()));
     // Switching away must not close the CLI that runs the task.
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
 
     let session = rt.sessions.first_mut().ok_or("missing session")?;
     session.background.apply_task(creso_agents::BackgroundTask {
@@ -81,8 +81,8 @@ fn background_work_keeps_a_windowless_workspace_in_the_companion()
         state: creso_agents::BackgroundTaskState::Completed,
         output_file: None,
     });
-    assert!(!rt.has_background_work());
-    assert!(rt.should_evict());
+    assert!(!rt.has_background_work(SystemTime::now()));
+    assert!(rt.should_evict(SystemTime::now()));
     Ok(())
 }
 
@@ -109,7 +109,7 @@ fn a_pending_wakeup_keeps_a_windowless_workspace_until_it_expires()
             at,
             reason: String::from("check CI"),
         }));
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
     let expiry = at.checked_add(WAKEUP_GRACE).ok_or("time overflow")?;
     assert_eq!(rt.wakeup_eviction_deadline(now), Some(expiry));
 
@@ -125,7 +125,7 @@ fn a_pending_wakeup_keeps_a_windowless_workspace_until_it_expires()
     assert_eq!(rt.wakeup_eviction_deadline(expiry), None);
     let session = rt.sessions.first_mut().ok_or("missing session")?;
     session.background.apply_wakeup(WakeupChange::Cancelled);
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
     Ok(())
 }
 
@@ -136,9 +136,9 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
     rt.load_state = StoreLoadState::Loaded;
     rt.sessions.push(make_session(1, "codex-1", &cwd));
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
     assert!(!rt.needs_registry_timer());
-    assert!(!rt.listed_in_companion());
+    assert!(!rt.listed_in_companion(SystemTime::now()));
 
     let session = rt.sessions.first_mut().ok_or("missing session")?;
     let id = session.scheduled_prompts.enqueue(
@@ -149,15 +149,15 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     assert!(!session.is_unused());
     assert_eq!(session.to_stored_chat(true).queue.scheduled.len(), 1);
     assert!(rt.needs_registry_timer());
-    assert!(!rt.should_evict());
-    assert!(rt.shows_without_window());
-    assert!(rt.listed_in_companion());
+    assert!(!rt.should_evict(SystemTime::now()));
+    assert!(rt.shows_without_window(SystemTime::now()));
+    assert!(rt.listed_in_companion(SystemTime::now()));
 
     // A deleted folder drops out of the companion unless a window still shows it.
     rt.root_dir_exists = false;
-    assert!(!rt.listed_in_companion());
+    assert!(!rt.listed_in_companion(SystemTime::now()));
     rt.attached_windows.insert(3);
-    assert!(rt.listed_in_companion());
+    assert!(rt.listed_in_companion(SystemTime::now()));
     rt.attached_windows.clear();
     rt.root_dir_exists = true;
 
@@ -191,12 +191,12 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
         );
     }
     assert!(!rt.needs_registry_timer());
-    assert!(rt.should_evict());
-    assert!(!rt.listed_in_companion());
+    assert!(rt.should_evict(SystemTime::now()));
+    assert!(!rt.listed_in_companion(SystemTime::now()));
 
     // A pinned project stays listed with or without planned messages.
     rt.pinned_for_remote = true;
-    assert!(rt.listed_in_companion());
+    assert!(rt.listed_in_companion(SystemTime::now()));
     Ok(())
 }
 
@@ -204,40 +204,40 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
 fn should_evict_respects_pin_windows_and_active_work() {
     let cwd = PathBuf::from("/nonexistent/creso-evict");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
 
     // Pinned keeps headless runtime alive.
     rt.pinned_for_remote = true;
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
     rt.pinned_for_remote = false;
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
 
     // Open window keeps runtime alive.
     rt.attached_windows.insert(42);
     assert!(rt.is_window_open());
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
     rt.attached_windows.remove(&42);
     assert!(!rt.is_window_open());
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
 
     // Active working turn keeps runtime alive even without window or pin.
     let mut s = make_session(1, "codex-1", &cwd);
     s.run_state = AgentRunState::Working;
     rt.sessions.push(s);
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
 
     // Rewinding also blocks eviction.
     if let Some(first) = rt.sessions.first_mut() {
         first.run_state = AgentRunState::Idle;
         first.rewinding = true;
     }
-    assert!(!rt.should_evict());
+    assert!(!rt.should_evict(SystemTime::now()));
 
     // Once idle and not rewinding, eviction is allowed.
     if let Some(first) = rt.sessions.first_mut() {
         first.rewinding = false;
     }
-    assert!(rt.should_evict());
+    assert!(rt.should_evict(SystemTime::now()));
 }
 
 #[test]
@@ -354,8 +354,8 @@ fn parkable_session_ids_skips_busy_rewinding_and_except() {
     s4.hub_connected = true;
 
     rt.sessions.extend([s1, s2, s3, s4]);
-    assert_eq!(rt.parkable_session_ids(Some(1)), vec![4]);
-    assert_eq!(rt.parkable_session_ids(None), vec![1, 4]);
+    assert_eq!(rt.parkable_session_ids(Some(1), SystemTime::now()), vec![4]);
+    assert_eq!(rt.parkable_session_ids(None, SystemTime::now()), vec![1, 4]);
 }
 
 #[test]
@@ -545,7 +545,7 @@ fn status_counts_separate_background_work_from_idle_and_working() {
         rt.sessions.push(session);
     }
     assert_eq!(
-        rt.status_counts(&AgentProfilesConfig::default()),
+        rt.status_counts(&AgentProfilesConfig::default(), SystemTime::now()),
         StatusCounts {
             working: 1,
             approvals: 1,

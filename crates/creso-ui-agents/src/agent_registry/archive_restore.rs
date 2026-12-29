@@ -8,6 +8,7 @@
 //! Remote Companion does not show it: the restoring chat is not in its chat list until the
 //! agent has loaded it, so such a request is answered on the desktop.
 
+use crate::context::Clock;
 use std::path::Path;
 use std::time::Instant;
 
@@ -81,7 +82,7 @@ pub fn step_restore(
     event: AgentEvent,
     mode: ApprovalMode,
     cwd: &Path,
-    now: Instant,
+    clock: Clock,
 ) -> RestoreStep {
     match event {
         AgentEvent::Connected { .. } => return RestoreStep::Connected,
@@ -99,7 +100,7 @@ pub fn step_restore(
         _ => {}
     }
     let before = prompt_key(session);
-    let effect = reduce_agent_event(Some(session), event, mode, Some(cwd), now);
+    let effect = reduce_agent_event(Some(session), event, mode, Some(cwd), clock);
     let auto_answer = match effect {
         Effect::Approve {
             request_id,

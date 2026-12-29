@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{AttachedImage, ContextAttachment};
-use creso_kit::{App, BorrowAppContext};
 use creso_remote::{SendPromptError, SendPromptReply};
 
 use super::AgentRegistry;
@@ -12,7 +12,7 @@ use crate::agent_panel::AgentSessionState;
 impl AgentRegistry {
     /// Sends `prompt` to the chat `chat_id` in `cwd`: reconnects it if parked, queues the prompt
     /// while it is busy, and sends it right away otherwise.
-    pub fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
+    pub fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut Cx<'_>) {
         let _ = Self::send_remote_prompt(cwd, chat_id, prompt, Vec::new(), cx);
     }
 
@@ -24,7 +24,7 @@ impl AgentRegistry {
         prompt: &str,
         images: Vec<AttachedImage>,
         reply: Option<SendPromptReply>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let result = Self::send_remote_prompt(cwd, chat_id, prompt, images, cx);
         if let Some(reply) = reply {
@@ -37,7 +37,7 @@ impl AgentRegistry {
         chat_id: &str,
         prompt: &str,
         images: Vec<AttachedImage>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), SendPromptError> {
         let trimmed = prompt.trim();
         if trimmed.is_empty() && images.is_empty() {
@@ -88,7 +88,7 @@ impl AgentRegistry {
     fn send_failure(
         cwd: &Path,
         local_id: creso_agents::LocalSessionId,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> SendPromptError {
         let reason = cx
             .global::<Self>()

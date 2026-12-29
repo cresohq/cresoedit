@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
+use std::time::SystemTime;
 
 use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId};
 use creso_remote::{AccountOptionDto, ApiKeyChoiceDto, ChatSwitchOptionsDto, ProviderChoiceDto};
@@ -20,6 +21,8 @@ pub struct SwitchContext<'a> {
     pub cli_statuses: &'a BTreeMap<ProviderId, CliStatus>,
     /// Whether an API key is stored for Claude Code (`None` until read).
     pub api_key_stored: Option<bool>,
+    /// The time the snapshot is taken at. Not part of the host state that [`Self::hash`] covers.
+    pub now: SystemTime,
 }
 
 impl SwitchContext<'_> {

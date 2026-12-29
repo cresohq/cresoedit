@@ -28,7 +28,7 @@ fn apply(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
         event,
         ApprovalMode::Ask,
         None,
-        Instant::now(),
+        Clock::system(),
     )
 }
 
@@ -432,7 +432,7 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
         request_event(request.clone()),
         ApprovalMode::Auto,
         None,
-        Instant::now(),
+        Clock::system(),
     );
     assert!(
         matches!(effect, Effect::Approve { request_id, option_id } if request_id == "request" && option_id == "always")
@@ -447,7 +447,7 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
             request_event(protected_request.clone()),
             ApprovalMode::Auto,
             None,
-            Instant::now(),
+            Clock::system()
         ),
         Effect::WaitForApproval
     ));
@@ -464,7 +464,7 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
             request_event(boundary_request.clone()),
             ApprovalMode::Auto,
             None,
-            Instant::now(),
+            Clock::system()
         ),
         Effect::WaitForApproval
     ));
@@ -475,9 +475,7 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
             Some(&mut session),
             request_event(boundary_request),
             ApprovalMode::AutoApprove,
-            None,
-            Instant::now(),
-        ),
+            None, Clock::system()),
         Effect::Approve { request_id, option_id } if request_id == "request" && option_id == "once"
     ));
     assert!(matches!(
@@ -513,7 +511,7 @@ fn hidden_oneshot_sessions_refuse_every_tool_even_in_full_auto() {
         },
         ApprovalMode::AutoApprove,
         None,
-        Instant::now(),
+        Clock::system(),
     );
     assert!(
         matches!(effect, Effect::Approve { request_id, option_id } if request_id == "request" && option_id == "no")
@@ -543,7 +541,7 @@ fn hidden_oneshot_sessions_without_reject_option_fail_instead_of_approving_or_wa
             },
             mode,
             None,
-            Instant::now(),
+            Clock::system(),
         )
     };
     for mode in [
@@ -665,7 +663,7 @@ fn delegated_subagents_follow_the_parents_approval_mode() {
         request_event(request()),
         ApprovalMode::AutoApprove,
         None,
-        Instant::now(),
+        Clock::system(),
     );
     assert!(matches!(effect, Effect::Approve { option_id, .. } if option_id == "once"));
     if let Some(link) = &mut child.delegation.child {
@@ -676,7 +674,7 @@ fn delegated_subagents_follow_the_parents_approval_mode() {
         request_event(request()),
         ApprovalMode::AutoApprove,
         None,
-        Instant::now(),
+        Clock::system(),
     );
     assert!(matches!(effect, Effect::Approve { option_id, .. } if option_id == "no"));
     assert!(child.pending_permission.is_none());

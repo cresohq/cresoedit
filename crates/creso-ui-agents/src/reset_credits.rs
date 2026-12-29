@@ -13,18 +13,16 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{
     AccountProfile, ProviderId, ResetCredits, new_idempotency_key, read_codex_rate_limits,
     redeem_codex_reset_credit,
 };
-use creso_kit::{App, BorrowAppContext, Global};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::{debug, info};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::SharedCliState;
 use crate::agent_registry::usage_limit::account_reset::LimitResetAccount;
-use crate::host::AgentHost;
 pub use text::{RedeemResult, ResetNotice, confirm_detail, credits_summary, redeem_result};
 
 /// How long a read of an account's credits is reused before the Codex card reads it again.
@@ -79,18 +77,16 @@ pub struct ResetCreditStore {
     accounts: BTreeMap<String, AccountCredits>,
 }
 
-impl Global for ResetCreditStore {}
-
 impl ResetCreditStore {
     /// What is known about `profile_id`'s credits.
     #[must_use]
-    pub fn account<'a>(profile_id: &str, cx: &'a App) -> Option<&'a AccountCredits> {
+    pub fn account<'a>(profile_id: &str, cx: &'a ReadCx<'_>) -> Option<&'a AccountCredits> {
         cx.try_global::<Self>()?.accounts.get(profile_id)
     }
 
     /// Stores the credits a live chat of `profile_id` read with its rate limits.
-    pub fn record(profile_id: &str, credits: &ResetCredits, cx: &mut App) {
-        let now = Instant::now();
+    pub fn record(profile_id: &str, credits: &ResetCredits, cx: &mut Cx<'_>) {
+        let now = cx.now();
         let account = Self::account(profile_id, cx);
         let unchanged = account.is_some_and(|account| account.credits.as_ref() == Some(credits));
         if unchanged && account.is_some_and(|account| account.is_fresh(now)) {
@@ -101,14 +97,14 @@ impl ResetCreditStore {
             account.fetched_at = Some(now);
         });
         if !unchanged {
-            notify_windows(cx);
+            cx.redraw_all();
         }
     }
 
     /// Reads the credits of every Codex account whose data is missing or stale, off the UI thread
     /// (one read per account at a time).
-    pub fn refresh_stale(cx: &mut App) {
-        let now = Instant::now();
+    pub fn refresh_stale(cx: &mut Cx<'_>) {
+        let now = cx.now();
         let stale: Vec<String> = codex_accounts(cx)
             .into_iter()
             .filter(|profile| {
@@ -123,7 +119,7 @@ impl ResetCreditStore {
     }
 
     /// Reads `profile_id`'s credits now, off the UI thread, unless a read already runs.
-    pub fn refresh(profile_id: &str, cx: &mut App) {
+    pub fn refresh(profile_id: &str, cx: &mut Cx<'_>) {
         let Some((binary, profile)) = codex_launch(profile_id, cx) else {
             return;
         };
@@ -141,14 +137,15 @@ impl ResetCreditStore {
                 if let Err(err) = &result {
                     debug!(%err, profile_id = %id, "Could not read Codex reset credits");
                 }
+                let now = cx.now();
                 Self::update(&id, cx, |account| {
                     account.loading = false;
-                    account.fetched_at = Some(Instant::now());
+                    account.fetched_at = Some(now);
                     if let Ok(usage) = result {
                         account.credits = usage.reset_credits;
                     }
                 });
-                notify_windows(cx);
+                cx.redraw_all();
             });
         })
         .detach();
@@ -156,7 +153,7 @@ impl ResetCreditStore {
 
     /// Redeems one reset credit (`credit_id`, or any when unknown) of `profile_id`'s account.
     /// Ignored while a redemption of that account runs, so a double click redeems once.
-    pub fn redeem(profile_id: &str, credit_id: Option<String>, cx: &mut App) {
+    pub fn redeem(profile_id: &str, credit_id: Option<String>, cx: &mut Cx<'_>) {
         if Self::account(profile_id, cx).is_some_and(|account| account.redeeming) {
             return;
         }
@@ -181,7 +178,7 @@ impl ResetCreditStore {
             account.notice = None;
             key = account.attempt_for(credit_id.clone(), new_key);
         });
-        notify_windows(cx);
+        cx.redraw_all();
         info!(%profile_id, "Redeeming a Codex usage-limit reset");
         let id = profile_id.to_owned();
         let redeem = cx.background_executor().spawn(async move {
@@ -195,7 +192,11 @@ impl ResetCreditStore {
         .detach();
     }
 
-    fn finish(profile_id: &str, result: &Result<creso_agents::ResetOutcome, String>, cx: &mut App) {
+    fn finish(
+        profile_id: &str,
+        result: &Result<creso_agents::ResetOutcome, String>,
+        cx: &mut Cx<'_>,
+    ) {
         let outcome = redeem_result(result);
         info!(%profile_id, ?result, "Codex usage-limit reset finished");
         Self::update(profile_id, cx, |account| {
@@ -205,7 +206,7 @@ impl ResetCreditStore {
                 account.attempt = None;
             }
         });
-        notify_windows(cx);
+        cx.redraw_all();
         if result.is_ok() {
             Self::refresh(profile_id, cx);
         }
@@ -221,7 +222,7 @@ impl ResetCreditStore {
         }
     }
 
-    fn update(profile_id: &str, cx: &mut App, change: impl FnOnce(&mut AccountCredits)) {
+    fn update(profile_id: &str, cx: &mut Cx<'_>, change: impl FnOnce(&mut AccountCredits)) {
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
         }
@@ -233,22 +234,20 @@ impl ResetCreditStore {
 
 /// Codex accounts that can have reset credits: signed in with `ChatGPT` (not the API key, not an
 /// Ollama backend).
-fn codex_accounts(cx: &App) -> Vec<AccountProfile> {
-    cx.try_global::<SharedAgentProfiles>()
-        .map_or_default(|shared| {
-            shared
-                .config
-                .profiles_for(ProviderId::Codex)
-                .into_iter()
-                .filter(|profile| !profile.is_model_server() && !profile.uses_api_key())
-                .cloned()
-                .collect()
-        })
+fn codex_accounts(cx: &ReadCx<'_>) -> Vec<AccountProfile> {
+    cx.profiles().map_or_default(|shared| {
+        shared
+            .profiles_for(ProviderId::Codex)
+            .into_iter()
+            .filter(|profile| !profile.is_model_server() && !profile.uses_api_key())
+            .cloned()
+            .collect()
+    })
 }
 
 /// The Codex binary and `profile_id`'s profile, when both exist.
-fn codex_launch(profile_id: &str, cx: &App) -> Option<(PathBuf, AccountProfile)> {
-    let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
+fn codex_launch(profile_id: &str, cx: &ReadCx<'_>) -> Option<(PathBuf, AccountProfile)> {
+    let profiles = cx.profiles()?;
     let profile = profiles.profile_by_id(profile_id)?.clone();
     let binary = SharedCliState::resolve_binary(ProviderId::Codex, profiles, cx)?;
     Some((binary, profile))
@@ -257,12 +256,6 @@ fn codex_launch(profile_id: &str, cx: &App) -> Option<(PathBuf, AccountProfile)>
 /// Working directory of the one-off app-server (it reads no project files).
 fn probe_cwd() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir())
-}
-
-fn notify_windows(cx: &mut App) {
-    if let Some(host) = AgentHost::get(cx) {
-        (host.notify_all_windows)(cx);
-    }
 }
 
 #[cfg(test)]

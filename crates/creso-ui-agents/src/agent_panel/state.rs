@@ -204,7 +204,7 @@ impl AgentSessionState {
             usage_limit_continue: None,
             send_now: None,
             text_needs_break: false,
-            turn_started_at: Some(Instant::now()),
+            turn_started_at: None,
             last_turn_duration: None,
             last_error: None,
             ephemeral: false,
@@ -281,7 +281,7 @@ impl AgentSessionState {
             usage_limit_continue: None,
             send_now: None,
             text_needs_break: false,
-            turn_started_at: hub_connected.then(Instant::now),
+            turn_started_at: None,
             last_turn_duration: None,
             last_error: None,
             ephemeral: false,
@@ -337,13 +337,18 @@ impl AgentSessionState {
     }
 
     /// Rebinds this chat UI to a freshly spawned hub session under a different account.
-    pub fn adopt_switched_account(&mut self, live_id: LocalSessionId, profile: &AccountProfile) {
+    pub fn adopt_switched_account(
+        &mut self,
+        live_id: LocalSessionId,
+        profile: &AccountProfile,
+        now: Instant,
+    ) {
         self.local_id = live_id;
         self.apply_profile(Some(profile));
         self.reset_for_fresh_session();
         self.hub_connected = true;
         self.run_state = AgentRunState::Connecting;
-        self.turn_started_at = Some(Instant::now());
+        self.turn_started_at = Some(now);
     }
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
@@ -505,24 +510,24 @@ impl AgentSessionState {
     ///
     /// Busy turns and active rewinds keep the process so parallel agents and approvals stay alive.
     /// So do running background tasks and a pending wake-up: the CLI runs and times them.
-    pub fn can_park_subprocess(&self) -> bool {
+    pub fn can_park_subprocess(&self, now: SystemTime) -> bool {
         self.hub_connected
             && self.delegation.child.is_none()
             && self.delegation.active == 0
             && self.delegation.wake.is_none()
             && !self.run_state.is_busy()
             && !self.rewinding
-            && !self.background.keeps_alive(SystemTime::now())
+            && !self.background.keeps_alive(now)
     }
 
     /// Idle, but the agent still runs background tasks or waits for a wake-up.
-    pub fn has_background_work(&self) -> bool {
-        self.run_state == AgentRunState::Idle && self.background.keeps_alive(SystemTime::now())
+    pub fn has_background_work(&self, now: SystemTime) -> bool {
+        self.run_state == AgentRunState::Idle && self.background.keeps_alive(now)
     }
 
     /// True when a finished turn can be automatically parked with zero data loss on resume.
-    pub fn can_auto_park_after_turn(&self) -> bool {
-        self.can_park_subprocess()
+    pub fn can_auto_park_after_turn(&self, now: SystemTime) -> bool {
+        self.can_park_subprocess(now)
             && !self.ephemeral
             && self.pending_permission.is_none()
             && self.pending_plan.is_none()
@@ -615,53 +620,48 @@ impl AgentSessionState {
             .map(|message| message.text.as_str())
     }
 
-    pub fn activity_label(&self) -> &str {
+    /// What the chat does right now.
+    pub fn activity(&self, now: SystemTime) -> Activity<'_> {
         if self.usage_limit_continue.is_some() {
-            return tr!("agents.general.waiting_for_usage_limit_reset");
+            return Activity::WaitingForLimit;
         }
         match self.run_state {
-            AgentRunState::Idle if self.has_background_work() => {
-                tr!("agents.general.running_in_background")
-            }
-            AgentRunState::Idle => tr!("agents.shared.ready"),
-            AgentRunState::Connecting => tr!("agents.shared.connecting"),
-            AgentRunState::WaitingForApproval => tr!("agents.general.waiting_for_approval"),
-            AgentRunState::Error => tr!("agents.shared.error"),
+            AgentRunState::Idle if self.has_background_work(now) => Activity::Background,
+            AgentRunState::Idle => Activity::Ready,
+            AgentRunState::Connecting => Activity::Connecting,
+            AgentRunState::WaitingForApproval => Activity::WaitingForApproval,
+            AgentRunState::Error => Activity::Error,
             AgentRunState::Working => {
-                if let Some(message) = self.messages.last().filter(|m| m.is_streaming) {
-                    if let Some(tool) = message.tool_calls.iter().rev().find(|tool| {
-                        matches!(
-                            tool.status,
-                            ToolCallStatus::Pending | ToolCallStatus::Running
-                        )
-                    }) {
-                        return [&tool.summary, &tool.name]
-                            .into_iter()
-                            .find(|label| !label.trim().is_empty())
-                            .map_or_else(|| tr!("agents.general.running_a_tool"), String::as_str);
-                    }
-                    if !message.text.is_empty() && !self.text_needs_break {
-                        return tr!("agents.general.writing_reply");
-                    }
-                    if !message.thinking.is_empty() {
-                        return tr!("agents.general.thinking");
-                    }
+                let Some(message) = self.messages.last().filter(|m| m.is_streaming) else {
+                    return Activity::Working;
+                };
+                let running = message.tool_calls.iter().rev().find(|tool| {
+                    matches!(
+                        tool.status,
+                        ToolCallStatus::Pending | ToolCallStatus::Running
+                    )
+                });
+                if let Some(tool) = running {
+                    let mut labels = [tool.summary.as_str(), tool.name.as_str()].into_iter();
+                    return Activity::Tool(labels.find(|label| !label.trim().is_empty()));
                 }
-                tr!("agents.shared.working")
+                if !message.text.is_empty() && !self.text_needs_break {
+                    Activity::Writing
+                } else if !message.thinking.is_empty() {
+                    Activity::Thinking
+                } else {
+                    Activity::Working
+                }
             }
         }
     }
 
-    /// Formats the live working elapsed timer (e.g. `0:14`) or last completed duration (`14s`).
-    pub fn elapsed_label(&self) -> Option<String> {
-        if matches!(
-            self.run_state,
-            AgentRunState::Working | AgentRunState::Connecting | AgentRunState::WaitingForApproval
-        ) && let Some(started) = self.turn_started_at
-        {
-            return Some(format_elapsed(started.elapsed()));
-        }
-        self.last_turn_duration.map(format_elapsed)
+    /// How long the running turn takes, or how long the last one took.
+    pub fn turn_duration(&self, now: Instant) -> Option<Duration> {
+        self.turn_started_at
+            .filter(|_| self.run_state.is_busy())
+            .map(|started| now.saturating_duration_since(started))
+            .or(self.last_turn_duration)
     }
 
     /// Returns the currently selected model label for display in headers.
@@ -678,13 +678,21 @@ impl AgentSessionState {
     }
 }
 
-pub(super) fn format_elapsed(dur: Duration) -> String {
-    let secs = dur.as_secs();
-    if secs >= 60 {
-        format!("{}:{:02}", secs / 60, secs % 60)
-    } else {
-        format!("{secs}s")
-    }
+/// What a chat does, for its label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity<'a> {
+    Ready,
+    Connecting,
+    Working,
+    Thinking,
+    Writing,
+    /// A tool runs; with its description, if the agent sent one.
+    Tool(Option<&'a str>),
+    WaitingForApproval,
+    WaitingForLimit,
+    /// The agent works in the background.
+    Background,
+    Error,
 }
 
 #[cfg(test)]

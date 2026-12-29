@@ -1,5 +1,6 @@
 //! Account profiles and agent policy settings.
 
+use creso_ui_agents::editor::{AppChats as _, with_app};
 use std::path::PathBuf;
 
 use creso_agents::{
@@ -22,7 +23,7 @@ impl Chat {
                 .profiles
                 .set_approval_mode_for_workspace(&workspace_cwd, mode);
         });
-        AgentRegistry::push_approval_mode(&workspace_cwd, mode, cx);
+        AgentRegistry::push_approval_mode(&workspace_cwd, mode, &cx.chats_ref());
         self.persist_agent_profiles_async(cx);
         self.set_info(tr!(
             "agents.profiles.agent_approval_mode",
@@ -74,14 +75,14 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, cx);
+        let result = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, &mut cx.chats());
         self.finish_agent_request(result, cx);
     }
 
     /// Enables or disables outbound network for Codex workspace-write sandboxes.
     pub fn set_codex_network_access(&mut self, enabled: bool, cx: &mut ChatContext<'_>) {
         self.update_agent_state(cx, |agents| agents.profiles.codex_network_access = enabled);
-        AgentRegistry::set_codex_network_access_all(enabled, cx);
+        AgentRegistry::set_codex_network_access_all(enabled, &cx.chats_ref());
         self.persist_agent_profiles_async(cx);
         self.set_info(if enabled {
             String::from(tr!("agents.profiles.codex_network_access_enabled"))
@@ -171,7 +172,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, cx) {
+        match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, &mut cx.chats()) {
             Ok(AccountSwitchOutcome::Switched { live_id, label }) => {
                 self.remap_session_id_refs(local_id, live_id);
                 self.set_info(tr!(
@@ -215,7 +216,7 @@ impl Chat {
                 self.persist_agent_profiles_async(cx);
                 if let Some(profile) = self.agent_state(cx).profiles.profile_by_id(profile_id) {
                     let profile = profile.clone();
-                    AgentRegistry::reset_profile_account(&profile, cx);
+                    AgentRegistry::reset_profile_account(&profile, &mut cx.chats());
                 }
                 if enabled {
                     self.set_info(tr!("agents.profiles.new_chats_on_this_account_use_2"));
@@ -238,16 +239,28 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if !use_api_key || super::api_key_choice::StoredApiKeyStatus::get(cx) == Some(true) {
-            let result = AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, cx);
+        if !use_api_key
+            || super::api_key_choice::StoredApiKeyStatus::get(&cx.chats_ref()) == Some(true)
+        {
+            let result =
+                AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, &mut cx.chats());
             self.report_chat_api_key(use_api_key, result, cx);
             return;
         }
         // The store is read off the UI thread; the answer arrives after this update ended.
         let this = cx.handle();
-        AgentRegistry::choose_chat_api_key(&cwd, local_id, use_api_key, cx, move |result, cx| {
-            let _ = this.update(cx, |ws, cx| ws.report_chat_api_key(use_api_key, result, cx));
-        });
+        AgentRegistry::choose_chat_api_key(
+            &cwd,
+            local_id,
+            use_api_key,
+            &mut cx.chats(),
+            move |result, cx| {
+                with_app(cx, |cx| {
+                    let _ =
+                        this.update(cx, |ws, cx| ws.report_chat_api_key(use_api_key, result, cx));
+                });
+            },
+        );
     }
 
     fn report_chat_api_key(

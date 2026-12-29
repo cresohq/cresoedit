@@ -10,6 +10,7 @@ use creso_kit::{App, Context};
 use creso_pilot::{LimitKey, release_account};
 use creso_ui_agents::agent_registry::AgentRegistry;
 use creso_ui_agents::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use super::PilotHub;
@@ -93,6 +94,6 @@ impl PilotProject {
             .filter(|entry| self.limits.is_limited_in_windows(entry, now))
             .map(LimitKey::of)
             .collect();
-        AgentRegistry::set_pilot_limit_waits(&self.project, waits, cx);
+        AgentRegistry::set_pilot_limit_waits(&self.project, waits, &mut cx.chats());
     }
 }

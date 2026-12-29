@@ -6,6 +6,7 @@ mod background;
 #[cfg(test)]
 mod tests;
 
+use crate::context::Clock;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -86,8 +87,9 @@ pub fn reduce_agent_event(
     event: AgentEvent,
     approval_mode: ApprovalMode,
     fallback_cwd: Option<&Path>,
-    now: Instant,
+    clock: Clock,
 ) -> Effect {
+    let now = clock.now;
     match event {
         AgentEvent::PermissionRequested { request, .. } => {
             reduce_permission(session, request, approval_mode, fallback_cwd)
@@ -122,7 +124,7 @@ pub fn reduce_agent_event(
         }
         AgentEvent::AutonomousTurnStarted { cause, .. } => session
             .map_or(Effect::None, |session| {
-                apply_autonomous_turn(session, &cause, now)
+                apply_autonomous_turn(session, &cause, clock)
             }),
         AgentEvent::BackgroundTaskUpdated { task, .. } => session.map_or(Effect::None, |session| {
             background_effect(session.background.apply_task(task))

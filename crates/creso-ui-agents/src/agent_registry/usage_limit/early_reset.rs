@@ -10,10 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::context::{Cx, ReadCx, Task};
 use creso_agents::{AgentProfilesConfig, ProviderId, UsageSnapshot, read_codex_rate_limits};
-use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_pilot::LimitKey;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::{debug, info};
 
 use super::super::AgentRegistry;
@@ -26,19 +25,25 @@ pub const EARLY_RESET_CHECK_INTERVAL: Duration = Duration::from_mins(15);
 
 /// The timer and the accounts Creso Pilot runs wait on.
 #[derive(Default)]
-struct EarlyResetWatch {
+pub struct EarlyResetWatch {
     /// Accounts each project's Pilot waits on.
     pilot_waits: BTreeMap<PathBuf, BTreeSet<LimitKey>>,
     /// The next check; `None` while nothing waits.
     task: Option<Task<()>>,
 }
 
-impl Global for EarlyResetWatch {}
+impl std::fmt::Debug for EarlyResetWatch {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EarlyResetWatch")
+            .finish_non_exhaustive()
+    }
+}
 
 impl AgentRegistry {
     /// Sets the accounts `project`'s Creso Pilot runs wait on (shared limits of runs that wait
     /// for a provider). Starts or stops the early reset check as needed.
-    pub fn set_pilot_limit_waits(project: &Path, waits: BTreeSet<LimitKey>, cx: &mut App) {
+    pub fn set_pilot_limit_waits(project: &Path, waits: BTreeSet<LimitKey>, cx: &mut Cx<'_>) {
         let current = cx
             .try_global::<EarlyResetWatch>()
             .and_then(|watch| watch.pilot_waits.get(project));
@@ -59,7 +64,7 @@ impl AgentRegistry {
     }
 
     /// Starts the check when something waits on a Codex limit, and stops it when nothing does.
-    pub(super) fn rearm_early_reset_watch(cx: &mut App) {
+    pub(super) fn rearm_early_reset_watch(cx: &mut Cx<'_>) {
         let needed = Self::anything_waits_on_codex(cx);
         let running = cx
             .try_global::<EarlyResetWatch>()
@@ -74,7 +79,7 @@ impl AgentRegistry {
         cx.update_global::<EarlyResetWatch, _>(|watch, _| watch.task = task);
     }
 
-    fn spawn_early_reset_check(cx: &App) -> Task<()> {
+    fn spawn_early_reset_check(cx: &ReadCx<'_>) -> Task<()> {
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(EARLY_RESET_CHECK_INTERVAL)
@@ -83,7 +88,7 @@ impl AgentRegistry {
         })
     }
 
-    fn anything_waits_on_codex(cx: &App) -> bool {
+    fn anything_waits_on_codex(cx: &ReadCx<'_>) -> bool {
         let chats = cx.try_global::<Self>().is_some_and(|reg| {
             reg.workspaces
                 .values()
@@ -101,10 +106,8 @@ impl AgentRegistry {
     }
 
     /// Reads every waited-on account's limits once and arms the next check.
-    fn check_early_resets(cx: &mut App) {
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|shared| shared.config.clone());
+    fn check_early_resets(cx: &mut Cx<'_>) {
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         let sessions = cx.try_global::<Self>().map(|reg| {
             reg.workspaces
                 .values()

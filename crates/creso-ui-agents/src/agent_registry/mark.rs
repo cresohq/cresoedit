@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
+use crate::context::Cx;
 use creso_agents::LocalSessionId;
-use creso_kit::{App, BorrowAppContext};
 
 use super::runtime::WorkspaceAgentRuntime;
 use super::{AgentRegistry, StoreLoadState, normalize_workspace_path};
@@ -57,7 +57,7 @@ fn set_marked(
 
 impl AgentRegistry {
     /// Sets or clears a chat's mark, saves it, and updates the windows of its project.
-    pub fn set_chat_marked(cwd: &Path, local_id: LocalSessionId, marked: bool, cx: &mut App) {
+    pub fn set_chat_marked(cwd: &Path, local_id: LocalSessionId, marked: bool, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -79,7 +79,7 @@ impl AgentRegistry {
         }
     }
 
-    pub(super) fn mark_remote_chat(cwd: &Path, chat_id: &str, marked: bool, cx: &mut App) {
+    pub(super) fn mark_remote_chat(cwd: &Path, chat_id: &str, marked: bool, cx: &mut Cx<'_>) {
         if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
             Self::set_chat_marked(cwd, local_id, marked, cx);
         }

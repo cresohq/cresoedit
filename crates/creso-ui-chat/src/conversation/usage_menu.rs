@@ -11,6 +11,7 @@ use creso_kit::{
     Anchor, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Styled, div,
     px, relative,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::{AgentPanelView, AgentSessionRef};
 use creso_ui_shared::actions::DismissModal;
@@ -196,7 +197,8 @@ impl AgentPanelView {
                         .tooltip(tr!("agents.usage_menu.refresh_usage_limits"))
                         .on_click(self.workspace_listener(move |_, _, _, cx| {
                             creso_ui_agents::agent_registry::AgentRegistry::refresh_usage(
-                                local_id, cx,
+                                local_id,
+                                &cx.chats_ref(),
                             );
                             cx.notify();
                         })),

@@ -17,6 +17,7 @@ use creso_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::tab_strip::ChatTabStripView;
 use creso_ui_agents::agent_registry::SharedCliState;
@@ -336,7 +337,7 @@ impl AgentPanelView {
         );
 
         for provider in self.state.profiles.enabled_providers() {
-            let cli = cx.try_global::<SharedCliState>();
+            let cli = cx.chat_state::<SharedCliState>();
             let status = cli.and_then(|cli| cli.cli_statuses.get(&provider));
             let installed = status.is_some_and(CliStatus::is_installed);
             let pending = cli.is_none_or(|cli| cli.is_pending(provider));
@@ -470,7 +471,7 @@ impl AgentPanelView {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let task = cx
-            .try_global::<SharedCliState>()
+            .chat_state::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider));
         let running = task.is_some_and(|t| t.running);
         let status_line = task.map_or_else(

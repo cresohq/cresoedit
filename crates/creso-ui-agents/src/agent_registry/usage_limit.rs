@@ -6,22 +6,22 @@
 
 pub mod account_reset;
 pub mod early_reset;
+pub use early_reset::EarlyResetWatch;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{
     LocalSessionId, PendingUsageLimitContinue, USAGE_LIMIT_CONTINUE_PROMPT, UsageLimitDecision,
-    UsageLimitTurnInput, decide_usage_limit_continue, last_non_empty_assistant_text,
+    UsageLimitTurnInput, decide_usage_limit_continue, last_non_empty_assistant_text, local_time,
 };
-use creso_kit::{App, BorrowAppContext};
 use jiff::ZonedDateTime;
 use tracing::info;
 
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
-use crate::host;
 
 /// Maximum single sleep duration while at least one chat waits for a quota reset.
 ///
@@ -39,7 +39,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         error: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         Self::maybe_arm_usage_limit_continue(canonical_cwd, local_id, Some(error), cx)
     }
@@ -49,7 +49,7 @@ impl AgentRegistry {
     pub(super) fn maybe_arm_usage_limit_continue_on_completed(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let errored = cx
             .try_global::<Self>()
@@ -66,7 +66,7 @@ impl AgentRegistry {
     pub(super) fn has_usage_limit_continue(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> bool {
         cx.try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(canonical_cwd))
@@ -78,12 +78,14 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         error: Option<&str>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
-        let enabled = host::config(cx).is_none_or(|config| config.continue_after_usage_limit);
+        let enabled = cx
+            .config()
+            .is_none_or(|config| config.continue_after_usage_limit);
         if !enabled {
             return false;
         }
@@ -101,7 +103,7 @@ impl AgentRegistry {
             return false;
         }
 
-        let now = ZonedDateTime::now();
+        let now = local_time(cx.time());
         let armed = cx.update_global::<Self, Option<PendingUsageLimitContinue>>(|reg, _| {
             let session = reg
                 .workspaces
@@ -127,7 +129,11 @@ impl AgentRegistry {
     ///
     /// Fires any non-Pilot turn watcher as cancelled, updates the shared timer, and evicts the
     /// workspace runtime if nothing else keeps it alive.
-    pub fn cancel_usage_limit_continue(cwd: &Path, local_id: LocalSessionId, cx: &mut App) -> bool {
+    pub fn cancel_usage_limit_continue(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut Cx<'_>,
+    ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
@@ -153,7 +159,7 @@ impl AgentRegistry {
     pub fn clear_usage_limit_continue(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let cleared = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
             s.usage_limit_continue.take().is_some()
@@ -168,7 +174,7 @@ impl AgentRegistry {
     pub(super) fn cancel_usage_limit_continue_if_idle(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let cancelled = Self::cancel_usage_limit_continue(canonical_cwd, local_id, cx);
         if !cancelled {
@@ -183,7 +189,7 @@ impl AgentRegistry {
 
     /// Cancels every waiting usage-limit auto-continue across all workspaces (called when the
     /// user turns off "Continue after usage limit" in Settings → Agents).
-    pub fn cancel_all_usage_limit_continues(cx: &mut App) {
+    pub fn cancel_all_usage_limit_continues(cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -217,11 +223,11 @@ impl AgentRegistry {
     }
 
     /// Arms or cancels the single shared timer to sleep until the earliest waiting reset time.
-    pub(super) fn reschedule_usage_limit_timer(cx: &mut App) {
+    pub(super) fn reschedule_usage_limit_timer(cx: &mut Cx<'_>) {
         Self::reschedule_usage_limit_timer_with_floor(Duration::ZERO, cx);
     }
 
-    fn reschedule_usage_limit_timer_with_floor(min_delay: Duration, cx: &mut App) {
+    fn reschedule_usage_limit_timer_with_floor(min_delay: Duration, cx: &mut Cx<'_>) {
         Self::rearm_early_reset_watch(cx);
         let Some(earliest) = cx
             .try_global::<Self>()
@@ -235,7 +241,7 @@ impl AgentRegistry {
             }
             return;
         };
-        let sleep_for = next_sleep_duration(earliest, SystemTime::now()).max(min_delay);
+        let sleep_for = next_sleep_duration(earliest, cx.time()).max(min_delay);
         let task = cx.spawn(async move |cx| {
             cx.background_executor().timer(sleep_for).await;
             cx.update(Self::handle_usage_limit_timer_tick);
@@ -243,7 +249,7 @@ impl AgentRegistry {
         cx.update_global::<Self, _>(|reg, _| reg.usage_limit_timer_task = Some(task));
     }
 
-    fn handle_usage_limit_timer_tick(cx: &mut App) {
+    fn handle_usage_limit_timer_tick(cx: &mut Cx<'_>) {
         let deferred = Self::drain_due_usage_limit_continues(cx);
         let floor = if deferred {
             DEFERRED_DUE_BACKOFF
@@ -253,11 +259,11 @@ impl AgentRegistry {
         Self::reschedule_usage_limit_timer_with_floor(floor, cx);
     }
 
-    fn drain_due_usage_limit_continues(cx: &mut App) -> bool {
+    fn drain_due_usage_limit_continues(cx: &mut Cx<'_>) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
-        let now = SystemTime::now();
+        let now = cx.time();
         let (ready, deferred) = cx.update_global::<Self, _>(|reg, _| {
             let mut ready = Vec::new();
             let mut deferred = false;

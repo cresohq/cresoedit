@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{LocalSessionId, PromptQueue};
-use creso_kit::{App, BorrowAppContext};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
     RemoteCommand, RoutineError, SchedulePromptError, SendPromptError, git_overview_from_summary,
@@ -15,12 +15,11 @@ use super::chat_start::ChatStart;
 use super::persistence::workspace_dir_exists;
 use super::runtime::normalize_workspace_path;
 use crate::account_usage::AccountUsageStore;
-use crate::host::AgentHost;
 
 impl AgentRegistry {
     /// Executes a command originating from a paired mobile Remote Companion client directly
     /// against the global registry without requiring an open desktop window.
-    pub fn handle_remote_command(cmd: RemoteCommand, cx: &mut App) {
+    pub fn handle_remote_command(cmd: RemoteCommand, cx: &mut Cx<'_>) {
         if let RemoteCommand::ReadAccountUsage { force, reply } = cmd {
             AccountUsageStore::answer(force, reply, cx);
             return;
@@ -59,7 +58,7 @@ impl AgentRegistry {
         Self::dispatch_remote_command(&cwd, cmd, cx);
     }
 
-    fn dispatch_remote_command(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
+    fn dispatch_remote_command(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
         match cmd {
             RemoteCommand::SendPrompt {
                 chat_id,
@@ -164,21 +163,18 @@ impl AgentRegistry {
     }
 
     /// Hands Creso Pilot and routine commands to the workspace, which owns both.
-    fn dispatch_remote_automation(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
-        let Some(host) = AgentHost::get(cx) else {
-            return;
-        };
+    fn dispatch_remote_automation(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
         match cmd {
-            RemoteCommand::PilotControl { action, .. } => (host.pilot_control)(cwd, action, cx),
+            RemoteCommand::PilotControl { action, .. } => cx.pilot_control(cwd, action),
             RemoteCommand::Routine { action, reply, .. } => {
-                (host.routine_action)(cwd, action, reply, cx);
+                cx.routine_action(cwd, action, reply);
             }
             _ => {}
         }
     }
 
     /// Runs the commands that act on a chat's queued and scheduled prompts.
-    fn dispatch_remote_queue_command(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
+    fn dispatch_remote_queue_command(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
         match cmd {
             RemoteCommand::EditQueuedPrompt {
                 chat_id,
@@ -227,7 +223,7 @@ impl AgentRegistry {
         }
     }
 
-    fn archive_remote_chat(cwd: &Path, chat_id: &str, cx: &mut App) {
+    fn archive_remote_chat(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) {
         if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
             let _ = Self::archive_session(cwd, local_id, cx);
         }
@@ -237,16 +233,14 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         reply: Option<ArchiveRestoreReply>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let target = cwd.to_path_buf();
         Self::restore_archived_chat(cwd, chat_id, cx, move |result, cx| {
             match &result {
                 Ok(restored_id) => {
                     Self::select_chat_in_attached_windows(&target, restored_id, cx);
-                    if let Some(host) = AgentHost::get(cx) {
-                        (host.sync_remote_workspaces)(false, cx);
-                    }
+                    cx.sync_remote_workspaces(false);
                 }
                 Err(err) => {
                     warn!(%err, cwd = %target.display(), "Remote archive restore failed");
@@ -263,7 +257,7 @@ impl AgentRegistry {
         chat_id: &str,
         prompt_id: u64,
         edit: &EditQueuedPromptRequest,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), QueuedPromptEditError> {
         let local_id = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
@@ -278,7 +272,7 @@ impl AgentRegistry {
         chat_id: &str,
         prompt_id: u64,
         allow_plan_rejection: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             && let Err(err) =
@@ -288,7 +282,7 @@ impl AgentRegistry {
         }
     }
 
-    fn steer_remote_queued_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+    fn steer_remote_queued_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut Cx<'_>) {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };
@@ -305,7 +299,12 @@ impl AgentRegistry {
         }
     }
 
-    fn send_remote_scheduled_prompt_now(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+    fn send_remote_scheduled_prompt_now(
+        cwd: &Path,
+        chat_id: &str,
+        prompt_id: u64,
+        cx: &mut Cx<'_>,
+    ) {
         // Share the desktop path: it honors rewinds and reconnects parked chats before sending.
         if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             && !Self::send_scheduled_prompt_now(cwd, local_id, prompt_id, cx)
@@ -317,7 +316,7 @@ impl AgentRegistry {
         }
     }
 
-    fn remove_remote_scheduled_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+    fn remove_remote_scheduled_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut Cx<'_>) {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };
@@ -325,7 +324,12 @@ impl AgentRegistry {
     }
 
     /// Cancel one scheduled prompt or clear the entire queue, then checkpoint the chat.
-    pub fn cancel_scheduled(cwd: &Path, local_id: LocalSessionId, id: Option<u64>, cx: &mut App) {
+    pub fn cancel_scheduled(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        id: Option<u64>,
+        cx: &mut Cx<'_>,
+    ) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -345,7 +349,7 @@ impl AgentRegistry {
 
     /// Triggers a Git status refresh: delegates to an open window when one exists, otherwise runs
     /// a lightweight background `creso_git` summary for headless Remote Companion access.
-    pub fn refresh_git_for_workspace(cwd: &Path, cx: &mut App) {
+    pub fn refresh_git_for_workspace(cwd: &Path, cx: &mut Cx<'_>) {
         let canonical_cwd = normalize_workspace_path(cwd);
         if Self::refresh_git_in_open_window(&canonical_cwd, cx) {
             return;
@@ -353,12 +357,12 @@ impl AgentRegistry {
         Self::refresh_headless_git_async(canonical_cwd, cx);
     }
 
-    fn refresh_git_in_open_window(canonical_cwd: &Path, cx: &mut App) -> bool {
-        AgentHost::get(cx).is_some_and(|host| (host.refresh_git)(canonical_cwd, cx))
+    fn refresh_git_in_open_window(canonical_cwd: &Path, cx: &mut Cx<'_>) -> bool {
+        cx.refresh_git(canonical_cwd)
     }
 
     /// Runs a lightweight background Git status probe for a headless workspace.
-    pub fn refresh_headless_git_async(canonical_cwd: PathBuf, cx: &mut App) {
+    pub fn refresh_headless_git_async(canonical_cwd: PathBuf, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -408,7 +412,7 @@ impl AgentRegistry {
     pub fn find_local_id_by_chat_id(
         canonical_cwd: &Path,
         chat_id: &str,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Option<LocalSessionId> {
         cx.global::<Self>()
             .workspaces
@@ -420,21 +424,17 @@ impl AgentRegistry {
     pub(super) fn select_chat_in_attached_windows(
         canonical_cwd: &Path,
         chat_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
-        if let Some(host) = AgentHost::get(cx) {
-            (host.select_chat)(canonical_cwd, chat_id, cx);
-        }
+        cx.select_chat(canonical_cwd, chat_id);
     }
 
     pub(super) fn pin_windows_timeline_to_bottom(
         canonical_cwd: &Path,
         chat_id: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
-        if let Some(host) = AgentHost::get(cx) {
-            (host.pin_timeline)(canonical_cwd, chat_id, cx);
-        }
+        cx.pin_timeline(canonical_cwd, chat_id);
     }
 }
 

@@ -3,18 +3,17 @@
 
 use std::path::Path;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::claude_mode::{
     MODE_OPTION_ID, PLAN_MODE, PermissionChoice, claude_mode_for, claude_mode_option,
     is_plan_active,
 };
 use creso_agents::{ApprovalMode, LocalSessionId, ProviderId};
-use creso_kit::{App, BorrowAppContext};
 use tracing::debug;
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::runtime::normalize_workspace_path;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// The Claude mode that ends plan mode in `session` under `approval`; `None` when the chat is not
 /// a Claude chat in plan mode.
@@ -32,7 +31,7 @@ pub(in crate::agent_registry) fn plan_exit_mode(
 impl AgentRegistry {
     /// Sends `mode` to every live Claude chat of the workspace at `cwd` (delegated subagents
     /// included). Full Auto chats keep Full Auto.
-    pub fn push_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &App) {
+    pub fn push_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &ReadCx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
@@ -61,16 +60,13 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         plan: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+        let Some(profiles) = cx.profiles().filter(|_| cx.has_global::<Self>()) else {
             return Ok(());
-        }
+        };
         let canonical_cwd = normalize_workspace_path(cwd);
-        let approval = cx
-            .global::<SharedAgentProfiles>()
-            .config
-            .approval_mode_for_workspace(&canonical_cwd);
+        let approval = profiles.approval_mode_for_workspace(&canonical_cwd);
         let session = cx
             .global::<Self>()
             .workspaces
@@ -99,7 +95,7 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         value: &str,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let Some(choice) = PermissionChoice::parse(value) else {
             return;
@@ -134,14 +130,13 @@ impl AgentRegistry {
     }
 
     /// Saves `mode` as the approval mode of the workspace at `cwd` and sends it to its chats.
-    fn set_workspace_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &mut App) {
-        if !cx.has_global::<SharedAgentProfiles>() {
+    fn set_workspace_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &mut Cx<'_>) {
+        let Some(mut updated) = cx.profiles().cloned() else {
             return;
-        }
-        let mut updated = cx.global::<SharedAgentProfiles>().config.clone();
+        };
         if updated.approval_mode_for_workspace(cwd) != mode {
             updated.set_approval_mode_for_workspace(cwd, mode);
-            cx.update_global::<SharedAgentProfiles, _>(|shared, _| shared.persist(updated));
+            cx.save_profiles(updated);
         }
         Self::push_approval_mode(cwd, mode, cx);
     }

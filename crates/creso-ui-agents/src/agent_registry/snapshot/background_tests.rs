@@ -12,7 +12,7 @@ use super::{AgentSessionState, hash_session_remote_state, session_to_chat_detail
 
 fn fingerprint(session: &AgentSessionState) -> u64 {
     let mut hasher = DefaultHasher::new();
-    hash_session_remote_state(session, &mut hasher);
+    hash_session_remote_state(session, SystemTime::now(), &mut hasher);
     hasher.finish()
 }
 
@@ -97,7 +97,7 @@ fn remote_chat_counts_a_working_subagent_as_background_work() {
             ..creso_agents::ToolCallInfo::default()
         });
     assert_ne!(fingerprint(&session), idle);
-    let detail = session_to_chat_detail("workspace", &session, 0, None);
+    let detail = session_to_chat_detail("workspace", &session, 0, None, SystemTime::now());
     assert_eq!(detail.summary.background_task_count, 1);
     assert_eq!(detail.background_tasks, []);
 }
@@ -105,7 +105,7 @@ fn remote_chat_counts_a_working_subagent_as_background_work() {
 #[test]
 fn remote_chat_reports_background_work_like_the_desktop() {
     let mut session = session();
-    let detail = session_to_chat_detail("workspace", &session, 0, None);
+    let detail = session_to_chat_detail("workspace", &session, 0, None, SystemTime::now());
     assert_eq!(detail.background_tasks, []);
     assert_eq!(detail.summary.background_task_count, 0);
     assert_eq!(detail.summary.background_wakeup, None);
@@ -120,7 +120,7 @@ fn remote_chat_reports_background_work_like_the_desktop() {
             at,
             reason: String::from("check CI"),
         }));
-    let detail = session_to_chat_detail("workspace", &session, 0, None);
+    let detail = session_to_chat_detail("workspace", &session, 0, None, SystemTime::now());
     assert_eq!(detail.summary.background_task_count, 1);
     assert_eq!(
         detail.summary.background_wakeup,

@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
+use crate::context::{Cx, ReadCx, Task};
 use creso_agents::delegation::{
     ChildSession, DelegationBook, DelegationHost, DelegationKnowledge, DelegationSession,
     SessionDelegation, Timer, on_timer,
@@ -15,8 +16,6 @@ use creso_agents::{
     LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
-use creso_kit::{App, BorrowAppContext, Global, Task};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
@@ -24,35 +23,39 @@ use crate::model_catalog::ModelCatalog;
 
 /// Delegated runs and their timers; created on the first delegation call.
 #[derive(Debug, Default)]
-struct Delegations {
+pub struct Delegations {
     book: DelegationBook,
     timers: BTreeMap<Timer, Task<()>>,
 }
 
-impl Global for Delegations {}
-
 /// What is known about delegation targets; created with the first entry.
 #[derive(Debug, Default)]
-struct Knowledge(DelegationKnowledge);
-
-impl Global for Knowledge {}
+pub struct Knowledge(DelegationKnowledge);
 
 /// What is known about delegation targets, once there is something.
-pub(super) fn knowledge(cx: &App) -> Option<&DelegationKnowledge> {
+pub(super) fn knowledge<'a>(cx: &'a ReadCx<'_>) -> Option<&'a DelegationKnowledge> {
     cx.try_global::<Knowledge>().map(|known| &known.0)
 }
 
 /// The app as the host of delegated runs.
-pub(in crate::agent_registry) struct RunHost<'a>(pub &'a mut App);
+pub(in crate::agent_registry) struct RunHost<'a, 'h>(pub &'a mut Cx<'h>);
 
-impl std::fmt::Debug for RunHost<'_> {
+impl std::fmt::Debug for RunHost<'_, '_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_struct("RunHost").finish_non_exhaustive()
     }
 }
 
-impl DelegationHost for RunHost<'_> {
+impl DelegationHost for RunHost<'_, '_> {
     type Session = AgentSessionState;
+
+    fn now(&self) -> Instant {
+        self.0.now()
+    }
+
+    fn time(&self) -> SystemTime {
+        self.0.time()
+    }
 
     fn book(&self) -> Option<&DelegationBook> {
         self.0.try_global::<Delegations>().map(|runs| &runs.book)
@@ -71,14 +74,12 @@ impl DelegationHost for RunHost<'_> {
     }
 
     fn settings(&self) -> Option<&AgentDelegationSettings> {
-        crate::host::config(self.0).map(|config| &config.agent_delegation)
+        self.0.config().map(|config| &config.agent_delegation)
     }
 
     fn profiles(&self) -> Option<&AgentProfilesConfig> {
         self.0.try_global::<AgentRegistry>()?;
-        self.0
-            .try_global::<SharedAgentProfiles>()
-            .map(|shared| &shared.config)
+        self.0.profiles()
     }
 
     fn binary(&self, provider: ProviderId) -> Option<PathBuf> {
@@ -90,7 +91,7 @@ impl DelegationHost for RunHost<'_> {
     }
 
     fn launch_env(&self, project: &Path, own: &[(String, String)]) -> Vec<(String, String)> {
-        crate::host::agent_launch_env(self.0, project, own)
+        self.0.launch_environment(project, own)
     }
 
     fn sessions(&self, project: &Path) -> &[AgentSessionState] {
@@ -123,6 +124,7 @@ impl DelegationHost for RunHost<'_> {
         let profile = spec.profile.clone();
         let model = spec.initial_model.clone();
         let cwd = spec.cwd.clone();
+        let now = self.0.now();
         self.0.update_global::<AgentRegistry, _>(|reg, _| {
             let local_id = reg.hub.spawn_session(spec)?;
             let runtime = reg.ensure_workspace_mut(project, false);
@@ -136,6 +138,7 @@ impl DelegationHost for RunHost<'_> {
                 model,
                 child.title,
             );
+            state.turn_started_at = Some(now);
             state.ephemeral = true;
             state.full_auto = child.full_auto;
             state.run_env = child.run_env;
@@ -289,8 +292,8 @@ impl DelegationSession for AgentSessionState {
         self.pending_plan.is_some()
     }
 
-    fn keeps_alive(&self) -> bool {
-        self.background.keeps_alive(SystemTime::now())
+    fn keeps_alive(&self, now: SystemTime) -> bool {
+        self.background.keeps_alive(now)
     }
 
     fn last_error(&self) -> Option<&str> {

@@ -2,12 +2,10 @@
 
 use std::{collections::HashSet, path::Path, time::Duration};
 
-use creso_kit::{App, BorrowAppContext};
+use crate::context::Cx;
 
 use super::AgentRegistry;
 use super::runtime::WorkspaceAgentRuntime;
-use crate::host::AgentHost;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// What the windows do with the active chat's changed-files stats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,30 +96,27 @@ impl AgentRegistry {
             .map(|runtime| &runtime.attached_windows)
     }
 
-    pub fn notify_workspace_windows(cwd: &Path, cx: &mut App) {
+    pub fn notify_workspace_windows(cwd: &Path, cx: &mut Cx<'_>) {
         Self::notify_desktop_agents_batch(cwd, DesktopUpdateBatch::session(), cx);
     }
 
     /// Like [`Self::notify_workspace_windows`], and also reruns an open chat search in those
     /// windows, for a change of which chats are archived.
-    pub fn notify_archive_changed(cwd: &Path, cx: &mut App) {
+    pub fn notify_archive_changed(cwd: &Path, cx: &mut Cx<'_>) {
         Self::notify_desktop_agents_batch(cwd, DesktopUpdateBatch::archive(), cx);
     }
 
     pub(super) fn notify_desktop_agents_batch(
         cwd: &Path,
         update: DesktopUpdateBatch,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
-        let Some(host) = AgentHost::get(cx) else {
-            return;
-        };
-        (host.notify_desktop_agents_batch)(cwd, update, cx);
+        cx.chats_changed(cwd, update);
     }
 
     /// Starts a timer while a desktop workspace has a live turn or any workspace has planned
     /// messages.
-    pub fn ensure_working_timer_running(cx: &mut App) {
+    pub fn ensure_working_timer_running(cx: &mut Cx<'_>) {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
@@ -145,7 +140,7 @@ impl AgentRegistry {
         cx.update_global::<Self, _>(|registry, _| registry.timer_task = Some(task));
     }
 
-    fn tick_desktop_elapsed(cx: &mut App) -> bool {
+    fn tick_desktop_elapsed(cx: &mut Cx<'_>) -> bool {
         Self::drain_due_scheduled_prompts(cx);
         let Some(registry) = cx.try_global::<Self>() else {
             return false;
@@ -158,22 +153,15 @@ impl AgentRegistry {
             cx.update_global::<Self, _>(|registry, _| registry.timer_task = None);
             return false;
         }
-        if let Some(host) = AgentHost::get(cx) {
-            (host.tick_desktop_clocks)(cx);
-        }
+        cx.tick_clocks();
         true
     }
 
-    pub(super) fn reconcile_attached_window_selections(canonical_cwd: &Path, cx: &mut App) {
-        let Some(host) = AgentHost::get(cx) else {
-            return;
-        };
+    pub(super) fn reconcile_attached_window_selections(canonical_cwd: &Path, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
         }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
+        let profiles = cx.profiles().cloned().unwrap_or_default();
         let (attached, visible_chat_ids): (HashSet<u64>, Vec<String>) = {
             let Some(rt) = cx.global::<Self>().workspaces.get(canonical_cwd) else {
                 return;
@@ -187,7 +175,7 @@ impl AgentRegistry {
         if attached.is_empty() {
             return;
         }
-        (host.reconcile_window_selections)(canonical_cwd, &attached, visible_chat_ids, cx);
+        cx.chats_loaded(canonical_cwd, &attached, visible_chat_ids);
     }
 }
 

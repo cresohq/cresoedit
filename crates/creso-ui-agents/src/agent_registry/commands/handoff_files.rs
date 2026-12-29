@@ -8,15 +8,14 @@
 use std::mem;
 use std::path::Path;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{ContextAttachment, LocalSessionId};
 use creso_history::ChatFileChange;
-use creso_kit::{App, BorrowAppContext as _};
 
 use super::super::AgentRegistry;
 use super::super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::state::handoff_files::{HandoffFiles, handoff_file_changes};
-use crate::host::{self, AgentHost};
 
 /// What to do with a prompt before it is dispatched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,9 +57,10 @@ fn handoff_step(
 }
 
 /// Whether the changed-files list is wanted: the setting is on and Local History records.
-fn enabled(cx: &App) -> bool {
-    AgentHost::get(cx).is_some()
-        && host::config(cx)
+fn enabled(cx: &ReadCx<'_>) -> bool {
+    cx.records_history()
+        && cx
+            .config()
             .is_none_or(|config| config.handoff_changed_files && config.local_history.enabled)
 }
 
@@ -72,7 +72,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
@@ -139,11 +139,11 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         attachments: &[ContextAttachment],
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
-        let Some(host) = AgentHost::get(cx).filter(|_| enabled(cx)) else {
+        if !enabled(cx) {
             return false;
-        };
+        }
         let chat_id = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
             if handoff_step(s, attachments, true) != HandoffStep::Collect {
                 return None;
@@ -155,7 +155,7 @@ impl AgentRegistry {
         let Some(chat_id) = chat_id else {
             return false;
         };
-        let task = (host.chat_file_changes)(canonical_cwd, &chat_id, cx);
+        let task = cx.chat_file_changes(canonical_cwd, &chat_id);
         let project = canonical_cwd.to_path_buf();
         cx.spawn(async move |cx| {
             let changes = task.await;
@@ -171,7 +171,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         chat_id: &str,
         changes: Vec<ChatFileChange>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         if !cx.has_global::<Self>() {
             return;

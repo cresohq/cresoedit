@@ -11,6 +11,7 @@ use creso_pilot::{
     QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
     issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use super::ModelCatalog;
 use super::ops;
@@ -262,7 +263,8 @@ impl PilotProject {
         settings: &PilotSettings,
         cx: &App,
     ) -> Option<BTreeMap<String, String>> {
-        let known = ModelCatalog::thought_options(entry.provider, entry.model.as_deref(), cx);
+        let known =
+            ModelCatalog::thought_options(entry.provider, entry.model.as_deref(), &cx.chats_ref());
         let thinking = settings.thinking_for(issue, entry, &known)?;
         tracing::info!(
             issue,

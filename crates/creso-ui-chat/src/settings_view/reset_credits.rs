@@ -8,6 +8,7 @@ use creso_kit::{
     Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window,
     div,
 };
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
 use jiff::tz::TimeZone;
 
@@ -23,7 +24,8 @@ pub(super) fn credits_lines(
     if provider != ProviderId::Codex {
         return None;
     }
-    let account = ResetCreditStore::account(&profile.id, cx)?;
+    let chats = cx.chats_ref();
+    let account = ResetCreditStore::account(&profile.id, &chats)?;
     let summary = account
         .credits
         .as_ref()
@@ -61,7 +63,8 @@ pub(super) fn reset_button(
     if provider != ProviderId::Codex {
         return None;
     }
-    let account = ResetCreditStore::account(&profile.id, cx)?;
+    let chats = cx.chats_ref();
+    let account = ResetCreditStore::account(&profile.id, &chats)?;
     let available = account
         .credits
         .as_ref()
@@ -109,7 +112,7 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
     else {
         return;
     };
-    let credit = ResetCreditStore::account(profile_id, cx)
+    let credit = ResetCreditStore::account(profile_id, &cx.chats_ref())
         .and_then(|account| account.credits.as_ref())
         .and_then(|credits| credits.next_credit(unix_secs()).cloned());
     let account_name = profile.account_hint.as_ref().map_or_else(
@@ -131,7 +134,8 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
         if answer.await != Some(1) {
             return;
         }
-        let _ = cx.update(|_, cx| ResetCreditStore::redeem(&profile_id, credit_id, cx));
+        let _ =
+            cx.update(|_, cx| ResetCreditStore::redeem(&profile_id, credit_id, &mut cx.chats()));
     })
     .detach();
 }

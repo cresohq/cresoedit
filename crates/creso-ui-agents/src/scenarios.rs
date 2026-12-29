@@ -19,9 +19,6 @@ use creso_agents::{
     AgentEvent, AgentHub, AgentProfilesConfig, AgentRunState, ChatMessageRole, CliStatus,
     ConfigOption, LocalSessionId, ProviderId,
 };
-use creso_kit::{App, AppContext as _, TestAppContext, WindowId};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use creso_ui_shared::coalesced_writer::CoalescedWriter;
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::account_switch::AccountSwitchOutcome;
@@ -29,13 +26,16 @@ use crate::agent_registry::{
     AgentRegistry, ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
 };
 
+use crate::context::Cx;
+use crate::scenario_driver::Driver;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 const WINDOW: u64 = 1;
 
 /// One run of the app with one open project.
 struct Stage {
-    cx: TestAppContext,
+    program: Driver,
     agents: ScriptedAgents,
     project: PathBuf,
     folder: tempfile::TempDir,
@@ -63,20 +63,16 @@ impl Stage {
     }
 
     fn open(folder: tempfile::TempDir, profiles: AgentProfilesConfig) -> Self {
-        let cx = TestAppContext::single();
+        let program = Driver::new(profiles);
         let project = normalize_workspace_path(&folder.path().join("project"));
         let (hub, agents) = AgentHub::scripted();
         let stage = Self {
-            cx,
+            program,
             agents,
             project,
             folder,
         };
-        stage.cx.update(|cx| {
-            let (writer, _never_saved) = CoalescedWriter::new(drop::<AgentProfilesConfig>);
-            cx.set_global(SharedAgentProfiles::new(profiles, writer));
-            AgentRegistry::init_with(hub, stage.store_dir(), &[], cx);
-        });
+        stage.run(|cx| AgentRegistry::init_with(hub, stage.store_dir(), &[], cx));
         stage.open_window();
         stage
     }
@@ -94,37 +90,31 @@ impl Stage {
     }
 
     fn open_window(&self) {
-        self.cx.update(|cx| {
-            let panel = cx.new(|_| ()).downgrade().into();
-            AgentRegistry::attach_window(&self.project, WindowId::from(WINDOW), panel, cx);
-        });
+        self.run(|cx| AgentRegistry::attach_window(&self.project, WINDOW, cx));
         self.settle();
     }
 
     fn close_window(&self) {
-        self.cx.update(|cx| {
-            AgentRegistry::detach_window(&self.project, WindowId::from(WINDOW), cx);
-        });
+        self.run(|cx| AgentRegistry::detach_window(&self.project, WINDOW, cx));
         self.settle();
     }
 
     /// Runs `f` with the context the functions of the registry take.
-    fn run<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
-        self.cx.update(f)
+    fn run<R>(&self, f: impl FnOnce(&mut Cx<'_>) -> R) -> R {
+        self.program.run(f)
     }
 
     fn registry<R>(&self, read: impl FnOnce(&AgentRegistry) -> R) -> R {
-        self.cx.update(|cx| read(cx.global::<AgentRegistry>()))
+        self.run(|cx| read(cx.global::<AgentRegistry>()))
     }
 
     fn profiles(&self) -> AgentProfilesConfig {
-        self.cx
-            .update(|cx| cx.global::<SharedAgentProfiles>().config.clone())
+        self.run(|cx| cx.profiles().cloned().unwrap_or_default())
     }
 
     /// The wall clock the registry reads.
     fn wall_time(&self) -> SystemTime {
-        self.run(|_| SystemTime::now())
+        self.run(|cx| cx.time())
     }
 
     /// Makes the CLI of `provider` known as installed.
@@ -139,7 +129,7 @@ impl Stage {
             healthy: true,
             detail: None,
         };
-        self.cx.update(|cx| {
+        self.run(|cx| {
             SharedCliState::init(cx);
             let cli = cx.global_mut::<SharedCliState>();
             cli.cli_statuses.insert(provider, status);
@@ -149,12 +139,11 @@ impl Stage {
 
     /// Runs everything that is ready, without letting time pass.
     fn settle(&self) {
-        self.cx.run_until_parked();
+        self.program.settle();
     }
 
     fn pass(&self, time: Duration) {
-        self.cx.executor().advance_clock(time);
-        self.settle();
+        self.program.pass(time);
     }
 
     fn say(&self, event: AgentEvent) -> TestResult {

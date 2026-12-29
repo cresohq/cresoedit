@@ -4,7 +4,13 @@ use std::collections::HashMap;
 
 use async_channel::{Receiver, Sender};
 use creso_agents::{AgentEvent, BackgroundTaskState, LocalSessionId};
-use creso_ui_shared::background_task::FollowKey;
+
+/// One background task of one agent chat.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) struct FollowKey {
+    pub(super) local_id: LocalSessionId,
+    pub(super) task_id: String,
+}
 
 /// What an agent event ends for followed tasks.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 //! History-relevant changes produced by agent session events.
 
+use crate::context::Clock;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -39,6 +40,7 @@ impl TurnActivity {
         session: Option<&AgentSessionState>,
         was_busy: bool,
         claim: Option<Vec<PathBuf>>,
+        Clock { now, time: at }: Clock,
     ) -> Option<Self> {
         let session = session.filter(|session| !session.ephemeral)?;
         let ended = was_busy && !session.run_state.is_busy();
@@ -51,10 +53,10 @@ impl TurnActivity {
             .rev()
             .find(|message| message.is_turn_prompt())?
             .id;
-        let at = SystemTime::now();
+
         let started = session
             .turn_started_at
-            .and_then(|started| at.checked_sub(started.elapsed()))
+            .and_then(|started| at.checked_sub(now.saturating_duration_since(started)))
             .unwrap_or(at);
         Some(Self {
             turn: TurnRef {

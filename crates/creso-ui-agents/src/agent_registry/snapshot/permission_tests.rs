@@ -1,6 +1,7 @@
 //! The Companion shows one permission control for Claude chats instead of Claude's own mode.
 
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use creso_agents::claude_mode::PERMISSION_OPTION_ID;
 use creso_agents::{ApprovalMode, ConfigOption, ConfigOptionChoice, ProviderId};
@@ -36,7 +37,7 @@ fn session(provider: ProviderId, mode: &str) -> AgentSessionState {
 
 fn option_ids(provider: ProviderId, mode: &str, approval: ApprovalMode) -> Vec<(String, String)> {
     let session = session(provider, mode);
-    session_to_chat_detail("workspace", &session, 0, Some(approval))
+    session_to_chat_detail("workspace", &session, 0, Some(approval), SystemTime::now())
         .config_options
         .into_iter()
         .map(|opt| (opt.id, opt.current_value))

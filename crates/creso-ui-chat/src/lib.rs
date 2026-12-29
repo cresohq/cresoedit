@@ -50,6 +50,7 @@ mod fullscreen_rail;
 mod host;
 mod inline_attachments;
 mod input;
+mod labels;
 mod linked_paths;
 pub mod live_voice;
 mod option_picker;
@@ -77,6 +78,7 @@ mod text_handoff;
 mod view;
 pub mod whisper_recognizer;
 
+use creso_ui_agents::editor::{self, AppChats as _};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -87,7 +89,7 @@ use creso_agents::{
 use creso_kit::component::input::{InputState, TextareaState};
 use creso_kit::component::speech::SpeechState;
 use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
-use creso_ui_agents::host::AgentHost;
+use creso_ui_agents::editor::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
 use creso_ui_agents::agent_registry::{
@@ -278,7 +280,7 @@ impl Chat {
     /// pinned remote workspaces or other windows' active turns.
     pub fn detach_workspace_agents(&self, cx: &mut App) {
         if let Some(cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
-            AgentRegistry::detach_window(&cwd, self.window_id(), cx);
+            editor::detach_window(&cwd, self.window_id(), cx);
         }
     }
 
@@ -293,7 +295,7 @@ impl Chat {
     /// Read-only handle to this window's workspace runtime inside [`AgentRegistry`].
     pub fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
         let cwd = self.bound_agent_cwd(cx);
-        cx.try_global::<AgentRegistry>()?.workspace(&cwd)
+        cx.chat_state::<AgentRegistry>()?.workspace(&cwd)
     }
 
     /// All non-ephemeral sessions for enabled providers in this window's workspace.

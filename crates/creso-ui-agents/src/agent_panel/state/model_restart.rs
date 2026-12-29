@@ -1,5 +1,7 @@
 //! Restarting an agent that applies a picked model only fully when it starts.
 
+use std::time::SystemTime;
+
 use super::AgentSessionState;
 
 /// A restart that is due before the chat's next prompt.
@@ -21,8 +23,8 @@ impl AgentSessionState {
     }
 
     /// Whether the agent has to start again before the next prompt, and can.
-    pub fn is_model_restart_due(&self) -> bool {
-        self.model_restart.picked.is_some() && self.can_restart_before_prompt()
+    pub fn is_model_restart_due(&self, now: SystemTime) -> bool {
+        self.model_restart.picked.is_some() && self.can_restart_before_prompt(now)
     }
 
     /// The agent stopped or starts again: the next one runs on the picked model.
@@ -33,9 +35,9 @@ impl AgentSessionState {
     }
 
     /// Idle and connected, and starting the CLI again before the next prompt loses nothing.
-    pub fn can_restart_before_prompt(&self) -> bool {
+    pub fn can_restart_before_prompt(&self, now: SystemTime) -> bool {
         !self.ephemeral
-            && self.can_park_subprocess()
+            && self.can_park_subprocess(now)
             && self.pending_permission.is_none()
             && self.pending_plan.is_none()
             && (self.remote_session_id.is_some() || self.messages.is_empty())

@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
+use crate::context::{Cx, ReadCx};
 use creso_agents::{AgentError, ChatMessageRole, ContextAttachment, LocalSessionId, RewindPlan};
-use creso_kit::App;
 
 use super::{AgentRegistry, normalize_workspace_path};
 
@@ -19,7 +19,7 @@ impl AgentRegistry {
     pub fn rewind_session(
         local_id: LocalSessionId,
         plan: RewindPlan,
-        cx: &App,
+        cx: &ReadCx<'_>,
     ) -> Result<async_channel::Receiver<Result<RewindPlan, AgentError>>, AgentError> {
         cx.global::<Self>().hub.rewind(local_id, plan)
     }
@@ -36,7 +36,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         rewound_from: Option<u64>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> Option<usize> {
         let canonical = normalize_workspace_path(cwd);
         let remaining = Self::with_session_mut(&canonical, local_id, true, cx, |s| {
@@ -64,7 +64,7 @@ impl AgentRegistry {
         text: &str,
         attachments: &[ContextAttachment],
         send: bool,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) -> bool {
         let canonical = normalize_workspace_path(cwd);
         if send && Self::dispatch_prompt_now(&canonical, local_id, text, attachments, cx) {
@@ -80,7 +80,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         text: &str,
         attachments: Vec<ContextAttachment>,
-        cx: &mut App,
+        cx: &mut Cx<'_>,
     ) {
         let canonical = normalize_workspace_path(cwd);
         let pushed = Self::with_session_mut(&canonical, local_id, true, cx, |s| {

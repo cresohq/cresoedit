@@ -20,6 +20,7 @@ use creso_pilot::{
     FailureKind, PilotProvider, PilotSettings, classify_failure, config_with_thinking,
     resolve_thinking,
 };
+use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
 use super::project::RoutineProject;
@@ -317,7 +318,8 @@ fn run_config(
     entry: &PilotProvider,
     cx: &App,
 ) -> Option<BTreeMap<String, String>> {
-    let known = ModelCatalog::thought_options(entry.provider, entry.model.as_deref(), cx);
+    let known =
+        ModelCatalog::thought_options(entry.provider, entry.model.as_deref(), &cx.chats_ref());
     let thinking = resolve_thinking(None, entry.thinking.as_ref(), &known)?;
     let preferred = automation::host(cx).map_or_else(BTreeMap::new, |host| {
         host.preferred_config(project, entry.provider, cx)

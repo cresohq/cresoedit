@@ -1,6 +1,7 @@
 //! Window-side handlers for approval actions.
 
 use creso_agents::LocalSessionId;
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::{Chat, ChatContext};
 use creso_ui_agents::agent_registry::AgentRegistry;
@@ -27,7 +28,13 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::respond_permission(&cwd, local_id, request_id, option_id, cx);
+        let result = AgentRegistry::respond_permission(
+            &cwd,
+            local_id,
+            request_id,
+            option_id,
+            &mut cx.chats(),
+        );
         self.finish_agent_request(result, cx);
     }
 
@@ -39,7 +46,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, cx);
+        let result = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, &mut cx.chats());
         self.finish_agent_request(result, cx);
     }
 
@@ -51,7 +58,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, cx);
+        AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, &mut cx.chats());
         self.set_info(if enabled {
             tr!("agents.event_ui.delegation_on_for_this_chat_applies")
         } else {
@@ -72,7 +79,7 @@ impl Chat {
             &creso_ui_agents::agent_registry::normalize_workspace_path(&cwd),
             local_id,
             launch_call_id,
-            cx,
+            &mut cx.chats(),
         );
         cx.notify();
     }

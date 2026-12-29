@@ -8,6 +8,7 @@ use creso_kit::{
     App, AppContext, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
+use creso_ui_agents::editor::{AppChats as _, with_app};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
@@ -122,7 +123,7 @@ impl Chat {
             && session_opt.is_none_or(|o| o.choices.is_empty())
             && (picker.option_id == "model"
                 || session_opt.is_some_and(ConfigOption::is_model_option));
-        let catalog = needs_catalog.then(|| ModelCatalog::menu(session.provider, cx));
+        let catalog = needs_catalog.then(|| ModelCatalog::menu(session.provider, &cx.chats_ref()));
         let preferred_model = server.map_or_else(
             || {
                 needs_catalog
@@ -330,12 +331,16 @@ impl Chat {
                 // Dormant chat without a live model list yet: reuse already-known models or run
                 // the lightweight provider probe once without starting a full chat subprocess.
                 if run_state != AgentRunState::Connecting
-                    && ModelCatalog::menu(provider, cx).choices.is_empty()
+                    && ModelCatalog::menu(provider, &cx.chats_ref())
+                        .choices
+                        .is_empty()
                 {
                     let weak_ws = cx.handle();
                     let cwd = self.bound_agent_cwd(cx);
-                    ModelCatalog::when_settled(provider, cx, move |cx| {
-                        let _ = weak_ws.update(cx, |_, cx| cx.notify());
+                    ModelCatalog::when_settled(provider, &mut cx.chats(), move |cx| {
+                        with_app(cx, |cx| {
+                            let _ = weak_ws.update(cx, |_, cx| cx.notify());
+                        });
                         AgentRegistry::notify_workspace_windows(&cwd, cx);
                     });
                 }
@@ -393,9 +398,16 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if !AgentRegistry::choose_option_while_dormant(&cwd, local_id, &option_id, &value, cx) {
-            let live_id = AgentRegistry::ensure_session_connected(&cwd, local_id, cx);
-            if let Err(err) = AgentRegistry::set_config_option(&cwd, live_id, option_id, value, cx)
+        if !AgentRegistry::choose_option_while_dormant(
+            &cwd,
+            local_id,
+            &option_id,
+            &value,
+            &mut cx.chats(),
+        ) {
+            let live_id = AgentRegistry::ensure_session_connected(&cwd, local_id, &mut cx.chats());
+            if let Err(err) =
+                AgentRegistry::set_config_option(&cwd, live_id, option_id, value, &mut cx.chats())
             {
                 self.report_error(&err);
             }

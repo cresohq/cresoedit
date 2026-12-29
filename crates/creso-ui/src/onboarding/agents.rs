@@ -11,6 +11,7 @@ use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::actions::{KeyStyle, shortcut_text};
 use crate::agent_registry::SharedCliState;
@@ -106,7 +107,7 @@ pub(crate) fn agent_status_label(status: &AgentRowStatus) -> String {
 /// Starts background CLI detection for all providers only when the Agents step opens (#309).
 /// On a first run, only the default agent starts selected (once); a re-run keeps the current choice.
 pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    SharedCliState::ensure_all_detected(cx);
+    SharedCliState::ensure_all_detected(&mut cx.chats());
     let Some(ActiveModal::Onboarding(state)) = &mut ws.modal.active else {
         return;
     };
@@ -128,7 +129,7 @@ pub(super) fn render_step(
 ) -> Div {
     let theme = cx.theme();
     let profiles = &ws.chat().agent_state(cx).profiles;
-    let cli = cx.try_global::<SharedCliState>();
+    let cli = cx.chat_state::<SharedCliState>();
 
     let mut list = div()
         .id("onboarding-agents-list")
