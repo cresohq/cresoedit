@@ -4,9 +4,10 @@ use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 
 use crate::context::{Clock, Cx};
+use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
-    SessionLaunchSpec, StoredChat,
+    SessionLaunchSpec,
 };
 use creso_chats_client::protocol::RestoringChat;
 use creso_core::clock::unix_millis;
@@ -48,8 +49,8 @@ impl AgentRegistry {
         Self::archive_sessions(cwd, &[local_id], cx).pop()
     }
 
-    /// Archives several chats: stores every one with messages, persists the store once, and
-    /// closes their sessions. Rewinding chats are skipped; nothing happens until the store has
+    /// Archives several chats: saves every one with messages and closes
+    /// their sessions. Rewinding chats are skipped; nothing happens until the store has
     /// loaded. Returns the titles of the chats that went into the archive.
     pub fn archive_sessions(
         cwd: &Path,
@@ -70,9 +71,7 @@ impl AgentRegistry {
             let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return Vec::new();
             };
-            if rt.load_state != super::StoreLoadState::Loaded
-                || rt.chat_store.load_error().is_some()
-            {
+            if !rt.can_save() {
                 return Vec::new();
             }
             let archivable: Vec<LocalSessionId> = local_ids
@@ -82,25 +81,20 @@ impl AgentRegistry {
                 .collect();
             let mut titles = Vec::new();
             let mut archived_chat_ids = Vec::new();
+            let mut archived = Vec::new();
             for &local_id in &archivable {
-                let Some(stored) = rt.session(local_id).map(|s| s.to_stored_chat(true)) else {
+                let Some(chat_id) = rt.session(local_id).map(|s| s.chat_id.clone()) else {
                     continue;
                 };
-                archived_chat_ids.push(stored.id.clone());
-                if stored.has_content()
-                    || rt.chat_store.chats.iter().any(|chat| chat.id == stored.id)
-                {
-                    titles.push(stored.title.clone());
-                    rt.chat_store.upsert(stored);
-                }
+                archived_chat_ids.push(chat_id);
+                archived.extend(rt.take_archive(local_id, reg.persistence.dir()));
             }
             for chat_id in archived_chat_ids {
                 cx.revoke_chat(&canonical_cwd, &chat_id);
             }
-            if !titles.is_empty() {
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.clone(), snapshot, cx);
+            for (chat, settled) in archived {
+                titles.push(chat.title.clone());
+                reg.persistence.save(&canonical_cwd, chat, settled, cx);
             }
             for &local_id in &archivable {
                 reg.close_hub_session(local_id);
@@ -153,12 +147,16 @@ impl AgentRegistry {
             return;
         }
 
-        let (load_entry, load_cwd) = (entry.clone(), cwd.clone());
-        let store_dir = cx.global::<Self>().persistence.store_dir().to_path_buf();
+        let load_entry = entry.clone();
+        // It may be on its way into the archive still.
+        let saved = cx.global::<Self>().persistence.settle(cwd.clone(), cx);
         cx.spawn(async move |cx| {
+            if let Err(error) = saved.await {
+                tracing::warn!(%error, "Restoring a chat while others are not saved");
+            }
             let result = cx
                 .background_executor()
-                .spawn(async move { load_entry.load_from(&store_dir, &load_cwd) })
+                .spawn(async move { load_entry.load() })
                 .await
                 .map_err(|err| ChatError::ArchiveUnreadable(err.to_string()));
             cx.update(|cx| {
@@ -194,7 +192,7 @@ impl AgentRegistry {
     fn connect_archived_chat(
         cwd: &Path,
         entry: &ArchivedChat,
-        mut stored: StoredChat,
+        mut saved: SavedChat,
         cx: &mut Cx<'_>,
     ) -> Result<ArchiveReturn, ChatError> {
         let profiles = cx
@@ -204,20 +202,20 @@ impl AgentRegistry {
         if !cx
             .try_global::<Self>()
             .is_some_and(|reg| reg.is_current_archive(cwd, entry))
-            || !profiles.is_provider_enabled(stored.provider)
+            || !profiles.is_provider_enabled(saved.chat.provider)
         {
             return Err(ChatError::ArchivedChatGone);
         }
-        profiles.leave_vanished_server_profile(&mut stored);
+        profiles.leave_vanished_server_profile(&mut saved.chat);
+        let stored = &saved.chat;
         if stored.target.is_some() {
             let id = cx.update_global::<Self, _>(|reg, _| {
                 let id = reg.dormant_seq;
                 reg.dormant_seq = id.saturating_add(1);
                 id
             });
-            return Ok(ArchiveReturn::Dormant(AgentSessionState::from_stored(
-                id, stored, false,
-            )));
+            let session = AgentSessionState::from_saved(id, saved);
+            return Ok(ArchiveReturn::Dormant(session));
         }
         let provider = stored.provider;
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)
@@ -232,7 +230,7 @@ impl AgentRegistry {
                 id
             });
             let notice = missing_profile_notice(&profiles, provider, stored.profile_id.as_deref());
-            let mut session = AgentSessionState::from_stored(local_id, stored, false);
+            let mut session = AgentSessionState::from_saved(local_id, saved);
             session.last_error = Some(notice);
             session.run_state = AgentRunState::Error;
             return Ok(ArchiveReturn::Dormant(session));
@@ -265,7 +263,9 @@ impl AgentRegistry {
                 cx.revoke_chat(cwd, &stored.id);
                 ChatError::ArchiveStartFailed(err.to_string())
             })?;
-        let mut session = AgentSessionState::from_stored(local_id, stored, true);
+        let mut session = AgentSessionState::from_saved(local_id, saved);
+        session.hub_connected = true;
+        session.run_state = AgentRunState::Connecting;
         session.apply_profile(profile.as_ref());
         session.set_mcp(mcp);
         Ok(ArchiveReturn::Connecting(session))
@@ -280,15 +280,17 @@ impl AgentRegistry {
     ) {
         // A restored chat counts as opened when it joins the list, so the sidebar lists it first.
         session.opened_at_ms = unix_millis();
-        let result = cx.update_global::<Self, _>(|reg, _| {
+        let result = cx.update_global::<Self, _>(|reg, cx| {
             let Some(rt) = reg.workspaces.get_mut(cwd) else {
                 return Err(ChatError::ArchivedChatGone);
             };
-            if !rt.chat_store.restore(entry, session.to_stored_chat(false)) {
+            if !rt.saved.leave_archive(&entry.id) {
                 return Err(ChatError::ArchivedChatGone);
             }
-            reg.session_index.insert(session.local_id, cwd.clone());
+            let local_id = session.local_id;
+            reg.session_index.insert(local_id, cwd.clone());
             rt.sessions.push(session);
+            reg.persist_live_session_inner(cwd, local_id, cx);
             Ok(entry.id.clone())
         });
         Self::finish_archive_restore(cwd, &entry.id, result, done, cx);
@@ -297,8 +299,8 @@ impl AgentRegistry {
     fn is_current_archive(&self, cwd: &Path, entry: &ArchivedChat) -> bool {
         self.workspaces
             .get(cwd)
-            .and_then(|rt| rt.chat_store.archived_chat(&entry.id))
-            .is_some_and(|current| current.same_version(entry))
+            .and_then(|rt| rt.saved.archived_chat(&entry.id))
+            .is_some_and(|current| current == entry)
     }
 
     /// Handles an event of a chat that is being restored. A pending connection becomes an
@@ -354,7 +356,7 @@ impl AgentRegistry {
         failure: Option<ChatError>,
         cx: &mut Cx<'_>,
     ) -> bool {
-        let finished = cx.update_global::<Self, _>(|reg, _| {
+        let finished = cx.update_global::<Self, _>(|reg, cx| {
             let ArchiveConnection {
                 entry,
                 mut session,
@@ -365,9 +367,10 @@ impl AgentRegistry {
             let result = if let Some(err) = failure {
                 Err(err)
             } else if let Some(rt) = reg.workspaces.get_mut(cwd)
-                && rt.chat_store.restore(&entry, session.to_stored_chat(false))
+                && rt.saved.leave_archive(&entry.id)
             {
                 rt.sessions.push(session);
+                reg.persist_live_session_inner(cwd, local_id, cx);
                 Ok(entry.id.clone())
             } else {
                 Err(ChatError::ArchivedChatGone)
@@ -495,28 +498,11 @@ impl AgentRegistry {
 
     /// Permanently deletes an archived chat from its workspace.
     pub fn delete_archived_chat(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) -> bool {
-        if !cx.has_global::<Self>() {
-            return false;
-        }
-        let cwd = normalize_workspace_path(cwd);
-        cx.update_global::<Self, _>(|reg, cx| {
-            let Some(rt) = reg.workspaces.get_mut(&cwd) else {
-                return false;
-            };
-            if rt.restoring_chats.contains(chat_id)
-                || rt.chat_store.archived_chat(chat_id).is_none()
-            {
-                return false;
-            }
-            rt.chat_store.delete_permanently(chat_id);
-            let snapshot = rt.chat_store.take_persist_snapshot();
-            reg.persistence.persist_async(cwd.clone(), snapshot, cx);
-            true
-        })
+        Self::delete_archived_chats(cwd, &[chat_id.to_owned()], cx) > 0
     }
 
     /// Permanently deletes the archived chats in `chat_ids`, skipping any being restored.
-    /// Persists once and returns how many were removed.
+    /// Returns how many were removed.
     pub fn delete_archived_chats(cwd: &Path, chat_ids: &[String], cx: &mut Cx<'_>) -> usize {
         if !cx.has_global::<Self>() || chat_ids.is_empty() {
             return 0;
@@ -526,15 +512,12 @@ impl AgentRegistry {
             let Some(rt) = reg.workspaces.get_mut(&cwd) else {
                 return 0;
             };
-            let restoring = &rt.restoring_chats;
-            let ids = chat_ids
-                .iter()
-                .map(String::as_str)
-                .filter(|id| !restoring.contains(*id));
-            let deleted = rt.chat_store.delete_archived(ids);
-            if deleted > 0 {
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence.persist_async(cwd.clone(), snapshot, cx);
+            let mut deleted = 0_usize;
+            for chat_id in chat_ids {
+                if !rt.restoring_chats.contains(chat_id) && rt.saved.leave_archive(chat_id) {
+                    reg.persistence.delete(&cwd, chat_id, cx);
+                    deleted = deleted.saturating_add(1);
+                }
             }
             deleted
         })

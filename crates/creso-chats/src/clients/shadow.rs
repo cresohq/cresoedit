@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use creso_agents::chat_store::ArchiveRevision;
 use creso_agents::{AgentCommand, AgentRunState, ProviderId};
 use creso_chats_client::chat::{ChatInfo, Step};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::models::ModelFetch;
 use creso_chats_client::project::{HiddenWork, StoreLoadState};
 use creso_chats_client::protocol::{Change, ChatChange, CreditsInfo, ProjectChange, RestoringChat};
+use creso_chats_client::store::{StoreError, StoreProblem};
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
@@ -37,12 +37,13 @@ pub(super) struct Shadow {
 
 #[derive(Debug)]
 struct Project {
-    load: (StoreLoadState, Option<String>),
+    load: (StoreLoadState, Option<StoreError>),
+    problems: Arc<[StoreProblem]>,
     order: Vec<String>,
     chats: HashMap<String, Chat>,
     hidden: HiddenWork,
     restoring: Vec<RestoringChat>,
-    archive: Option<ArchiveRevision>,
+    archive: Option<Revision>,
     commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
     folder_exists: bool,
 }
@@ -51,6 +52,7 @@ impl Default for Project {
     fn default() -> Self {
         Self {
             load: Default::default(),
+            problems: Arc::default(),
             order: Vec::new(),
             chats: HashMap::new(),
             hidden: HiddenWork::default(),
@@ -237,17 +239,22 @@ impl Project {
             self.folder_exists = runtime.root_dir_exists;
             changes.push(ProjectChange::FolderExists(runtime.root_dir_exists));
         }
-        let archive = runtime.chat_store.archive_revision();
+        let problems = runtime.saved.problems();
+        if self.problems != *problems {
+            self.problems = Arc::clone(problems);
+            changes.push(ProjectChange::Problems(Arc::clone(problems)));
+        }
+        let archive = runtime.saved.archive_revision();
         if self.archive != Some(archive) {
             let known = self.archive.replace(archive).is_some();
-            let chats = runtime.chat_store.archived_chats();
+            let chats = runtime.saved.archived_chats();
             if known || !chats.is_empty() {
                 changes.push(ProjectChange::Archive(chats.into()));
             }
         }
-        let error = runtime.chat_store.load_error();
-        if self.load.0 != runtime.load_state || self.load.1.as_deref() != error {
-            self.load = (runtime.load_state, error.map(ToOwned::to_owned));
+        let error = runtime.saved.load_error();
+        if self.load.0 != runtime.load_state || self.load.1.as_ref() != error {
+            self.load = (runtime.load_state, error.cloned());
             changes.push(ProjectChange::Loaded {
                 state: self.load.0,
                 error: self.load.1.clone(),

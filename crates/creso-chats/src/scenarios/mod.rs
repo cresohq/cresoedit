@@ -3,6 +3,7 @@
 //! chats are saved in a temporary folder.
 
 mod delegated;
+mod delivery;
 mod files;
 mod questions;
 mod switches;
@@ -17,14 +18,15 @@ use std::time::{Duration, SystemTime};
 use creso_agents::hub::{ScriptedAgents, SessionCommand};
 use creso_agents::{
     AgentEvent, AgentHub, AgentProfilesConfig, AgentRunState, ChatMessageRole, CliStatus,
-    ConfigOption, LocalSessionId, ProviderId,
+    ConfigOption, LocalSessionId, ProviderId, StoredChat,
 };
+use serde_json::{Value, json};
 
 use creso_chats::agent_panel::state::AgentSessionState;
 use creso_chats::agent_registry::AgentRegistry as Registry;
 use creso_chats::agent_registry::account_switch::AccountSwitchOutcome;
 use creso_chats::agent_registry::{
-    ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
+    ChatFolders, ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
 };
 
 use super::scenario_driver::{AgentRegistry, Driver};
@@ -75,7 +77,7 @@ impl Stage {
             project,
             folder,
         };
-        stage.run(|cx| AgentRegistry::init_with(hub, stage.store_dir(), &[], cx));
+        stage.run(|cx| AgentRegistry::init_with(hub, stage.folders(), &[], cx));
         stage.open_window();
         stage
     }
@@ -85,11 +87,24 @@ impl Stage {
         self.run(AgentRegistry::shutdown_all);
         self.settle();
         let profiles = self.profiles();
+        // Only one program at a time may write the chats.
+        drop(self.program);
         Self::open(self.folder, profiles)
     }
 
+    /// Ends the app without a chance to save anything and starts it again.
+    fn crash(self) -> Self {
+        let profiles = self.profiles();
+        drop(self.program);
+        Self::open(self.folder, profiles)
+    }
+
+    fn folders(&self) -> ChatFolders {
+        ChatFolders::inside(self.folder.path())
+    }
+
     fn store_dir(&self) -> PathBuf {
-        self.folder.path().join("chats")
+        self.folders().chats
     }
 
     fn open_window(&self) {
@@ -311,14 +326,59 @@ fn option(id: &str, category: &str, value: &str, choices: &[&str]) -> ConfigOpti
     }
 }
 
-fn saved_chats(stage: &Stage) -> creso_agents::WorkspaceChatStore {
-    creso_agents::WorkspaceChatStore::load_from(&stage.store_dir(), &stage.project)
+/// The chats on disk, while the app may have the folder open.
+#[derive(Default)]
+struct OnDisk {
+    chats: Vec<StoredChat>,
+    archived: Vec<StoredChat>,
+    /// Messages noted as being sent.
+    being_sent: Vec<u64>,
+}
+
+fn saved_chats(stage: &Stage) -> OnDisk {
+    let mut found = OnDisk::default();
+    for (path, bytes) in store_files(stage).unwrap_or_default() {
+        let is_chat = path.starts_with(stage.store_dir().join("projects"));
+        let text = String::from_utf8(bytes).unwrap_or_default();
+        let Some((header, body)) = text.split_once('\n').filter(|_| is_chat) else {
+            continue;
+        };
+        let read = || -> Result<(StoredChat, Vec<u64>), serde_json::Error> {
+            let header: Value = serde_json::from_str(header)?;
+            let body: Value = serde_json::from_str(body)?;
+            let mut chat = header.get("chat").cloned().unwrap_or_default();
+            for part in ["messages", "queue"] {
+                if let (Some(chat), Some(value)) = (chat.as_object_mut(), body.get(part)) {
+                    chat.insert(part.to_owned(), value.clone());
+                }
+            }
+            let sent = header
+                .get("being_sent")
+                .cloned()
+                .unwrap_or_else(|| json!([]));
+            Ok((serde_json::from_value(chat)?, serde_json::from_value(sent)?))
+        };
+        // Files that are not chats, such as the counter, are left out.
+        if let Ok((chat, sent)) = read() {
+            found.being_sent.extend(sent);
+            if chat.archived {
+                found.archived.push(chat);
+            } else {
+                found.chats.push(chat);
+            }
+        }
+    }
+    found
 }
 
 /// Everything in the store folder, to see that nothing touched it.
 fn store_files(stage: &Stage) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn Error>> {
+    files_in(&stage.store_dir())
+}
+
+fn files_in(folder: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn Error>> {
     let mut files = BTreeMap::new();
-    let mut folders = vec![stage.store_dir()];
+    let mut folders = vec![folder.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder)? {
             let path = entry?.path();

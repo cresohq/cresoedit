@@ -10,6 +10,8 @@ use std::sync::OnceLock;
 use creso_agents::{AgentError, ProviderId};
 use serde::{Deserialize, Serialize};
 
+use crate::store::StoreError;
+
 /// How a program words what the core says.
 #[derive(Debug, Clone, Copy)]
 pub struct Wording {
@@ -114,6 +116,8 @@ pub enum ChatError {
     RestoreExited(Option<i32>),
     /// The CLI ended before the turn did.
     CliExited,
+    /// The message was not sent because it could not be saved. It waits in the queue.
+    NotSaved(StoreError),
     /// A hidden session asked for a tool and gave no way to refuse it.
     ToolRefused,
     /// The request is not open any more: somebody answered it, or the agent withdrew it.
@@ -264,6 +268,10 @@ impl fmt::Display for ChatError {
                 formatter.write_str("Restoring the archived chat was cancelled.")
             }
             Self::CliExited => formatter.write_str("The agent CLI exited."),
+            Self::NotSaved(reason) => write!(
+                formatter,
+                "The message was not sent because it could not be saved: {reason}. It waits in the queue."
+            ),
             Self::ToolRefused => formatter.write_str(
                 "The agent asked to use a tool without offering a way to decline, so the request \
                 was stopped.",
@@ -320,6 +328,8 @@ impl fmt::Display for ChatError {
 pub enum ChatText {
     /// The user stopped the turn.
     StoppedByUser,
+    /// The program ended while the agent was working.
+    AnswerInterrupted,
     /// The CLI could not continue the earlier session.
     ResumeFailed(ProviderId),
     /// The chat moved to another provider.
@@ -368,6 +378,9 @@ impl fmt::Display for ChatText {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::StoppedByUser => formatter.write_str("Stopped by user."),
+            Self::AnswerInterrupted => formatter.write_str(
+                "This answer was interrupted: CresoEdit ended while the agent was working.",
+            ),
             Self::ResumeFailed(provider) => write!(
                 formatter,
                 "{provider} could not continue the earlier conversation and started a new session. \

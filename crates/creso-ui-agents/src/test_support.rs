@@ -166,14 +166,10 @@ pub fn restore_archived(project: &Path, chat_id: &str, cx: &mut App) -> bool {
     let restored = cx.update_global::<AgentRegistry, _>(|registry, _| {
         let number = u64::try_from(registry.session_index.len()).unwrap_or_default();
         let runtime = registry.ensure_workspace_mut(project, false);
-        let entry = runtime.chat_store.archived_chat(chat_id).cloned()?;
-        let stored = entry.load_for_workspace(project).ok()?;
+        let saved = runtime.saved.archived_chat(chat_id)?.load().ok()?;
         let local_id = 950_000 + number;
-        let chat = AgentSessionState::from_stored(local_id, stored, false);
-        if !runtime
-            .chat_store
-            .restore(&entry, chat.to_stored_chat(false))
-        {
+        let chat = AgentSessionState::from_saved(local_id, saved);
+        if !runtime.saved.leave_archive(chat_id) {
             return None;
         }
         runtime.sessions.push(chat);

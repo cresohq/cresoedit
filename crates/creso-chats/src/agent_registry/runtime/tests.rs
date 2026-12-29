@@ -3,11 +3,15 @@ use std::time::{Duration, SystemTime};
 
 use creso_agents::{
     AgentProfilesConfig, AgentRunState, ChatMessageRole, ProviderId, ScheduledWakeup, WakeupChange,
-    WorkspaceChatStore,
 };
 
-use super::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime};
+use creso_agents::StoredChat;
+use creso_agents::chat_files::SavedChat;
+
+use super::{Restored, StatusCounts, StoreLoadState, WorkspaceAgentRuntime};
 use crate::agent_panel::AgentSessionState;
+use crate::agent_registry::persistence::LoadedChats;
+use crate::agent_registry::saved::Used;
 
 fn make_session(local_id: u64, chat_id: &str, cwd: &Path) -> AgentSessionState {
     let mut s = AgentSessionState::new(
@@ -22,6 +26,25 @@ fn make_session(local_id: u64, chat_id: &str, cwd: &Path) -> AgentSessionState {
     s.run_state = AgentRunState::Idle;
     s.hub_connected = false;
     s
+}
+
+/// Loads `chats` as if they had been saved, last used first.
+fn load(runtime: &mut WorkspaceAgentRuntime, chats: Vec<StoredChat>) -> Restored {
+    let saved = |chat| SavedChat {
+        chat,
+        being_sent: Vec::new(),
+        queue_paused: false,
+        copy_of: None,
+    };
+    let loaded = LoadedChats {
+        chats: chats.into_iter().map(saved).collect(),
+        ..LoadedChats::default()
+    };
+    let mut next = 1_000_000;
+    runtime.take_loaded(loaded, || {
+        next += 1;
+        next
+    })
 }
 
 #[test]
@@ -156,35 +179,21 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     rt.attached_windows.clear();
     rt.root_dir_exists = true;
 
-    let store = tempfile::tempdir()?;
-    rt.sessions
-        .first_mut()
-        .ok_or("session")?
-        .scheduled_prompts
-        .enqueue(
-            String::from("second"),
-            Vec::new(),
-            std::time::SystemTime::UNIX_EPOCH,
-        );
-    assert!(rt.store_session(1));
-    rt.chat_store
-        .take_persist_snapshot()
-        .save_to(store.path(), &cwd)?;
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    session.scheduled_prompts.enqueue(
+        String::from("second"),
+        Vec::new(),
+        std::time::SystemTime::UNIX_EPOCH,
+    );
+    let (chat, _) = rt.take_save(1, Used::Now).ok_or("nothing to save")?;
+    assert_eq!(chat.queue.scheduled.len(), 2);
     for (cancel, remaining) in [(Some(id), 1), (None, 0)] {
-        let checkpoint = rt.cancel_scheduled(1, cancel).ok_or("missing checkpoint")?;
-        checkpoint.save_to(store.path(), &cwd)?;
-        let recovered = WorkspaceChatStore::load_from(store.path(), &cwd);
-        assert!(recovered.load_error().is_none());
-        // Recovery omits an empty chat after its last scheduled prompt is cleared.
-        assert_eq!(
-            recovered
-                .chats
-                .iter()
-                .map(|chat| chat.queue.scheduled.len())
-                .sum::<usize>(),
-            remaining
-        );
+        assert!(rt.cancel_scheduled(1, cancel));
+        // Also the last one: it would come back otherwise.
+        let (chat, _) = rt.take_save(1, Used::Now).ok_or("nothing to save")?;
+        assert_eq!(chat.queue.scheduled.len(), remaining);
     }
+    assert!(!rt.cancel_scheduled(1, None));
     assert!(!rt.has_scheduled_prompts());
     assert!(rt.should_evict(SystemTime::now()));
     assert!(!rt.listed_in_companion(SystemTime::now()));
@@ -236,7 +245,7 @@ fn should_evict_respects_pin_windows_and_active_work() {
 }
 
 #[test]
-fn hydrate_from_store_skips_already_live_chats_for_seamless_handover() {
+fn loading_skips_already_live_chats_for_seamless_handover() {
     let cwd = PathBuf::from("/nonexistent/creso-handover");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
 
@@ -260,16 +269,10 @@ fn hydrate_from_store_skips_already_live_chats_for_seamless_handover() {
         false,
     );
 
-    let mut store = WorkspaceChatStore::default();
-    store.upsert(live_stored);
-    store.upsert(stored_older.to_stored_chat(false));
-
-    let mut next_dormant = 1_000_000_u64;
-    rt.hydrate_from_store(store, || {
-        let id = next_dormant;
-        next_dormant += 1;
-        id
-    });
+    let restored = load(
+        &mut rt,
+        vec![live_stored, stored_older.to_stored_chat(false)],
+    );
 
     assert_eq!(rt.load_state, StoreLoadState::Loaded);
     assert_eq!(rt.sessions.len(), 2);
@@ -278,57 +281,27 @@ fn hydrate_from_store_skips_already_live_chats_for_seamless_handover() {
     assert!(kept_live.is_some_and(|s| s.local_id == 10 && s.run_state == AgentRunState::Working));
     // Stored-only session hydrated as dormant.
     let hydrated = rt.session_by_chat_id("codex-old");
-    assert!(hydrated.is_some_and(|s| s.local_id == 1_000_000 && !s.hub_connected));
+    assert!(hydrated.is_some_and(|s| s.local_id == 1_000_001 && !s.hub_connected));
+    assert_eq!(restored.added, [1_000_001]);
+    assert_eq!(restored.changed, [10], "it went on since it was saved");
 }
 
 #[test]
-fn flushing_live_chats_preserves_their_recorded_activity_order()
--> Result<(), Box<dyn std::error::Error>> {
-    let project = tempfile::tempdir()?;
-    let cwd = project.path();
-    let store_dir = cwd.join("store");
-    let mut runtime = WorkspaceAgentRuntime::new(cwd, true);
-    let mut store = WorkspaceChatStore::default();
-
-    for (local_id, chat_id, updated_at_secs) in [(1, "recent", 200), (2, "older", 100)] {
-        let mut session = make_session(local_id, chat_id, cwd);
-        session.push_message(
-            ChatMessageRole::User,
-            String::from("Hello"),
-            Vec::new(),
-            false,
-        );
-        let mut chat = session.to_stored_chat(false);
-        chat.updated_at_secs = updated_at_secs;
-        store.chats.push(chat);
-    }
-
-    let mut next_id = 100;
-    runtime.hydrate_from_store(store, || {
-        next_id += 1;
-        next_id
-    });
-    let older = runtime
-        .sessions
-        .iter_mut()
-        .find(|session| session.chat_id == "older")
-        .ok_or("older chat missing")?;
-    older.push_message(
-        ChatMessageRole::Assistant,
-        String::from("Saved reply"),
-        Vec::new(),
-        false,
-    );
-
-    assert!(runtime.flush_sessions_into_store());
-    runtime.chat_store.save_to(&store_dir, cwd)?;
-    let reloaded = WorkspaceChatStore::load_from(&store_dir, cwd);
-    let activity: Vec<_> = reloaded
-        .active_chats()
-        .into_iter()
-        .map(|chat| (chat.id.as_str(), chat.updated_at_secs, chat.messages.len()))
-        .collect();
-    assert_eq!(activity, [("recent", 200, 1), ("older", 100, 2)]);
+fn saving_without_using_a_chat_keeps_its_time() -> Result<(), &'static str> {
+    let cwd = PathBuf::from("/nonexistent/creso-times");
+    let mut runtime = WorkspaceAgentRuntime::new(&cwd, true);
+    let mut session = make_session(1, "older", &cwd);
+    session.push_message(ChatMessageRole::User, "Hello".into(), Vec::new(), false);
+    let mut chat = session.to_stored_chat(false);
+    chat.updated_at_secs = 100;
+    let restored = load(&mut runtime, vec![chat]);
+    let id = *restored.added.first().ok_or("not restored")?;
+    let (chat, _) = runtime
+        .take_save(id, Used::Before)
+        .ok_or("nothing to save")?;
+    assert_eq!(chat.updated_at_secs, 100);
+    let (chat, _) = runtime.take_save(id, Used::Now).ok_or("nothing to save")?;
+    assert!(chat.updated_at_secs > 100);
     Ok(())
 }
 
@@ -392,75 +365,29 @@ fn new_chats_show_the_commands_their_provider_reported_last() {
 #[test]
 fn reopening_resumes_only_queues_that_were_still_draining() {
     let cwd = PathBuf::from("/nonexistent/creso-queue-restore");
-    let mut store = WorkspaceChatStore::default();
-    for (chat_id, run_state) in [
+    let chats = [
         ("draining", AgentRunState::Working),
+        ("connecting", AgentRunState::Connecting),
         ("paused", AgentRunState::Idle),
-    ] {
+    ];
+    let chats = chats.map(|(chat_id, run_state)| {
         let mut session = make_session(1, chat_id, &cwd);
         session.run_state = run_state;
-        session
-            .prompt_queue
-            .enqueue(format!("{chat_id} next"), Vec::new());
-        store.upsert(session.to_stored_chat(false));
-    }
-
+        session.prompt_queue.enqueue("next".into(), Vec::new());
+        session.to_stored_chat(false)
+    });
     let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
-    let mut next_id = 100;
-    rt.hydrate_from_store(store, || {
-        next_id += 1;
-        next_id
-    });
-    let ids: Vec<_> = rt.sessions.iter().map(|s| s.local_id).collect();
-    let resumed = rt.sessions_resuming_queue(&ids);
-    assert_eq!(rt.queued_prompt_count(), 2);
-
-    let draining = rt.session_by_chat_id("draining");
-    assert_eq!(
-        resumed,
-        draining.map(|s| s.local_id).into_iter().collect::<Vec<_>>()
-    );
-    assert!(draining.is_some_and(|s| s.prompt_queue.len() == 1));
+    let restored = load(&mut rt, chats.to_vec());
+    let resuming: Vec<_> = rt
+        .sessions
+        .iter()
+        .filter(|session| restored.resuming.contains(&session.local_id))
+        .map(|session| session.chat_id.as_str())
+        .collect();
     // The paused queue is restored but waits for the user.
-    assert!(
-        rt.session_by_chat_id("paused")
-            .is_some_and(|s| s.prompt_queue.len() == 1)
-    );
-}
-
-#[test]
-fn new_chat_queue_survives_save_and_reload() -> Result<(), Box<dyn std::error::Error>> {
-    let project = tempfile::tempdir()?;
-    let cwd = project.path();
-    let store_dir = cwd.join("store");
-    let mut runtime = WorkspaceAgentRuntime::new(cwd, true);
-    runtime.hydrate_from_store(WorkspaceChatStore::default(), || 1);
-    let mut fresh = make_session(5, "claude-new", cwd);
-    fresh.run_state = AgentRunState::Connecting;
-    fresh.hub_connected = true;
-    fresh
-        .prompt_queue
-        .enqueue(String::from("first"), Vec::new());
-    fresh
-        .prompt_queue
-        .enqueue(String::from("second"), Vec::new());
-    runtime.sessions.push(fresh);
-    assert!(runtime.flush_sessions_into_store());
-    runtime
-        .chat_store
-        .take_persist_snapshot()
-        .save_to(&store_dir, cwd)?;
-
-    let reloaded = WorkspaceChatStore::load_from(&store_dir, cwd);
-    let mut reopened = WorkspaceAgentRuntime::new(cwd, true);
-    let mut next = 100;
-    reopened.hydrate_from_store(reloaded, || {
-        next += 1;
-        next
-    });
-    let ids: Vec<_> = reopened.sessions.iter().map(|s| s.local_id).collect();
-    assert_eq!(reopened.sessions_resuming_queue(&ids).len(), 1);
-    Ok(())
+    assert_eq!(rt.queued_prompt_count(), 3);
+    assert_eq!(resuming.len(), 2);
+    assert!(!resuming.contains(&"paused"));
 }
 
 #[test]
@@ -472,11 +399,9 @@ fn planned_messages_survive_a_restart_and_restart_the_timer() {
         .scheduled_prompts
         .enqueue(String::from("later"), Vec::new(), send_at);
     assert!(planned.has_persistable_content());
-    let mut store = WorkspaceChatStore::default();
-    store.upsert(planned.to_stored_chat(false));
 
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
-    rt.hydrate_from_store(store, || 100);
+    load(&mut rt, vec![planned.to_stored_chat(false)]);
     let restored = rt.session_by_chat_id("planned");
     assert!(restored.is_some_and(|s| s.scheduled_prompts.next_send_at() == Some(send_at)));
     assert!(rt.has_scheduled_prompts());
@@ -486,33 +411,19 @@ fn planned_messages_survive_a_restart_and_restart_the_timer() {
 fn loading_numbers_chats_saved_without_an_open_time() {
     let cwd = PathBuf::from("/nonexistent/creso-open-order");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
-    let mut store = WorkspaceChatStore::default();
-    for chat_id in ["recent", "stale"] {
+    let chats = ["recent", "stale"].map(|chat_id| {
         let mut chat = make_session(1, chat_id, &cwd).to_stored_chat(false);
         chat.opened_at_ms = 0;
-        store.chats.push(chat);
-    }
-
-    let mut next_id = 0;
-    let changed = rt.hydrate_from_store(store, || {
-        next_id += 1;
-        next_id
+        chat
     });
-
-    assert!(changed, "the new open times must be saved");
+    let restored = load(&mut rt, chats.to_vec());
+    assert_eq!(restored.changed, restored.added, "the new times are saved");
     let sessions: Vec<_> = rt
         .sessions
         .iter()
         .map(|session| (session.chat_id.as_str(), session.opened_at_ms))
         .collect();
     assert_eq!(sessions, [("stale", 1), ("recent", 2)]);
-    let saved: Vec<_> = rt
-        .chat_store
-        .chats
-        .iter()
-        .map(|chat| (chat.id.as_str(), chat.opened_at_ms))
-        .collect();
-    assert_eq!(saved, [("recent", 2), ("stale", 1)]);
 }
 
 #[test]

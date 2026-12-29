@@ -14,7 +14,7 @@ use super::disk;
 use super::error::{At as _, ChatFileProblem, ChatFilesError, ProblemKind};
 use super::file::{self, Body, Header, Previous, Unread};
 use super::shape::Shape;
-use super::{CHAT_FILES_FORMAT, ChatFiles, chat_file_name, is_chat_file_name};
+use super::{CHAT_FILES_FORMAT, ChatFiles, chat_file_name, is_chat_file_name, project_key};
 use crate::chat_store::parse_hash_title;
 use crate::{ProviderId, StoredChat, clamp_chat_title};
 
@@ -75,6 +75,8 @@ pub struct ChatSummary {
     pub updated_at_secs: u64,
     /// When it was opened, in milliseconds since the Unix epoch; 0 when it is not known.
     pub opened_at_ms: u64,
+    /// The file it is saved in.
+    pub file: PathBuf,
 }
 
 /// A chat of a provider this version does not know. It stays as it is until an update.
@@ -288,7 +290,7 @@ impl ChatFiles {
             }
             let position = header.origin.as_ref().map_or(0, |origin| origin.position);
             match file::parse_details(&header.chat) {
-                Ok(chat) => chats.push((position, summary(header, chat))),
+                Ok(chat) => chats.push((position, summary(path, header, chat))),
                 Err(err) => self.set_aside_or_note(&path, Some(&header.id), &err.to_string()),
             }
         }
@@ -466,6 +468,29 @@ impl ChatFiles {
         Ok(format!("#{number}"))
     }
 
+    /// The last number used in a chat's title, for a program that counts on by itself and saves its
+    /// count with [`Self::note_chat_number`].
+    ///
+    /// # Errors
+    ///
+    /// Any [`ChatFilesError`].
+    pub fn last_chat_number(&mut self, project: &Path) -> Result<u64, ChatFilesError> {
+        let dir = self.project_dir(project);
+        let used = self.highest_number_in_titles(&dir)?;
+        self.raise_chat_number(&dir, |last| last.max(used))
+    }
+
+    /// Notes that `number` was used in a chat's title.
+    ///
+    /// # Errors
+    ///
+    /// Any [`ChatFilesError`].
+    pub fn note_chat_number(&mut self, project: &Path, number: u64) -> Result<(), ChatFilesError> {
+        let dir = self.project_dir(project);
+        self.raise_chat_number(&dir, |last| last.max(number))
+            .map(|_| ())
+    }
+
     fn highest_number_in_titles(&mut self, dir: &Path) -> Result<u64, ChatFilesError> {
         let headers = self.headers(dir)?;
         Ok(headers
@@ -510,7 +535,15 @@ impl ChatFiles {
     }
 
     fn chat_path(&self, project: &Path, chat_id: &str) -> PathBuf {
-        self.project_dir(project).join(chat_file_name(chat_id))
+        Self::file_of(&self.dir, project, chat_id)
+    }
+
+    /// The file of a chat in the chat folder `dir`.
+    #[must_use]
+    pub fn file_of(dir: &Path, project: &Path, chat_id: &str) -> PathBuf {
+        dir.join("projects")
+            .join(project_key(project))
+            .join(chat_file_name(chat_id))
     }
 
     /// The error for a chat file that could not be read, which is set aside when it is damaged.
@@ -562,7 +595,7 @@ fn unknown_provider(chat_id: &str, provider: &str) -> ChatFilesError {
     }
 }
 
-fn summary(header: Header, chat: StoredChat) -> ChatSummary {
+fn summary(file: PathBuf, header: Header, chat: StoredChat) -> ChatSummary {
     ChatSummary {
         id: header.id,
         provider: chat.provider,
@@ -581,5 +614,6 @@ fn summary(header: Header, chat: StoredChat) -> ChatSummary {
         copy_of: header.copy_of,
         updated_at_secs: chat.updated_at_secs,
         opened_at_ms: chat.opened_at_ms,
+        file,
     }
 }

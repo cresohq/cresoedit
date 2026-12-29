@@ -226,6 +226,13 @@
       }
     }
   ],
+  "retry_store": [
+    {
+      "retry_store": {
+        "project": "/work/example"
+      }
+    }
+  ],
   "sign_in": [
     {
       "sign_in": {

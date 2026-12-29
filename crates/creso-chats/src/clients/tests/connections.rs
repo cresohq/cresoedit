@@ -37,7 +37,7 @@ impl Stage {
         profiles.custom_binaries.insert(ProviderId::Claude, binary);
         let host = TestHost::with_profiles(Some(profiles));
         let (hub, agents) = AgentHub::scripted();
-        let store = folder.path().join("chats");
+        let store = crate::agent_registry::ChatFolders::inside(folder.path());
         host.update(|cx| AgentRegistry::init_with(hub, store, &[], cx));
         host.update(|cx| AgentRegistry::attach_window(&project, 1, cx));
         host.run_until_parked();
@@ -129,10 +129,13 @@ impl Stage {
         chat_id: &str,
         action: ChatAction,
     ) -> TestResult<Option<Result<Answer, ChatError>>> {
-        self.host.update(|cx| {
+        let answer = self.host.update(|cx| {
             let (_, answer) = client.act(&self.project, chat_id, action, cx)?;
-            Ok(answer)
-        })
+            TestResult::Ok(answer)
+        })?;
+        // A message goes to the agent once it is saved.
+        self.host.run_until_parked();
+        Ok(answer)
     }
 }
 
@@ -534,6 +537,7 @@ fn a_client_that_goes_lets_the_queue_go_on_and_ends_its_one_time_requests() -> T
     assert_eq!(hidden(&stage), 1);
     stage.host.update(|cx| disconnect(client.id, cx));
     assert_eq!(hidden(&stage), 0);
+    stage.host.run_until_parked();
     let sent = stage.agents.commands(id);
     assert!(
         matches!(sent.as_slice(), [SessionCommand::SendPrompt { prompt, .. }] if prompt == "draft"),

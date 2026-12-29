@@ -74,6 +74,9 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             }
             late::end_closed_once(asker.client, cx);
         }
+        Command::RetryStore { project } => {
+            AgentRegistry::retry_store(&normalize_workspace_path(&project), cx);
+        }
         Command::ReadChats { project, chats } => {
             if let Some(client) = client(asker.client, cx) {
                 if chats.is_empty() {
@@ -256,14 +259,10 @@ fn transcripts(project: &Path, chats: &[String], cx: &Cx<'_>) -> Vec<Transcript>
     let Some(runtime) = registry.and_then(|registry| registry.workspaces.get(project)) else {
         return Vec::new();
     };
-    let saved = runtime.chat_store.active_chats();
     let open = chats.iter().filter_map(|id| runtime.session_by_chat_id(id));
     open.map(|chat| Transcript {
         chat_id: chat.chat_id.clone(),
-        updated_at_secs: saved
-            .iter()
-            .find(|saved| saved.id == chat.chat_id)
-            .map(|saved| saved.updated_at_secs),
+        updated_at_secs: runtime.saved.used_at(&chat.chat_id),
         messages: chat.messages.clone(),
     })
     .collect()

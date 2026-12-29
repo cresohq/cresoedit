@@ -35,6 +35,8 @@ impl Prediction {
                 | ChatAction::EditQueued { .. }
                 | ChatAction::RemoveQueued { .. }
                 | ChatAction::ClearQueue { .. }
+                | ChatAction::ResumeQueue
+                | ChatAction::SettleSent { .. }
                 | ChatAction::CancelPlanned { .. }
                 | ChatAction::AnswerPermission { .. }
                 | ChatAction::AnswerPlan { .. }
@@ -95,6 +97,8 @@ impl ChatCopy {
             }
             ChatAction::ClearQueue { keep: Some(id) } => self.prompt_queue.clear_except(*id),
             ChatAction::ClearQueue { keep: None } => self.prompt_queue.clear(),
+            ChatAction::ResumeQueue => self.queue_paused = false,
+            ChatAction::SettleSent { message, .. } => self.being_sent.retain(|id| id != message),
             ChatAction::CancelPlanned { id: Some(id) } => {
                 self.scheduled_prompts.remove(*id);
             }

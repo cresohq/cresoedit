@@ -69,6 +69,7 @@ fn chat(id: &str, texts: &[&str]) -> StoredChat {
         needs_history_handoff: false,
         cancelled_wakeup_secs: None,
         queue: StoredPromptQueue::default(),
+        turn_running: false,
         updated_at_secs: 1_700_000_000,
         opened_at_ms: 0,
         delegation: crate::ChatDelegation::Off,

@@ -9,10 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_channel::Receiver;
+use creso_agents::ProviderId;
 use creso_agents::creso_mcp::delegation::ResolvedTarget;
 use creso_agents::delegation::{DelegationCall, ProbeKey, TargetProblems};
-use creso_agents::{AgentError, ProviderId};
 use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
+use creso_chats_client::store::StoreError;
+use creso_core::FolderMove;
 use creso_core::agent_delegation::AgentDelegationSettings;
 use creso_git::RepoSummary;
 use creso_kit::{App, Task};
@@ -66,9 +68,27 @@ pub fn loaded_pin(project: &Path, cx: &App) -> Option<bool> {
 
 /// Stops the idle agents of the project at `project` and forgets it. The task is done once its
 /// chats are on disk.
-pub fn unload(project: &Path, cx: &mut App) -> Task<Result<(), AgentError>> {
+pub fn unload(project: &Path, cx: &mut App) -> Task<Result<(), StoreError>> {
     let saved = AgentRegistry::unload_workspace(project, &mut cx.chats());
     cx.spawn(async move |_| saved.await)
+}
+
+/// Notes that the folders of the unloaded `projects` are about to be renamed, and maybe `folders`,
+/// in which their chats may run. Nothing may be renamed after an error.
+pub fn begin_folder_move(
+    projects: Vec<FolderMove>,
+    folders: Vec<FolderMove>,
+    cx: &App,
+) -> Task<Result<(), StoreError>> {
+    let begun = AgentRegistry::begin_folder_move(projects, folders, &cx.chats_ref());
+    cx.spawn(async move |_| begun.await)
+}
+
+/// Takes the chats along to the folders that were renamed since [`begin_folder_move`]. Call it
+/// also when none was.
+pub fn finish_folder_move(cx: &App) -> Task<Result<(), StoreError>> {
+    let finished = AgentRegistry::finish_folder_move(&cx.chats_ref());
+    cx.spawn(async move |_| finished.await)
 }
 
 /// Loads a project again after [`unload`], also without a window.

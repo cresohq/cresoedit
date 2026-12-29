@@ -20,5 +20,6 @@ pub mod mcp;
 pub mod models;
 pub mod project;
 pub mod protocol;
+pub mod store;
 pub mod target;
 pub mod words;

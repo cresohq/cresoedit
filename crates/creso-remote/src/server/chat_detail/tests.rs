@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use creso_agents::{StoredChat, UsageSnapshot, WorkspaceChatStore};
+use creso_agents::chat_files::ChatFiles;
+use creso_agents::{ArchivedChat, StoredChat, UsageSnapshot};
 use serde_json::json;
 
 use crate::server::test_support::{request, serve};
@@ -12,10 +14,10 @@ use crate::{ArchivedChatSnapshot, ChatDetailDto, RemoteCommand, WorkspaceSnapsho
 const TRANSCRIPT: &str = "One message loaded on demand";
 const CHAT: &str = "/api/v1/workspaces/ws/chats/archived-1";
 
-/// One archived chat `archived-1` with a prompt (1) and its answer (2).
-pub(in crate::server) fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn std::error::Error>>
-{
-    let mut store = WorkspaceChatStore::default();
+/// One archived chat `archived-1` with a prompt (1) and its answer (2), saved in `folder`.
+pub(in crate::server) fn archive_snapshot(
+    folder: &Path,
+) -> Result<WorkspaceSnapshot, Box<dyn std::error::Error>> {
     let stored: StoredChat = serde_json::from_value(json!({
         "id": "archived-1",
         "provider": "codex",
@@ -33,11 +35,10 @@ pub(in crate::server) fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn
         "archived": true,
         "updated_at_secs": 1
     }))?;
-    store.upsert(stored);
-    let transcript = store
-        .archived_chat("archived-1")
-        .ok_or("missing archive")?
-        .clone();
+    let project = Path::new("/tmp/archive-test");
+    ChatFiles::open(folder)?.save(project, &stored)?;
+    let file = ChatFiles::file_of(folder, project, &stored.id);
+    let transcript = ArchivedChat::new(&stored, None, file);
     Ok(WorkspaceSnapshot {
         overview: Some(serde_json::from_value(json!({
             "id": "ws", "name": "Archive test", "path": "/tmp/archive-test",
@@ -62,7 +63,9 @@ pub(in crate::server) fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn
 fn remote_lists_archive_metadata_and_reads_a_single_detail()
 -> Result<(), Box<dyn std::error::Error>> {
     serve(true, None, async |addr, bridge| {
-        bridge.sync_workspaces(BTreeMap::from([(String::from("ws"), archive_snapshot()?)]));
+        let folder = tempfile::tempdir()?;
+        let archive = archive_snapshot(folder.path())?;
+        bridge.sync_workspaces(BTreeMap::from([(String::from("ws"), archive)]));
         let unauth = http_request(addr, &request("GET", CHAT, None, None)).await?;
         assert!(unauth.starts_with("HTTP/1.1 401"));
 

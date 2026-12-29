@@ -29,6 +29,9 @@ impl AgentRegistry {
         if Self::cancel_usage_limit_continue_if_idle(&canonical_cwd, local_id, cx) {
             return Ok(());
         }
+        if Self::stop_before_sending(&canonical_cwd, local_id, cx) {
+            return Ok(());
+        }
         let res = cx.global::<Self>().hub.cancel_turn(local_id);
         runs::cancel_runs_of(&mut RunHost(cx), &canonical_cwd, local_id);
         res

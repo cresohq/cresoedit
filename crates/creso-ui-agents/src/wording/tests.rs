@@ -2,6 +2,7 @@ use creso_agents::ProviderId;
 
 use super::{error_text, notice_text};
 use creso_chats::words::{ChatError, ChatText};
+use creso_chats_client::store::StoreError;
 
 /// Without an editor the core speaks English: the same words the editor shows in English.
 #[test]
@@ -75,8 +76,24 @@ fn the_english_words_of_the_core_are_those_of_the_editor() {
     for error in errors {
         assert_eq!(error.to_string(), error_text(&error), "{error:?}");
     }
+    let reasons = [
+        StoreError::InUse,
+        StoreError::NewerVersion,
+        StoreError::DiskFull,
+        StoreError::NoAccess("/chats".into()),
+        StoreError::Damaged("/chats/a.json".into()),
+        StoreError::Other(String::from("reason")),
+    ];
+    for error in reasons.map(ChatError::NotSaved) {
+        assert_eq!(error.to_string(), error_text(&error), "{error:?}");
+    }
+}
+
+#[test]
+fn the_english_notices_of_the_core_are_those_of_the_editor() {
     let texts = [
         ChatText::StoppedByUser,
+        ChatText::AnswerInterrupted,
         ChatText::ResumeFailed(ProviderId::Codex),
         ChatText::ProviderSwitched {
             from: ProviderId::Claude,

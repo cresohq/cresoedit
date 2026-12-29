@@ -261,7 +261,10 @@ impl Run<'_> {
         let mut header = next.header(&old, &id, copy);
         header.chat = old.fields;
         header.chat.insert(String::from("id"), id.clone().into());
-        header.copy_of = (copy > 1).then_some(old.id);
+        if copy > 1 {
+            leave_agent_session(&mut header.chat);
+            header.copy_of = Some(old.id);
+        }
         self.write(&path, &header, &next.body)?;
         if copy == 1 {
             self.result.added.push(id);
@@ -281,6 +284,9 @@ impl Run<'_> {
             .insert(String::from("id"), here.id.clone().into());
         if let Some(taken) = &here.origin {
             Labels::of(&here.chat).apply_changes(&taken.labels, &mut header.chat);
+        }
+        if here.copy_of.is_some() {
+            leave_agent_session(&mut header.chat);
         }
         header.copy_of = here.copy_of;
         header.other = here.other;
@@ -315,6 +321,13 @@ impl Run<'_> {
         here.origin = origin;
         self.write(&path, &here, &body)
     }
+}
+
+/// The original goes on with the session of the agent. Two chats in one session would mix, so a copy
+/// starts its own and tells it the conversation so far.
+fn leave_agent_session(chat: &mut Map<String, Value>) {
+    chat.insert(String::from("remote_session_id"), Value::Null);
+    chat.insert(String::from("needs_history_handoff"), true.into());
 }
 
 /// An old chat on its way into a file here.

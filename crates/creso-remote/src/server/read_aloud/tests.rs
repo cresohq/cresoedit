@@ -46,7 +46,7 @@ async fn caller(bridge: &RemoteBridge) -> Result<ReadAloudCaller, Failure> {
 #[test]
 fn the_phone_gets_the_sound_of_a_reply() -> TestResult {
     with_server(None, |addr, bridge| async move {
-        desk::seed(&bridge)?;
+        let _archive = desk::seed(&bridge)?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let mut socket = listen(addr, &token, REPLY).await?;
         let caller = caller(&bridge).await?;
@@ -70,7 +70,8 @@ fn the_phone_gets_the_sound_of_a_reply() -> TestResult {
 fn an_archived_reply_can_be_read() -> TestResult {
     with_server(None, |addr, bridge| async move {
         bridge.set_read_aloud_enabled(true);
-        let archive = BTreeMap::from([(String::from("ws"), archive_snapshot()?)]);
+        let folder = tempfile::tempdir()?;
+        let archive = BTreeMap::from([(String::from("ws"), archive_snapshot(folder.path())?)]);
         bridge.sync_workspaces(archive);
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let _socket = listen(addr, &token, "ws/chats/archived-1/messages/2").await?;
@@ -82,7 +83,7 @@ fn an_archived_reply_can_be_read() -> TestResult {
 #[test]
 fn the_desktop_notices_when_the_phone_stops() -> TestResult {
     with_server(None, |addr, bridge| async move {
-        desk::seed(&bridge)?;
+        let _archive = desk::seed(&bridge)?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let socket = listen(addr, &token, REPLY).await?;
         let caller = caller(&bridge).await?;
@@ -101,7 +102,7 @@ fn the_desktop_notices_when_the_phone_stops() -> TestResult {
 #[test]
 fn what_cannot_be_read_is_explained() -> TestResult {
     with_server(None, |addr, bridge| async move {
-        desk::seed(&bridge)?;
+        let _archive = desk::seed(&bridge)?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         // The user's own prompt, and a message that does not exist.
         for message in ["ws-1/chats/chat-1/messages/1", "ws-1/chats/gone/messages/2"] {
@@ -122,7 +123,7 @@ fn what_cannot_be_read_is_explained() -> TestResult {
 #[test]
 fn it_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
     with_server(None, |addr, bridge| async move {
-        desk::seed(&bridge)?;
+        let _archive = desk::seed(&bridge)?;
         assert!(listen(addr, "wrong", REPLY).await.is_err());
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let mut socket = listen(addr, &token, REPLY).await?;

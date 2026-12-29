@@ -7,7 +7,8 @@
 use creso_chats_client::copy::ChatKey;
 use std::path::Path;
 
-use creso_agents::{AgentError, ArchivedChat, StoredChat};
+use creso_agents::ArchivedChat;
+use creso_agents::chat_files::{ChatFilesError, SavedChat};
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
@@ -225,11 +226,11 @@ fn open_archived_chat_preview(
         panel.archive_preview_request = panel.archive_preview_request.wrapping_add(1);
         panel.archive_preview_request
     });
-    let (load_entry, load_cwd) = (entry.clone(), cwd.clone());
+    let load_entry = entry.clone();
     cx.spawn(async move |this, cx| {
         let loaded = cx
             .background_executor()
-            .spawn(async move { load_entry.load_for_workspace(&load_cwd) })
+            .spawn(async move { load_entry.load() })
             .await;
         let _ = this.update(cx, |ws, cx| {
             show_archive_preview(ws, &cwd, request, entry, loaded, message_index, cx);
@@ -243,7 +244,7 @@ fn show_archive_preview(
     cwd: &Path,
     request: u64,
     entry: ArchivedChat,
-    loaded: Result<StoredChat, AgentError>,
+    loaded: Result<SavedChat, ChatFilesError>,
     message_index: Option<usize>,
     cx: &mut ChatContext<'_>,
 ) {
@@ -251,7 +252,7 @@ fn show_archive_preview(
         return;
     }
     let stored = match loaded {
-        Ok(stored) => stored,
+        Ok(saved) => saved.chat,
         Err(err) => {
             ws.set_error(tr!(
                 "agents.archive_preview.could_not_open_archived_chat",

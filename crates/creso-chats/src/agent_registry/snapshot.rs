@@ -66,12 +66,7 @@ pub fn build_workspace_snapshot(
             }
             AgentRunState::Idle => {}
         }
-        let persisted_ts = runtime
-            .chat_store
-            .chats
-            .iter()
-            .find(|stored| stored.id == session.chat_id)
-            .map_or(0, |stored| stored.updated_at_secs);
+        let persisted_ts = runtime.saved.used_at(&session.chat_id).unwrap_or_default();
         let approval = shown_approval_mode(session, &mut workspace_approval, &root_path, profiles);
         indexed_active.push((
             idx,
@@ -136,7 +131,7 @@ fn archived_chats_fingerprint(
         profiles.is_provider_enabled(provider).hash(&mut hasher);
     }
     for stored in runtime.visible_archived_chats(profiles) {
-        stored.hash_version(&mut hasher);
+        stored.hash(&mut hasher);
     }
     hasher.finish()
 }

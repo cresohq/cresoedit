@@ -13,6 +13,7 @@ use super::{ChatCopy, ChatKey};
 use crate::chat::ChatInfo;
 use crate::project::{AgentWork, HiddenWork, StatusCounts, StoreLoadState};
 use crate::protocol::RestoringChat;
+use crate::store::{StoreError, StoreProblem};
 
 /// The chats of one project.
 #[derive(Debug, Clone, Default)]
@@ -20,7 +21,9 @@ pub struct ProjectCopy {
     pub root_path: PathBuf,
     pub load_state: StoreLoadState,
     /// Why the saved chats could not be loaded.
-    pub load_error: Option<String>,
+    pub load_error: Option<StoreError>,
+    /// What the user has to hear about the saved chats.
+    pub problems: Arc<[StoreProblem]>,
     /// The chats in the order they were opened, oldest first.
     pub chats: Vec<ChatCopy>,
     pub(super) hidden: HiddenWork,

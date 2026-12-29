@@ -4,9 +4,10 @@ use crate::words::{ChatError, ChatText};
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
+use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, ChatProfile,
-    ChatStartOptions, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
+    ChatStartOptions, LocalSessionId, ProviderId, SessionLaunchSpec,
 };
 
 use super::AgentRegistry;
@@ -26,17 +27,21 @@ pub(super) fn missing_profile_notice(
 }
 
 /// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
-/// provider's active profile. Returns whether any chat changed.
-pub(super) fn leave_vanished_server_profiles(chats: &mut [StoredChat], cx: &ReadCx<'_>) -> bool {
+/// provider's active profile. Returns the ids of the chats that changed.
+pub(super) fn leave_vanished_server_profiles(
+    chats: &mut [SavedChat],
+    cx: &ReadCx<'_>,
+) -> Vec<String> {
     let Some(profiles) = cx.profiles() else {
-        return false;
+        return Vec::new();
     };
-    // Every chat has to be checked, so this does not stop at the first one that moved.
-    let mut changed = false;
-    for chat in chats {
-        changed |= profiles.leave_vanished_server_profile(chat);
-    }
-    changed
+    chats
+        .iter_mut()
+        .filter_map(|saved| {
+            let moved = profiles.leave_vanished_server_profile(&mut saved.chat);
+            moved.then(|| saved.chat.id.clone())
+        })
+        .collect()
 }
 
 /// Sets the model and thinking config `spec` starts with when a chat on `from_profile` switches

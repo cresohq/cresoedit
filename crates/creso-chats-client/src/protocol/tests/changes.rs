@@ -16,6 +16,7 @@ use crate::protocol::{
     Answer, Batch, Change, ChatChange, CreditsInfo, LimitLift, LimitResetAccount, MessageUpdate,
     Outcome, ProjectChange, Reply, RestoringChat,
 };
+use crate::store::{StoreError, StoreProblem};
 use crate::words::ChatError;
 
 pub(super) fn message() -> ChatMessage {
@@ -148,20 +149,34 @@ fn archived() -> Result<creso_agents::ArchivedChat, serde_json::Error> {
         r#"{"id": "claude-1690000000-1", "provider": "claude", "profile_label": "Default",
             "title": "Old", "title_locked": false, "model_id": null, "message_count": 2,
             "updated_at_secs": 1690000000,
-            "transcript": {"chat_hash": 1, "timestamp": 2, "process": 3, "sequence": 4}}"#,
+            "file": "/chats/projects/1/a.json"}"#,
     )
 }
 
 #[test]
 fn project_changes() -> TestResult {
     let kinds = kinds!(ProjectChange:
-        Closed Loaded Chats Hidden Restoring Archive Commands FolderExists Select);
+        Closed Loaded Problems Chats Hidden Restoring Archive Commands FolderExists Select);
     let examples = [
         ProjectChange::Closed,
         ProjectChange::Loaded {
             state: StoreLoadState::Loaded,
-            error: Some("The file is damaged".into()),
+            error: Some(StoreError::InUse),
         },
+        ProjectChange::Problems(
+            [
+                StoreProblem::SetAside {
+                    chat: Some("claude-1700000000-1".into()),
+                    kept: "/chats/damaged/a.json".into(),
+                },
+                StoreProblem::NotSaved {
+                    chat: "claude-1700000000-1".into(),
+                    error: StoreError::DiskFull,
+                },
+                StoreProblem::NotTakenOver(StoreError::NoAccess("/old".into())),
+            ]
+            .into(),
+        ),
         ProjectChange::Chats(vec!["claude-1700000000-1".into()]),
         ProjectChange::Hidden(HiddenWork {
             counts: StatusCounts {

@@ -9,7 +9,7 @@ use creso_chats_client::project::newest_first;
 use super::*;
 use crate::agent_panel::AgentSessionState;
 
-fn stored(id: &str, opened_at_ms: u64) -> StoredChat {
+fn stored(id: &str, opened_at_ms: u64) -> SavedChat {
     let mut session = AgentSessionState::new(
         1,
         id.to_owned(),
@@ -20,14 +20,19 @@ fn stored(id: &str, opened_at_ms: u64) -> StoredChat {
         id.to_owned(),
     );
     session.opened_at_ms = opened_at_ms;
-    session.to_stored_chat(false)
+    SavedChat {
+        chat: session.to_stored_chat(false),
+        being_sent: Vec::new(),
+        queue_paused: false,
+        copy_of: None,
+    }
 }
 
 /// The ids and open times `restore_order` returns for `saved`.
-fn restored(saved: Vec<StoredChat>) -> Vec<(String, u64)> {
+fn restored(saved: Vec<SavedChat>) -> Vec<(String, u64)> {
     restore_order(saved)
         .into_iter()
-        .map(|chat| (chat.id, chat.opened_at_ms))
+        .map(|(saved, _)| (saved.chat.id, saved.chat.opened_at_ms))
         .collect()
 }
 
@@ -42,7 +47,7 @@ fn a_restart_restores_the_open_order() {
     ];
     let order: Vec<String> = restore_order(saved)
         .into_iter()
-        .map(|chat| chat.id)
+        .map(|(saved, _)| saved.chat.id)
         .collect();
     assert_eq!(order, ["first", "second", "third"]);
     let sidebar = newest_first(order, |id| match id.as_str() {
@@ -72,7 +77,7 @@ fn numbered_old_chats_keep_their_order_after_new_messages() {
     let saved = vec![stored("stale", 1), stored("new", 50), stored("recent", 2)];
     let order: Vec<String> = restore_order(saved)
         .into_iter()
-        .map(|chat| chat.id)
+        .map(|(saved, _)| saved.chat.id)
         .collect();
     assert_eq!(order, ["stale", "recent", "new"]);
 }

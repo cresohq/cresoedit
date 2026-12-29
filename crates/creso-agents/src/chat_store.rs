@@ -125,6 +125,10 @@ pub struct StoredChat {
     /// Prompts still waiting in this chat's send queue.
     #[serde(default, skip_serializing_if = "StoredPromptQueue::is_empty")]
     pub queue: StoredPromptQueue,
+    /// The agent was working when the chat was saved. If this is still set when the chat is loaded,
+    /// its answer was interrupted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turn_running: bool,
     /// Last modification timestamp in seconds since UNIX epoch.
     pub updated_at_secs: u64,
     /// When the chat was started or last restored from the archive, in ms since UNIX epoch.

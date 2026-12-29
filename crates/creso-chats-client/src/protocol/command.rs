@@ -26,6 +26,11 @@ pub enum Command {
         project: PathBuf,
         viewer: u64,
     },
+    /// Try again to load the chats of a project that could not be loaded, or to save the ones that
+    /// are not saved.
+    RetryStore {
+        project: PathBuf,
+    },
     /// Send the transcripts of exactly these chats of a project.
     ReadChats {
         project: PathBuf,
@@ -221,8 +226,13 @@ pub enum ChatAction {
     ClearQueue {
         keep: Option<u64>,
     },
-    /// Go on with the waiting messages.
+    /// Go on with the waiting messages, also when they are paused.
     ResumeQueue,
+    /// What to do with a message nobody knows to have arrived: send it again, or leave it as it is.
+    SettleSent {
+        message: u64,
+        again: bool,
+    },
     /// Send a planned message now.
     SendPlanned {
         id: u64,

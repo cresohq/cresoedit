@@ -96,10 +96,10 @@ async fn reply_text(
     let messages = if let Some(detail) = bridge.active_chat_detail(workspace_id, chat_id) {
         detail.messages
     } else {
-        let (cwd, chat) = bridge.archived_chat(workspace_id, chat_id)?;
-        let load = move || chat.transcript.load_for_workspace(&cwd);
+        let (_, chat) = bridge.archived_chat(workspace_id, chat_id)?;
+        let load = move || chat.transcript.load();
         match tokio::task::spawn_blocking(load).await {
-            Ok(Ok(stored)) => stored.messages,
+            Ok(Ok(stored)) => stored.chat.messages,
             error => {
                 warn!(%chat_id, ?error, "Could not read an archived chat aloud");
                 return None;

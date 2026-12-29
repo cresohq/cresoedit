@@ -344,6 +344,7 @@ impl ProjectCopy {
                 self.load_state = state;
                 self.load_error = error;
             }
+            ProjectChange::Problems(problems) => self.problems = problems,
             ProjectChange::Chats(order) => {
                 let place: HashMap<&str, usize> = order
                     .iter()

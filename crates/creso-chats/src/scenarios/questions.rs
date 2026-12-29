@@ -100,6 +100,7 @@ fn review(stage: &Stage, id: u64, accepted: bool) -> TestResult {
     let open = stage.chat(id, |chat| chat.pending_plan.clone())?;
     let plan = open.ok_or("no open plan")?.request_id;
     stage.run(|cx| AgentRegistry::respond_plan(&stage.project, id, &plan, accepted, None, cx))?;
+    stage.settle();
     Ok(())
 }
 

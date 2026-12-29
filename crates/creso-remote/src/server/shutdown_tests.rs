@@ -6,7 +6,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use creso_agents::{StoredChat, UsageSnapshot, WorkspaceChatStore};
+use creso_agents::{ArchivedChat, StoredChat, UsageSnapshot};
 use futures_util::StreamExt;
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
@@ -35,7 +35,6 @@ fn local_config() -> RemoteServerConfig {
 }
 
 fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn Error>> {
-    let mut store = WorkspaceChatStore::default();
     let stored: StoredChat = serde_json::from_value(json!({
         "id": "archived-1",
         "provider": "codex",
@@ -47,11 +46,8 @@ fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn Error>> {
         "archived": true,
         "updated_at_secs": 1
     }))?;
-    store.upsert(stored);
-    let transcript = store
-        .archived_chat("archived-1")
-        .ok_or("missing archived chat transcript")?
-        .clone();
+    // Nobody reads it.
+    let transcript = ArchivedChat::new(&stored, None, "/tmp/shutdown-test.json".into());
     Ok(WorkspaceSnapshot {
         overview: Some(serde_json::from_value(json!({
             "id": "ws-1", "name": "Shutdown test", "path": "/tmp/shutdown-test",

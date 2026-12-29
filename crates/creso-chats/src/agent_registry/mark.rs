@@ -6,53 +6,23 @@ use crate::context::Cx;
 use creso_agents::LocalSessionId;
 
 use super::runtime::WorkspaceAgentRuntime;
-use super::{AgentRegistry, StoreLoadState, normalize_workspace_path};
+use super::{AgentRegistry, Used, normalize_workspace_path};
 
 #[cfg(test)]
 mod tests;
 
-/// What setting a mark changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MarkChange {
-    /// The chat is gone or already had this value.
-    None,
-    /// Only the open chat changed; it has nothing worth saving yet, or its store is not loaded.
-    Session,
-    /// The chat store changed as well and must be saved.
-    Stored,
-}
-
-fn set_marked(
-    runtime: &mut WorkspaceAgentRuntime,
-    local_id: LocalSessionId,
-    marked: bool,
-) -> MarkChange {
-    let Some(session) = runtime.session_mut(local_id) else {
-        return MarkChange::None;
+/// Sets the mark of a chat. Returns whether it had another one.
+fn set_marked(runtime: &mut WorkspaceAgentRuntime, local_id: LocalSessionId, marked: bool) -> bool {
+    let Some(session) = runtime.session(local_id) else {
+        return false;
     };
     if session.marked == marked {
-        return MarkChange::None;
+        return false;
     }
-    session.marked = marked;
-    let chat_id = session.chat_id.clone();
-    if session.ephemeral
-        || runtime.load_state != StoreLoadState::Loaded
-        || runtime.chat_store.load_error().is_some()
-    {
-        return MarkChange::Session;
+    if let Some(session) = runtime.session_mut(local_id) {
+        session.marked = marked;
     }
-    if runtime.chat_store.set_marked(&chat_id, marked) {
-        return MarkChange::Stored;
-    }
-    let unsaved = runtime
-        .session(local_id)
-        .filter(|session| session.has_persistable_content())
-        .map(|session| session.to_stored_chat(false));
-    let Some(unsaved) = unsaved else {
-        return MarkChange::Session;
-    };
-    runtime.chat_store.upsert(unsaved);
-    MarkChange::Stored
+    true
 }
 
 impl AgentRegistry {
@@ -66,11 +36,9 @@ impl AgentRegistry {
             let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return;
             };
-            let change = set_marked(runtime, local_id, marked);
-            if change == MarkChange::Stored {
-                let snapshot = runtime.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.clone(), snapshot, cx);
+            if set_marked(runtime, local_id, marked) {
+                // Its place in the lists stays.
+                reg.save_chat(&canonical_cwd, local_id, Used::Before, cx);
             }
         });
     }

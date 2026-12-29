@@ -9,7 +9,8 @@ use crate::context::{Cx, ReadCx, Task};
 
 use super::delegation::RunHost;
 use super::{AgentRegistry, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
-use creso_agents::AgentError;
+use creso_chats_client::store::StoreError;
+use creso_core::FolderMove;
 
 impl WorkspaceAgentRuntime {
     /// Whether unloading would interrupt an agent or lose something not saved with the chats.
@@ -49,16 +50,36 @@ impl AgentRegistry {
 
     /// Stops the idle agents of the project at `canonical_cwd` and forgets it, also while it is
     /// open in a window or pinned. The task resolves once its chats are on disk.
-    pub fn unload_workspace(canonical_cwd: &Path, cx: &mut Cx<'_>) -> Task<Result<(), AgentError>> {
+    pub fn unload_workspace(canonical_cwd: &Path, cx: &mut Cx<'_>) -> Task<Result<(), StoreError>> {
         if !cx.has_global::<Self>() {
             return Task::ready(Ok(()));
         }
         cx.update_global::<Self, _>(|registry, cx| {
             registry.remove_workspace(canonical_cwd, cx);
-            registry
-                .persistence
-                .settle_task(canonical_cwd.to_path_buf(), cx)
+            registry.persistence.settle(canonical_cwd.to_path_buf(), cx)
         })
+    }
+
+    /// Notes that the folders of the unloaded `projects` are about to be renamed, and maybe
+    /// `folders`, in which their chats may run. Nothing may be renamed after an error.
+    pub fn begin_folder_move(
+        projects: Vec<FolderMove>,
+        folders: Vec<FolderMove>,
+        cx: &ReadCx<'_>,
+    ) -> Task<Result<(), StoreError>> {
+        cx.try_global::<Self>().map_or_else(
+            || Task::ready(Ok(())),
+            |registry| registry.persistence.begin_move(projects, folders, cx),
+        )
+    }
+
+    /// Takes the chats along to the folders that were renamed since [`Self::begin_folder_move`].
+    /// Call it also when none was.
+    pub fn finish_folder_move(cx: &ReadCx<'_>) -> Task<Result<(), StoreError>> {
+        cx.try_global::<Self>().map_or_else(
+            || Task::ready(Ok(())),
+            |registry| registry.persistence.finish_move(cx),
+        )
     }
 
     /// Whether the project at `canonical_cwd` is loaded, and then whether it is pinned for the
@@ -86,18 +107,10 @@ impl AgentRegistry {
 
     /// Saves the chats of a workspace in the background, closes its agents, and removes it.
     pub(super) fn remove_workspace(&mut self, canonical_cwd: &Path, cx: &mut Cx<'_>) {
-        let Some(mut runtime) = self.workspaces.remove(canonical_cwd) else {
+        self.save_all(canonical_cwd, cx);
+        let Some(runtime) = self.workspaces.remove(canonical_cwd) else {
             return;
         };
-        if runtime.load_state == StoreLoadState::Loaded
-            && runtime.chat_store.load_error().is_none()
-            && (runtime.flush_sessions_into_store()
-                || runtime.chat_store.has_pending_archive_write())
-        {
-            let snapshot = runtime.chat_store.take_persist_snapshot();
-            self.persistence
-                .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
-        }
         creso_agents::delegation::forget_project(&mut RunHost(cx), canonical_cwd);
         for session in &runtime.sessions {
             if session.hub_connected {

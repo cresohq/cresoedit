@@ -14,12 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use creso_agents::AgentError;
+use creso_chats_client::store::StoreError;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
 use creso_kit::{App, AsyncApp, BorrowAppContext as _, Task};
 use creso_projects::ProjectError;
 use creso_ui_agents::logic;
+use creso_ui_agents::wording::store_error;
 use creso_ui_shared::moving_folder;
 use tracing::warn;
 
@@ -108,7 +109,7 @@ struct LoadedProject {
 /// What was let go of before the folder is renamed.
 struct Unloaded {
     projects: Vec<LoadedProject>,
-    chats_saved: Vec<Task<Result<(), AgentError>>>,
+    chats_saved: Vec<Task<Result<(), StoreError>>>,
     histories: Vec<Arc<HistoryStore>>,
 }
 
@@ -194,9 +195,23 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
         Ok((roots, unloaded))
     })?;
 
-    match rename_folder(&from, name, unloaded.chats_saved, unloaded.histories, cx).await {
+    let projects = moved_projects(&FolderMove::new(&from, from.with_file_name(&name)), &roots);
+    match rename_folder(
+        &from,
+        name,
+        unloaded.chats_saved,
+        unloaded.histories,
+        projects,
+        cx,
+    )
+    .await
+    {
         Ok(to) => Ok(finish(&FolderMove::new(from, to), &roots, unloaded.projects, cx).await),
         Err(error) => {
+            // Forgets the move, as the folder kept its name.
+            if let Err(err) = cx.update(|cx| logic::finish_folder_move(cx)).await {
+                warn!(%err, "A rename that did not happen is still noted");
+            }
             cx.update(|cx| resume(&from, unloaded.projects, cx));
             Err(error)
         }
@@ -211,15 +226,22 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
 async fn rename_folder(
     folder: &Path,
     name: String,
-    chats_saved: Vec<Task<Result<(), AgentError>>>,
+    chats_saved: Vec<Task<Result<(), StoreError>>>,
     histories: Vec<Arc<HistoryStore>>,
+    projects: Vec<FolderMove>,
     cx: &AsyncApp,
 ) -> Result<PathBuf, String> {
+    let not_saved = |err: &StoreError| {
+        let err = store_error(err);
+        tr!("app.project_rename.could_not_save_the_chats", err)
+    };
     for saved in chats_saved {
-        if let Err(err) = saved.await {
-            return Err(tr!("app.project_rename.could_not_save_the_chats", err));
-        }
+        saved.await.map_err(|err| not_saved(&err))?;
     }
+    let folders = data::pilot_folders(&projects, &data::DataDirs::default());
+    cx.update(|cx| logic::begin_folder_move(projects, folders, cx))
+        .await
+        .map_err(|err| not_saved(&err))?;
     let executor = cx.background_executor().clone();
     for _ in 0..MAX_POLLS {
         if histories.iter().all(|store| Arc::strong_count(store) == 1) {
@@ -253,6 +275,14 @@ async fn rename_folder(
         .map_err(|err| error_text(&err))
 }
 
+/// Where the projects `roots` are after `moved`.
+fn moved_projects(moved: &FolderMove, roots: &[PathBuf]) -> Vec<FolderMove> {
+    let projects = roots.iter();
+    projects
+        .filter_map(|root| Some(FolderMove::new(root, moved.rebase(root)?)))
+        .collect()
+}
+
 /// The folder has its new name: moves everything that refers to it and opens it again.
 #[expect(
     clippy::future_not_send,
@@ -264,10 +294,7 @@ async fn finish(
     mut loaded: Vec<LoadedProject>,
     cx: &AsyncApp,
 ) -> Renamed {
-    let projects: Vec<FolderMove> = roots
-        .iter()
-        .filter_map(|root| Some(FolderMove::new(root, moved.rebase(root)?)))
-        .collect();
+    let projects = moved_projects(moved, roots);
     let folder = moved.clone();
     // Before anything uses the new path: it would find no chats there and start new ones.
     let data_moved = cx
@@ -276,6 +303,7 @@ async fn finish(
             async move { data::move_project_data(&folder, &projects, &data::DataDirs::default()) },
         )
         .await;
+    let chats_moved = cx.update(|cx| logic::finish_folder_move(cx)).await.is_ok();
 
     let (settings_moved, backups) = cx.update(|cx| {
         // A view that was drawn meanwhile may have loaded the old path again.
@@ -298,7 +326,7 @@ async fn finish(
     });
     // Closed without an answer when there are no backups.
     let backups_moved = backups.recv().await.unwrap_or(true);
-    if data_moved && settings_moved && backups_moved {
+    if data_moved && chats_moved && settings_moved && backups_moved {
         Renamed::Completely
     } else {
         Renamed::DataLeftBehind

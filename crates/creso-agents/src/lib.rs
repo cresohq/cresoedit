@@ -38,9 +38,10 @@ mod test_support;
 pub mod thinking;
 mod workspace_trust;
 
+pub use chat_files::{ArchivedChat, SearchMessage};
 pub use chat_store::{
-    ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, SearchMessage, StoredChat,
-    StoredPromptQueue, WorkspaceChatStore, clamp_chat_title,
+    ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, StoredChat, StoredPromptQueue,
+    WorkspaceChatStore, clamp_chat_title,
 };
 pub use creso_mcp::delegation::ChatDelegation;
 

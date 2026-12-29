@@ -1,106 +1,211 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+//! The order of saving, and what happens to chats that cannot be saved.
 
-use creso_agents::{ChatStorePersistSnapshot, WorkspaceChatStore};
+use std::error::Error;
+use std::path::Path;
 
-use super::{
-    STREAM_PERSIST_MIN_INTERVAL, WorkspaceSaveSlot, enqueue_workspace_save, load_workspace,
-    mark_workspace_saved, retain_failed_save, should_schedule_stream_persist,
-    take_next_workspace_save,
-};
+use creso_agents::{ChatMessageRole, ProviderId};
+
+use super::*;
+use crate::agent_panel::AgentSessionState;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+const PROJECT: &str = "/work/example";
+
+fn chat(id: &str, messages: usize) -> StoredChat {
+    let mut session = AgentSessionState::new(
+        1,
+        id.to_owned(),
+        PROJECT.into(),
+        ProviderId::Codex,
+        None,
+        None,
+        String::from("#1"),
+    );
+    for _ in 0..messages {
+        session.push_message(ChatMessageRole::User, "hello".into(), Vec::new(), false);
+    }
+    session.to_stored_chat(false)
+}
+
+fn save(id: &str, messages: usize) -> Job {
+    Job::Save(Save {
+        project: PROJECT.into(),
+        chat: Box::new(chat(id, messages)),
+        settled: Vec::new(),
+        before_sending: None,
+    })
+}
+
+fn delete(id: &str) -> Job {
+    Job::Delete {
+        project: PROJECT.into(),
+        chat_id: id.to_owned(),
+    }
+}
+
+fn shared(folder: &Path) -> Shared {
+    Shared {
+        folders: ChatFolders::inside(folder),
+        files: Mutex::new(None),
+        queue: Mutex::default(),
+    }
+}
+
+/// Runs `jobs` and returns the chats that are saved then, with their number of messages.
+fn saved(shared: &Shared, jobs: Vec<Job>) -> Result<Vec<(String, usize)>, Box<dyn Error>> {
+    for job in jobs {
+        shared.queue().add(job);
+    }
+    let (answer, loaded) = async_channel::bounded(1);
+    shared.queue().add(Job::Load(PROJECT.into(), answer));
+    shared.drain();
+    let loaded = loaded.try_recv()?;
+    assert_eq!(loaded.error, None);
+    let chats = loaded.chats.into_iter();
+    let mut chats: Vec<_> = chats
+        .map(|saved| (saved.chat.id, saved.chat.messages.len()))
+        .collect();
+    chats.sort();
+    Ok(chats)
+}
 
 #[test]
-fn chats_of_an_ssh_project_load_again() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let cwd = Path::new("ssh://devbox/srv/app");
-    let mut saved = WorkspaceChatStore::default();
-    let title = saved.next_chat_title();
-    saved.save_to(dir.path(), cwd)?;
+fn a_waiting_chat_is_written_once_with_its_latest_state() {
+    let mut queue = Queue::default();
+    let counts = |queue: &Queue| {
+        let jobs = queue.jobs.iter();
+        jobs.map(|job| match job {
+            Job::Save(save) => save.chat.messages.len(),
+            _ => 0,
+        })
+        .collect::<Vec<_>>()
+    };
+    queue.add(save("a", 1));
+    queue.add(save("b", 1));
+    queue.add(save("a", 2));
+    assert_eq!(counts(&queue), [2, 1]);
+    // A deletion in between stays in between.
+    queue.add(delete("a"));
+    queue.add(save("a", 3));
+    assert_eq!(counts(&queue), [2, 1, 0, 3]);
+}
 
-    let slots = Mutex::new(HashMap::new());
-    let (exists, mut loaded) = load_workspace(&slots, dir.path(), cwd);
-    assert!(exists);
-    assert_eq!(loaded, saved);
-    assert_ne!(loaded.next_chat_title(), title);
+#[test]
+fn a_message_on_its_way_is_saved_as_such_before_anything_newer() {
+    let mut queue = Queue::default();
+    let (answer, _saved) = async_channel::bounded(1);
+    let mut sending = chat("a", 1);
+    sending.title = String::from("sending");
+    queue.add(Job::Save(Save {
+        project: PROJECT.into(),
+        chat: Box::new(sending),
+        settled: vec![7],
+        before_sending: Some((1, answer)),
+    }));
+    queue.add(save("a", 2));
+    assert_eq!(queue.jobs.len(), 2);
+}
 
-    let gone = dir.path().join("unplugged project");
-    saved.save_to(dir.path(), &gone)?;
-    assert_eq!(load_workspace(&slots, dir.path(), &gone), (false, saved));
+#[test]
+fn a_deleted_chat_does_not_come_back_by_a_late_save() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let shared = shared(folder.path());
+    let jobs = vec![save("a", 1), save("b", 1), delete("a"), save("a", 2)];
+    assert_eq!(saved(&shared, jobs)?, [("b".to_owned(), 1)]);
+    let written = std::mem::take(&mut shared.queue().written);
+    assert!(written.iter().all(|written| written.result.is_ok()));
     Ok(())
 }
 
 #[test]
-fn stream_checkpoints_wait_for_the_throttle_window() {
-    let start = Instant::now();
-    assert!(should_schedule_stream_persist(None, start));
-    assert!(!should_schedule_stream_persist(Some(&start), start));
-    let before_window = (start + STREAM_PERSIST_MIN_INTERVAL)
-        .checked_sub(Duration::from_millis(1))
-        .unwrap_or(start);
-    assert!(!should_schedule_stream_persist(Some(&start), before_window));
-    assert!(should_schedule_stream_persist(
-        Some(&start),
-        start + STREAM_PERSIST_MIN_INTERVAL
-    ));
+fn a_chat_that_could_not_be_saved_is_kept_until_it_is() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let shared = shared(folder.path());
+    assert_eq!(saved(&shared, vec![save("a", 1)])?, [("a".to_owned(), 1)]);
+    let projects = folder.path().join("chats/projects");
+    let away = folder.path().join("away");
+    std::fs::rename(&projects, &away)?;
+    std::fs::write(&projects, "")?;
+    shared.queue().add(save("a", 2));
+    shared.queue().add(save("b", 1));
+    shared.drain();
+    assert_eq!(shared.queue().unsaved.len(), 2);
+
+    std::fs::remove_file(&projects)?;
+    std::fs::rename(&away, &projects)?;
+    // A newer version takes the place of the unsaved one.
+    shared.queue().add(save("a", 3));
+    assert_eq!(shared.queue().unsaved.len(), 1);
+    assert!(shared.requeue_unsaved());
+    let chats = saved(&shared, Vec::new())?;
+    assert_eq!(chats, [("a".to_owned(), 3), ("b".to_owned(), 1)]);
+    Ok(())
 }
 
 #[test]
-fn single_flight_queue_coalesces_overlapping_snapshots_and_preserves_archive() {
-    let slots: Mutex<HashMap<PathBuf, WorkspaceSaveSlot>> = Mutex::new(HashMap::new());
-    let cwd = PathBuf::from("/tmp/creso-coalesce");
-
-    let with_archive = WorkspaceChatStore::default().full_persist_snapshot();
-    assert!(with_archive.includes_archive());
-    let active_only = ChatStorePersistSnapshot::default();
-    assert!(!active_only.includes_archive());
-
-    assert!(enqueue_workspace_save(&slots, &cwd, 1, with_archive));
-    // Active-only writes while revision 1 is pending must not drop the unsaved archive write.
-    assert!(!enqueue_workspace_save(
-        &slots,
-        &cwd,
-        2,
-        active_only.clone()
-    ));
-    assert!(!enqueue_workspace_save(&slots, &cwd, 3, active_only));
-
-    let taken = take_next_workspace_save(&slots, &cwd);
-    assert_eq!(
-        taken.map(|(rev, snap)| (rev, snap.includes_archive())),
-        Some((3, true))
-    );
-    mark_workspace_saved(&slots, &cwd, 3);
-
-    // Next take clears `in_flight` so a later save spawns fresh.
-    assert!(take_next_workspace_save(&slots, &cwd).is_none());
-    assert!(enqueue_workspace_save(
-        &slots,
-        &cwd,
-        4,
-        ChatStorePersistSnapshot::default()
-    ));
+fn another_program_with_the_chats_open_is_named_as_the_reason() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let other = ChatFiles::open(&ChatFolders::inside(folder.path()).chats)?;
+    let shared = shared(folder.path());
+    let load = || -> Result<LoadedChats, Box<dyn Error>> {
+        let (answer, loaded) = async_channel::bounded(1);
+        shared.queue().add(Job::Load(PROJECT.into(), answer));
+        shared.drain();
+        Ok(loaded.try_recv()?)
+    };
+    assert_eq!(load()?.error, Some(StoreError::InUse));
+    drop(other);
+    assert_eq!(load()?.error, None, "it works once the other one ended");
+    Ok(())
 }
 
 #[test]
-fn write_failure_preserves_archive_through_the_next_active_checkpoint() -> Result<(), &'static str>
-{
-    let slots = Mutex::new(HashMap::new());
-    let cwd = PathBuf::from("/tmp/creso-retry-archive");
-    let archive = WorkspaceChatStore::default().full_persist_snapshot();
-    assert!(enqueue_workspace_save(&slots, &cwd, 1, archive));
-    let (revision, failed) = take_next_workspace_save(&slots, &cwd).ok_or("nothing to save")?;
-    assert!(!retain_failed_save(&slots, &cwd, revision, failed));
-    assert!(enqueue_workspace_save(
-        &slots,
-        &cwd,
-        2,
-        ChatStorePersistSnapshot::default()
-    ));
-    assert_eq!(
-        take_next_workspace_save(&slots, &cwd).map(|(rev, snap)| (rev, snap.includes_archive())),
-        Some((2, true))
-    );
+fn chats_of_an_ssh_project_need_no_connection() -> TestResult {
+    assert!(workspace_dir_exists(Path::new("ssh://devbox/srv/app")));
+    let folder = tempfile::tempdir()?;
+    assert!(!workspace_dir_exists(&folder.path().join("unplugged")));
+    Ok(())
+}
+
+#[test]
+fn chats_go_along_with_a_renamed_folder() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let (from, to) = (folder.path().join("old"), folder.path().join("new"));
+    std::fs::create_dir_all(&from)?;
+    let shared = shared(folder.path());
+    let run = |job: &dyn Fn(Answer<Result<(), StoreError>>) -> Job| {
+        let (answer, done) = async_channel::bounded(1);
+        shared.queue().add(job(answer));
+        shared.drain();
+        done.try_recv()
+    };
+    let begin = |answer| Job::BeginMove {
+        projects: vec![FolderMove::new(&from, &to)],
+        folders: Vec::new(),
+        answer,
+    };
+    let count = |project: &Path| -> Result<usize, Box<dyn Error>> {
+        let (answer, loaded) = async_channel::bounded(1);
+        shared.queue().add(Job::Load(project.into(), answer));
+        shared.drain();
+        Ok(loaded.try_recv()?.chats.len())
+    };
+    shared.queue().add(Job::Save(Save {
+        project: from.clone(),
+        chat: Box::new(chat("a", 1)),
+        settled: Vec::new(),
+        before_sending: None,
+    }));
+    // A folder that kept its name keeps its chats.
+    assert_eq!(run(&begin)?, Ok(()));
+    assert_eq!(run(&Job::FinishMove)?, Ok(()));
+    assert_eq!((count(&from)?, count(&to)?), (1, 0));
+
+    assert_eq!(run(&begin)?, Ok(()));
+    std::fs::rename(&from, &to)?;
+    // The program ends before it could finish. The next one does.
+    *shared.files.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    assert_eq!((count(&from)?, count(&to)?), (0, 1));
     Ok(())
 }

@@ -55,7 +55,7 @@ fn unattended() -> UnattendedChat {
 #[expect(clippy::too_many_lines, reason = "one example for each command")]
 fn commands() -> TestResult {
     let kinds = kinds!(Command:
-        OpenProject CloseProject ReadChats Transcripts Chat Start ReserveId Archive Restore CancelRestore
+        OpenProject CloseProject RetryStore ReadChats Transcripts Chat Start ReserveId Archive Restore CancelRestore
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
@@ -70,6 +70,7 @@ fn commands() -> TestResult {
             project: project(),
             viewer: 1,
         },
+        Command::RetryStore { project: project() },
         Command::ReadChats {
             project: project(),
             chats: vec![chat_id()],
@@ -230,7 +231,7 @@ fn rewind_actions() -> [ChatAction; 4] {
 #[test]
 fn chat_actions() -> TestResult {
     let kinds = kinds!(ChatAction:
-        Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue
+        Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue SettleSent
         SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
         SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
         FinishPaste BeginRewind RewindAgent FinishRewind KeepUnsent Note StopTask FollowTask
@@ -263,6 +264,10 @@ fn chat_actions() -> TestResult {
         ChatAction::RemoveQueued { id: 1 },
         ChatAction::ClearQueue { keep: Some(1) },
         ChatAction::ResumeQueue,
+        ChatAction::SettleSent {
+            message: 3,
+            again: true,
+        },
         ChatAction::SendPlanned { id: 1 },
         ChatAction::CancelPlanned { id: None },
         ChatAction::Stop,

@@ -3,6 +3,7 @@
     {
       "archive": [
         {
+          "file": "/chats/projects/1/a.json",
           "id": "claude-1690000000-1",
           "message_count": 2,
           "model_id": null,
@@ -10,12 +11,6 @@
           "provider": "claude",
           "title": "Old",
           "title_locked": false,
-          "transcript": {
-            "chat_hash": 1,
-            "process": 3,
-            "sequence": 4,
-            "timestamp": 2
-          },
           "updated_at_secs": 1690000000
         }
       ]
@@ -70,9 +65,32 @@
   "loaded": [
     {
       "loaded": {
-        "error": "The file is damaged",
+        "error": "in_use",
         "state": "loaded"
       }
+    }
+  ],
+  "problems": [
+    {
+      "problems": [
+        {
+          "set_aside": {
+            "chat": "claude-1700000000-1",
+            "kept": "/chats/damaged/a.json"
+          }
+        },
+        {
+          "not_saved": {
+            "chat": "claude-1700000000-1",
+            "error": "disk_full"
+          }
+        },
+        {
+          "not_taken_over": {
+            "no_access": "/old"
+          }
+        }
+      ]
     }
   ],
   "restoring": [

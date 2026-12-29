@@ -14,6 +14,7 @@ use crate::clis::Clis;
 use crate::credits::RedeemError;
 use crate::models::ModelFetch;
 use crate::project::{HiddenWork, StoreLoadState};
+use crate::store::{StoreError, StoreProblem};
 
 /// Something that changed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,8 +61,10 @@ pub enum ProjectChange {
     /// How far its chats are loaded, and why they could not be.
     Loaded {
         state: StoreLoadState,
-        error: Option<String>,
+        error: Option<StoreError>,
     },
+    /// What the user has to hear about the saved chats.
+    Problems(Arc<[StoreProblem]>),
     /// The chats in their order; chats that are not in it are gone.
     Chats(Vec<String>),
     /// What hidden sessions do.

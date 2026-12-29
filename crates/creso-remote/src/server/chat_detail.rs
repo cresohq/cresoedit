@@ -1,3 +1,4 @@
+use creso_agents::chat_files::SavedChat;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -76,7 +77,7 @@ pub(super) async fn handle_chat_detail(
     if let Some(resp) = active_detail_response(&state.bridge, &workspace_id, &chat_id, &query) {
         return resp;
     }
-    let Some((cwd, chat)) = state.bridge.archived_chat(&workspace_id, &chat_id) else {
+    let Some((_, chat)) = state.bridge.archived_chat(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
 
@@ -85,7 +86,7 @@ pub(super) async fn handle_chat_detail(
     let loaded = tokio::select! {
         biased;
         () = state.wait_for_shutdown() => return shutting_down_response(),
-        loaded = tokio::task::spawn_blocking(move || source.load_for_workspace(&cwd)) => loaded,
+        loaded = tokio::task::spawn_blocking(move || source.load()) => loaded,
     };
     if let Some(resp) = active_detail_response(&state.bridge, &workspace_id, &chat_id, &query) {
         return resp;
@@ -93,12 +94,12 @@ pub(super) async fn handle_chat_detail(
     if !state
         .bridge
         .archived_chat(&workspace_id, &chat_id)
-        .is_some_and(|(_, current)| current.transcript.same_version(&transcript))
+        .is_some_and(|(_, current)| current.transcript == transcript)
     {
         return not_found_response("Chat not found");
     }
     match loaded {
-        Ok(Ok(stored)) => Json(ChatDetailDto {
+        Ok(Ok(SavedChat { chat: stored, .. })) => Json(ChatDetailDto {
             summary: chat.summary,
             messages: stored.messages,
             usage: stored.usage,

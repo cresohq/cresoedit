@@ -1,8 +1,8 @@
 //! The chats of all projects in one folder that several programs can rely on.
 //!
 //! Only one program writes at a time: [`ChatFiles`] exists only while it holds a lock of the
-//! operating system, which a crash releases by itself. The app does not use this store yet; today's
-//! store is [`crate::chat_store`], and [`ChatFiles::take_over`] fetches its chats without changing
+//! operating system, which a crash releases by itself. Anyone may read [`ArchivedChat`]s. Up to 4.6.0
+//! the chats were in [`crate::chat_store`]; [`ChatFiles::take_over`] fetches them without changing
 //! anything there.
 //!
 //! ```text
@@ -21,6 +21,7 @@
 //! Every file is written to `tmp/`, flushed to disk, and renamed, so there is always either the old
 //! or the new version. Everything here blocks: call it on a background thread.
 
+mod archived;
 mod carry;
 mod disk;
 mod error;
@@ -40,6 +41,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
+pub use archived::{ArchivedChat, SearchMessage};
 pub use error::{ChatFileProblem, ChatFilesError, ProblemKind};
 pub use ops::{ChatSummary, ProjectChats, SavedChat, UnknownProviderChat};
 pub use takeover::Takeover;

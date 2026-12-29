@@ -101,6 +101,12 @@ impl PromptQueue {
         self.items.push_front(prompt);
     }
 
+    /// Puts a prompt taken out of the queue back at `place`, keeping its ID.
+    pub fn put_back(&mut self, prompt: QueuedPrompt, place: usize) {
+        self.next_id = self.next_id.max(prompt.id);
+        self.items.insert(place.min(self.items.len()), prompt);
+    }
+
     /// Removes all queued prompts.
     pub fn clear(&mut self) {
         self.items.clear();

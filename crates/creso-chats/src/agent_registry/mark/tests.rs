@@ -5,9 +5,10 @@ use std::path::PathBuf;
 
 use creso_agents::{AgentProfilesConfig, ChatMessageRole, ProviderId};
 
-use super::{MarkChange, set_marked};
+use super::set_marked;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::StoreLoadState;
+use crate::agent_registry::Used;
 use crate::agent_registry::runtime::WorkspaceAgentRuntime;
 use crate::agent_registry::snapshot::{SwitchContext, hash_workspace_remote_state};
 
@@ -36,38 +37,27 @@ fn runtime(with_message: bool) -> WorkspaceAgentRuntime {
     runtime
 }
 
-fn stored_mark(runtime: &WorkspaceAgentRuntime) -> Option<bool> {
-    runtime.chat_store.chats.first().map(|chat| chat.marked)
-}
-
 #[test]
-fn a_mark_is_stored_and_setting_it_again_changes_nothing() {
+fn a_mark_is_saved_without_moving_the_chat_in_the_lists() -> Result<(), &'static str> {
     let mut runtime = runtime(true);
-    assert_eq!(set_marked(&mut runtime, 1, true), MarkChange::Stored);
-    assert_eq!(stored_mark(&runtime), Some(true));
-    assert_eq!(set_marked(&mut runtime, 1, true), MarkChange::None);
-    assert_eq!(set_marked(&mut runtime, 1, false), MarkChange::Stored);
-    assert_eq!(stored_mark(&runtime), Some(false));
-    assert_eq!(set_marked(&mut runtime, 9, true), MarkChange::None);
+    let (mut first, _) = runtime.take_save(1, Used::Now).ok_or("nothing to save")?;
+    first.updated_at_secs = 100;
+    runtime.saved.note_loaded_for_test(&first);
+    assert!(set_marked(&mut runtime, 1, true));
+    assert!(!set_marked(&mut runtime, 1, true), "it is set already");
+    let (chat, _) = runtime
+        .take_save(1, Used::Before)
+        .ok_or("nothing to save")?;
+    assert_eq!((chat.marked, chat.updated_at_secs), (true, 100));
+    assert!(!set_marked(&mut runtime, 9, true), "no such chat");
+    Ok(())
 }
 
 #[test]
-fn an_empty_chat_is_marked_without_being_stored() {
+fn an_empty_chat_is_marked_without_being_saved() {
     let mut runtime = runtime(false);
-    assert_eq!(set_marked(&mut runtime, 1, true), MarkChange::Session);
-    assert_eq!(stored_mark(&runtime), None);
-}
-
-#[test]
-fn the_open_chat_decides_when_the_store_differs() {
-    let mut runtime = runtime(true);
-    set_marked(&mut runtime, 1, true);
-    if let Some(session) = runtime.session_mut(1) {
-        session.marked = false;
-    }
-    assert!(runtime.reconcile_live_chat_titles());
-    assert_eq!(stored_mark(&runtime), Some(false));
-    assert!(runtime.session(1).is_some_and(|session| !session.marked));
+    assert!(set_marked(&mut runtime, 1, true));
+    assert!(runtime.take_save(1, Used::Before).is_none());
 }
 
 #[test]

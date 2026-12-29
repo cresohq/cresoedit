@@ -1,11 +1,14 @@
 //! The desktop the fixtures are recorded from: one project where everything the API can tell is set.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
-use creso_agents::{StoredChat, WorkspaceChatStore};
+use creso_agents::chat_files::ChatFiles;
+use creso_agents::{ArchivedChat, StoredChat};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 use crate::{
     AccountUsageResponse, ArchivedChatSnapshot, ChatDetailDto, HostThemeDto, ProviderModelsDto,
@@ -20,8 +23,10 @@ fn read<T: DeserializeOwned>(value: Value) -> Result<T> {
     Ok(serde_json::from_value(value)?)
 }
 
-pub(in crate::server) fn seed(bridge: &RemoteBridge) -> Result<()> {
-    bridge.sync_workspaces(workspaces(chat(waiting())?, "main")?);
+/// Shows the desktop to phones. The folder has its archived chat; keep it as long as `bridge`.
+pub(in crate::server) fn seed(bridge: &RemoteBridge) -> Result<TempDir> {
+    let archive = tempfile::tempdir()?;
+    bridge.sync_workspaces(workspaces(chat(waiting())?, "main", archive.path())?);
     bridge.sync_pilot("ws-1", "shop", read(pilot("running"))?);
     bridge.sync_routines("ws-1", Some(read(json!([routine("r-1", false)]))?));
     let line = json!({"who": "you", "text": "How is the cart?"});
@@ -31,12 +36,13 @@ pub(in crate::server) fn seed(bridge: &RemoteBridge) -> Result<()> {
     bridge.set_read_aloud_enabled(true);
     bridge.set_host_theme(theme("dark-one", true)?);
     bridge.set_themes(vec![theme("dark-one", true)?, theme("light-one", false)?]);
-    Ok(())
+    Ok(archive)
 }
 
 pub(super) fn workspaces(
     chat: ChatDetailDto,
     branch: &str,
+    archive: &Path,
 ) -> Result<BTreeMap<String, WorkspaceSnapshot>> {
     let snapshot = WorkspaceSnapshot {
         overview: Some(read(json!({
@@ -46,7 +52,7 @@ pub(super) fn workspaces(
         }))?),
         root_path: "/home/dev/shop".into(),
         active_chats: vec![chat],
-        archived_chats: Arc::new(vec![archived()?]),
+        archived_chats: Arc::new(vec![archived(archive)?]),
         git: Some(read(json!({
             "is_repo": true, "branch": branch, "detached": false, "upstream": "origin/main",
             "ahead": 2, "behind": 1, "in_merge": true, "in_rebase": false,
@@ -225,7 +231,7 @@ fn plan(decision: &str) -> Value {
     })
 }
 
-fn archived() -> Result<ArchivedChatSnapshot> {
+fn archived(folder: &Path) -> Result<ArchivedChatSnapshot> {
     let stored: StoredChat = read(json!({
         "id": "old-1", "provider": "codex", "profile_label": "Default", "title": "Old chat",
         "cwd": "/home/dev/shop", "archived": true, "updated_at_secs": 1_790_000_000,
@@ -235,8 +241,9 @@ fn archived() -> Result<ArchivedChatSnapshot> {
             "context_window_tokens": null, "plan_label": null, "quota_windows": []
         }
     }))?;
-    let mut store = WorkspaceChatStore::default();
-    store.upsert(stored);
+    let project = Path::new("/home/dev/shop");
+    ChatFiles::open(folder)?.save(project, &stored)?;
+    let file = ChatFiles::file_of(folder, project, &stored.id);
     Ok(ArchivedChatSnapshot {
         summary: read(json!({
             "chat_id": "old-1", "workspace_id": "ws-1", "provider": "codex", "provider_label": "Codex",
@@ -244,10 +251,7 @@ fn archived() -> Result<ArchivedChatSnapshot> {
             "has_pending_permission": false, "has_pending_plan": false, "archived": true,
             "message_count": 1, "updated_at_secs": 1_790_000_000, "last_error": null
         }))?,
-        transcript: store
-            .archived_chat("old-1")
-            .ok_or("no archived chat")?
-            .clone(),
+        transcript: ArchivedChat::new(&stored, None, file),
     })
 }
 

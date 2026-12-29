@@ -4,6 +4,7 @@ pub mod handoff_files;
 mod message_log;
 mod model_restart;
 mod queue;
+pub(crate) mod sending;
 mod session_switch;
 mod steering;
 
@@ -15,12 +16,13 @@ pub use steering::SteeredTurn;
 
 use crate::agent_registry::targets::Lease;
 use crate::revision::Revision;
-use crate::words::ChatError;
+use crate::words::{ChatError, ChatText};
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AccountProfile, AgentPlan, AgentRunState, BackgroundWork, ChatMessage, ChatMessageRole,
     ContextAttachment, LocalSessionId, PlanDecision, PromptQueue, ProviderId, ScheduledPromptQueue,
@@ -50,6 +52,10 @@ pub struct AgentSessionState {
     next_message_id: u64,
     /// The running target, while `ChatInfo::target` is live.
     pub(crate) lease: Option<Lease>,
+    /// The last message to the agent, until it reacted to it.
+    pub(crate) delivery: sending::Delivery,
+    /// Messages whose delivery is settled since the chat was saved last.
+    settled: Vec<u64>,
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
     pub plan_handoff: PlanHandoff,
@@ -154,6 +160,8 @@ impl AgentSessionState {
             messages,
             next_message_id: last_id.unwrap_or(0).saturating_add(1),
             lease: None,
+            delivery: sending::Delivery::None,
+            settled: Vec::new(),
             previous_remote_session_id: None,
             plan_handoff: PlanHandoff::None,
             steered_turn: None,
@@ -206,6 +214,22 @@ impl AgentSessionState {
             previous_remote_session_id,
             ..Self::with_info(local_id, info, messages.into())
         }
+    }
+
+    /// The saved chat without an agent. Says so in the chat when its last answer was interrupted.
+    pub fn from_saved(local_id: LocalSessionId, saved: SavedChat) -> Self {
+        let interrupted = saved.chat.turn_running;
+        let mut session = Self::from_stored(local_id, saved.chat, false);
+        session.queue_paused = saved.queue_paused;
+        session.copy_of = saved.copy_of;
+        session.being_sent = saved.being_sent;
+        // A message that may not have arrived has no answer yet, and asks the user itself.
+        let last = session.messages.last().map(|message| message.id);
+        if interrupted && last.is_some_and(|last| !session.being_sent.contains(&last)) {
+            let notice = ChatText::AnswerInterrupted.text();
+            session.push_message(ChatMessageRole::System, notice, Vec::new(), false);
+        }
+        session
     }
 
     /// Records the MCP servers a new connection of this chat started with.
@@ -374,6 +398,11 @@ impl AgentSessionState {
                 resume: !(self.prompt_queue.is_empty() && self.pending_steers.is_empty())
                     && self.run_state.is_busy(),
             },
+            turn_running: !archived
+                && matches!(
+                    self.run_state,
+                    AgentRunState::Working | AgentRunState::WaitingForApproval
+                ),
             updated_at_secs: 0,
             opened_at_ms: self.opened_at_ms,
             delegation: self.delegation.enabled.into(),

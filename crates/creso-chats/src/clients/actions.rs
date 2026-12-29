@@ -76,10 +76,8 @@ pub(super) fn run(
             let waited = waits(project, id, prompt, cx);
             let steered = AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
             let taken = waited && !waits(project, id, prompt, cx);
-            return Some(match steered {
-                Ok(()) => Ok(Answer::Changed(taken)),
-                Err(error) => Err(error.into()),
-            });
+            let answer = steered.map(|()| Answer::Changed(taken));
+            return Some(answer.map_err(ChatError::from));
         }
         ChatAction::EditQueued {
             id: prompt,
@@ -100,7 +98,10 @@ pub(super) fn run(
             }
         }
         ChatAction::ClearQueue { keep } => AgentRegistry::clear_queue(project, id, keep, cx),
-        ChatAction::ResumeQueue => AgentRegistry::dispatch_next_queued_prompt(project, id, cx),
+        ChatAction::ResumeQueue => AgentRegistry::resume_queue(project, id, cx),
+        ChatAction::SettleSent { message, again } => {
+            AgentRegistry::settle_sent(project, id, message, again, cx);
+        }
         ChatAction::SendPlanned { id: prompt } => {
             let sent = AgentRegistry::send_scheduled_prompt_now(project, id, prompt, cx);
             return Some(Ok(Answer::Changed(sent)));

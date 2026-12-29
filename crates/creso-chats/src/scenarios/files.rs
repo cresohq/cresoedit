@@ -9,10 +9,12 @@ use creso_agents::{
     AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, ProviderId, RewindPlan,
     WorkspaceChatStore,
 };
-use serde_json::{Value, json};
+use creso_chats_client::store::StoreProblem;
+use serde_json::json;
 
 use super::{
-    AgentRegistry, Stage, TestResult, connected, finished, prompts, saved_chats, store_files, text,
+    AgentRegistry, Stage, TestResult, connected, files_in, finished, prompts, saved_chats,
+    store_files, text,
 };
 
 #[test]
@@ -113,9 +115,11 @@ fn a_running_reply_is_saved_now_and_then() -> TestResult {
         });
         texts.unwrap_or_default()
     };
-    // Sending saves; the reply right after it does not save again.
-    stage.say(text(id, "half"))?;
-    assert_eq!(saved(), ["one"]);
+    // The first words of the reply show that the agent has the message, which is saved. The ones
+    // right after them do not save again.
+    stage.say(text(id, "ha"))?;
+    stage.say(text(id, "lf"))?;
+    assert_eq!(saved(), ["one", "ha"]);
     stage.say(finished(id))?;
     assert_eq!(saved(), ["one", "half"]);
     Ok(())
@@ -146,7 +150,7 @@ fn an_archived_chat_is_restored_once_its_agent_is_ready() -> TestResult {
     assert!(archived.is_some());
     stage.settle();
     let store = saved_chats(&stage);
-    assert_eq!((store.chats.len(), store.archived_chats().len()), (0, 1));
+    assert_eq!((store.chats.len(), store.archived.len()), (0, 1));
 
     let results = Rc::new(RefCell::new(Vec::new()));
     let restore = || {
@@ -187,7 +191,7 @@ fn an_archived_chat_is_restored_once_its_agent_is_ready() -> TestResult {
     assert_eq!(*results.borrow(), [false, true]);
     assert_eq!(stage.texts(live)?, ["first", "done"]);
     let stage = stage.restart();
-    assert_eq!(saved_chats(&stage).archived_chats().len(), 0);
+    assert_eq!(saved_chats(&stage).archived.len(), 0);
     assert_eq!(stage.texts(stage.only_chat()?)?, ["first", "done"]);
     Ok(())
 }
@@ -204,7 +208,7 @@ fn a_deleted_chat_is_gone_for_good() -> TestResult {
     assert!(deleted);
     let stage = stage.restart();
     assert!(stage.only_chat().is_err());
-    assert_eq!(saved_chats(&stage).archived_chats().len(), 0);
+    assert_eq!(saved_chats(&stage).archived.len(), 0);
     Ok(())
 }
 
@@ -282,44 +286,46 @@ fn copy_store(from: &Path, to: &Path, hash: &str) -> TestResult {
 }
 
 #[test]
-fn chats_saved_by_4_6_load_and_are_saved_in_the_same_form() -> TestResult {
+fn chats_saved_by_4_6_are_taken_over_and_stay_as_they_were() -> TestResult {
     let stage = Stage::new()?;
-    let active = WorkspaceChatStore::store_path_for(&stage.store_dir(), &stage.project);
+    let earlier = stage.folders().earlier;
+    let active = WorkspaceChatStore::store_path_for(&earlier, &stage.project);
     let hash = active.file_stem().ok_or("no name")?.to_string_lossy();
-    copy_store(Path::new(SAVED_BY_4_6), &stage.store_dir(), &hash)?;
-    let read = |path: &Path| -> Result<Value, Box<dyn std::error::Error>> {
-        Ok(serde_json::from_slice(&std::fs::read(path)?)?)
-    };
-    let before = read(&active)?;
-    let count = before
-        .pointer("/chats")
-        .and_then(Value::as_array)
-        .map(Vec::len);
-    assert_eq!(count, Some(4));
+    copy_store(Path::new(SAVED_BY_4_6), &earlier, &hash)?;
+    let before = files_in(&earlier)?;
 
     let stage = stage.restart();
-    let mut shown = stage.registry(|registry| {
-        let project = registry.workspace(&stage.project);
-        project.map_or_else(Vec::new, |project| {
-            let chats = project.sessions.iter();
-            chats
-                .map(|chat| (chat.title.clone(), chat.messages.len()))
-                .collect()
-        })
-    });
-    shown.sort();
-    let expected = [("#2", 2), ("Plan it", 2), ("Rename the parser", 3)];
-    assert_eq!(shown, expected.map(|(title, count)| (title.into(), count)));
-    let store = saved_chats(&stage);
-    let [archived] = store.archived_chats() else {
-        return Err("not one archived chat".into());
+    let shown = |stage: &Stage| {
+        let mut shown = stage.registry(|registry| {
+            let project = registry.workspace(&stage.project);
+            project.map_or_else(Vec::new, |project| {
+                let chats = project.sessions.iter();
+                chats
+                    .map(|chat| (chat.title.clone(), chat.messages.len()))
+                    .collect()
+            })
+        });
+        shown.sort();
+        shown
     };
-    let archived = archived.load_from(&stage.store_dir(), &stage.project)?;
+    let expected = [("#2", 2), ("Plan it", 2), ("Rename the parser", 3)];
+    let expected = expected.map(|(title, count)| (title.to_owned(), count));
+    assert_eq!(shown(&stage), expected);
+    let [archived] = saved_chats(&stage)
+        .archived
+        .try_into()
+        .map_err(|_| "not one")?;
     assert_eq!(archived.messages.len(), 2);
+    let problems = stage.registry(|registry| {
+        let project = registry.workspace(&stage.project);
+        project.map(|project| project.saved.problems().to_vec())
+    });
+    let [StoreProblem::Newer { .. }] = problems.as_deref().unwrap_or_default() else {
+        return Err(format!("the chat of an unknown provider: {problems:?}").into());
+    };
 
-    // Closing the project saves every chat again, with nothing that 4.6.0 does not know.
-    std::fs::write(&active, b"{}")?;
-    let _open = stage.restart();
-    assert_eq!(read(&active)?, before);
+    let stage = stage.restart();
+    assert_eq!(shown(&stage), expected, "nothing comes twice");
+    assert_eq!(files_in(&earlier)?, before, "the old folder is only read");
     Ok(())
 }

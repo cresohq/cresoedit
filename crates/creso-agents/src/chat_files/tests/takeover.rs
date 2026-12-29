@@ -530,3 +530,28 @@ fn a_message_sent_again_here_stays_known_as_being_sent() -> TestResult {
     assert_eq!(folders.take_over()?.1.copies, names(&["a~2"]));
     Ok(())
 }
+
+#[test]
+fn a_copy_does_not_go_on_in_the_session_of_its_original() -> TestResult {
+    let folders = Folders::new()?;
+    let with_session = |texts: &[&str]| {
+        let mut chat = chat("a", texts);
+        chat.remote_session_id = Some(String::from("session"));
+        chat
+    };
+    folders.older_editor_saves(&[with_session(&["1"])])?;
+    let (mut files, _) = folders.take_over()?;
+    files.save(project(), &with_session(&["1", "here"]))?;
+    drop(files);
+    // Also when the copy follows the older editor.
+    for texts in [&["1", "there"][..], &["1", "there", "2"]] {
+        folders.older_editor_saves(&[with_session(texts)])?;
+        let (mut files, _) = folders.take_over()?;
+        let (own, copy) = (files.load(project(), "a")?, files.load(project(), "a~2")?);
+        assert_eq!(own.chat.remote_session_id.as_deref(), Some("session"));
+        assert!(!own.chat.needs_history_handoff);
+        assert_eq!(copy.chat.remote_session_id, None);
+        assert!(copy.chat.needs_history_handoff);
+    }
+    Ok(())
+}

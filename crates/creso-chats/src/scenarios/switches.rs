@@ -55,6 +55,7 @@ fn another_provider_gets_the_conversation_with_the_next_prompt() -> TestResult {
     // Only the first prompt carries the history.
     stage.say(finished(live))?;
     stage.run(|cx| AgentRegistry::dispatch_prompt_now(&stage.project, live, "more", &[], cx));
+    stage.settle();
     assert_eq!(prompts(&stage.agents.commands(live)), ["more"]);
     Ok(())
 }

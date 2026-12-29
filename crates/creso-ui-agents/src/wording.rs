@@ -1,6 +1,7 @@
 //! What the core of the chats says, in the language of the interface.
 
 use creso_chats::words::{ChatError, ChatText, Wording, set_wording};
+use creso_chats_client::store::StoreError;
 
 /// Words errors and notices of the chats in the language of the interface.
 pub fn install() {
@@ -22,6 +23,12 @@ fn error_text(error: &ChatError) -> String {
         }
         ChatError::CliServiceUnavailable => {
             String::from(tr!("agents.cli_cache.cli_service_unavailable"))
+        }
+        ChatError::NotSaved(reason) => {
+            tr!(
+                "agents.saved.message_not_saved",
+                reason = store_error(reason)
+            )
         }
         ChatError::ProjectNotFound => String::from(tr!("agents.remote_ops.workspace_not_found")),
         ChatError::ProjectMoving => {
@@ -167,12 +174,26 @@ fn error_text(error: &ChatError) -> String {
     }
 }
 
+/// Why chats could not be read or saved, as a part of a sentence.
+#[must_use]
+pub fn store_error(error: &StoreError) -> String {
+    match error {
+        StoreError::InUse => String::from(tr!("agents.saved.in_use")),
+        StoreError::NewerVersion => String::from(tr!("agents.saved.newer_version")),
+        StoreError::DiskFull => String::from(tr!("agents.saved.disk_full")),
+        StoreError::NoAccess(path) => tr!("agents.saved.no_access", path = path.display()),
+        StoreError::Damaged(path) => tr!("agents.saved.damaged", path = path.display()),
+        StoreError::Other(reason) => reason.clone(),
+    }
+}
+
 fn pick_an_account(reason: &str) -> String {
     tr!("agents.reconnect.pick_an_account_in_the_account", reason)
 }
 
 fn notice_text(text: &ChatText) -> String {
     match text {
+        ChatText::AnswerInterrupted => String::from(tr!("agents.events.answer_interrupted")),
         ChatText::StoppedByUser => String::from(tr!("agents.events.stopped_by_user")),
         ChatText::ResumeFailed(provider) => tr!(
             "agents.session_switch.could_not_continue_the_earlier",

@@ -259,6 +259,7 @@ delegation_off_for_this_chat = "Delegation: Off for this chat"
 delegation_on_for_this_chat_applies = "Delegation: On for this chat (applies from the next message)"
 
 [events]
+answer_interrupted = "This answer was interrupted: CresoEdit ended while the agent was working."
 stopped_by_user = "Stopped by user."
 tasks = "Tasks"
 the_agent_asked_to_use_a = "The agent asked to use a tool without offering a way to decline, so the request was stopped."
@@ -468,6 +469,14 @@ this_removes_the_selected_prompt_and = "This removes the selected prompt and lat
 unrecorded_tool_changes_may_still_be = " Unrecorded tool changes may still be on disk."
 unsent_replacement_prompt = "Unsent replacement prompt"
 wait_for_this_chat_to_be = "Wait for this chat to be ready, then try again."
+
+[saved]
+damaged = "{path} is damaged"
+disk_full = "the disk is full"
+in_use = "another program is writing the chats"
+message_not_saved = "The message was not sent because it could not be saved: {reason}. It waits in the queue."
+newer_version = "a newer version of CresoEdit saved the chats"
+no_access = "no access to {path}"
 
 [schedule]
 scheduled = "Scheduled"

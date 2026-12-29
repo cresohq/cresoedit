@@ -9,18 +9,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::context::{Cx, ReadCx};
-use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
-    AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
-    HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
-    clamp_chat_title, format_history_handoff,
+    ApprovalMode, ChatProfile, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
+    clamp_chat_title,
 };
 use tracing::info;
 
 use super::AgentRegistry;
 use super::chat_start::{ChatStart, start_config};
 use super::cli_cache::SharedCliState;
-use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
@@ -28,6 +25,7 @@ use crate::model_catalog::ModelCatalog;
 
 mod edits;
 mod handoff_files;
+mod sending;
 mod turn_control;
 
 pub(super) use creso_agents::PLAN_CONTINUE_PROMPT;
@@ -113,13 +111,13 @@ impl AgentRegistry {
             Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);
 
         let now = cx.now();
-        let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, _| {
+        let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, cx| {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
                 .map_err(|err| failed_to_start(provider, &err))?;
+            let title = reuse_title.unwrap_or_else(|| reg.next_chat_title(&canonical_cwd, cx));
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
-            let title = reuse_title.unwrap_or_else(|| runtime.chat_store.next_chat_title());
             let mut state = AgentSessionState::new(
                 local_id,
                 chat_id.clone(),
@@ -319,88 +317,6 @@ impl AgentRegistry {
             (spec, mcp),
             cx,
         )
-    }
-
-    /// Dispatches a prompt immediately, telling a handoff which files the chat changed.
-    pub(super) fn dispatch_prompt_with_files(
-        cwd: &Path,
-        local_id: LocalSessionId,
-        prompt: &str,
-        attachments: &[ContextAttachment],
-        changed_files: &[HandoffFileChange],
-        author: ChatMessageRole,
-        cx: &mut Cx<'_>,
-    ) -> bool {
-        if !cx.has_global::<Self>() {
-            return false;
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        let note = creso_agents::delegation::next_note(&RunHost(cx), &canonical_cwd, local_id);
-        let now = cx.now();
-        let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
-            let s = reg
-                .workspaces
-                .get_mut(&canonical_cwd)
-                .and_then(|rt| rt.session_mut(local_id))?;
-            if let Some(Err(error)) = s.target_folder() {
-                s.last_error = Some(error);
-                return None;
-            }
-            if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
-                s.last_error = Some(ChatError::ImagesUnsupported);
-                return None;
-            }
-            // Only the wire prompt includes history. Keep the local message and its chips intact.
-            let mut wire_attachments = attachments.to_vec();
-            let wire_prompt = if s.needs_history_handoff {
-                format_history_handoff(
-                    s.messages.iter().map(AsRef::as_ref),
-                    prompt,
-                    changed_files,
-                    &mut wire_attachments,
-                )
-            } else {
-                prompt.to_owned()
-            };
-            let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
-            let noted = note.as_ref().and_then(|note| {
-                creso_agents::delegation::wire_with_note(prompt, &wire_prompt, note)
-                    .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
-            });
-            let (wire_prompt, guidance_sent) = noted.unwrap_or((wire_prompt, false));
-            if let Some(target) = &s.target {
-                target.map_attachments(&canonical_cwd, &mut wire_attachments);
-            }
-            if let Err(err) = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments) {
-                s.run_state = AgentRunState::Error;
-                s.turn_started_at = None;
-                s.last_error = Some(ChatError::Message(err.to_string()));
-                return None;
-            }
-            s.delegation.guidance_sent |= guidance_sent;
-            let cleared_usage_limit = s.usage_limit_continue.take().is_some();
-            s.needs_history_handoff = false;
-            s.background.forget_cancelled_note();
-            s.push_message(author, prompt.to_owned(), attachments.to_vec(), false);
-            s.run_state = AgentRunState::Working;
-            s.turn_started_at = Some(now);
-            s.last_turn_duration = None;
-            s.text_needs_break = false;
-            s.last_error = None;
-            // Nobody sees a hidden session.
-            let chat_id = (!s.ephemeral).then(|| s.chat_id.clone());
-            reg.persist_live_session_inner(&canonical_cwd, local_id, cx);
-            Some((chat_id, cleared_usage_limit))
-        }) else {
-            return false;
-        };
-        if cleared_usage_limit {
-            Self::reschedule_usage_limit_timer(cx);
-        }
-        if let Some(chat_id) = chat_id {
-            cx.tell_show_end(&canonical_cwd, &chat_id);
-        }
-        true
     }
 
     /// Accepts or rejects whichever plan `local_id` waits for now, if any: for a program that
@@ -621,7 +537,7 @@ impl AgentRegistry {
         res
     }
 
-    /// Renames a live chat session and updates `chat_store`.
+    /// Renames a chat and saves it.
     pub fn rename_chat(
         cwd: &Path,
         local_id: LocalSessionId,
@@ -645,24 +561,7 @@ impl AgentRegistry {
             };
             s.title.clone_from(&title);
             s.title_locked = true;
-            let chat_id = s.chat_id.clone();
-            let ephemeral = s.ephemeral;
-            let has_messages = !s.messages.is_empty();
-            let stored_copy = s.to_stored_chat(false);
-
-            let already_stored = rt.chat_store.chats.iter().any(|c| c.id == chat_id);
-            if !ephemeral
-                && rt.load_state == super::StoreLoadState::Loaded
-                && rt.chat_store.load_error().is_none()
-                && (has_messages || already_stored)
-            {
-                if !rt.chat_store.rename(&chat_id, &title) {
-                    rt.chat_store.upsert(stored_copy);
-                }
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.clone(), snapshot, cx);
-            }
+            reg.persist_live_session_inner(&canonical_cwd, local_id, cx);
             true
         })
     }

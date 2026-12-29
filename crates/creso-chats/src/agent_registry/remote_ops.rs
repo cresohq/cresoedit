@@ -360,13 +360,9 @@ impl AgentRegistry {
         }
         let canonical = normalize_workspace_path(cwd);
         cx.update_global::<Self, _>(|reg, cx| {
-            if let Some(snapshot) = reg
-                .workspaces
-                .get_mut(&canonical)
-                .and_then(|rt| rt.cancel_scheduled(local_id, id))
-            {
-                reg.persistence
-                    .persist_async(canonical.clone(), snapshot, cx);
+            let runtime = reg.workspaces.get_mut(&canonical);
+            if runtime.is_some_and(|rt| rt.cancel_scheduled(local_id, id)) {
+                reg.persist_live_session_inner(&canonical, local_id, cx);
             }
         });
     }

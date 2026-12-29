@@ -448,15 +448,38 @@ impl AgentRegistry {
         assert!(ask(Command::CloseProject { project, viewer }, cx).is_ok());
     }
 
+    pub(crate) fn resume_queue(project: &Path, id: LocalSessionId, cx: &mut Cx<'_>) {
+        drop(act(project, id, ChatAction::ResumeQueue, cx));
+    }
+
+    pub(crate) fn settle_sent(
+        project: &Path,
+        id: LocalSessionId,
+        message: u64,
+        again: bool,
+        cx: &mut Cx<'_>,
+    ) {
+        drop(act(
+            project,
+            id,
+            ChatAction::SettleSent { message, again },
+            cx,
+        ));
+    }
+
     // What no client asks for.
+
+    pub(crate) fn dispatch_next_queued_prompt(project: &Path, id: LocalSessionId, cx: &mut Cx<'_>) {
+        Registry::dispatch_next_queued_prompt(project, id, cx);
+    }
 
     pub(crate) fn init_with(
         hub: AgentHub,
-        store_dir: std::path::PathBuf,
+        folders: crate::agent_registry::ChatFolders,
         pinned: &[std::path::PathBuf],
         cx: &mut Cx<'_>,
     ) {
-        Registry::init_with(hub, store_dir, pinned, cx);
+        Registry::init_with(hub, folders, pinned, cx);
     }
 
     pub(crate) fn shutdown_all(cx: &mut Cx<'_>) {

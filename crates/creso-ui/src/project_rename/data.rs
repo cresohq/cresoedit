@@ -3,7 +3,6 @@
 use std::fmt::Display;
 use std::path::PathBuf;
 
-use creso_agents::WorkspaceChatStore;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
 use creso_pilot::PilotStore;
@@ -12,7 +11,6 @@ use tracing::warn;
 
 /// The folders that hold the data of every project.
 pub(super) struct DataDirs {
-    chats: PathBuf,
     history: PathBuf,
     pilot: PathBuf,
     environments: PathBuf,
@@ -21,12 +19,24 @@ pub(super) struct DataDirs {
 impl Default for DataDirs {
     fn default() -> Self {
         Self {
-            chats: WorkspaceChatStore::default_store_dir(),
             history: crate::local_history::LocalHistory::data_root(),
             pilot: creso_core::paths::pilot_dir(),
             environments: EnvironmentStore::default_base(),
         }
     }
+}
+
+/// The folders of Creso Pilot, where chats may run, as they move with `projects`.
+pub(super) fn pilot_folders(projects: &[FolderMove], dirs: &DataDirs) -> Vec<FolderMove> {
+    let dir = |project| {
+        PilotStore::in_base(&dirs.pilot, project)
+            .dir()
+            .to_path_buf()
+    };
+    let folders = projects
+        .iter()
+        .map(|project| FolderMove::new(dir(project.from()), dir(project.to())));
+    folders.collect()
 }
 
 /// Moves the data of `projects` (the renamed project and saved projects inside it) after their
@@ -65,9 +75,6 @@ pub(super) fn move_project_data(
         if let Err(err) = HistoryStore::follow_folder_move(&dirs.history, project) {
             check("history", Err(&err));
         }
-        if let Err(err) = WorkspaceChatStore::follow_folder_move(&dirs.chats, project, &folders) {
-            check("chats", Err(&err));
-        }
         if let Err(err) = creso_git::reconnect_moved_worktrees(project, &folders) {
             check("worktrees", Err(&err));
         }
@@ -91,7 +98,6 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let base = temp.path().canonicalize()?;
         let dirs = DataDirs {
-            chats: base.join("chats"),
             history: base.join("history"),
             pilot: base.join("pilot"),
             environments: base.join("environments"),

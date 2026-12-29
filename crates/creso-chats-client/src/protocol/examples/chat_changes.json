@@ -89,9 +89,11 @@
           "tasks": [],
           "wakeup": null
         },
+        "being_sent": [],
         "chat_id": "claude-1700000000-1",
         "commands": null,
         "config_options": [],
+        "copy_of": null,
         "cwd": "/work/example",
         "delegation": {
           "active": 0,
@@ -129,6 +131,7 @@
           "next_id": 0
         },
         "provider": "claude",
+        "queue_paused": false,
         "queued_permissions": [],
         "remote_session_id": null,
         "rewinding": false,

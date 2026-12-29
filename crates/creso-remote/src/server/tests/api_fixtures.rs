@@ -115,12 +115,13 @@ where
     Fut: Future<Output = TestResult>,
 {
     serve(true, None, async |addr, bridge| {
-        desk::seed(&bridge)?;
+        let archive = desk::seed(&bridge)?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         test(Desk {
             addr,
             bridge,
             token,
+            archive,
         })
         .await
     })
@@ -130,6 +131,7 @@ struct Desk {
     addr: SocketAddr,
     bridge: RemoteBridge,
     token: String,
+    archive: tempfile::TempDir,
 }
 
 /// An HTTP answer and the command it caused on the desktop.
@@ -401,8 +403,9 @@ fn api_fixtures_of_live_events_are_current() -> TestResult {
         });
         socket.send(Message::Text(watch.to_string().into())).await?;
         for (seq, state) in (1..).zip([desk::working(), desk::done()]) {
-            desk.bridge
-                .sync_workspaces(desk::workspaces(desk::chat(state)?, "next")?);
+            let archive = desk.archive.path();
+            let projects = desk::workspaces(desk::chat(state)?, "next", archive)?;
+            desk.bridge.sync_workspaces(projects);
             received.wait_for(&mut socket, &["chat_delta"]).await?;
             let confirm = json!({"type": "confirm_chat", "watch": 1, "seq": seq});
             socket

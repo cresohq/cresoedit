@@ -121,6 +121,14 @@ chat_info! {
     pending_steers / PendingSteers: Vec<QueuedPrompt>,
     /// Prompts waiting for a wall-clock send time, saved with the chat.
     scheduled_prompts / ScheduledPrompts: ScheduledPromptQueue,
+    /// Waiting and planned messages are not sent until the user says so: an earlier version, where
+    /// they are as well, could have sent them.
+    queue_paused / QueuePaused: bool,
+    /// Messages that were on their way to the agent when the program ended. Nobody knows whether
+    /// they arrived.
+    being_sent / BeingSent: Vec<u64>,
+    /// The chat this one is a copy of: this one went on in an earlier version, the other one here.
+    copy_of / CopyOf: Option<String>,
     /// Automatic `continue` waiting for a known usage-limit reset while CresoEdit runs.
     usage_limit_continue / UsageLimitContinue: Option<PendingUsageLimitContinue>,
     send_now / SendNow: Option<u64>,

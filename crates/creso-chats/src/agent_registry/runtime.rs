@@ -10,12 +10,13 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use creso_agents::{
-    AgentCommand, AgentProfilesConfig, ArchivedChat, LocalSessionId, ProviderId, StoredChat,
-    WAKEUP_GRACE, WorkspaceChatStore,
+    AgentCommand, AgentProfilesConfig, ArchivedChat, LocalSessionId, ProviderId, WAKEUP_GRACE,
 };
 use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
 
+use super::persistence::LoadedChats;
+use super::saved::SavedChats;
 use crate::agent_panel::AgentSessionState;
 pub use creso_chats_client::project::{StatusCounts, StoreLoadState};
 
@@ -23,7 +24,7 @@ pub use creso_chats_client::project::{StatusCounts, StoreLoadState};
 pub struct WorkspaceAgentRuntime {
     pub workspace_id: String,
     pub root_path: PathBuf,
-    pub chat_store: WorkspaceChatStore,
+    pub saved: SavedChats,
     pub load_state: StoreLoadState,
     pub sessions: Vec<AgentSessionState>,
     pub restoring_chats: HashSet<String>,
@@ -68,7 +69,7 @@ impl WorkspaceAgentRuntime {
         Self {
             workspace_id,
             root_path: canonical,
-            chat_store: WorkspaceChatStore::default(),
+            saved: SavedChats::default(),
             load_state: StoreLoadState::Unloaded,
             sessions: Vec::new(),
             restoring_chats: HashSet::new(),
@@ -89,7 +90,7 @@ impl WorkspaceAgentRuntime {
     pub fn alloc_chat_id(&mut self, provider: ProviderId) -> String {
         let seq = self.chat_seq;
         self.chat_seq = self.chat_seq.saturating_add(1);
-        WorkspaceChatStore::next_chat_id(provider, seq)
+        creso_agents::WorkspaceChatStore::next_chat_id(provider, seq)
     }
 
     /// True if at least one desktop editor window is currently displaying this workspace.
@@ -224,12 +225,12 @@ impl WorkspaceAgentRuntime {
         })
     }
 
-    /// Archived chats in `chat_store` for currently enabled providers.
+    /// Archived chats for currently enabled providers.
     pub fn visible_archived_chats<'a>(
         &'a self,
         profiles: &'a AgentProfilesConfig,
     ) -> impl Iterator<Item = &'a ArchivedChat> {
-        self.chat_store
+        self.saved
             .archived_chats()
             .iter()
             .filter(move |chat| profiles.is_provider_enabled(chat.provider))
@@ -288,48 +289,39 @@ impl WorkspaceAgentRuntime {
             .find(|s| !s.ephemeral && s.chat_id == chat_id)
     }
 
-    /// Hydrates dormant persisted chats from disk without duplicating already-live sessions.
-    ///
-    /// Returns `true` if `chat_store` was modified during reconciliation and should be persisted.
-    pub fn hydrate_from_store(
+    /// Adds the saved chats to the ones that are open already.
+    pub(super) fn take_loaded(
         &mut self,
-        store: WorkspaceChatStore,
+        mut loaded: LoadedChats,
         mut alloc_dormant_id: impl FnMut() -> LocalSessionId,
-    ) -> bool {
-        self.chat_store = store;
+    ) -> Restored {
         self.load_state = StoreLoadState::Loaded;
-
-        let mut changed = self.reconcile_live_chat_titles();
-
-        let stored_active: Vec<StoredChat> = self
-            .chat_store
-            .active_chats()
-            .into_iter()
-            .cloned()
-            .collect();
-        let ordered = super::open_order::restore_order(stored_active);
-        // Save the open times given to chats that had none, so the order survives restarts.
-        for chat in &ordered {
-            if let Some(saved) = self
-                .chat_store
-                .chats
-                .iter_mut()
-                .find(|saved| saved.id == chat.id && saved.opened_at_ms != chat.opened_at_ms)
-            {
-                saved.opened_at_ms = chat.opened_at_ms;
-                changed = true;
-            }
+        let saved = std::mem::take(&mut loaded.chats);
+        self.saved.take_loaded(&saved, loaded);
+        let mut restored = Restored::default();
+        // What happened in the open chats while the others were loaded is not saved yet.
+        for session in self.sessions.iter().filter(|session| !session.ephemeral) {
+            restored.changed.push(session.local_id);
         }
-        for chat in ordered {
-            if self.sessions.iter().any(|s| s.chat_id == chat.id) {
+        for (saved, renumbered) in super::open_order::restore_order(saved) {
+            if self.sessions.iter().any(|s| s.chat_id == saved.chat.id) {
                 continue;
             }
-            let dormant_id = alloc_dormant_id();
-            self.sessions
-                .push(AgentSessionState::from_stored(dormant_id, chat, false));
+            let id = alloc_dormant_id();
+            let interrupted = saved.chat.turn_running;
+            // Nobody knows whether the message before the queue arrived: the user decides first.
+            let resumes = saved.chat.queue.resume && saved.being_sent.is_empty();
+            let session = AgentSessionState::from_saved(id, saved);
+            if resumes && !session.prompt_queue.is_empty() {
+                restored.resuming.push(id);
+            }
+            if interrupted || renumbered {
+                restored.changed.push(id);
+            }
+            restored.added.push(id);
+            self.sessions.push(session);
         }
-
-        changed
+        restored
     }
 
     /// Total prompts waiting in the send queues of this workspace's chats.
@@ -341,117 +333,23 @@ impl WorkspaceAgentRuntime {
             .sum()
     }
 
-    /// Returns the restored dormant sessions among `ids` whose queue was still draining when the
-    /// chat was saved, so reopening the workspace keeps sending those prompts.
-    #[must_use]
-    pub fn sessions_resuming_queue(&self, ids: &[LocalSessionId]) -> Vec<LocalSessionId> {
-        ids.iter()
-            .copied()
-            .filter(|id| {
-                self.session(*id).is_some_and(|session| {
-                    !session.hub_connected
-                        && !session.prompt_queue.is_empty()
-                        && self
-                            .chat_store
-                            .chats
-                            .iter()
-                            .any(|chat| chat.id == session.chat_id && chat.queue.resume)
-                })
-            })
-            .collect()
-    }
-
-    /// Reconciles live in-memory chat titles/locks against the loaded [`WorkspaceChatStore`].
-    pub fn reconcile_live_chat_titles(&mut self) -> bool {
-        let mut changed = false;
-        for session in &mut self.sessions {
-            if session.ephemeral {
-                continue;
-            }
-            let has_title = !session.title.starts_with('#');
-            if let Some(stored) = self
-                .chat_store
-                .chats
-                .iter_mut()
-                .find(|chat| chat.id == session.chat_id)
-            {
-                if has_title && stored.title != session.title {
-                    stored.title.clone_from(&session.title);
-                    changed = true;
-                }
-                if session.title_locked && !stored.title_locked {
-                    stored.title_locked = true;
-                    changed = true;
-                } else if !session.title_locked {
-                    session.title_locked = stored.title_locked;
-                }
-                session.title.clone_from(&stored.title);
-                // The open chat was made from the stored one, so its mark is the newer one.
-                if stored.marked != session.marked {
-                    stored.marked = session.marked;
-                    changed = true;
-                }
-            } else {
-                if !has_title {
-                    session.title = self.chat_store.next_chat_title();
-                }
-                if session.has_persistable_content() {
-                    self.chat_store.upsert(session.to_stored_chat(false));
-                    changed = true;
-                }
-            }
+    /// Removes one planned prompt, or all. Returns whether there was one.
+    pub(super) fn cancel_scheduled(&mut self, local_id: LocalSessionId, id: Option<u64>) -> bool {
+        if !self.can_save() {
+            return false;
         }
-        changed
-    }
-
-    /// Saves all non-ephemeral sessions with messages without refreshing their activity times.
-    /// Returns `true` if any session was written into `chat_store`.
-    pub fn flush_sessions_into_store(&mut self) -> bool {
-        let mut dirty = false;
-        for session in &self.sessions {
-            if !should_store_session(&self.chat_store, session) {
-                continue;
-            }
-            let stored = self.to_stored(session);
-            self.chat_store.upsert_preserving_timestamp(stored);
-            dirty = true;
-        }
-        dirty
-    }
-
-    /// Writes one session into `chat_store`, refreshing its activity time.
-    /// Returns `false` when the session has nothing worth storing.
-    pub fn store_session(&mut self, local_id: LocalSessionId) -> bool {
-        let Some(stored) = self
-            .session(local_id)
-            .filter(|session| should_store_session(&self.chat_store, session))
-            .map(|session| self.to_stored(session))
-        else {
+        let Some(session) = self.session_mut(local_id) else {
             return false;
         };
-        self.chat_store.upsert(stored);
-        true
-    }
-
-    /// Remove one scheduled prompt (or all) and capture the recovery checkpoint.
-    pub(super) fn cancel_scheduled(
-        &mut self,
-        local_id: LocalSessionId,
-        id: Option<u64>,
-    ) -> Option<creso_agents::ChatStorePersistSnapshot> {
-        if self.load_state != StoreLoadState::Loaded || self.chat_store.load_error().is_some() {
-            return None;
-        }
-        let queue = &mut self.session_mut(local_id)?.scheduled_prompts;
+        let queue = &mut session.scheduled_prompts;
         if let Some(id) = id {
-            queue.remove(id)?;
+            queue.remove(id).is_some()
         } else if queue.is_empty() {
-            return None;
+            false
         } else {
             queue.clear();
+            true
         }
-        self.store_session(local_id)
-            .then(|| self.chat_store.take_persist_snapshot())
     }
 
     /// Returns `local_id`s of every session whose subprocess can be parked right now.
@@ -469,12 +367,15 @@ impl WorkspaceAgentRuntime {
     }
 }
 
-/// A chat is stored once it has content, and stays updated after that so emptying its queue is
-/// saved too. Ephemeral helper sessions are never stored.
-fn should_store_session(store: &WorkspaceChatStore, session: &AgentSessionState) -> bool {
-    !session.ephemeral
-        && (session.has_persistable_content()
-            || store.chats.iter().any(|chat| chat.id == session.chat_id))
+/// What loading a project added.
+#[derive(Debug, Default)]
+pub(super) struct Restored {
+    /// The chats that were not open.
+    pub added: Vec<LocalSessionId>,
+    /// Those of them whose queue was running and goes on.
+    pub resuming: Vec<LocalSessionId>,
+    /// Chats that differ from what is saved.
+    pub changed: Vec<LocalSessionId>,
 }
 
 /// Normalizes a workspace root path consistently across the registry and windows.

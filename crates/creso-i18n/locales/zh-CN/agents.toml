@@ -259,6 +259,7 @@ delegation_off_for_this_chat = "委派：已对此对话关闭"
 delegation_on_for_this_chat_applies = "委派：已对此对话开启（从下一条消息起生效）"
 
 [events]
+answer_interrupted = "此回答已中断：CresoEdit 在智能体工作时退出。"
 stopped_by_user = "已由用户停止。"
 tasks = "任务"
 the_agent_asked_to_use_a = "智能体请求使用工具，但未提供拒绝选项，因此已停止该请求。"
@@ -468,6 +469,14 @@ this_removes_the_selected_prompt_and = "这会从此对话中移除所选消息�
 unrecorded_tool_changes_may_still_be = "工具所做的未记录更改可能仍保留在磁盘上。"
 unsent_replacement_prompt = "未发送的替换消息"
 wait_for_this_chat_to_be = "等待此对话就绪，然后重试。"
+
+[saved]
+damaged = "{path} 已损坏"
+disk_full = "磁盘已满"
+in_use = "另一个程序正在写入对话"
+message_not_saved = "消息无法保存，因此未发送：{reason}。它在队列中等待。"
+newer_version = "对话由更新版本的 CresoEdit 保存"
+no_access = "无法访问 {path}"
 
 [schedule]
 scheduled = "已计划"

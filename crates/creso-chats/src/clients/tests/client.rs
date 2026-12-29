@@ -107,10 +107,8 @@ impl TestClient {
         for (path, runtime) in &registry.workspaces {
             let project = self.copy.project(path).ok_or("no project")?;
             assert_eq!(project.load_state, runtime.load_state);
-            assert_eq!(
-                project.load_error.as_deref(),
-                runtime.chat_store.load_error()
-            );
+            assert_eq!(project.load_error.as_ref(), runtime.saved.load_error());
+            assert_eq!(project.problems, *runtime.saved.problems());
             let archived = |chats: &[creso_agents::ArchivedChat]| {
                 let chats = chats.iter();
                 chats
@@ -119,7 +117,7 @@ impl TestClient {
             };
             assert_eq!(
                 archived(&project.archive),
-                archived(runtime.chat_store.archived_chats()),
+                archived(runtime.saved.archived_chats()),
                 "archive"
             );
             let sessions = runtime.sessions.iter().filter(|chat| !chat.ephemeral);

@@ -175,7 +175,7 @@ impl ChatFiles {
             };
             let mut moved = header.clone();
             rewrite_folders(&mut moved.chat, folders);
-            if let Some(place) = self.free_place(&to, &mut moved, &body)? {
+            if let Some(place) = free_place(&to, &mut moved, &body)? {
                 self.plain.remove(&place);
                 self.deleted.remove(&place);
                 batch.push(self.prepare_chat(&place, &moved, &body)?)?;
@@ -192,38 +192,6 @@ impl ChatFiles {
         let number = self.raise_chat_number(&from, |last| last)?;
         self.raise_chat_number(&to, |last| last.max(number))?;
         self.leave(rests, &from)
-    }
-
-    /// Where the chat goes, `None` when it is there already. Another chat with the same id stays,
-    /// and the moved one gets a new id.
-    fn free_place(
-        &self,
-        to: &Path,
-        chat: &mut Header,
-        body: &str,
-    ) -> Result<Option<PathBuf>, ChatFilesError> {
-        let id = chat.id.clone();
-        for number in 1_u32.. {
-            if number > 1 {
-                chat.id = format!("{id}~moved{number}");
-                chat.chat.insert(String::from("id"), chat.id.clone().into());
-            }
-            let place = to.join(chat_file_name(&chat.id));
-            match file::read_parts(&place) {
-                Err(Unread::Missing) => return Ok(Some(place)),
-                Ok((there, _)) if there.deleted => return Ok(Some(place)),
-                Ok((there, text)) if there == *chat && text == body => return Ok(None),
-                // Another chat, or a file nobody may write over.
-                Ok(_) | Err(Unread::Newer(_) | Unread::Damaged(_)) => {}
-                Err(Unread::Io(source)) => {
-                    return Err(ChatFilesError::Io {
-                        path: place,
-                        source,
-                    });
-                }
-            }
-        }
-        Err(ChatFilesError::Missing(id))
     }
 
     fn leave(&mut self, rests: Vec<Rest>, dir: &Path) -> Result<(), ChatFilesError> {
@@ -248,6 +216,33 @@ impl ChatFiles {
         }
         Ok(())
     }
+}
+
+/// Where the chat goes, `None` when it is there already. Another chat with the same id stays,
+/// and the moved one gets a new id.
+fn free_place(to: &Path, chat: &mut Header, body: &str) -> Result<Option<PathBuf>, ChatFilesError> {
+    let id = chat.id.clone();
+    for number in 1_u32.. {
+        if number > 1 {
+            chat.id = format!("{id}~moved{number}");
+            chat.chat.insert(String::from("id"), chat.id.clone().into());
+        }
+        let place = to.join(chat_file_name(&chat.id));
+        match file::read_parts(&place) {
+            Err(Unread::Missing) => return Ok(Some(place)),
+            Ok((there, _)) if there.deleted => return Ok(Some(place)),
+            Ok((there, text)) if there == *chat && text == body => return Ok(None),
+            // Another chat, or a file nobody may write over.
+            Ok(_) | Err(Unread::Newer(_) | Unread::Damaged(_)) => {}
+            Err(Unread::Io(source)) => {
+                return Err(ChatFilesError::Io {
+                    path: place,
+                    source,
+                });
+            }
+        }
+    }
+    Err(ChatFilesError::Missing(id))
 }
 
 fn chat_paths(dir: &Path) -> Result<Vec<PathBuf>, ChatFilesError> {

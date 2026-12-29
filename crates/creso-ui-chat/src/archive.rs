@@ -13,6 +13,7 @@ use super::event_ui::{Asking, RestorePrompt};
 use super::session_tab::one_line_capped;
 use super::{AgentPanelView, provider_icon};
 use creso_chats_client::project::StoreLoadState;
+use creso_ui_agents::wording::store_error;
 use creso_ui_shared::clock_format::{day_and_time_label as archived_at_label, time_or_day_label};
 
 impl AgentPanelView {
@@ -62,8 +63,11 @@ impl AgentPanelView {
             .peekable();
 
         let status = runtime
-            .and_then(|rt| rt.load_error.as_deref())
-            .map(|error| tr!("agents.archive.could_not_load_chat_archive", error))
+            .and_then(|rt| rt.load_error.as_ref())
+            .map(|error| {
+                let error = store_error(error);
+                tr!("agents.archive.could_not_load_chat_archive", error)
+            })
             .or_else(|| {
                 if runtime.is_some_and(|rt| rt.load_state != StoreLoadState::Loaded) {
                     Some(String::from(tr!("agents.archive.loading_chat_archive")))

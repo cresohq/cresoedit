@@ -469,3 +469,49 @@ fn saving_a_chat_writes_no_other_file() -> TestResult {
     assert!(modified("b")? > before.1);
     Ok(())
 }
+
+#[test]
+fn an_archived_chat_is_read_without_the_store() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut files = ChatFiles::open(dir.path())?;
+    files.save(project(), &chat("a", &["Hello", "World"]))?;
+    let entry = |files: &mut ChatFiles| -> TestResult<ArchivedChat> {
+        let chat = files.list(project())?.chats.pop().ok_or("no chat")?;
+        Ok(ArchivedChat::from(chat))
+    };
+    let active = entry(&mut files)?;
+    assert!(matches!(active.load(), Err(ChatFilesError::Missing(_))));
+
+    files.set_archived(project(), "a", true)?;
+    // The store is open in this program meanwhile.
+    let archived = entry(&mut files)?;
+    assert_eq!(texts(&archived.load()?.chat), ["Hello", "World"]);
+    let found = archived.load_search_text()?;
+    let found: Vec<_> = found.iter().map(|found| found.text.as_str()).collect();
+    assert_eq!(found, ["Hello", "World"]);
+
+    let path = chat_path(dir.path(), "a");
+    let bytes = fs::read(&path)?;
+    fs::write(&path, cut(&bytes))?;
+    assert!(matches!(archived.load(), Err(ChatFilesError::Damaged(_))));
+    assert_eq!(fs::read(&path)?, cut(&bytes), "reading changes nothing");
+    files.delete(project(), "a")?;
+    assert!(matches!(archived.load(), Err(ChatFilesError::Missing(_))));
+    Ok(())
+}
+
+#[test]
+fn a_program_that_counts_by_itself_goes_on_after_the_last_number() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut files = ChatFiles::open(dir.path())?;
+    let mut numbered = chat("a", &["Hello"]);
+    numbered.title = String::from("#3");
+    files.save(project(), &numbered)?;
+    assert_eq!(files.last_chat_number(project())?, 3);
+    files.note_chat_number(project(), 5)?;
+    files.note_chat_number(project(), 4)?;
+    drop(files);
+    let mut files = ChatFiles::open(dir.path())?;
+    assert_eq!(files.last_chat_number(project())?, 5);
+    Ok(())
+}

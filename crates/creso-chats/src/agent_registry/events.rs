@@ -1,6 +1,7 @@
 //! Central `AgentHub` event reduction, prompt queue draining, auto-parking, and ephemeral commit
 //! session routing for [`AgentRegistry`].
 
+use crate::agent_panel::AgentSessionState;
 use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -66,7 +67,7 @@ impl AgentRegistry {
                 AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
             );
             let child_change = runs::child_change(RunHost(cx).book(), &event);
-            let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
+            let (effect, history, confirmed) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
@@ -91,13 +92,22 @@ impl AgentRegistry {
                 if quota_updated {
                     super::quota::sync_sibling_quota(&mut reg.workspaces, &canonical_cwd, local_id);
                 }
-                (effect, history)
+                let confirmed = reg
+                    .workspaces
+                    .get_mut(&canonical_cwd)
+                    .and_then(|rt| rt.session_mut(local_id))
+                    .is_some_and(AgentSessionState::confirm_sent);
+                (effect, history, confirmed)
             });
             if let Some(history) = history {
                 cx.record_turn_activity(history, &canonical_cwd);
             }
 
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
+            if confirmed {
+                // Unless the effect saved the chat with it.
+                Self::save_settled(&canonical_cwd, local_id, cx);
+            }
             if let Some(change) = child_change {
                 runs::mirror_child_change(&mut RunHost(cx), &canonical_cwd, local_id, &change);
             }
@@ -215,7 +225,7 @@ impl AgentRegistry {
         }
     }
 
-    fn handle_session_error(
+    pub(super) fn handle_session_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         error: ChatError,
@@ -537,6 +547,8 @@ impl AgentRegistry {
                 || !s.hub_connected
                 || s.rewinding
                 || s.handoff_files == HandoffFiles::Collecting
+                // One message the user picked goes out nevertheless.
+                || (s.queue_paused && s.send_now.is_none())
             {
                 return None;
             }
@@ -561,17 +573,18 @@ impl AgentRegistry {
         {
             return;
         }
-        Self::with_session_mut(canonical_cwd, local_id, cx, |s| s.send_now = None);
-        if Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
-            cx.update_global::<Self, _>(|reg, cx| {
-                if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
-                    && let Some(s) = rt.session_mut(local_id)
-                {
-                    s.prompt_queue.remove(item.id);
-                }
-                // The send saved the chat while this prompt was still queued. Save again so a
-                // restart does not send it twice.
-                reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+        // The chat is saved with the message on its way, which must not be queued as well then, or
+        // a restart would send it twice.
+        let place = Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
+            s.send_now = None;
+            let place = s.prompt_queue.iter().position(|other| other.id == item.id);
+            s.prompt_queue.remove(item.id);
+            place
+        });
+        if !Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
+            let place = place.flatten().unwrap_or_default();
+            Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
+                s.prompt_queue.put_back(item, place);
             });
         }
     }

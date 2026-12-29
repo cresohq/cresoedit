@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
+use creso_agents::chat_files::ChatFilesError;
 use creso_agents::{
-    AgentError, ArchivedChat, ChatMatch, ChatMessage, ChatSearchQuery, ProviderId, SearchMessage,
-    search_chat,
+    ArchivedChat, ChatMatch, ChatMessage, ChatSearchQuery, ProviderId, SearchMessage, search_chat,
 };
 
 /// An active chat as the search reads it: its messages are shared with the live session.
@@ -58,7 +58,7 @@ pub(super) fn search_active(
 pub(super) fn search_archived(
     query: &ChatSearchQuery,
     entries: &[ArchivedChat],
-    load: impl Fn(&ArchivedChat) -> Result<Vec<SearchMessage>, AgentError>,
+    load: impl Fn(&ArchivedChat) -> Result<Vec<SearchMessage>, ChatFilesError>,
 ) -> Vec<ChatSearchHit> {
     entries
         .iter()

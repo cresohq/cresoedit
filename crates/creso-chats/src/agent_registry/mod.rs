@@ -34,6 +34,7 @@ mod remote_prompt;
 mod remote_queue;
 mod rewind;
 pub mod runtime;
+mod saved;
 mod scheduled;
 pub mod snapshot;
 pub mod targets;
@@ -49,7 +50,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::context::{Cx, ReadCx, Task};
-use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
+use creso_agents::{AgentHub, LocalSessionId};
 use creso_remote::WorkspaceSnapshot;
 
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
@@ -58,8 +59,12 @@ use background_follow::BackgroundFollows;
 pub use chat_start::ChatStart;
 pub use cli_cache::SharedCliState;
 pub use ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
-use persistence::ChatPersistenceTracker;
+pub use persistence::ChatFolders;
+use persistence::ChatWriter;
+use runtime::Restored;
 pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
+pub use saved::SavedChats;
+use saved::Used;
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
 pub use unattended::{TurnEnd, UnattendedChat};
@@ -78,7 +83,7 @@ pub struct AgentRegistry {
     pub hub: AgentHub,
     pub workspaces: BTreeMap<PathBuf, WorkspaceAgentRuntime>,
     pub session_index: HashMap<LocalSessionId, PathBuf>,
-    persistence: ChatPersistenceTracker,
+    persistence: ChatWriter,
     archive_connections: HashMap<LocalSessionId, archive::ArchiveConnection>,
     dormant_seq: u64,
     pump_task: Option<Task<()>>,
@@ -103,18 +108,13 @@ impl AgentRegistry {
     pub fn init(pinned_projects: &[PathBuf], cx: &mut Cx<'_>) {
         let hub =
             AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
-        Self::init_with(
-            hub,
-            WorkspaceChatStore::default_store_dir(),
-            pinned_projects,
-            cx,
-        );
+        Self::init_with(hub, ChatFolders::of_user(), pinned_projects, cx);
     }
 
-    /// Like [`Self::init`], with the agents of `hub` and the chats saved in `store_dir`.
+    /// Like [`Self::init`], with the agents of `hub` and the chats in `folders`.
     pub fn init_with(
         hub: AgentHub,
-        store_dir: PathBuf,
+        folders: ChatFolders,
         pinned_projects: &[PathBuf],
         cx: &mut Cx<'_>,
     ) {
@@ -146,7 +146,7 @@ impl AgentRegistry {
             hub,
             workspaces: BTreeMap::new(),
             session_index: HashMap::new(),
-            persistence: ChatPersistenceTracker::new(store_dir),
+            persistence: ChatWriter::new(folders),
             archive_connections: HashMap::new(),
             dormant_seq: 1_000_000,
             pump_task: Some(pump_task),
@@ -303,7 +303,7 @@ impl AgentRegistry {
         }
     }
 
-    /// Loads `WorkspaceChatStore` for `canonical_cwd` off the UI thread and hydrates dormant chats.
+    /// Loads the saved chats of `canonical_cwd` off the UI thread and hydrates dormant chats.
     pub fn load_workspace_store_async(canonical_cwd: PathBuf, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() || cx.is_moving(&canonical_cwd) {
             return;
@@ -325,65 +325,58 @@ impl AgentRegistry {
         let load = cx
             .global::<Self>()
             .persistence
-            .load_task(canonical_cwd.clone(), cx);
+            .load(canonical_cwd.clone(), cx);
         cx.spawn(async move |cx| {
-            let (dir_exists, mut loaded) = load.await;
+            let Ok(mut loaded) = load.recv().await else {
+                return;
+            };
+            let folder_exists = loaded.folder_exists;
 
             cx.update(|cx| {
                 if !cx.has_global::<Self>() {
                     return;
                 }
-                let left_server = reconnect::leave_vanished_server_profiles(&mut loaded.chats, cx);
-                let (resume_queues, newly_added_ids) = cx.update_global::<Self, _>(|reg, cx| {
+                let moved = reconnect::leave_vanished_server_profiles(&mut loaded.chats, cx);
+                let restored = cx.update_global::<Self, _>(|reg, cx| {
                     let mut next_dormant = reg.dormant_seq;
-                    let mut newly_added_ids = Vec::new();
-                    let changed = {
-                        let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                            return (Vec::new(), Vec::new());
-                        };
-                        rt.root_dir_exists = dir_exists;
-                        let before_len = rt.sessions.len();
-                        let changed = rt.hydrate_from_store(loaded, || {
-                            let id = next_dormant;
-                            next_dormant = next_dormant.saturating_add(1);
-                            id
-                        }) || left_server;
-                        for s in rt.sessions.iter().skip(before_len) {
-                            newly_added_ids.push(s.local_id);
-                        }
-                        changed
+                    let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
+                        return Restored::default();
                     };
-                    reg.dormant_seq = next_dormant;
-                    for id in &newly_added_ids {
-                        reg.session_index.insert(*id, canonical_cwd.clone());
-                    }
-                    if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
-                        && rt.chat_store.load_error().is_none()
-                        && (changed || rt.chat_store.has_pending_archive_write())
-                    {
-                        let snapshot = rt.chat_store.take_persist_snapshot();
-                        reg.persistence
-                            .persist_async(canonical_cwd.clone(), snapshot, cx);
-                    }
-                    let Some(rt) = reg.workspaces.get(&canonical_cwd) else {
-                        return (Vec::new(), newly_added_ids);
-                    };
-                    let resume = rt.sessions_resuming_queue(&newly_added_ids);
+                    rt.root_dir_exists = folder_exists;
+                    let restored = rt.take_loaded(loaded, || {
+                        let id = next_dormant;
+                        next_dormant = next_dormant.saturating_add(1);
+                        id
+                    });
+                    let moved = rt
+                        .sessions
+                        .iter()
+                        .filter(|chat| moved.contains(&chat.chat_id));
+                    let moved: Vec<_> = moved.map(|chat| chat.local_id).collect();
                     tracing::info!(
                         cwd = %canonical_cwd.display(),
                         chats = rt.sessions.len(),
                         queued = rt.queued_prompt_count(),
-                        resuming_chats = resume.len(),
+                        resuming_chats = restored.resuming.len(),
                         "Restored agent chat queues"
                     );
-                    (resume, newly_added_ids)
+                    reg.dormant_seq = next_dormant;
+                    for id in &restored.added {
+                        reg.session_index.insert(*id, canonical_cwd.clone());
+                    }
+                    reg.number_open_chats(&canonical_cwd, &restored.changed, cx);
+                    for id in restored.changed.iter().chain(&moved) {
+                        reg.save_chat(&canonical_cwd, *id, Used::Before, cx);
+                    }
+                    restored
                 });
+                let (newly_added_ids, resume_queues) = (restored.added, restored.resuming);
                 if !newly_added_ids.is_empty() {
                     // Restored chats show their provider's install state.
                     SharedCliState::ensure_detected(cx);
                 }
                 Self::seed_cached_quota_for_sessions(&canonical_cwd, &newly_added_ids, cx);
-                if dir_exists {
+                if folder_exists {
                     for local_id in resume_queues {
                         Self::start_prompt_queue(&canonical_cwd, local_id, cx);
                     }
@@ -512,25 +505,25 @@ impl AgentRegistry {
         if !cx.has_global::<Self>() {
             return;
         }
-        cx.update_global::<Self, _>(|reg, _| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let paths: Vec<PathBuf> = reg.workspaces.keys().cloned().collect();
             for path in paths {
-                if let Some(rt) = reg.workspaces.get_mut(&path)
-                    && rt.load_state == StoreLoadState::Loaded
-                    && rt.chat_store.load_error().is_none()
-                    && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
-                {
+                if let Some(rt) = reg.workspaces.get(&path) {
                     tracing::info!(
                         cwd = %path.display(),
-                        chats = rt.chat_store.chats.len(),
+                        chats = rt.sessions.len(),
                         queued = rt.queued_prompt_count(),
                         "Saving agent chats before quit"
                     );
-                    let snapshot = rt.chat_store.take_persist_snapshot();
-                    reg.persistence.flush_sync(&path, snapshot);
                 }
+                if let Some(rt) = reg.workspaces.get_mut(&path) {
+                    for session in &mut rt.sessions {
+                        session.settle_for_end();
+                    }
+                }
+                reg.save_all(&path, cx);
             }
-            reg.persistence.flush_pending();
+            reg.persistence.flush();
             reg.pump_task = None;
             reg.timer_task = None;
             reg.usage_limit_timer_task = None;
@@ -565,49 +558,24 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &ReadCx<'_>,
     ) {
-        self.persist_live_session_snapshot(canonical_cwd, local_id, false, cx);
+        self.save_chat(canonical_cwd, local_id, Used::Now, cx);
     }
 
-    /// Upserts the live chat and schedules a throttled disk checkpoint for crash recovery.
+    /// Saves a chat whose agent writes now and then, so that a crash loses little.
     pub(super) fn persist_live_session_throttled(
         &mut self,
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         cx: &ReadCx<'_>,
     ) {
-        self.persist_live_session_snapshot(canonical_cwd, local_id, true, cx);
-    }
-
-    fn persist_live_session_snapshot(
-        &mut self,
-        canonical_cwd: &Path,
-        local_id: LocalSessionId,
-        throttle: bool,
-        cx: &ReadCx<'_>,
-    ) {
-        if throttle
-            && !self
-                .persistence
-                .can_schedule_stream_persist(canonical_cwd, cx.now())
-        {
-            return;
-        }
-        let Some(rt) = self.workspaces.get_mut(canonical_cwd) else {
-            return;
-        };
-        if rt.load_state != StoreLoadState::Loaded || rt.chat_store.load_error().is_some() {
-            return;
-        }
-        if !rt.store_session(local_id) {
-            return;
-        }
-        let snapshot = rt.chat_store.take_persist_snapshot();
-        if throttle {
+        let session = self.workspaces.get(canonical_cwd);
+        let session = session.and_then(|runtime| runtime.session(local_id));
+        let is_due = session.is_some_and(|session| {
             self.persistence
-                .persist_async_throttled(canonical_cwd.to_path_buf(), snapshot, cx);
-        } else {
-            self.persistence
-                .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
+                .is_checkpoint_due(canonical_cwd, &session.chat_id, cx.now())
+        });
+        if is_due {
+            self.save_chat(canonical_cwd, local_id, Used::Now, cx);
         }
     }
 }

@@ -16,7 +16,7 @@ use tracing::warn;
 
 use super::foreign::{Entry, WithForeign, parse_entry};
 use super::{StoredChat, WorkspaceChatStore, clamp_chat_title, write_json_atomic};
-use crate::{AgentError, ChatMessageRole, ProviderId};
+use crate::{AgentError, ProviderId};
 
 const INDEX_VERSION: u32 = 1;
 static TRANSCRIPT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -228,15 +228,7 @@ impl ArchivedChat {
     }
 }
 
-/// The searchable part of a saved message: who wrote it and its text.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct SearchMessage {
-    /// Author of the message.
-    pub role: ChatMessageRole,
-    /// Main text of the message.
-    #[serde(default)]
-    pub text: String,
-}
+pub use crate::chat_files::SearchMessage;
 
 /// A transcript read for searching; serde skips every other field.
 #[derive(Deserialize)]

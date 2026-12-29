@@ -247,13 +247,11 @@ impl ChatSearchView {
                 return;
             }
             for batch in archived.chunks(ARCHIVE_BATCH) {
-                let (batch, batch_query, batch_cwd) = (batch.to_vec(), query.clone(), cwd.clone());
+                let (batch, batch_query) = (batch.to_vec(), query.clone());
                 let found = cx
                     .background_executor()
                     .spawn(async move {
-                        search_archived(&batch_query, &batch, |entry| {
-                            entry.load_search_text_for_workspace(&batch_cwd)
-                        })
+                        search_archived(&batch_query, &batch, ArchivedChat::load_search_text)
                     })
                     .await;
                 if !this

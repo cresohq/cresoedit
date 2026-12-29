@@ -56,9 +56,8 @@ fn thinking_is_not_searched() -> Result<(), String> {
 }
 
 fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
-    let mut store = creso_agents::WorkspaceChatStore::default();
-    for (index, title) in titles.iter().enumerate() {
-        store.upsert(creso_agents::StoredChat {
+    let entry = |(index, title): (usize, &&str)| {
+        let chat = creso_agents::StoredChat {
             target: None,
             id: format!("chat-{index}"),
             provider: ProviderId::Codex,
@@ -79,12 +78,14 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             needs_history_handoff: false,
             cancelled_wakeup_secs: None,
             queue: creso_agents::StoredPromptQueue::default(),
+            turn_running: false,
             updated_at_secs: 0,
             opened_at_ms: 0,
             delegation: creso_agents::ChatDelegation::Off,
-        });
-    }
-    store.archived_chats().to_vec()
+        };
+        ArchivedChat::new(&chat, None, std::path::PathBuf::new())
+    };
+    titles.iter().enumerate().map(entry).collect()
 }
 
 #[test]
@@ -97,7 +98,7 @@ fn archived_chats_are_searched_by_text_and_by_title_when_unreadable() -> Result<
             text: String::from("find the needle"),
         }]),
         "#3" => Ok(Vec::new()),
-        _ => Err(AgentError::Protocol(String::from("unreadable"))),
+        _ => Err(ChatFilesError::Missing(entry.id.clone())),
     });
     let mut found: Vec<_> = hits
         .iter()

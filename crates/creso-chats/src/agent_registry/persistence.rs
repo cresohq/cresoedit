@@ -1,349 +1,657 @@
-//! Revision-tracked, single-flight coalesced background persistence for workspace agent chat stores.
+//! Saving the chats in the background, in the order the logic asks for it.
+//!
+//! One worker at a time writes, for all projects. A chat that is saved again before its turn came
+//! is written once, with its latest state.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::context::ReadCx;
-use creso_agents::{AgentError, ChatStorePersistSnapshot, WorkspaceChatStore};
+use creso_agents::chat_files::{ChatFiles, ChatFilesError, SavedChat};
+use creso_agents::{ArchivedChat, StoredChat};
+use creso_chats_client::store::{StoreError, StoreProblem};
+use creso_core::FolderMove;
 use tracing::warn;
 
-/// Minimum gap between crash-recovery checkpoints while a turn is still streaming.
+use crate::context::{ReadCx, Task};
+
+use super::AgentRegistry;
+
+/// Minimum gap between crash-recovery checkpoints of a chat while its agent writes.
 ///
 /// Turn boundaries (`Connected`, `TitleChanged`, `WaitForApproval`, `TurnCompleted`, `Exited`) and
-/// application quit still flush immediately, so a 15-second streaming cadence preserves recent
-/// transcript without churning disk writes.
+/// application quit still save immediately.
 const STREAM_PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(15);
 
-#[derive(Default)]
-struct WorkspaceSaveSlot {
-    saved_revision: u64,
-    in_flight: bool,
-    pending: Option<(u64, ChatStorePersistSnapshot)>,
-    writer: Arc<Mutex<()>>,
+/// When a chat that could not be saved is tried again, unless it changes before.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+
+/// Where the chats are.
+#[derive(Debug, Clone)]
+pub struct ChatFolders {
+    /// The folder they are saved in.
+    pub chats: PathBuf,
+    /// The folder of earlier versions, which is only read.
+    pub earlier: PathBuf,
 }
 
-/// Coalesces rapid chat-store snapshots per workspace path so an older write can never overwrite a
-/// newer snapshot and at most one background write runs per workspace at a time.
-pub(super) struct ChatPersistenceTracker {
-    /// Folder the chats of every workspace are saved in.
-    store_dir: PathBuf,
-    next_revision: u64,
-    slots: Arc<Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>>,
-    last_scheduled: HashMap<PathBuf, Instant>,
-}
-
-impl ChatPersistenceTracker {
-    pub(super) fn new(store_dir: PathBuf) -> Self {
+impl ChatFolders {
+    /// The chats of the user.
+    #[must_use]
+    pub fn of_user() -> Self {
         Self {
-            store_dir,
-            next_revision: 0,
-            slots: Arc::default(),
-            last_scheduled: HashMap::new(),
+            chats: ChatFiles::default_dir(),
+            earlier: creso_agents::WorkspaceChatStore::default_store_dir(),
         }
     }
 
-    /// Folder the chats of every workspace are saved in.
-    pub(super) fn store_dir(&self) -> &Path {
-        &self.store_dir
-    }
-
-    /// Returns `true` when enough time has elapsed since the last scheduled write for `cwd` to
-    /// take a new streaming crash-recovery checkpoint.
-    ///
-    /// Callers MUST check this before materializing `StoredChat` / taking a persistence snapshot
-    /// so throttled streaming deltas perform zero allocations on the UI thread.
+    /// Both folders inside `folder`, for tests.
     #[must_use]
-    pub(super) fn can_schedule_stream_persist(&self, cwd: &Path, now: Instant) -> bool {
-        should_schedule_stream_persist(self.last_scheduled.get(cwd), now)
+    pub fn inside(folder: &Path) -> Self {
+        Self {
+            chats: folder.join("chats"),
+            earlier: folder.join("agent-chats"),
+        }
+    }
+}
+
+/// The chats of a project as they were saved.
+#[derive(Debug, Default)]
+pub(super) struct LoadedChats {
+    /// The active chats, last changed first.
+    pub chats: Vec<SavedChat>,
+    /// When each of them changed is in the chat itself. Last changed first.
+    pub archive: Vec<ArchivedChat>,
+    /// The last number used in a title.
+    pub last_number: u64,
+    pub problems: Vec<StoreProblem>,
+    /// Why nothing could be loaded.
+    pub error: Option<StoreError>,
+    /// Whether the project folder is there.
+    pub folder_exists: bool,
+}
+
+type Answer<T> = async_channel::Sender<T>;
+
+/// A chat to save.
+struct Save {
+    project: PathBuf,
+    chat: Box<StoredChat>,
+    /// Messages the agent has, or the user has decided about.
+    settled: Vec<u64>,
+    /// Asks whether the chat is saved before this message is sent.
+    before_sending: Option<(u64, Answer<Result<(), StoreError>>)>,
+}
+
+impl Save {
+    fn is_for(&self, project: &Path, chat_id: &str) -> bool {
+        self.project == project && self.chat.id == chat_id
     }
 
-    /// Schedules an asynchronous, single-flight coalesced atomic write of `snapshot` for `cwd`.
-    pub(super) fn persist_async(
+    fn write(&self, files: &mut ChatFiles) -> Result<(), ChatFilesError> {
+        if let Some((message, _)) = &self.before_sending {
+            files.save_before_sending(&self.project, &self.chat, *message)?;
+        } else if self.settled.is_empty() {
+            files.save(&self.project, &self.chat)?;
+        }
+        self.settled
+            .iter()
+            .try_for_each(|message| files.save_sent(&self.project, &self.chat, *message))
+    }
+}
+
+enum Job {
+    Save(Save),
+    Delete {
+        project: PathBuf,
+        chat_id: String,
+    },
+    ResumeQueue {
+        project: PathBuf,
+        chat_id: String,
+    },
+    Number {
+        project: PathBuf,
+        number: u64,
+    },
+    /// The folders of `projects` are about to be renamed, and maybe `folders`.
+    BeginMove {
+        projects: Vec<FolderMove>,
+        folders: Vec<FolderMove>,
+        answer: Answer<Result<(), StoreError>>,
+    },
+    /// They were renamed, or stay as they are.
+    FinishMove(Answer<Result<(), StoreError>>),
+    Load(PathBuf, Answer<LoadedChats>),
+    /// Everything before it is done.
+    Settle(PathBuf, Answer<Result<(), StoreError>>),
+}
+
+/// How writing one chat ended.
+#[derive(Debug)]
+pub(super) struct Written {
+    pub project: PathBuf,
+    pub chat_id: String,
+    pub result: Result<(), StoreError>,
+}
+
+#[derive(Default)]
+struct Queue {
+    jobs: VecDeque<Job>,
+    /// A worker takes the jobs.
+    working: bool,
+    /// What the logic was not told yet.
+    written: Vec<Written>,
+    /// Chats that could not be saved. Nothing else may have them any more.
+    unsaved: Vec<(Save, StoreError)>,
+    retry_planned: bool,
+}
+
+struct Shared {
+    folders: ChatFolders,
+    /// Held while writing. `None` until the folder could be opened.
+    files: Mutex<Option<ChatFiles>>,
+    queue: Mutex<Queue>,
+}
+
+/// Saves and loads the chats of all projects.
+pub(super) struct ChatWriter {
+    shared: Arc<Shared>,
+    last_saved: HashMap<(PathBuf, String), Instant>,
+}
+
+impl ChatWriter {
+    pub(super) fn new(folders: ChatFolders) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                folders,
+                files: Mutex::new(None),
+                queue: Mutex::default(),
+            }),
+            last_saved: HashMap::new(),
+        }
+    }
+
+    /// Whether a chat whose agent writes is due to be saved again. Ask before making the copy to
+    /// save, so nothing is done for every piece of text.
+    pub(super) fn is_checkpoint_due(&self, project: &Path, chat_id: &str, now: Instant) -> bool {
+        let last = self
+            .last_saved
+            .get(&(project.to_path_buf(), chat_id.to_owned()));
+        last.is_none_or(|last| now.duration_since(*last) >= STREAM_PERSIST_MIN_INTERVAL)
+    }
+
+    /// Saves `chat`. The agent has the messages `settled`, or the user decided about them.
+    pub(super) fn save(
         &mut self,
-        cwd: PathBuf,
-        snapshot: ChatStorePersistSnapshot,
+        project: &Path,
+        chat: StoredChat,
+        settled: Vec<u64>,
         cx: &ReadCx<'_>,
     ) {
-        self.schedule(cwd, snapshot, cx);
-    }
-
-    /// Like [`Self::persist_async`], but skips scheduling when `cwd` was written recently.
-    ///
-    /// Used while a turn is still streaming so a crash keeps recent transcript without writing on
-    /// every token delta.
-    pub(super) fn persist_async_throttled(
-        &mut self,
-        cwd: PathBuf,
-        snapshot: ChatStorePersistSnapshot,
-        cx: &ReadCx<'_>,
-    ) -> bool {
-        if !self.can_schedule_stream_persist(&cwd, cx.now()) {
-            return false;
-        }
-        self.schedule(cwd, snapshot, cx);
-        true
-    }
-
-    /// Synchronously writes `snapshot` for `cwd` during application shutdown.
-    pub(super) fn flush_sync(&mut self, cwd: &Path, snapshot: ChatStorePersistSnapshot) {
-        self.next_revision = self.next_revision.saturating_add(1);
-        let revision = self.next_revision;
-        flush_chat_snapshot_sync(snapshot, (&self.store_dir, cwd), revision, &self.slots);
-    }
-
-    /// Waits for queued writes from workspaces whose runtimes have already been evicted.
-    pub(super) fn flush_pending(&self) {
-        let paths: Vec<_> = self.slots.lock().map_or_else(
-            |_| Vec::new(),
-            |slots| {
-                slots
-                    .iter()
-                    .filter(|(_, slot)| slot.in_flight || slot.pending.is_some())
-                    .map(|(cwd, _)| cwd.clone())
-                    .collect()
-            },
+        self.note_saved(project, &chat.id, cx.now());
+        self.add(
+            Job::Save(Save {
+                project: project.to_path_buf(),
+                chat: Box::new(chat),
+                settled,
+                before_sending: None,
+            }),
+            cx,
         );
-        for cwd in paths {
-            if let Err(err) = with_workspace_writer(&self.slots, &cwd, || {
-                drain_workspace_saves(&self.slots, &self.store_dir, &cwd)
-            }) {
-                log_save_failure(&err);
+    }
+
+    /// Saves `chat` with the note that `message` is being sent. Send it when the answer is `Ok`.
+    pub(super) fn save_before_sending(
+        &mut self,
+        project: &Path,
+        chat: StoredChat,
+        settled: Vec<u64>,
+        message: u64,
+        cx: &ReadCx<'_>,
+    ) -> async_channel::Receiver<Result<(), StoreError>> {
+        self.note_saved(project, &chat.id, cx.now());
+        let (answer, saved) = async_channel::bounded(1);
+        self.add(
+            Job::Save(Save {
+                project: project.to_path_buf(),
+                chat: Box::new(chat),
+                settled,
+                before_sending: Some((message, answer)),
+            }),
+            cx,
+        );
+        saved
+    }
+
+    pub(super) fn delete(&mut self, project: &Path, chat_id: &str, cx: &ReadCx<'_>) {
+        self.last_saved
+            .remove(&(project.to_path_buf(), chat_id.to_owned()));
+        self.add(
+            Job::Delete {
+                project: project.to_path_buf(),
+                chat_id: chat_id.to_owned(),
+            },
+            cx,
+        );
+    }
+
+    /// Notes that the user lets the waiting messages of a chat be sent.
+    pub(super) fn resume_queue(&self, project: &Path, chat_id: &str, cx: &ReadCx<'_>) {
+        self.add(
+            Job::ResumeQueue {
+                project: project.to_path_buf(),
+                chat_id: chat_id.to_owned(),
+            },
+            cx,
+        );
+    }
+
+    /// Notes that `number` is used in a title.
+    pub(super) fn note_number(&self, project: &Path, number: u64, cx: &ReadCx<'_>) {
+        self.add(
+            Job::Number {
+                project: project.to_path_buf(),
+                number,
+            },
+            cx,
+        );
+    }
+
+    /// Loads the chats of a project after everything before is saved.
+    pub(super) fn load(
+        &self,
+        project: PathBuf,
+        cx: &ReadCx<'_>,
+    ) -> async_channel::Receiver<LoadedChats> {
+        let (answer, loaded) = async_channel::bounded(1);
+        self.add(Job::Load(project, answer), cx);
+        loaded
+    }
+
+    /// Resolves once the chats of `project` are saved, or with why one could not be.
+    pub(super) fn settle(&self, project: PathBuf, cx: &ReadCx<'_>) -> Task<Result<(), StoreError>> {
+        self.ask(cx, |answer| Job::Settle(project, answer))
+    }
+
+    /// Notes that the folders of `projects` are about to be renamed, and maybe `folders`, in which
+    /// chats may run. Nothing may be renamed after an error.
+    pub(super) fn begin_move(
+        &self,
+        projects: Vec<FolderMove>,
+        folders: Vec<FolderMove>,
+        cx: &ReadCx<'_>,
+    ) -> Task<Result<(), StoreError>> {
+        self.ask(cx, |answer| Job::BeginMove {
+            projects,
+            folders,
+            answer,
+        })
+    }
+
+    /// Moves the chats of the folders that have their new names now.
+    pub(super) fn finish_move(&self, cx: &ReadCx<'_>) -> Task<Result<(), StoreError>> {
+        self.ask(cx, Job::FinishMove)
+    }
+
+    fn ask(
+        &self,
+        cx: &ReadCx<'_>,
+        job: impl FnOnce(Answer<Result<(), StoreError>>) -> Job,
+    ) -> Task<Result<(), StoreError>> {
+        let (answer, done) = async_channel::bounded(1);
+        self.add(job(answer), cx);
+        cx.background_executor().spawn(async move {
+            let lost = || StoreError::Other(String::from("saving the chats ended early"));
+            done.recv().await.unwrap_or_else(|_| Err(lost()))
+        })
+    }
+
+    /// Tries the chats that could not be saved again.
+    pub(super) fn retry(&self, cx: &ReadCx<'_>) {
+        if self.shared.requeue_unsaved() {
+            self.work(cx);
+        }
+    }
+
+    /// Saves everything on this thread, for the end of the program.
+    pub(super) fn flush(&self) {
+        self.shared.requeue_unsaved();
+        self.shared.drain();
+        for (save, error) in &self.shared.queue().unsaved {
+            warn!(chat_id = %save.chat.id, %error, "A chat could not be saved before the end");
+        }
+    }
+
+    /// How writing ended since the last call.
+    pub(super) fn take_written(&self) -> Vec<Written> {
+        std::mem::take(&mut self.shared.queue().written)
+    }
+
+    /// The folder the chats are saved in.
+    pub(super) fn dir(&self) -> &Path {
+        &self.shared.folders.chats
+    }
+
+    fn note_saved(&mut self, project: &Path, chat_id: &str, now: Instant) {
+        self.last_saved
+            .insert((project.to_path_buf(), chat_id.to_owned()), now);
+    }
+
+    fn add(&self, job: Job, cx: &ReadCx<'_>) {
+        self.shared.queue().add(job);
+        self.work(cx);
+    }
+
+    fn work(&self, cx: &ReadCx<'_>) {
+        if std::mem::replace(&mut self.shared.queue().working, true) {
+            return;
+        }
+        let shared = Arc::clone(&self.shared);
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .spawn(async move { shared.drain() })
+                .await;
+            cx.update(AgentRegistry::chats_written);
+        })
+        .detach();
+    }
+
+    /// Tries unsaved chats again after a while, once.
+    pub(super) fn plan_retry(&self, cx: &ReadCx<'_>) {
+        {
+            let mut queue = self.shared.queue();
+            if queue.unsaved.is_empty() || queue.retry_planned {
+                return;
+            }
+            queue.retry_planned = true;
+        }
+        let shared = Arc::downgrade(&self.shared);
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(RETRY_AFTER).await;
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            shared.queue().retry_planned = false;
+            cx.update(|cx| {
+                if let Some(registry) = cx.try_global::<AgentRegistry>() {
+                    registry.persistence.retry(cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+impl Queue {
+    fn add(&mut self, job: Job) {
+        let Job::Save(mut save) = job else {
+            if let Job::Delete { project, chat_id } = &job {
+                self.unsaved
+                    .retain(|(unsaved, _)| !unsaved.is_for(project, chat_id));
+            }
+            self.jobs.push_back(job);
+            return;
+        };
+        // What an earlier version of the chat had to note still counts.
+        let mut settled = Vec::new();
+        self.unsaved.retain_mut(|(unsaved, _)| {
+            let replaced = unsaved.is_for(&save.project, &save.chat.id);
+            if replaced {
+                settled.append(&mut unsaved.settled);
+            }
+            !replaced
+        });
+        settled.append(&mut save.settled);
+        save.settled = settled;
+        // Only the last job about the chat may be replaced, or a deletion would come undone.
+        let last = self.jobs.iter_mut().rev().find_map(|job| match job {
+            Job::Save(other) => other
+                .is_for(&save.project, &save.chat.id)
+                .then_some(Some(other)),
+            Job::Delete { project, chat_id } | Job::ResumeQueue { project, chat_id } => {
+                (*project == save.project && *chat_id == save.chat.id).then_some(None)
+            }
+            Job::Load(project, _) | Job::Settle(project, _) => {
+                (*project == save.project).then_some(None)
+            }
+            // The files of the chats change their places.
+            Job::BeginMove { .. } | Job::FinishMove(_) => Some(None),
+            Job::Number { .. } => None,
+        });
+        if let Some(Some(waiting)) = last
+            && waiting.before_sending.is_none()
+        {
+            waiting.settled.append(&mut save.settled);
+            save.settled = std::mem::take(&mut waiting.settled);
+            *waiting = save;
+        } else {
+            self.jobs.push_back(Job::Save(save));
+        }
+    }
+
+    /// The next job, or `None` when the worker is done.
+    fn next(&mut self) -> Option<Job> {
+        let job = self.jobs.pop_front();
+        self.working = job.is_some();
+        job
+    }
+}
+
+impl Shared {
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Puts the chats that could not be saved back in the queue. Returns whether there are any.
+    fn requeue_unsaved(&self) -> bool {
+        let mut queue = self.queue();
+        let unsaved = std::mem::take(&mut queue.unsaved);
+        let any = !unsaved.is_empty();
+        // A newer version of a chat replaced its unsaved one, so the order does not matter.
+        for (save, _) in unsaved {
+            queue.jobs.push_front(Job::Save(save));
+        }
+        any
+    }
+
+    fn drain(&self) {
+        let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            // Not in the loop's head: the queue would stay locked while the job runs.
+            let next = self.queue().next();
+            let Some(job) = next else {
+                return;
+            };
+            self.run(job, &mut files);
+        }
+    }
+
+    fn open<'a>(
+        &self,
+        files: &'a mut Option<ChatFiles>,
+    ) -> Result<&'a mut ChatFiles, ChatFilesError> {
+        match files {
+            Some(files) => Ok(files),
+            None => Ok(files.insert(ChatFiles::open(&self.folders.chats)?)),
+        }
+    }
+
+    fn run(&self, job: Job, files: &mut Option<ChatFiles>) {
+        match job {
+            Job::Save(save) => {
+                let result = self.open(files).and_then(|files| save.write(files));
+                self.saved(save, result);
+            }
+            Job::Delete { project, chat_id } => {
+                let deleted = self
+                    .open(files)
+                    .and_then(|files| files.delete(&project, &chat_id));
+                self.report(project, chat_id, deleted.map(|_| ()));
+            }
+            Job::ResumeQueue { project, chat_id } => {
+                let resumed = self
+                    .open(files)
+                    .and_then(|files| files.resume_queue(&project, &chat_id));
+                self.report(project, chat_id, resumed);
+            }
+            Job::Number { project, number } => {
+                let noted = self
+                    .open(files)
+                    .and_then(|files| files.note_chat_number(&project, number));
+                // The next start finds the number in the title of the chat.
+                if let Err(error) = noted {
+                    warn!(%error, "Could not note the number of a chat");
+                }
+            }
+            Job::BeginMove {
+                projects,
+                folders,
+                answer,
+            } => {
+                let earlier = &self.folders.earlier;
+                let begun = self
+                    .open(files)
+                    .and_then(|files| files.begin_move(earlier, &projects, &folders));
+                reply_moved(begun, &answer);
+            }
+            Job::FinishMove(answer) => {
+                let finished = self.open(files).and_then(ChatFiles::finish_move);
+                if finished.is_err() {
+                    // Whoever opens the folder next goes on.
+                    *files = None;
+                }
+                reply_moved(finished, &answer);
+            }
+            Job::Load(project, answer) => {
+                let loaded = self.load(&project, files);
+                if answer.try_send(loaded).is_err() {
+                    tracing::debug!("Nobody waits for the loaded chats any more");
+                }
+            }
+            Job::Settle(project, answer) => {
+                let queue = self.queue();
+                let mut unsaved = queue.unsaved.iter();
+                let failed = unsaved.find(|(save, _)| save.project == project);
+                let result = failed.map_or(Ok(()), |(_, error)| Err(error.clone()));
+                if answer.try_send(result).is_err() {
+                    tracing::debug!("Nobody waits for the chats to be saved any more");
+                }
             }
         }
     }
 
-    /// Resolves once every queued write for `cwd` is on disk, or with why it could not be saved.
-    pub(super) fn settle_task(
-        &self,
-        cwd: PathBuf,
-        cx: &ReadCx<'_>,
-    ) -> crate::context::Task<Result<(), AgentError>> {
-        let slots = Arc::clone(&self.slots);
-        let store_dir = self.store_dir.clone();
-        cx.background_executor().spawn(async move {
-            with_workspace_writer(&slots, &cwd, || {
-                drain_workspace_saves(&slots, &store_dir, &cwd)
-            })
-        })
-    }
-
-    /// Loads a workspace after its queued writes have finished, including after a quick reopen.
-    pub(super) fn load_task(
-        &self,
-        cwd: PathBuf,
-        cx: &ReadCx<'_>,
-    ) -> crate::context::Task<(bool, WorkspaceChatStore)> {
-        let slots = Arc::clone(&self.slots);
-        let store_dir = self.store_dir.clone();
-        cx.background_executor()
-            .spawn(async move { load_workspace(&slots, &store_dir, &cwd) })
-    }
-
-    fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &ReadCx<'_>) {
-        self.last_scheduled.insert(cwd.clone(), cx.now());
-        self.next_revision = self.next_revision.saturating_add(1);
-        let revision = self.next_revision;
-
-        let should_spawn = enqueue_workspace_save(&self.slots, &cwd, revision, snapshot);
-        if !should_spawn {
+    fn saved(&self, mut save: Save, result: Result<(), ChatFilesError>) {
+        let error = result.as_ref().err().map(StoreError::from);
+        if let Some((_, answer)) = save.before_sending.take() {
+            // The logic takes the message back when it is not saved, and saves the chat again.
+            if answer.try_send(error.map_or(Ok(()), Err)).is_err() {
+                tracing::debug!("The message was given up while it was saved");
+            }
             return;
         }
+        let (project, chat_id) = (save.project.clone(), save.chat.id.clone());
+        if let Some(error) = error
+            && !matches!(result, Err(ChatFilesError::Missing(_)))
+        {
+            self.queue().unsaved.push((save, error));
+        }
+        self.report(project, chat_id, result);
+    }
 
-        let slots = Arc::clone(&self.slots);
-        let store_dir = self.store_dir.clone();
-        cx.background_executor()
-            .spawn(async move {
-                let result = with_workspace_writer(&slots, &cwd, || {
-                    drain_workspace_saves(&slots, &store_dir, &cwd)
-                });
-                if let Err(err) = result {
-                    log_save_failure(&err);
+    fn report(&self, project: PathBuf, chat_id: String, result: Result<(), ChatFilesError>) {
+        let result = match result {
+            // A missing chat was deleted while its last changes were on their way.
+            Ok(()) | Err(ChatFilesError::Missing(_)) => Ok(()),
+            Err(error) => {
+                warn!(%chat_id, %error, "Could not save a chat");
+                Err(StoreError::from(&error))
+            }
+        };
+        self.queue().written.push(Written {
+            project,
+            chat_id,
+            result,
+        });
+    }
+
+    fn load(&self, project: &Path, files: &mut Option<ChatFiles>) -> LoadedChats {
+        let folder_exists = workspace_dir_exists(project);
+        let read = self.open(files).and_then(|files| self.read(project, files));
+        match read {
+            Ok(loaded) => LoadedChats {
+                folder_exists,
+                ..loaded
+            },
+            Err(error) => {
+                warn!(project = %project.display(), %error, "Could not load the chats");
+                LoadedChats {
+                    error: Some(StoreError::from(&error)),
+                    folder_exists,
+                    ..LoadedChats::default()
                 }
-            })
-            .detach();
+            }
+        }
+    }
+
+    fn read(&self, project: &Path, files: &mut ChatFiles) -> Result<LoadedChats, ChatFilesError> {
+        let mut problems = Vec::new();
+        // The chats that are here already are shown nevertheless.
+        if let Err(error) = files.take_over(&self.folders.earlier, project) {
+            warn!(project = %project.display(), %error, "Could not take over earlier chats");
+            problems.push(StoreProblem::NotTakenOver(StoreError::from(&error)));
+        }
+        let list = files.list(project)?;
+        for chat in list.unknown_provider {
+            problems.push(StoreProblem::Newer {
+                file: ChatFiles::file_of(&self.folders.chats, project, &chat.id),
+                chat: Some(chat.id),
+            });
+        }
+        let (archived, active): (Vec<_>, Vec<_>) =
+            list.chats.into_iter().partition(|chat| chat.archived);
+        let mut chats = Vec::new();
+        for chat in active {
+            match files.load(project, &chat.id) {
+                Ok(saved) => chats.push(saved),
+                // It is among the problems of the folder.
+                Err(ChatFilesError::Damaged(_)) => {}
+                Err(error) => problems.push(StoreProblem::Unreadable {
+                    file: chat.file,
+                    reason: error.to_string(),
+                }),
+            }
+        }
+        let last_number = files.last_chat_number(project)?;
+        problems.extend(files.take_problems().into_iter().map(StoreProblem::from));
+        Ok(LoadedChats {
+            chats,
+            archive: archived.into_iter().map(ArchivedChat::from).collect(),
+            last_number,
+            problems,
+            error: None,
+            folder_exists: true,
+        })
     }
 }
 
-/// Whether the project folder `cwd` is there, off the UI thread.
+fn reply_moved(result: Result<(), ChatFilesError>, answer: &Answer<Result<(), StoreError>>) {
+    let result = result
+        .inspect_err(|error| warn!(%error, "The chats of a renamed folder did not move"))
+        .map_err(|error| StoreError::from(&error));
+    if answer.try_send(result).is_err() {
+        tracing::debug!("Nobody waits for the chats to move any more");
+    }
+}
+
+/// Whether the project folder `cwd` is there. Blocks.
 ///
 /// The chats of an SSH project are stored on this computer, so they are there whether or not its
 /// host is connected.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub(super) fn workspace_dir_exists(cwd: &Path) -> bool {
     creso_ssh::is_remote(cwd) || cwd.is_dir()
-}
-
-/// Whether the project folder exists, and its chats from `store_dir`. The chats are read in either
-/// case: an empty list would replace them with the next save.
-fn load_workspace(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    store_dir: &Path,
-    cwd: &Path,
-) -> (bool, WorkspaceChatStore) {
-    let loaded = with_workspace_writer(slots, cwd, || {
-        drain_workspace_saves(slots, store_dir, cwd)?;
-        Ok(WorkspaceChatStore::load_from(store_dir, cwd))
-    })
-    .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
-    (workspace_dir_exists(cwd), loaded)
-}
-
-fn should_schedule_stream_persist(last_scheduled: Option<&Instant>, now: Instant) -> bool {
-    last_scheduled.is_none_or(|last| now.duration_since(*last) >= STREAM_PERSIST_MIN_INTERVAL)
-}
-
-/// Queues `(revision, snapshot)` for `cwd`, coalescing with any older pending snapshot while
-/// preserving any unsaved archive payload.
-///
-/// Returns `true` if the caller must spawn the single-flight drain worker for `cwd`.
-fn enqueue_workspace_save(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    cwd: &Path,
-    revision: u64,
-    mut snapshot: ChatStorePersistSnapshot,
-) -> bool {
-    let Ok(mut guard) = slots.lock() else {
-        warn!("Workspace agent chat save lock is poisoned");
-        return false;
-    };
-    let slot = guard.entry(cwd.to_path_buf()).or_default();
-    if revision <= slot.saved_revision {
-        return false;
-    }
-    let replace_pending = slot
-        .pending
-        .as_ref()
-        .is_none_or(|(pending_rev, _)| revision > *pending_rev);
-    if replace_pending {
-        if let Some((_, older)) = slot.pending.take() {
-            snapshot.preserve_unsaved_archive_from(older);
-        }
-        slot.pending = Some((revision, snapshot));
-    }
-    if slot.in_flight {
-        false
-    } else {
-        slot.in_flight = true;
-        true
-    }
-}
-
-/// Takes the newest pending snapshot for `cwd`, or clears `in_flight` when the queue is empty.
-fn take_next_workspace_save(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    cwd: &Path,
-) -> Option<(u64, ChatStorePersistSnapshot)> {
-    let Ok(mut guard) = slots.lock() else {
-        warn!("Workspace agent chat save lock is poisoned");
-        return None;
-    };
-    let slot = guard.get_mut(cwd)?;
-    while let Some((revision, snapshot)) = slot.pending.take() {
-        if revision > slot.saved_revision {
-            return Some((revision, snapshot));
-        }
-    }
-    slot.in_flight = false;
-    None
-}
-
-fn mark_workspace_saved(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    cwd: &Path,
-    revision: u64,
-) {
-    let Ok(mut guard) = slots.lock() else {
-        warn!("Workspace agent chat save lock is poisoned");
-        return;
-    };
-    if let Some(slot) = guard.get_mut(cwd)
-        && revision > slot.saved_revision
-    {
-        slot.saved_revision = revision;
-    }
-}
-
-fn with_workspace_writer<T>(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    cwd: &Path,
-    action: impl FnOnce() -> Result<T, AgentError>,
-) -> Result<T, AgentError> {
-    let lock_error = || std::io::Error::other("Workspace chat save lock is poisoned");
-    let writer = Arc::clone(
-        &slots
-            .lock()
-            .map_err(|_| lock_error())?
-            .entry(cwd.to_path_buf())
-            .or_default()
-            .writer,
-    );
-    let _guard = writer.lock().map_err(|_| lock_error())?;
-    action()
-}
-
-fn drain_workspace_saves(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    store_dir: &Path,
-    cwd: &Path,
-) -> Result<(), AgentError> {
-    while let Some((revision, snapshot)) = take_next_workspace_save(slots, cwd) {
-        match snapshot.save_to(store_dir, cwd) {
-            Ok(()) => mark_workspace_saved(slots, cwd, revision),
-            Err(err) => {
-                if !retain_failed_save(slots, cwd, revision, snapshot) {
-                    return Err(err);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Carries failed archive changes into the next snapshot. An already queued newer snapshot can
-/// retry immediately. Otherwise leave the change queued for the next save, reopen, or quit.
-fn retain_failed_save(
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-    cwd: &Path,
-    revision: u64,
-    snapshot: ChatStorePersistSnapshot,
-) -> bool {
-    let Ok(mut slots) = slots.lock() else {
-        return false;
-    };
-    let Some(slot) = slots.get_mut(cwd) else {
-        return false;
-    };
-    if let Some((_, newer)) = &mut slot.pending {
-        newer.preserve_unsaved_archive_from(snapshot);
-        true
-    } else {
-        slot.pending = Some((revision, snapshot));
-        slot.in_flight = false;
-        false
-    }
-}
-
-fn log_save_failure(err: &AgentError) {
-    warn!(
-        error = %err,
-        "Failed to persist workspace agent chat store"
-    );
-}
-
-fn flush_chat_snapshot_sync(
-    snapshot: ChatStorePersistSnapshot,
-    (store_dir, cwd): (&Path, &Path),
-    revision: u64,
-    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
-) {
-    if let Err(err) = with_workspace_writer(slots, cwd, || {
-        enqueue_workspace_save(slots, cwd, revision, snapshot);
-        drain_workspace_saves(slots, store_dir, cwd)
-    }) {
-        log_save_failure(&err);
-    }
 }
 
 #[cfg(test)]

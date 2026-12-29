@@ -1,14 +1,13 @@
 //! What the built-in MCP server tells agents about the other chats. It names every chat of the
 //! loaded projects, also those no window shows.
 
-use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use creso_agents::AgentRunState;
 use creso_agents::creso_mcp::model::{AgentSnapshotEntry, AgentStatus};
-use creso_agents::{AgentRunState, collect_chat_edited_files};
 use creso_chats::agent_registry::AgentRegistry;
 use creso_kit::App;
 
@@ -61,20 +60,7 @@ fn revision_of(reg: &AgentRegistry) -> u64 {
                     }
                 }
             }
-            if let Some(stored) = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id) {
-                stored.updated_at_secs.hash(&mut hasher);
-            }
-        }
-        rt.chat_store.chats.len().hash(&mut hasher);
-        for stored in &rt.chat_store.chats {
-            stored.id.hash(&mut hasher);
-            stored.title.hash(&mut hasher);
-            stored.provider.hash(&mut hasher);
-            stored.model_id.hash(&mut hasher);
-            stored.cwd.hash(&mut hasher);
-            stored.archived.hash(&mut hasher);
-            stored.updated_at_secs.hash(&mut hasher);
-            stored.messages.len().hash(&mut hasher);
+            rt.saved.used_at(&session.chat_id).hash(&mut hasher);
         }
     }
     hasher.finish()
@@ -83,15 +69,12 @@ fn revision_of(reg: &AgentRegistry) -> u64 {
 fn build(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
     let mut entries = Vec::new();
     for (root, rt) in &reg.workspaces {
-        let mut seen = HashSet::new();
         for session in &rt.sessions {
-            seen.insert(session.chat_id.as_str());
-            let stored = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id);
             let status = map_run_state(
                 session.run_state,
                 session.has_background_work(SystemTime::now()),
             );
-            let stored_updated = stored.map_or(0, |chat| chat.updated_at_secs);
+            let stored_updated = rt.saved.used_at(&session.chat_id).unwrap_or_default();
             let opened_secs = session.opened_at_ms / 1000;
             // Do not bake `now_secs` into the cached snapshot; `filter_and_format_agents` applies
             // live timestamps for active sessions on each call.
@@ -115,31 +98,6 @@ fn build(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
                 updated_at_secs,
                 archived: false,
                 ephemeral: session.ephemeral,
-            });
-        }
-
-        for stored in &rt.chat_store.chats {
-            if seen.contains(stored.id.as_str()) {
-                continue;
-            }
-            let edited_files =
-                collect_chat_edited_files(stored.messages.iter().map(Arc::as_ref), &stored.cwd)
-                    .into_iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect();
-            entries.push(AgentSnapshotEntry {
-                chat_id: stored.id.clone(),
-                title: stored.title.clone(),
-                provider: stored.provider.display_name().to_owned(),
-                model: stored.model_id.clone(),
-                status: AgentStatus::Idle,
-                project_root: root.clone(),
-                cwd: stored.cwd.clone(),
-                branch: None,
-                edited_files,
-                updated_at_secs: stored.updated_at_secs,
-                archived: stored.archived,
-                ephemeral: false,
             });
         }
     }

@@ -68,6 +68,7 @@ impl AgentRegistry {
 
 fn queue_due_prompts(session: &mut AgentSessionState, now: SystemTime) -> bool {
     if session.rewinding
+        || session.queue_paused
         || session
             .scheduled_prompts
             .next_send_at()
@@ -88,14 +89,18 @@ fn queue_selected_prompt(session: &mut AgentSessionState, id: u64) -> bool {
     let Some(prompt) = session.scheduled_prompts.remove(id) else {
         return false;
     };
-    queue_prompt(session, prompt);
+    let id = queue_prompt(session, prompt);
+    if session.queue_paused {
+        // The others stay paused.
+        session.send_now = Some(id);
+    }
     true
 }
 
-fn queue_prompt(session: &mut AgentSessionState, prompt: ScheduledPrompt) {
+fn queue_prompt(session: &mut AgentSessionState, prompt: ScheduledPrompt) -> u64 {
     session
         .prompt_queue
-        .enqueue(prompt.text, prompt.attachments);
+        .enqueue(prompt.text, prompt.attachments)
 }
 
 #[cfg(test)]
