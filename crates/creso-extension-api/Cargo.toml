@@ -44,9 +44,52 @@ xattr = { workspace = true, optional = true }
 winapi-util = { version = "0.1", optional = true }
 winsafe = { version = "0.0.29", default-features = false, optional = true, features = ["kernel"] }
 
+# Cargo runs the tests of an example only when it is told to.
+[[example]]
+name = "byte_editor"
+required-features = ["files"]
+test = true
+
+[[example]]
+name = "csv_table"
+test = true
+
+[[example]]
+name = "data_browser"
+test = true
+
 [[example]]
 name = "env_editor"
 required-features = ["files"]
+test = true
+
+[[example]]
+name = "lsp_bridge"
+test = true
+
+[[example]]
+name = "ppm_viewer"
+test = true
+
+[[example]]
+name = "project_stats"
+test = true
+
+[[example]]
+name = "text_tools"
+test = true
+
+[[example]]
+name = "todo_lint"
+test = true
+
+[[example]]
+name = "word_session"
+test = true
+
+[[example]]
+name = "word_tools"
+test = true
 
 [dev-dependencies]
 # Tests and examples use every feature an extension can turn on.

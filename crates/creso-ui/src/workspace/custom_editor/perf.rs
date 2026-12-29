@@ -13,7 +13,7 @@ impl crate::workspace::extensions::ExtensionSidebar {
         (self.custom_editors.any(), self.sessions.running())
     }
     pub(crate) fn stop_perf_editors(&self) {
-        self.sessions.stop_extension("creso.tables");
+        self.sessions.stop_extension("example.csv-table");
     }
 }
 impl CustomEditorView {

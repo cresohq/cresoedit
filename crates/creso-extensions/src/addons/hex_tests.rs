@@ -3,7 +3,7 @@ use super::tests::archive;
 use super::{AddonError, AddonKind, AddonRuntime, HEX_EDITOR};
 
 /// The current package: a session extension with a custom editor for binary files.
-const MANIFEST: &str = include_str!("../../../../extensions/hex-editor/extension.toml");
+const MANIFEST: &str = include_str!("../../tests/fixtures/manifests/hex-editor.toml");
 
 #[test]
 fn the_hex_editor_is_a_regular_extension_with_a_binary_editor() -> Result<(), AddonError> {

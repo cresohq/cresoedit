@@ -33,7 +33,7 @@ fn scroll(window: AnyWindowHandle, cx: &TestAppContext) {
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_grid_beside_a_status_view(cx: &mut TestAppContext) {
-    let _fixture = Fixture::install(&[Extension::Tables, Extension::Status]);
+    let _fixture = Fixture::install(&[Extension::CsvTable, Extension::Status]);
     let name = "scrolling_a_grid_beside_a_status_view";
     let h = Harness::boot(name, OpenFile::Grid, cx);
     wait(cx, "grid and status", || {
@@ -52,7 +52,7 @@ fn scrolling_a_grid_beside_a_status_view(cx: &mut TestAppContext) {
             });
         }
     });
-    stop_and_wait(&h, cx, &["creso.tables", "test.status"]);
+    stop_and_wait(&h, cx, &["example.csv-table", "test.status"]);
     check(name, &counts);
 }
 
@@ -86,7 +86,7 @@ fn settled_in(window: AnyWindowHandle, cx: &TestAppContext, top: u64) -> bool {
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
-    let _fixture = Fixture::install(&[Extension::Tables]);
+    let _fixture = Fixture::install(&[Extension::CsvTable]);
     let name = "scrolling_a_grid_in_two_windows";
     let h = Harness::boot(name, OpenFile::Grid, cx);
     wait(cx, "first grid", || settled(&h, cx, 0));
@@ -131,7 +131,7 @@ fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
             let view = creso_kit::base::Root::read(window, cx).view().clone();
             if let Ok(workspace) = view.downcast::<CresoWorkspace>() {
                 workspace.update(cx, |ws, _| {
-                    ws.extensions.stop_perf_extensions(&["creso.tables"]);
+                    ws.extensions.stop_perf_extensions(&["example.csv-table"]);
                 });
             }
         })
@@ -140,6 +140,6 @@ fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
     wait(cx, "the second window's process to exit", || {
         read_in(second, cx, |ws, _| ws.extensions.perf_running()) == Some(0)
     });
-    stop_and_wait(&h, cx, &["creso.tables"]);
+    stop_and_wait(&h, cx, &["example.csv-table"]);
     check(name, &counts);
 }

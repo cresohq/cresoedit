@@ -4,10 +4,10 @@
     "keystroke_p95": 9.01
   },
   "throughput": {
-    "columns_256_page": 3.11,
-    "hex_jump_to_end": 0.21,
+    "columns_256_page": 2.3,
+    "hex_jump_to_end": 0.1,
     "hex_open": 0.05,
-    "hex_scroll_100_pages": 17.45,
-    "text_transaction_4mib": 4.08
+    "hex_scroll_100_pages": 3.3,
+    "text_transaction_4mib": 3.9
   }
 }

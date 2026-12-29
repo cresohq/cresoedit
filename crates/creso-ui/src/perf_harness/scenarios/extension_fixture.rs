@@ -10,13 +10,16 @@ use super::super::fixture::sandbox_home;
 /// An extension a scenario installs as a development folder.
 #[derive(Clone, Copy)]
 pub(super) enum Extension {
-    /// Creso Tables: CSV grids and XLSX workbooks.
-    Tables,
+    /// The SDK `csv_table` example: a grid that shares its text with the text editor.
+    CsvTable,
+    /// The SDK `env_editor` example: a grid that owns its file.
+    #[cfg(not(target_os = "linux"))]
+    EnvEditor,
     /// The SDK `perf_status` example: a status view that counts its refreshes.
     Status,
-    /// The Hex Editor, for binary files.
+    /// The SDK `byte_editor` example, for binary files.
     #[cfg(not(target_os = "linux"))]
-    Hex,
+    ByteEditor,
     /// The SDK `todo_lint` example: definitions, references, and rename on words.
     #[cfg(not(target_os = "linux"))]
     Navigation,
@@ -30,9 +33,18 @@ impl Extension {
     /// The built binary below `CRESO_PERF_BIN` and the manifest.
     const fn parts(self) -> (&'static str, &'static str) {
         match self {
-            Self::Tables => (
-                "creso-tables",
-                include_str!("../../../../../extensions/tables/extension.toml"),
+            Self::CsvTable => (
+                "examples/csv_table",
+                include_str!(
+                    "../../../../../crates/creso-extension-api/examples/csv_table/extension.toml"
+                ),
+            ),
+            #[cfg(not(target_os = "linux"))]
+            Self::EnvEditor => (
+                "examples/env_editor",
+                include_str!(
+                    "../../../../../crates/creso-extension-api/examples/env_editor/extension.toml"
+                ),
             ),
             Self::Status => (
                 "examples/perf_status",
@@ -51,9 +63,11 @@ kind = "status"
 "#,
             ),
             #[cfg(not(target_os = "linux"))]
-            Self::Hex => (
-                "creso-hex-editor",
-                include_str!("../../../../../extensions/hex-editor/extension.toml"),
+            Self::ByteEditor => (
+                "examples/byte_editor",
+                include_str!(
+                    "../../../../../crates/creso-extension-api/examples/byte_editor/extension.toml"
+                ),
             ),
             #[cfg(not(target_os = "linux"))]
             Self::Navigation => (

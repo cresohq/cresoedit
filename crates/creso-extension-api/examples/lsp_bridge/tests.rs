@@ -39,26 +39,25 @@ fn problems_arrive_without_a_request() -> Result<(), Box<dyn Error>> {
         )
     });
     for message in [
-        HostMessage::Hello {
-            api_version: VERSION,
-            purpose: session::PURPOSE.into(),
-            capabilities: vec![
+        HostMessage::hello(
+            VERSION,
+            session::PURPOSE,
+            vec![
                 language::CAPABILITY.into(),
                 language::PUBLISH_CAPABILITY.into(),
             ],
             settings,
-        },
-        HostMessage::Request {
-            id: 1,
-            method: method::OPENED.into(),
-            deadline_ms: 10_000,
-            handle: Some(Handle(7)),
-            revision: Some(4),
-            params: json!({
+        ),
+        HostMessage::request(
+            1,
+            method::OPENED,
+            10_000,
+            json!({
                 "tool": "lsp", "path": "/p/a.c", "project": "/p", "language": "c",
                 "length": 11, "text": "// ü\nint x;"
             }),
-        },
+        )
+        .with_resource(Some(Handle(7)), Some(4)),
     ] {
         writeln!(host_writes, "{}", serde_json::to_string(&message)?)?;
     }
