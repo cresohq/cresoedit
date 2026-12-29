@@ -29,7 +29,7 @@ version = "1.0.0"
 api_version = 1
 kind = "github-stars"
 "#,
-        current: include_str!("../../../../extensions/github-stars/extension.toml"),
+        current: include_str!("../../tests/fixtures/manifests/github-stars.toml"),
         foreign_id: "example.stars",
     },
     Case {
@@ -41,7 +41,7 @@ version = "1.0.0"
 api_version = 1
 kind = "hex-editor"
 "#,
-        current: include_str!("../../../../extensions/hex-editor/extension.toml"),
+        current: include_str!("../../tests/fixtures/manifests/hex-editor.toml"),
         foreign_id: "example.hex",
     },
     Case {
@@ -53,7 +53,7 @@ version = "1.0.0"
 api_version = 1
 kind = "tables"
 "#,
-        current: include_str!("../../../../extensions/tables/extension.toml"),
+        current: include_str!("../../tests/fixtures/manifests/tables.toml"),
         foreign_id: "example.hex",
     },
 ];

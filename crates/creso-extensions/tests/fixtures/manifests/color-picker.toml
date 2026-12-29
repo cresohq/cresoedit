@@ -1,0 +1,17 @@
+id = "creso.color-picker"
+name = "Color Picker"
+description = "Preview and edit color literals in the editor."
+version = "2.0.2"
+api_version = 1
+kind = "extension"
+platform = "macos-aarch64"
+
+# Every file: CresoEdit only opens the file types allowed under Settings → Editor → Color picker.
+[[language_tools]]
+id = "colors"
+files = ["*"]
+text = "full"
+colors = true
+
+# Works only on the document CresoEdit opens with it.
+[capabilities]

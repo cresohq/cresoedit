@@ -19,12 +19,12 @@ fn tile(scale: f32, x: u32, y: u32, width: u32, height: u32) -> TileParams {
 
 fn pointer(action: PointerAction, x: f32, y: f32) -> InputParams {
     InputParams::new(
-        Input::Pointer {
+        Input::pointer(
             action,
-            point: CanvasPoint { page: 0, x, y },
-            count: 1,
-            modifiers: Modifiers::default(),
-        },
+            CanvasPoint { page: 0, x, y },
+            1,
+            Modifiers::default(),
+        ),
         Selection::default(),
     )
 }
@@ -53,8 +53,10 @@ fn tiles_scale_with_nearest_neighbor_sampling() {
     assert_eq!(pixels.len(), 2 * 2 * 4);
     assert!(
         pixels
-            .chunks_exact(4)
-            .all(|pixel| pixel == [0, 255, 0, 255])
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [0, 255, 0, 255])
     );
     // At scale 0.5 one pixel shows the image's middle.
     assert_eq!(image.tile(&tile(0.5, 0, 0, 1, 1)), vec![255, 255, 255, 255]);
@@ -89,10 +91,7 @@ fn a_drag_selects_a_rectangle_shown_as_an_overlay() {
     let copied = viewer.input(InputParams::new(Input::Copy, Selection::default()));
     assert_eq!(copied.clipboard.as_deref(), Some("10 0 90 40"));
     let cleared = viewer.input(InputParams::new(
-        Input::Key {
-            key: "escape".into(),
-            modifiers: Modifiers::default(),
-        },
+        Input::key("escape", Modifiers::default()),
         Selection::default(),
     ));
     assert_eq!(

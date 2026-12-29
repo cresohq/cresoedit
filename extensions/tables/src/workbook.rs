@@ -9,7 +9,7 @@ use creso_extension_api::{
         self, Cell, CellText, Changed, Column, Effect, Layout, Row, Rows, RowsParams, SaveParams,
         Selection, Style, Tone, method,
     },
-    session::{Incoming, MAX_LINE, Reply},
+    session::{Incoming, MAX_REPLY, Reply},
 };
 use creso_workbook::{SaveTarget, Session, Sheet, Workbook, WorkbookError, cellref};
 use std::{
@@ -38,6 +38,18 @@ pub(crate) struct Book {
     view: View,
     others: HashMap<usize, View>,
     overwrite: Option<DiskVersion>,
+}
+
+/// Bytes of `text` in JSON, without the quotes around it. A row of long cells would not fit an
+/// answer if every byte counted as the longest escape.
+fn json_len(text: &str) -> usize {
+    text.bytes()
+        .map(|byte| match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
+            0..=0x1f => 6,
+            _ => 1,
+        })
+        .sum()
 }
 
 impl Book {
@@ -236,7 +248,7 @@ impl Book {
     }
 
     fn rows(&self, params: RowsParams) -> Rows {
-        let mut budget = MAX_LINE - 4096;
+        let mut budget = MAX_REPLY - 4096;
         let end = params
             .start
             .saturating_add(u64::from(params.count))
@@ -254,8 +266,8 @@ impl Book {
             })
             .take_while(|row| {
                 let bytes = row.cells.iter().fold(64, |sum, cell| {
-                    sum + 160
-                        + 6 * (cell.text.len() + cell.edit_text.as_ref().map_or(0, String::len))
+                    let edit_text = cell.edit_text.as_deref().map_or(0, json_len);
+                    sum + 160 + json_len(&cell.text) + edit_text
                 });
                 if bytes > budget {
                     return false;

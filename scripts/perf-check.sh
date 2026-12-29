@@ -57,8 +57,8 @@ esac
 
 echo "==> Checking render counts (${baseline})"
 export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["target_directory"]+"/debug")')"
-cargo build --locked -p creso-tables -p creso-hex-editor
-cargo build --locked -p creso-extension-api --example perf_status --example todo_lint --example data_browser --example text_tools
+cargo build --locked -p creso-extension-api --example perf_status --example todo_lint --example data_browser \
+    --example text_tools --example csv_table --example byte_editor --example env_editor
 # Build the test binaries with the workspace feature set and find creso-ui's library tests.
 binary="$(cargo test --locked --workspace --lib --no-run --message-format=json \
     | python3 -c '
@@ -152,7 +152,7 @@ if [ -s "${agent_calls}" ]; then
 fi
 echo "${passed} scenarios passed in ${jobs} processes."
 
-# Protocol latency and throughput of the real Tables and Hex Editor processes. Run alone, after the
+# Protocol latency and throughput of real extension processes. Run alone, after the
 # render scenarios, so that they do not compete for the CPU. Budgets are ratios (perf-budgets.json).
 echo "==> Checking extension protocol budgets (perf-budgets.json)"
 cargo test --locked -p creso-extensions --test protocol_perf -- --ignored --test-threads=1 --nocapture

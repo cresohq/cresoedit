@@ -6,14 +6,7 @@ use creso_extension_api::session::{ExtensionMessage, HostMessage, VERSION};
 use super::*;
 
 fn request(id: u64, method: &str, params: Value) -> HostMessage {
-    HostMessage::Request {
-        id,
-        method: method.into(),
-        deadline_ms: 10_000,
-        handle: None,
-        revision: None,
-        params,
-    }
+    HostMessage::request(id, method, 10_000, params)
 }
 
 fn run(events: Vec<Event>) -> Result<Vec<ExtensionMessage>, Box<dyn Error>> {
@@ -27,19 +20,19 @@ fn run_with(
     changed: Option<Settings>,
 ) -> Result<Vec<ExtensionMessage>, Box<dyn Error>> {
     let mut messages = vec![
-        HostMessage::Hello {
-            api_version: VERSION,
-            purpose: session::PURPOSE.into(),
-            capabilities: vec![ui::CAPABILITY.into()],
+        HostMessage::hello(
+            VERSION,
+            session::PURPOSE,
+            vec![ui::CAPABILITY.into()],
             settings,
-        },
+        ),
         request(
             1,
             method::EVENTS,
             serde_json::to_value(EventBatch::new(events))?,
         ),
     ];
-    messages.extend(changed.map(|settings| HostMessage::SettingsChanged { settings }));
+    messages.extend(changed.map(HostMessage::settings_changed));
     messages.push(request(
         2,
         method::RENDER,
@@ -87,10 +80,10 @@ fn counts_local_files_by_type() -> Result<(), Box<dyn Error>> {
     std::fs::write(dir.join("src/lib.rs"), "")?;
     std::fs::write(dir.join("README.md"), "")?;
     std::fs::write(dir.join("target/skipped.rs"), "")?;
-    let replies = run(vec![Event::Project {
-        root: Some(dir.to_string_lossy().into_owned()),
-        remote: false,
-    }])?;
+    let replies = run(vec![Event::project(
+        Some(dir.to_string_lossy().into_owned()),
+        false,
+    )])?;
     assert!(
         matches!(model(replies.get(2))?, ViewModel::Status { label, .. } if label == "3 files")
     );
@@ -113,10 +106,10 @@ fn the_skip_generated_setting_changes_the_count() -> Result<(), Box<dyn Error>> 
     std::fs::write(dir.join("main.rs"), "")?;
     std::fs::write(dir.join("target/built.rs"), "")?;
     let project = || {
-        vec![Event::Project {
-            root: Some(dir.to_string_lossy().into_owned()),
-            remote: false,
-        }]
+        vec![Event::project(
+            Some(dir.to_string_lossy().into_owned()),
+            false,
+        )]
     };
     let skip = |value: bool| {
         let mut settings = Settings::new();
@@ -142,13 +135,8 @@ fn the_skip_generated_setting_changes_the_count() -> Result<(), Box<dyn Error>> 
 #[test]
 fn remote_projects_list_saved_files() -> Result<(), Box<dyn Error>> {
     let replies = run(vec![
-        Event::Project {
-            root: Some("ssh://build/srv/app".into()),
-            remote: true,
-        },
-        Event::Saved {
-            path: "ssh://build/srv/app/main.rs".into(),
-        },
+        Event::project(Some("ssh://build/srv/app".into()), true),
+        Event::saved("ssh://build/srv/app/main.rs"),
     ])?;
     assert!(
         matches!(model(replies.get(2))?, ViewModel::Status { label, .. } if label == "1 saved")
@@ -160,10 +148,7 @@ fn remote_projects_list_saved_files() -> Result<(), Box<dyn Error>> {
         items.first().map(|item| item.label.as_str()),
         Some("ssh://build/srv/app/main.rs")
     );
-    let none = run(vec![Event::Project {
-        root: None,
-        remote: false,
-    }])?;
+    let none = run(vec![Event::project(None, false)])?;
     assert_eq!(model(none.get(2))?, ViewModel::Hidden);
     Ok(())
 }

@@ -78,3 +78,23 @@ fn escaped_submission(
     assert_eq!(doc.cell_text(Cell::default())?, controls);
     Ok(())
 }
+
+/// Between the size of a whole message and the smaller one the host allows for an answer.
+#[test]
+fn answers_of_every_size_arrive() -> Result<(), Box<dyn std::error::Error>> {
+    let editors = TestEditors::new(env!("CARGO_BIN_EXE_creso-tables")).with_text_buffer();
+    let (doc, _) = editors.open("table", "/large.csv")?;
+    for (revision, rows) in [(1, 10), (2, 30), (3, 40)] {
+        let text = format!("{}\n", vec!["x".repeat(1000); 100].join(",")).repeat(rows);
+        doc.set_text(revision, &text)?;
+        assert_eq!(doc.rows(0, 64)?.rows.len(), rows, "rows");
+        let block = Selection::new(Cell {
+            row: rows as u64 - 1,
+            column: 99,
+        })
+        .with_anchor(Cell::default());
+        let copied = doc.input(Input::Copy, block, 10)?.clipboard;
+        assert_eq!(copied, Some(text.trim_end().replace(',', "\t")), "copy");
+    }
+    Ok(())
+}

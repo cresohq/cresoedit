@@ -3,7 +3,7 @@ use super::tests::archive;
 use super::{AddonError, AddonKind, AddonRuntime, TABLES};
 
 /// The current package: a session extension with editors for shared buffers and workbooks.
-const MANIFEST: &str = include_str!("../../../../extensions/tables/extension.toml");
+const MANIFEST: &str = include_str!("../../tests/fixtures/manifests/tables.toml");
 
 #[test]
 fn tables_contributes_two_regular_editors() -> Result<(), AddonError> {

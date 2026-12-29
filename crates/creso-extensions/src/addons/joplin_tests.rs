@@ -6,7 +6,7 @@ use super::{AddonError, AddonKind, AddonRuntime, AddonStore, Incompatibility, JO
 use crate::ExtensionIcon;
 
 /// The current package: a regular extension with a document sidebar that needs a token.
-const MANIFEST: &str = include_str!("../../../../extensions/joplin/extension.toml");
+const MANIFEST: &str = include_str!("../../tests/fixtures/manifests/joplin.toml");
 /// Version 1.0.0 used a document-provider kind of its own.
 const RETIRED: &str = r#"id = "creso.joplin"
 name = "Joplin"

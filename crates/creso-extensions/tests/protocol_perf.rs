@@ -1,5 +1,5 @@
-//! Latency and throughput of the extension protocol against the real Tables and Hex Editor
-//! processes, checked against `crates/creso-ui/perf-budgets.json`.
+//! Latency and throughput of the extension protocol against real extension processes, the SDK
+//! examples `csv_table` and `byte_editor`, checked against `crates/creso-ui/perf-budgets.json`.
 //!
 //! Run through `./scripts/perf-check.sh` (it builds both programs and points `CRESO_PERF_BIN` at
 //! them). Absolute times differ between machines, so every budget is a ratio to a reference
@@ -109,7 +109,7 @@ fn tables() -> Result<(Arc<SessionRegistry>, ExtensionEditors), Box<dyn Error>> 
     let editors = ExtensionEditors::new(
         2,
         "perf.tables",
-        program("creso-tables")?,
+        program("examples/csv_table")?,
         &[contribution("table", true, false, "csv")],
         Arc::clone(&registry),
     );
@@ -142,7 +142,7 @@ fn apply(
     Ok(TextSync::Changes(changes))
 }
 
-/// A cell edit in CSV through the real Tables process: commit, apply to the host text, and
+/// A cell edit in CSV through the real `csv_table` process: commit, apply to the host text, and
 /// sync the change back. Returns `KEYSTROKE_ROUNDS` rounds of samples after a warmup.
 fn keystrokes() -> Result<Vec<Vec<Duration>>, Box<dyn Error>> {
     let (_registry, editors) = tables()?;
@@ -228,7 +228,7 @@ fn tables_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error
 /// for a time that depends on the machine's load, not on the extension. Like the other
 /// throughput entries, `hex_open` measures the protocol and the extension's own work, as the best
 /// of `HEX_OPENS` opens.
-fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> {
+fn bytes_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("sparse.bin");
     std::fs::File::create(&path)?.set_len(SPARSE_BYTES)?;
@@ -237,8 +237,8 @@ fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> 
     let registry = Arc::new(SessionRegistry::default());
     let editors = ExtensionEditors::new(
         3,
-        "perf.hex",
-        program("creso-hex-editor")?,
+        "perf.bytes",
+        program("examples/byte_editor")?,
         &[contribution("hex", false, true, "bin")],
         registry,
     );
@@ -298,7 +298,7 @@ fn measured_report() -> Result<Report, Box<dyn Error>> {
         measure::best_percentile(&mut rounds, 50),
     );
     report.latency("keystroke_p95", measure::best_percentile(&mut rounds, 95));
-    for (name, time) in tables_throughput()?.into_iter().chain(hex_throughput()?) {
+    for (name, time) in tables_throughput()?.into_iter().chain(bytes_throughput()?) {
         report.throughput(name, time);
     }
     Ok(report)

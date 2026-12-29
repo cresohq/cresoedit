@@ -73,6 +73,7 @@ announcement start with these bullets.
   - Creso Pilot says when its results, manual tests, or `workflow.md` cannot be read, when a merged issue could not be closed, and when it could not check an agent's commits, instead of "No changes were committed".
   - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
   - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
+- **Large selections in Creso Tables:** copying, cutting, or changing cells failed with an error when they held between 2 and 4 MB. It works for every size now.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
 - **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
 - **The voice of Live no longer stays in memory on a Mac:** when CresoEdit was ended by name, for example with `killall cresoedit`, its voice program kept running with its model loaded. It now ends too.

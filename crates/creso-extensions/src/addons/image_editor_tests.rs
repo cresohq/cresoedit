@@ -6,7 +6,7 @@ use super::{AddonError, AddonKind, AddonRuntime, AddonStore, IMAGE_EDITOR, Incom
 use crate::editors::Surface;
 
 /// The current package: a session extension with a canvas editor for PNG and JPEG files.
-const MANIFEST: &str = include_str!("../../../../extensions/image-editor/extension.toml");
+const MANIFEST: &str = include_str!("../../tests/fixtures/manifests/image-editor.toml");
 /// Version 1.0.0 ran one request per edit and relied on image editing built into the editor.
 pub(super) const RETIRED: &str = r#"id = "creso.image-editor"
 name = "Image Editor"

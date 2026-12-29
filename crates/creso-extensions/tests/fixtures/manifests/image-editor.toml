@@ -1,0 +1,17 @@
+id = "creso.image-editor"
+name = "Image Editor"
+description = "Crop, rotate, flip, annotate, resize, and compress PNG or JPEG images."
+version = "2.0.3"
+api_version = 1
+kind = "extension"
+platform = "macos-aarch64"
+
+[[editors]]
+id = "image"
+title = "Image Editor"
+extensions = ["png", "jpg", "jpeg"]
+surface = "canvas"
+default = false
+
+[capabilities]
+files = "writes copies where you choose with Save As…"

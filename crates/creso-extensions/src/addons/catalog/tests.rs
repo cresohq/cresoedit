@@ -299,7 +299,7 @@ fn native_successors_are_first_public_releases_and_reject_duplicate_versions()
             "hex-editor",
             "hex_editors",
             "cd",
-            include_str!("../../../../../extensions/hex-editor/extension.toml"),
+            include_str!("../../../tests/fixtures/manifests/hex-editor.toml"),
             (1, 0),
         ),
         (
@@ -308,7 +308,7 @@ fn native_successors_are_first_public_releases_and_reject_duplicate_versions()
             "tables",
             "tables",
             "ce",
-            include_str!("../../../../../extensions/tables/extension.toml"),
+            include_str!("../../../tests/fixtures/manifests/tables.toml"),
             (2, 0),
         ),
         (
@@ -317,7 +317,7 @@ fn native_successors_are_first_public_releases_and_reject_duplicate_versions()
             "github-stars",
             "github_stars",
             "cf",
-            include_str!("../../../../../extensions/github-stars/extension.toml"),
+            include_str!("../../../tests/fixtures/manifests/github-stars.toml"),
             (0, 1),
         ),
     ];
@@ -475,7 +475,7 @@ fn joplin_two_comes_from_the_credential_section_next_to_the_retired_one() -> Res
 {
     let platform = super::host_platform();
     let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/joplin/extension.toml")
+        &include_str!("../../../tests/fixtures/manifests/joplin.toml")
             .replace("macos-aarch64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Joplin manifest"))?;
@@ -518,7 +518,7 @@ fn image_editor_two_comes_from_the_canvas_section_next_to_the_retired_one() -> R
 {
     let platform = super::host_platform();
     let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/image-editor/extension.toml")
+        &include_str!("../../../tests/fixtures/manifests/image-editor.toml")
             .replace("macos-aarch64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Image Editor manifest"))?;
@@ -549,7 +549,7 @@ fn image_editor_two_comes_from_the_canvas_section_next_to_the_retired_one() -> R
     }
     // Extensions without a canvas editor stay out of the canvas list.
     let hex: Value = toml::from_str(
-        &include_str!("../../../../../extensions/hex-editor/extension.toml")
+        &include_str!("../../../tests/fixtures/manifests/hex-editor.toml")
             .replace("linux-x86_64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Hex Editor manifest"))?;
@@ -567,7 +567,7 @@ fn color_picker_two_comes_from_the_language_tool_section_next_to_the_retired_one
 -> Result<(), AddonError> {
     let platform = super::host_platform();
     let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/color-picker/extension.toml")
+        &include_str!("../../../tests/fixtures/manifests/color-picker.toml")
             .replace("macos-aarch64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Color Picker manifest"))?;

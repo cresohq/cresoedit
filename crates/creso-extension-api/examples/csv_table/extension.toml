@@ -1,0 +1,17 @@
+id = "example.csv-table"
+name = "CSV Table"
+description = "Edit CSV files as a table that shares its text with the editor."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+
+[[editors]]
+id = "table"
+title = "CSV Table"
+extensions = ["csv"]
+text_buffer = true
+default = true
+
+# Works only on the document CresoEdit opens with it.
+[capabilities]

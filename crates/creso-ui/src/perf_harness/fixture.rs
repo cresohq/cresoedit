@@ -17,8 +17,6 @@ use creso_kit::{
 use tracing_subscriber::prelude::*;
 
 use super::baseline::{self, Deviation};
-#[cfg(not(target_os = "linux"))]
-use super::workbook_fixture::write_workbook;
 use super::{Counts, RenderCounter, counts_since};
 use crate::workspace::CresoWorkspace;
 
@@ -45,12 +43,12 @@ pub(super) enum OpenFile {
     /// A short Rust file.
     Main,
     Grid,
-    /// A binary file, for the Hex Editor.
+    /// A binary file, for the byte editor.
     #[cfg(not(target_os = "linux"))]
     Binary,
-    /// A workbook with a sheet of 5,000 rows.
+    /// A file with 5,000 rows for a grid that owns it.
     #[cfg(not(target_os = "linux"))]
-    Workbook,
+    FileGrid,
     /// A long Rust file for scrolling.
     Long,
     /// A multi-megabyte Rust file, over the large-file limits (written only for this case).
@@ -148,9 +146,9 @@ impl Harness {
                 vec![path]
             }
             #[cfg(not(target_os = "linux"))]
-            OpenFile::Workbook => {
-                let path = project.join(WORKBOOK_FILE);
-                write_workbook(&path, WORKBOOK_ROWS);
+            OpenFile::FileGrid => {
+                let path = project.join(GRID_FILE);
+                write_grid_file(&path);
                 vec![path]
             }
             OpenFile::Long => vec![long],
@@ -481,6 +479,8 @@ fn write_project(project: &Path) -> PathBuf {
     write(&src.join("main.rs"), MAIN_RS);
     write(&src.join("long.rs"), &numbered_functions(LONG_FILE_LINES));
     write(&project.join("README.md"), "# Perf fixture\n");
+    // Its icon is loaded with the file tree. Otherwise it arrives while a scenario opens one.
+    write(&project.join("first.env"), "A=1\n");
     write(
         &project.join("paper.pdf"),
         "%PDF-1.7\n% replaced by a fake canvas\n",
@@ -495,6 +495,7 @@ fn write_project(project: &Path) -> PathBuf {
         "src/main.rs",
         "src/long.rs",
         "README.md",
+        "first.env",
         "paper.pdf",
         "picture.ppm",
     ] {
@@ -575,12 +576,19 @@ fn git(project: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?} failed");
 }
 
-/// Name of the workbook [`OpenFile::Workbook`] opens.
+/// Name of the file [`OpenFile::FileGrid`] opens.
 #[cfg(not(target_os = "linux"))]
-pub(super) const WORKBOOK_FILE: &str = "book.xlsx";
-/// Data rows of that workbook.
+pub(super) const GRID_FILE: &str = "settings.env";
+
+/// 5,000 variables.
 #[cfg(not(target_os = "linux"))]
-pub(super) const WORKBOOK_ROWS: usize = 5_000;
+pub(super) fn write_grid_file(path: &Path) {
+    let mut text = String::new();
+    for row in 0..5_000 {
+        let _ = writeln!(text, "ITEM_{row}=value {row}");
+    }
+    write(path, &text);
+}
 
 /// 256 KiB that start with a NUL byte, so CresoEdit takes the file for binary.
 #[cfg(not(target_os = "linux"))]
