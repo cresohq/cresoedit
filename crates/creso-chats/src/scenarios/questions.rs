@@ -270,7 +270,7 @@ fn an_answer_to_an_older_plan_does_not_count_for_the_open_one() -> TestResult {
         older.is_err_and(|error| error.contains("already answered")),
         "the phone is told"
     );
-    assert!(plan_answers(&stage.agents.commands(id)).is_empty());
+    assert_eq!(plan_answers(&stage.agents.commands(id)), []);
     let open = stage.chat(id, |chat| chat.open_plan().map(ToOwned::to_owned))?;
     assert_eq!(open.as_deref(), Some("plan-2"));
 

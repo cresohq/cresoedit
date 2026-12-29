@@ -4,13 +4,12 @@ use creso_ui_agents::editor::AppChats as _;
 use std::path::PathBuf;
 
 use creso_agents::{
-    ALL_PROVIDERS, AccountLogin, AgentRunState, CliStatus, LocalSessionId, ProviderId,
-    install_preview, trust_workspace,
+    ALL_PROVIDERS, AccountLogin, CliStatus, LocalSessionId, ProviderId, install_preview,
+    trust_workspace,
 };
 use creso_kit::{App, Window};
 
 use super::account_login::AccountCodeForm;
-use super::mark_exited;
 use crate::{Chat, ChatContext};
 use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -208,17 +207,7 @@ impl Chat {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(()) => {
-                    AgentRegistry::with_session_mut(
-                        &registry_cwd,
-                        local_id,
-                        true,
-                        &mut cx.chats(),
-                        |s| {
-                            mark_exited(s);
-                            s.last_error = None;
-                            s.run_state = AgentRunState::Idle;
-                        },
-                    );
+                    AgentRegistry::folder_trusted(&registry_cwd, local_id, &mut cx.chats());
                     this.set_info(tr!("agents.cli.folder_trusted_send_your_message_again"));
                     cx.notify();
                 }

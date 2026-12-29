@@ -187,9 +187,7 @@ impl Chat {
             return;
         };
         let bound_cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&bound_cwd, local_id, true, &mut cx.chats(), |s| {
-            s.rewinding = true;
-        });
+        AgentRegistry::begin_rewind(&bound_cwd, local_id, &mut cx.chats());
         let protected = self.unsaved_paths();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -301,9 +299,7 @@ impl Chat {
                         &mut agents.inline_attachment_seq,
                     )
                 });
-            AgentRegistry::with_session_mut(cwd, local_id, true, &mut cx.chats(), |s| {
-                s.attachments = header_attachments;
-            });
+            AgentRegistry::set_attachments(cwd, local_id, header_attachments, &mut cx.chats());
             self.update_agent_state(cx, |agents| agents.inline_attachments = inline_attachments);
             self.agent_state(cx)
                 .prompt_input

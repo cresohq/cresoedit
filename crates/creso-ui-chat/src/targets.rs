@@ -61,10 +61,7 @@ pub(super) fn pick_target(
             return;
         };
         let Ok((chat, executor)) = this.update_in(cx, |_, _, cx| {
-            let chat = cx.update_chat_state::<AgentRegistry, _>(|reg, _| {
-                reg.ensure_workspace_mut(&cwd, false)
-                    .alloc_chat_id(provider)
-            });
+            let chat = AgentRegistry::reserve_chat_id(&cwd, provider, &mut cx.chats());
             (chat, cx.chats_ref().background_executor())
         }) else {
             return;
@@ -146,13 +143,8 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
                 Ok((review, files, fingerprint)) => {
                     let review = Arc::new(review);
                     let empty = review.patch().is_empty();
-                    let stored =
-                        AgentRegistry::with_session_mut(&cwd, id, true, &mut cx.chats(), |s| {
-                            let t = s.target.as_mut()?;
-                            t.review = (!empty).then(|| review.clone());
-                            Some(())
-                        });
-                    if stored.flatten().is_none() {
+                    let shown = (!empty).then(|| review.clone());
+                    if !AgentRegistry::set_target_review(&cwd, id, shown, &mut cx.chats()) {
                         return;
                     }
                     if empty {
@@ -212,13 +204,7 @@ fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &Chat
             }
             match result {
                 Ok(message) => {
-                    AgentRegistry::with_session_mut(&cwd, id, true, &mut cx.chats(), |s| {
-                        if let Some(t) = &mut s.target
-                            && t.review.as_ref().is_some_and(|r| Arc::ptr_eq(r, &review))
-                        {
-                            t.review = None;
-                        }
-                    });
+                    AgentRegistry::finish_target_review(&cwd, id, &review, &mut cx.chats());
                     ws.set_info(message);
                 }
                 Err(err) => ws.set_error(err.to_string()),

@@ -316,19 +316,7 @@ pub(crate) fn mark_changed_sessions(cx: &mut App) {
     if changes.is_empty() {
         return;
     }
-    cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
-        for (cwd, sessions) in &changes {
-            let Some(runtime) = registry.workspaces.get_mut(cwd) else {
-                continue;
-            };
-            for (local_id, changed) in sessions {
-                if let Some(session) = runtime.session_mut(*local_id) {
-                    session.mcp_changed = *changed;
-                }
-            }
-        }
-    });
-    for (cwd, _) in changes {
-        AgentRegistry::notify_workspace_windows(&cwd, &mut cx.chats());
+    for (cwd, sessions) in &changes {
+        AgentRegistry::set_mcp_changed(cwd, sessions, &mut cx.chats());
     }
 }

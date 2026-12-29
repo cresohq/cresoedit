@@ -489,7 +489,7 @@ fn note_user_stop(session: &mut AgentSessionState) {
     session.stop_notice = session.messages.last().map(|notice| notice.id);
 }
 
-pub fn mark_exited(session: &mut AgentSessionState) {
+pub(crate) fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
     session.settle_model_restart();
     session.send_now = None;

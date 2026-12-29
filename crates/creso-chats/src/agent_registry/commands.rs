@@ -25,6 +25,7 @@ use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::model_catalog::ModelCatalog;
 
+mod edits;
 mod handoff_files;
 mod turn_control;
 

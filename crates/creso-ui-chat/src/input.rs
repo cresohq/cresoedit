@@ -374,18 +374,18 @@ impl Chat {
 
         let cwd = self.bound_agent_cwd(cx);
         if let Some(send_at) = scheduled_for {
-            AgentRegistry::with_session_mut(&cwd, local_id, true, &mut cx.chats(), |s| {
-                s.attachments.clear();
-                s.scheduled_prompts.enqueue(prompt, attachments, send_at);
-            });
-            AgentRegistry::persist_live_session(&cwd, local_id, &mut cx.chats());
+            AgentRegistry::plan_prompt(
+                &cwd,
+                local_id,
+                prompt,
+                attachments,
+                send_at,
+                &mut cx.chats(),
+            );
             self.clear_agent_schedule_picker(cx);
-            AgentRegistry::ensure_working_timer_running(&mut cx.chats());
         } else if run_state.is_busy() {
             let first_while_connecting =
-                AgentRegistry::with_session_mut(&cwd, local_id, true, &mut cx.chats(), |s| {
-                    s.queue_user_prompt(prompt, attachments, run_state)
-                });
+                AgentRegistry::queue_prompt(&cwd, local_id, prompt, attachments, &mut cx.chats());
             if first_while_connecting.is_none() {
                 tracing::warn!(local_id, cwd = %cwd.display(), "Queued prompt has no chat");
             }
@@ -400,9 +400,7 @@ impl Chat {
                 cx.notify();
                 return;
             }
-            AgentRegistry::with_session_mut(&cwd, local_id, false, &mut cx.chats(), |s| {
-                s.attachments.clear();
-            });
+            AgentRegistry::clear_attachments(&cwd, local_id, &mut cx.chats());
         }
 
         self.update_agent_state(cx, |agents| agents.inline_attachments.clear());
@@ -619,9 +617,7 @@ impl Chat {
             let cwd = self.bound_agent_cwd(cx);
             // Already inside a `Chat` update (e.g. ⌘V paste); skip the
             // registry window notify and refresh via `cx.notify` below.
-            AgentRegistry::with_session_mut(&cwd, active_id, false, &mut cx.chats(), |s| {
-                s.attachments.push(chip);
-            });
+            AgentRegistry::attach(&cwd, active_id, chip, &mut cx.chats());
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();

@@ -347,16 +347,11 @@ impl AgentPanelView {
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         let cwd = this.bound_agent_cwd(cx);
-                        creso_chats::agent_registry::AgentRegistry::with_session_mut(
+                        creso_chats::agent_registry::AgentRegistry::detach(
                             &cwd,
                             local_id,
-                            true,
+                            idx,
                             &mut cx.chats(),
-                            |s| {
-                                if idx < s.attachments.len() {
-                                    s.attachments.remove(idx);
-                                }
-                            },
                         );
                         cx.notify();
                     }))

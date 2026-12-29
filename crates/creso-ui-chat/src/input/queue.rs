@@ -131,11 +131,9 @@ impl Chat {
         };
         let cwd = self.bound_agent_cwd(cx);
         if let Some((text, attachments)) = maybe_save {
+            let chats = &mut cx.chats();
             let saved =
-                AgentRegistry::with_session_mut(&cwd, local_id, true, &mut cx.chats(), |s| {
-                    s.prompt_queue.edit(id, &text, attachments)
-                })
-                .unwrap_or(false);
+                AgentRegistry::edit_queued_prompt(&cwd, local_id, id, &text, attachments, chats);
             if !saved {
                 self.set_error(tr!("agents.queue.add_a_message_or_keep_a"));
                 cx.notify();
@@ -160,9 +158,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, &mut cx.chats(), |s| {
-            s.remove_queued_prompt(id);
-        });
+        AgentRegistry::remove_queued_prompt(&cwd, local_id, id, &mut cx.chats());
         let resume = self
             .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))
             .unwrap_or(false);
@@ -181,14 +177,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, &mut cx.chats(), |s| {
-            if let Some(id) = connecting_prompt_id {
-                s.prompt_queue.clear_except(id);
-            } else {
-                s.prompt_queue.clear();
-            }
-            s.send_now = s.send_now.filter(|id| Some(*id) == connecting_prompt_id);
-        });
+        AgentRegistry::clear_queue(&cwd, local_id, connecting_prompt_id, &mut cx.chats());
         self.update_agent_ui(local_id, cx, |ui| {
             ui.queue_edit = None;
         });

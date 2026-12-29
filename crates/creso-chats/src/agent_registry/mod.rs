@@ -186,6 +186,8 @@ impl AgentRegistry {
     }
 
     /// Runs `f` on a mutable session inside `cwd`, notifying attached windows if `notify` is true.
+    ///
+    /// For this crate and for tests. A view calls a function that names the change it makes.
     pub fn with_session_mut<R>(
         cwd: &Path,
         local_id: LocalSessionId,

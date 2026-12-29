@@ -1,7 +1,8 @@
 //! What belongs to the editor.
 //!
-//! Open files, dialogs, extensions, the local history, Creso Pilot, and environments: the chat logic reaches it only through these two traits, and every call says
-//! what happens when there is no editor.
+//! Open files, dialogs, extensions, the local history, Creso Pilot, and environments: the chat
+//! logic reaches them only through these two traits, and every call says what happens when there
+//! is no editor.
 
 use std::any::Any;
 use std::collections::HashSet;

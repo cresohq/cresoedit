@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use creso_agents::{ChatMessageRole, LocalSessionId};
+use creso_agents::LocalSessionId;
 use creso_history::{HistoryStore, RevertOutcome, TurnRef};
 use creso_kit::{Context, Window};
 use creso_ui_agents::editor::AppChats as _;
@@ -119,13 +119,7 @@ impl CresoWorkspace {
     ) {
         let summary = undo_summary(outcome);
         let cwd = store.root();
-        let noted =
-            AgentRegistry::with_session_mut(cwd, local_id, true, &mut cx.chats(), |session| {
-                session.push_message(ChatMessageRole::System, summary.clone(), Vec::new(), false);
-            });
-        if noted.is_some() {
-            AgentRegistry::persist_live_session(cwd, local_id, &mut cx.chats());
-        }
+        AgentRegistry::add_note(cwd, local_id, summary.clone(), &mut cx.chats());
         if !outcome.restored.is_empty() {
             self.refresh_git_async(window, cx);
         }
