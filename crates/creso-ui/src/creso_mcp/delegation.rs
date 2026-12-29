@@ -14,13 +14,13 @@ use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::delegation::{DelegationCall, probe_key};
 use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
+use creso_core::canonicalize_project_path;
 use creso_kit::App;
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::logic::{self, DelegationTargets};
 use futures_util::{StreamExt as _, stream};
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
-use crate::agent_registry::{AgentRegistry, normalize_workspace_path};
 use crate::app_state::{AppState, SharedAgentProfiles};
 
 /// A delegation tool call waiting for the UI thread.
@@ -53,8 +53,7 @@ fn longest_wait() -> Duration {
 /// Whether chat `chat_id` should get the delegation tools: delegation is on in Settings and
 /// in the chat.
 pub(crate) fn wanted(project: &Path, chat_id: &str, cx: &App) -> bool {
-    settings(cx).is_active()
-        && AgentRegistry::chat_delegation_enabled(project, chat_id, &cx.chats_ref())
+    settings(cx).is_active() && logic::delegation_enabled(project, chat_id, cx)
 }
 
 /// Runs on a socket worker thread.
@@ -123,32 +122,29 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
     } = query;
     let settings = settings(cx);
     if let Some(request) = request {
-        AgentRegistry::delegate(
+        logic::delegate(
             DelegationCall {
-                project: normalize_workspace_path(&caller.project_root),
+                project: canonicalize_project_path(&caller.project_root),
                 chat_id: caller.chat_id,
                 request,
                 settings,
                 reply,
             },
-            &mut cx.chats(),
+            cx,
         );
         return;
     }
     if !settings.is_active()
-        || !AgentRegistry::chat_delegation_enabled(
-            &caller.project_root,
-            &caller.chat_id,
-            &cx.chats_ref(),
-        )
+        || !logic::delegation_enabled(&caller.project_root, &caller.chat_id, cx)
     {
         let _ = reply.try_send(Err(String::from("Delegation is turned off.")));
         return;
     }
-    let targets = AgentRegistry::delegation_targets(&settings, &cx.chats_ref());
-    let chat_provider =
-        AgentRegistry::chat_provider(&caller.project_root, &caller.chat_id, &cx.chats_ref());
-    let limits = AgentRegistry::target_problems(&cx.chats_ref());
+    let DelegationTargets {
+        targets,
+        chat_provider,
+        problems: limits,
+    } = logic::delegation_targets(&caller.project_root, &caller.chat_id, &settings, cx);
     let binaries = cx
         .try_global::<SharedAgentProfiles>()
         .map_or_default(|profiles| profiles.config.custom_binaries.clone());
@@ -184,7 +180,7 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
         });
         let _ = reply.try_send(Ok(listing));
         cx.update(|cx| {
-            AgentRegistry::record_target_readiness(problems.into_iter().collect(), &mut cx.chats());
+            logic::record_target_readiness(problems.into_iter().collect(), cx);
         });
     })
     .detach();

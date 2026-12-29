@@ -4,7 +4,6 @@
 //! logic reaches them only through these two traits, and every call says what happens when there
 //! is no editor.
 
-use std::any::Any;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -166,11 +165,6 @@ pub trait Editor: ReadEditor {
     /// Hands over the target the client prepared for the reserved chat `chat_id`, and what it
     /// reports about itself.
     fn take_target(&mut self, _chat_id: &str) -> Option<(Target, Updates)> {
-        None
-    }
-
-    /// The program itself, for the callbacks it left with the logic. Without an editor: none.
-    fn program(&mut self) -> Option<&mut dyn Any> {
         None
     }
 }

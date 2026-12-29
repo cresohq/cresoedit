@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use async_channel::Receiver;
 use creso_agents::thinking::ThinkingChoice;
@@ -18,13 +19,14 @@ use creso_chats_client::clock::Clock;
 use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, News, ProjectCopy};
 use creso_chats_client::ephemeral::{EphemeralRequest, EphemeralResult};
 use creso_chats_client::models::ModelMenu;
+use creso_chats_client::project::AgentWork;
 use creso_chats_client::protocol::{
     Answer, Batch, ChatAction, Command, CreditsInfo, LimitLift, LimitResetAccount, StartChat,
     ToLogic, TurnEnd,
 };
 use creso_chats_client::words::ChatError;
 use creso_core::canonicalize_project_path;
-use creso_kit::{App, Global, WindowId};
+use creso_kit::{App, Global, Subscription, WindowId};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::editor::{AgentHost, AppChats as _};
@@ -116,6 +118,19 @@ pub fn project<'a>(path: &Path, cx: &'a App) -> Option<&'a ProjectCopy> {
 #[must_use]
 pub fn chat_by_id<'a>(path: &Path, chat_id: &str, cx: &'a App) -> Option<&'a ChatCopy> {
     project(path, cx)?.chat_by_id(chat_id)
+}
+
+/// The work of all chats at `now`.
+#[must_use]
+pub fn work(now: SystemTime, cx: &App) -> AgentWork {
+    let projects = copy(cx).into_iter().flat_map(ChatsCopy::projects);
+    let work = projects.map(|(_, project)| project.work(now));
+    work.max().unwrap_or(AgentWork::None)
+}
+
+/// Calls `then` whenever anything about the chats changed.
+pub fn observe(cx: &mut App, then: impl FnMut(&mut App) + 'static) -> Subscription {
+    cx.observe_global::<Copy>(then)
 }
 
 /// What is known about CLIs, models, credits, and the API key.
@@ -405,12 +420,17 @@ pub fn windows_showing(project: &Path, cx: &App) -> HashSet<u64> {
     })
 }
 
+/// The paths of the projects windows show.
+#[must_use]
+pub fn shown_paths(cx: &App) -> BTreeSet<&Path> {
+    cx.try_global::<Link>()
+        .map_or_default(|link| link.open.values().map(PathBuf::as_path).collect())
+}
+
 /// The projects windows show, each once.
 pub fn shown_projects(cx: &App) -> impl Iterator<Item = &ProjectCopy> {
-    let paths: BTreeSet<&PathBuf> = cx
-        .try_global::<Link>()
-        .map_or_default(|link| link.open.values().collect());
-    paths.into_iter().filter_map(|path| project(path, cx))
+    let paths = shown_paths(cx).into_iter();
+    paths.filter_map(|path| project(path, cx))
 }
 
 /// Tells the logic which chat a window shows (`None`: none), so its transcript is here.

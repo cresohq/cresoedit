@@ -1,13 +1,15 @@
-use creso_chats::context::Clock;
+//! Requests of the built-in MCP server.
+
+use crate::context::Clock;
 use std::path::PathBuf;
 
 use creso_agents::{
     AgentEvent, ApprovalMode, PermissionOption, PermissionOptionKind, PermissionRequest, ProviderId,
 };
 
-use crate::extension_mcp::SessionMcp;
-use creso_chats::agent_panel::events::{Effect, reduce_agent_event};
-use creso_chats::agent_panel::state::AgentSessionState;
+use crate::agent_panel::events::{Effect, reduce_agent_event};
+use crate::agent_panel::state::AgentSessionState;
+use creso_chats_client::mcp::{DelegationTools, SessionMcp};
 
 #[test]
 fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
@@ -66,7 +68,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
         fingerprint: 1,
         builtin_attached: true,
         delegate_wanted: false,
-        delegation_tools: creso_chats::host::DelegationTools::Missing,
+        delegation_tools: DelegationTools::Missing,
     });
     assert!(matches!(
         reduce_agent_event(

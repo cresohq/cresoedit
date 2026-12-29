@@ -1,7 +1,6 @@
 //! The editor as the program that runs the chat logic: each state is a global of its own, so a
 //! view is only drawn again when a state it reads changes.
 
-use std::any::Any;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
@@ -17,7 +16,7 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
 
-use creso_chats::agent_registry::TurnActivity;
+pub use creso_chats::agent_registry::TurnActivity;
 use creso_chats::agent_registry::targets::{Target, Updates};
 use creso_chats::clients::ClientId;
 use creso_chats::context::{
@@ -60,12 +59,12 @@ impl AgentHost {
 
 /// A state of the chat logic as a global of the editor.
 #[derive(Debug)]
-pub struct Shared<T>(pub T);
+pub(crate) struct Shared<T>(T);
 
 impl<T: 'static> Global for Shared<T> {}
 
 /// The chat logic, reached from the editor.
-pub trait AppChats {
+pub(crate) trait AppChats {
     /// The context for functions that change something.
     fn chats(&mut self) -> EditorCx<'_>;
     /// The context for functions that only read.
@@ -98,21 +97,11 @@ impl AppChats for App {
     }
 }
 
-/// Runs a callback the editor left with the chat logic.
-pub fn with_app(cx: &mut Cx<'_>, action: impl FnOnce(&mut App)) {
-    if let Some(app) = cx
-        .program()
-        .and_then(|program| program.downcast_mut::<App>())
-    {
-        action(app);
-    }
-}
-
 /// The editor as the context of chat logic that changes something.
-pub struct EditorCx<'a>(&'a mut App);
+pub(crate) struct EditorCx<'a>(&'a mut App);
 
 /// The editor as the context of chat logic that only reads.
-pub struct EditorRef<'a>(&'a App);
+pub(crate) struct EditorRef<'a>(&'a App);
 
 macro_rules! reading {
     ($context:ident) => {
@@ -295,10 +284,6 @@ impl Editor for EditorCx<'_> {
 
     fn take_target(&mut self, chat_id: &str) -> Option<(Target, Updates)> {
         crate::targets::take(chat_id, self.0)
-    }
-
-    fn program(&mut self) -> Option<&mut dyn Any> {
-        Some(self.0)
     }
 }
 

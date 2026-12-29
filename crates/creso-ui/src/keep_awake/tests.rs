@@ -1,14 +1,12 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use creso_agents::{AgentRunState, ProviderId, ScheduledWakeup, WAKEUP_GRACE, WakeupChange};
+use creso_agents::{AgentRunState, ScheduledWakeup, WAKEUP_GRACE};
 use creso_core::keep_awake::KeepAwakeMode;
 use creso_kit::{App, TestAppContext};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::test_support;
 
 use super::KeepAwake;
-use crate::agent_registry::AgentRegistry;
-use creso_chats::agent_panel::state::AgentSessionState;
 
 /// Starts on a system that slows down no program.
 fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
@@ -17,7 +15,7 @@ fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
 
 fn start_on(can_nap: bool, mode: KeepAwakeMode, cx: &TestAppContext) {
     cx.update(|cx| {
-        AgentRegistry::init(&[], &mut cx.chats());
+        test_support::start(cx);
         KeepAwake::start(mode, can_nap, cx);
     });
 }
@@ -35,38 +33,25 @@ fn follows_work(cx: &TestAppContext) -> bool {
 }
 
 /// Replaces the only chat of a project without a window.
-fn set_chat(cx: &mut App, edit: impl FnOnce(&mut AgentSessionState)) {
-    let cwd = PathBuf::from("/nonexistent/creso-keep-awake");
-    let mut chat = AgentSessionState::new(
-        1,
-        String::from("codex-1"),
-        cwd.clone(),
-        ProviderId::Codex,
-        None,
-        None,
-        String::from("#1"),
-    );
-    chat.run_state = AgentRunState::Idle;
-    edit(&mut chat);
-    cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
-        registry.ensure_workspace_mut(&cwd, false).sessions = vec![chat];
-    });
+fn set_chat(state: AgentRunState, cx: &mut App) {
+    let project = Path::new("/nonexistent/creso-keep-awake");
+    test_support::set_only_chat(project, state, None, cx);
 }
 
 #[creso_kit::test]
 fn a_turn_keeps_the_computer_awake_until_it_ends(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
     assert!(!awake(cx));
-    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    cx.update(|cx| set_chat(AgentRunState::Working, cx));
     assert!(awake(cx));
-    cx.update(|cx| set_chat(cx, |_| {}));
+    cx.update(|cx| set_chat(AgentRunState::Idle, cx));
     assert!(!awake(cx));
 }
 
 #[creso_kit::test]
 fn turning_the_setting_off_applies_at_once_and_follows_nothing(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
-    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    cx.update(|cx| set_chat(AgentRunState::Working, cx));
     assert!(awake(cx));
     cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::Off, cx));
     assert!(!awake(cx));
@@ -95,13 +80,12 @@ fn a_missed_wakeup_stops_counting_without_an_event(cx: &TestAppContext) {
     // The wake-up is overdue: it counts for one more second of real time.
     let at = SystemTime::now() + Duration::from_secs(1) - WAKEUP_GRACE;
     cx.update(|cx| {
-        set_chat(cx, |chat| {
-            chat.background
-                .apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup {
-                    at,
-                    reason: String::from("check CI"),
-                }));
-        });
+        let wakeup = ScheduledWakeup {
+            at,
+            reason: String::from("check CI"),
+        };
+        let project = Path::new("/nonexistent/creso-keep-awake");
+        test_support::set_only_chat(project, AgentRunState::Idle, Some(&wakeup), cx);
     });
     assert!(awake(cx));
     std::thread::sleep(Duration::from_millis(1_100));
@@ -126,9 +110,9 @@ fn the_pilot_is_followed_once_its_runner_exists(cx: &TestAppContext) {
 fn working_agents_hold_off_app_nap_whatever_the_setting_says(cx: &TestAppContext) {
     start_on(true, KeepAwakeMode::Off, cx);
     assert!(!held_off_nap(cx));
-    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    cx.update(|cx| set_chat(AgentRunState::Working, cx));
     assert!(held_off_nap(cx) && !awake(cx));
-    cx.update(|cx| set_chat(cx, |_| {}));
+    cx.update(|cx| set_chat(AgentRunState::Idle, cx));
     assert!(!held_off_nap(cx));
 }
 
@@ -148,10 +132,10 @@ fn the_companion_holds_off_app_nap_only_with_a_paired_device(cx: &TestAppContext
         assert_eq!(follows_work(cx), !(serving && paired));
     }
     // The last device is removed while an agent works.
-    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    cx.update(|cx| set_chat(AgentRunState::Working, cx));
     cx.update(|cx| KeepAwake::set_companion_paired(false, cx));
     assert!(held_off_nap(cx));
-    cx.update(|cx| set_chat(cx, |_| {}));
+    cx.update(|cx| set_chat(AgentRunState::Idle, cx));
     assert!(!held_off_nap(cx));
 }
 
@@ -161,7 +145,7 @@ fn systems_without_app_nap_follow_nothing_for_it(cx: &TestAppContext) {
     cx.update(|cx| {
         KeepAwake::set_companion_serving(true, cx);
         KeepAwake::set_companion_paired(true, cx);
-        set_chat(cx, |chat| chat.run_state = AgentRunState::Working);
+        set_chat(AgentRunState::Working, cx);
     });
     assert!(!held_off_nap(cx) && !follows_work(cx));
 }

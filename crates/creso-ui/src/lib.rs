@@ -18,7 +18,6 @@ macro_rules! render_span {
 }
 
 mod actions;
-mod agent_registry;
 mod agent_setup;
 mod app_icons;
 mod app_state;
@@ -27,6 +26,7 @@ mod bracket_colors;
 mod breadcrumbs;
 mod bug_report;
 mod chat_host;
+mod chats;
 mod clock_format;
 mod color_preview;
 mod command_palette;

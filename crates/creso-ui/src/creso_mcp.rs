@@ -12,8 +12,6 @@ mod delegation;
 pub(crate) mod setup;
 mod snapshots;
 pub(crate) use delegation::wanted as delegation_wanted;
-#[cfg(test)]
-mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -33,7 +31,6 @@ use creso_agents::creso_mcp::{
 };
 use creso_core::clock::unix_secs;
 use creso_kit::{App, BorrowAppContext as _, Global, Task};
-use creso_ui_agents::editor::AppChats as _;
 use serde_json::Value;
 use tracing::{info, warn};
 
@@ -312,11 +309,7 @@ pub(crate) fn attach_builtin(
     let access = ToolAccess {
         inspect: svc.groups.inspect,
         delegate: svc.groups.delegate
-            && crate::agent_registry::AgentRegistry::chat_delegation_enabled(
-                project_root,
-                chat_id,
-                &cx.chats_ref(),
-            ),
+            && creso_ui_agents::logic::delegation_enabled(project_root, chat_id, cx),
         propose,
         propose_mcp: propose && svc.groups.propose_mcp,
         live: false,

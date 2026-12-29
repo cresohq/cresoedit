@@ -14,6 +14,7 @@ use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
     CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore,
 };
+use creso_chats_client::project::display_name;
 use creso_core::clock::unix_seconds;
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
@@ -42,7 +43,7 @@ pub fn build_workspace_snapshot(
     let (profiles, cli_statuses) = (context.profiles, context.cli_statuses);
     let workspace_id = runtime.workspace_id.clone();
     let root_path = runtime.root_path.clone();
-    let name = workspace_display_name(&root_path);
+    let name = display_name(&root_path);
 
     let mut indexed_active: Vec<(usize, ChatDetailDto)> = Vec::new();
     let mut working_count = 0_usize;
@@ -570,15 +571,6 @@ fn sort_active_chats_newest_first(mut indexed: Vec<(usize, ChatDetailDto)>) -> V
         ))
     });
     indexed.into_iter().map(|(_, chat)| chat).collect()
-}
-
-/// Extracts a short readable project name from a workspace root path.
-#[must_use]
-pub fn workspace_display_name(path: &Path) -> String {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty())
-        .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
 }
 
 #[cfg(test)]

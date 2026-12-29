@@ -24,12 +24,11 @@ use creso_extensions::addons::NativeExtension;
 use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
 use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues};
 use creso_kit::{App, BorrowAppContext as _, Global};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use self::model::{
     Offered, PreparedServer, Secrets, enabled_servers, fingerprint_with_builtin, launches,
 };
-use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
 
 /// The enabled servers, ready for sessions to start.
@@ -57,7 +56,8 @@ struct Input {
     projects: BTreeMap<String, StoredValues>,
 }
 
-pub(crate) use creso_chats::host::SessionMcp;
+use creso_chats_client::mcp::{DelegationTools, SessionMcp};
+use creso_chats_client::protocol::Command;
 
 /// Adds the enabled extension and user servers and (when active) the built-in `cresoedit` MCP server to
 /// `spec`, returning what the chat shows. Reads memory only.
@@ -85,9 +85,9 @@ pub(crate) fn attach(
         builtin_attached: !access.is_empty(),
         delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
         delegation_tools: if access.delegate {
-            creso_chats::host::DelegationTools::Attached
+            DelegationTools::Attached
         } else {
-            creso_chats::host::DelegationTools::Missing
+            DelegationTools::Missing
         },
     }
 }
@@ -289,34 +289,26 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
 /// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
 pub(crate) fn mark_changed_sessions(cx: &mut App) {
     let builtin_active = crate::creso_mcp::is_active(cx);
-    let Some(registry) = cx.chat_state::<AgentRegistry>() else {
+    let Some(copy) = chats::copy(cx) else {
         return;
     };
-    let changes: Vec<(PathBuf, Vec<(creso_agents::LocalSessionId, bool)>)> = registry
-        .workspaces
-        .iter()
-        .filter_map(|(cwd, runtime)| {
+    let changes: Vec<(PathBuf, Vec<(String, bool)>)> = copy
+        .projects()
+        .filter_map(|(cwd, project)| {
             let local_builtin = builtin_active && creso_ssh::RemotePath::parse(cwd).is_none();
             let attached = project_attached(cwd, cx);
             let now = fingerprint_with_builtin(&attached, local_builtin);
-            let sessions: Vec<_> = runtime
-                .sessions
-                .iter()
-                .filter(|session| {
-                    !session.ephemeral && session.hub_connected && session.target.is_none()
-                })
-                .filter_map(|session| {
-                    let changed = session.mcp.fingerprint != now;
-                    (session.mcp_changed != changed).then_some((session.local_id, changed))
+            let chats: Vec<_> = (project.chats.iter())
+                .filter(|chat| chat.hub_connected && chat.target.is_none())
+                .filter_map(|chat| {
+                    let changed = chat.mcp.fingerprint != now;
+                    (chat.mcp_changed != changed).then(|| (chat.chat_id.clone(), changed))
                 })
                 .collect();
-            (!sessions.is_empty()).then(|| (cwd.clone(), sessions))
+            (!chats.is_empty()).then(|| (cwd.to_path_buf(), chats))
         })
         .collect();
-    if changes.is_empty() {
-        return;
-    }
-    for (cwd, sessions) in &changes {
-        AgentRegistry::set_mcp_changed(cwd, sessions, &mut cx.chats());
+    for (project, chats) in changes {
+        chats::tell(Command::McpChanged { project, chats }, cx);
     }
 }

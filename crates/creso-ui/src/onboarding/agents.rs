@@ -513,7 +513,9 @@ mod tests {
 
         let running = CliTaskProgress {
             running: true,
-            action: Some(creso_chats::words::ChatText::Installing(ProviderId::Codex)),
+            action: Some(creso_chats_client::words::ChatText::Installing(
+                ProviderId::Codex,
+            )),
             logs: Vec::new(),
             last_result: None,
             login_profile_id: None,

@@ -1,6 +1,7 @@
 //! What is known about a project besides its chats.
 
 use std::cmp::Reverse;
+use std::path::Path;
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
@@ -49,9 +50,20 @@ pub fn newest_first<T>(mut sessions: Vec<T>, opened_at_ms: impl Fn(&T) -> u64) -
     sessions
 }
 
+/// Extracts a short readable project name from a workspace root path.
+#[must_use]
+pub fn display_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::newest_first;
+    use std::path::Path;
+
+    use super::{display_name, newest_first};
 
     fn sidebar(chats: &[(&'static str, u64)]) -> Vec<&'static str> {
         let sorted = newest_first(chats.to_vec(), |(_, opened)| *opened);
@@ -68,5 +80,11 @@ mod tests {
     fn chats_with_the_same_open_time_list_the_last_added_first() {
         let chats = [("old-1", 0), ("old-2", 0), ("new", 5)];
         assert_eq!(sidebar(&chats), ["new", "old-2", "old-1"]);
+    }
+
+    #[test]
+    fn display_name_prefers_folder_basename() {
+        assert_eq!(display_name(Path::new("/Users/dev/cresoedit")), "cresoedit");
+        assert_eq!(display_name(Path::new("/")), "/");
     }
 }

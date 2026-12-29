@@ -11,9 +11,11 @@
 #[macro_use]
 extern crate creso_i18n;
 
+pub mod agents_snapshot;
 pub mod chats;
 pub mod editor;
 pub mod live_menu;
+pub mod logic;
 #[cfg(test)]
 mod scenario_driver;
 /// The scenarios of `creso-chats` once more, with the state in the editor.

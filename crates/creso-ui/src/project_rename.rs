@@ -15,18 +15,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use creso_agents::AgentError;
-use creso_chats::context::Task;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
-use creso_kit::{App, AsyncApp, BorrowAppContext as _};
+use creso_kit::{App, AsyncApp, BorrowAppContext as _, Task};
 use creso_projects::ProjectError;
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::logic;
 use creso_ui_shared::moving_folder;
 use tracing::warn;
 
 pub(crate) use dialog::{RenameProjectModal, open_rename_project, render_rename_project_card};
 
-use crate::agent_registry::AgentRegistry;
 use crate::app_state::{self, AppState, OpenWindow, SharedAgentProfiles, open_windows};
 use crate::environments;
 use crate::local_history::LocalHistory;
@@ -70,9 +68,7 @@ fn projects_in(folder: &Path, cx: &App) -> Vec<PathBuf> {
             .root_path()
             .map(Path::to_path_buf)
     }));
-    if let Some(registry) = cx.chat_state::<AgentRegistry>() {
-        roots.extend(registry.workspaces.keys().cloned());
-    }
+    roots.extend(logic::loaded_projects(cx));
     roots.extend(activity::loaded_projects(cx));
     roots.extend(environments::loaded_projects(cx).cloned());
     roots.retain(|root| root.starts_with(folder));
@@ -82,7 +78,7 @@ fn projects_in(folder: &Path, cx: &App) -> Vec<PathBuf> {
 /// Whether anything would be interrupted by moving `folder` with the projects `roots`.
 fn is_busy(folder: &Path, roots: &[PathBuf], cx: &App) -> bool {
     let project_busy = roots.iter().any(|root| {
-        !AgentRegistry::can_unload(root, &cx.chats_ref())
+        !logic::can_unload(root, cx)
             || !activity::can_unload(root, cx)
             || !environments::can_unload(root, cx)
     });
@@ -126,15 +122,13 @@ fn unload(roots: &[PathBuf], cx: &mut App) -> Unloaded {
     for root in roots {
         unloaded.projects.push(LoadedProject {
             root: root.clone(),
-            agents: AgentRegistry::loaded_pin(root, &cx.chats_ref()),
+            agents: logic::loaded_pin(root, cx),
             routines: activity::has_routines(root, cx),
         });
         activity::unload(root, cx);
         environments::forget(root, cx);
         unloaded.histories.extend(LocalHistory::forget(root, cx));
-        unloaded
-            .chats_saved
-            .push(AgentRegistry::unload_workspace(root, &mut cx.chats()));
+        unloaded.chats_saved.push(logic::unload(root, cx));
     }
     unloaded
 }
@@ -145,7 +139,7 @@ fn resume(folder: &Path, projects: Vec<LoadedProject>, cx: &mut App) {
     resume_windows(folder, cx);
     for project in projects {
         if let Some(pinned) = project.agents {
-            AgentRegistry::reload_workspace(project.root.clone(), pinned, &mut cx.chats());
+            logic::reload(project.root.clone(), pinned, cx);
         }
         if project.routines {
             activity::reload_routines(&project.root, cx);

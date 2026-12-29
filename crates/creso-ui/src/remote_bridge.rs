@@ -17,10 +17,9 @@ use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
     RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
-use creso_ui_agents::editor::{AppChats as _, Shared};
+use creso_ui_agents::logic::{self, WindowGit};
 use tracing::{info, warn};
 
-use crate::agent_registry::AgentRegistry;
 use crate::app_state::{notify_open_windows, open_windows};
 use crate::keep_awake::KeepAwake;
 use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
@@ -122,7 +121,7 @@ impl RemoteService {
 
     /// Reconciles the running server and pinned remote projects with `config`.
     ///
-    /// Changing `pinned_projects` updates [`AgentRegistry`] and broadcasts workspace snapshots
+    /// Changing `pinned_projects` tells the chat logic and broadcasts workspace snapshots
     /// without restarting the HTTP/WebSocket server or dropping connected mobile clients.
     pub(crate) fn apply_config(config: &RemoteAccessConfig, cx: &mut App) {
         if !cx.has_global::<Self>() {
@@ -143,7 +142,7 @@ impl RemoteService {
             (server_changed, pins_changed, prev_enabled)
         });
 
-        AgentRegistry::set_pinned_projects(&normalized.pinned_projects, &mut cx.chats());
+        logic::set_pinned_projects(&normalized.pinned_projects, cx);
 
         if needs_restart {
             Self::start_or_stop_server(&normalized, prev_enabled, cx);
@@ -555,20 +554,19 @@ fn sync_all_workspaces_now(cx: &mut App) {
     sync_all_workspaces_if_needed(true, cx);
 }
 
-fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, Arc<creso_git::RepoSummary>> {
-    open_windows(cx)
-        .into_iter()
-        .filter_map(|window| {
-            window.update(cx, |ws, _, cx| {
-                let summary = ws.git.summary.clone()?;
-                Some((ws.chat().bound_agent_cwd(cx), summary))
-            })?
-        })
-        .collect()
+fn collect_open_window_git(cx: &mut App) -> WindowGit {
+    let windows = open_windows(cx).into_iter();
+    let git = windows.filter_map(|window| {
+        window.update(cx, |ws, _, cx| {
+            let summary = ws.git.summary.clone()?;
+            Some((ws.chat().bound_agent_cwd(cx), summary))
+        })?
+    });
+    WindowGit(git.collect())
 }
 
 pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
-    if !cx.has_global::<RemoteService>() || !cx.has_global::<Shared<AgentRegistry>>() {
+    if !cx.has_global::<RemoteService>() || !logic::is_running(cx) {
         return;
     }
 
@@ -609,14 +607,12 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
     }
 
     let open_window_git = collect_open_window_git(cx);
-    let next_fp =
-        AgentRegistry::remote_sync_fingerprint(&open_window_git, has_clients, &cx.chats_ref());
+    let next_fp = logic::remote_fingerprint(&open_window_git, has_clients, cx);
     if !force && prev_fp == Some(next_fp) {
         return;
     }
 
-    let snapshots =
-        AgentRegistry::build_remote_snapshots(&open_window_git, has_clients, &mut cx.chats());
+    let snapshots = logic::remote_snapshots(&open_window_git, has_clients, cx);
 
     cx.update_global::<RemoteService, _>(|svc, _| {
         svc.last_sync_fingerprint = Some(next_fp);
@@ -636,6 +632,6 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
         RemoteCommand::LiveProject { change, reply } => {
             crate::live_call::change_project(change, reply, cx);
         }
-        cmd => AgentRegistry::handle_remote_command(cmd, &mut cx.chats()),
+        cmd => logic::run_remote_command(cmd, cx),
     }
 }

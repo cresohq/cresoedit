@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use creso_chats::agent_registry::TurnActivity;
 use creso_history::ChatFileChange;
 use creso_kit::{App, Task};
+use creso_ui_agents::editor::TurnActivity;
 use tracing::warn;
 
 use super::LocalHistory;

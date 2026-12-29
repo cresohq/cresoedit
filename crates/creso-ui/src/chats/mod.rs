@@ -1,9 +1,10 @@
-//! Connects the session registry to the window and app services that own its UI.
+//! Connects the chats to the windows and app services that own their UI.
+
+mod windows;
 
 use creso_kit::App;
 use creso_ui_agents::editor::AgentHost;
 
-use super::desktop;
 use crate::app_state::AppState;
 
 pub(crate) fn install(cx: &mut App) {
@@ -26,8 +27,8 @@ pub(crate) fn install(cx: &mut App) {
         sync_remote_workspaces: crate::remote_bridge::sync_all_workspaces_if_needed,
         record_turn_activity: crate::local_history::record_turn_activity,
         chat_file_changes: crate::local_history::chat_file_changes,
-        refresh_git: desktop::refresh_git,
-        chats_applied: desktop::chats_applied,
-        refused: desktop::show_refusal,
+        refresh_git: windows::refresh_git,
+        chats_applied: windows::chats_applied,
+        refused: windows::show_refusal,
     });
 }

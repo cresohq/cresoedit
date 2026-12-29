@@ -5,7 +5,7 @@
 //! saved `ProjectStore` entries.
 //!
 //! Rendering never touches the file system: pinned entries are already canonical, folder
-//! existence of pinned projects comes from the [`AgentRegistry`], and saved project folders are
+//! existence of pinned projects comes from the chat logic, and saved project folders are
 //! checked in the background ([`saved`]).
 
 mod saved;
@@ -20,24 +20,23 @@ use creso_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 pub(crate) use self::saved::{
     SavedProjectFolders, refresh_saved_project_folders, saved_projects_section_visible,
 };
 use super::section::SettingsSection;
-use crate::agent_registry::AgentRegistry;
-use crate::agent_registry::snapshot::workspace_display_name;
 use crate::app_state;
 use crate::home_path::compact_home_path;
 use crate::workspace::CresoWorkspace;
+use creso_chats_client::project::display_name;
 
 /// Availability status of a pinned remote project shown in Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PinnedProjectStatus {
     /// Currently open in at least one desktop CresoEdit window.
     WindowOpen,
-    /// Reachable in the background via the global [`AgentRegistry`].
+    /// Reachable in the background by the chat logic.
     Background,
     /// Pinned directory no longer exists on disk.
     Missing,
@@ -93,13 +92,10 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
-        let open_paths: HashSet<PathBuf> = cx.chat_state::<AgentRegistry>().map_or_default(|reg| {
-            reg.workspaces
-                .iter()
-                .filter(|(_, rt)| rt.is_window_open())
-                .map(|(path, _)| path.clone())
-                .collect()
-        });
+        let open_paths: HashSet<PathBuf> = chats::shown_paths(cx)
+            .into_iter()
+            .map(Path::to_path_buf)
+            .collect();
 
         let mut container = div()
             .flex()
@@ -198,15 +194,10 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
-        let name = workspace_display_name(path);
+        let name = display_name(path);
         let display_path = compact_home_path(path);
-        // Registry keys and pinned entries are both canonical: look up directly, since
-        // `AgentRegistry::workspace` would canonicalize (a file system call) while rendering.
         let exists = open_paths.contains(path)
-            || cx
-                .chat_state::<AgentRegistry>()
-                .and_then(|reg| reg.workspaces.get(path))
-                .is_none_or(|rt| rt.root_dir_exists);
+            || chats::project(path, cx).is_none_or(|project| project.folder_exists);
         let status = classify_pinned_project(path, open_paths, exists);
         let (dot_color, status_color) = match status {
             PinnedProjectStatus::WindowOpen => (theme.success, theme.success),
@@ -276,7 +267,7 @@ impl CresoWorkspace {
 
     /// Pins `path` as always-available in Remote Companion and saves `config.toml`.
     pub(crate) fn add_remote_pinned_project(&mut self, path: &Path, cx: &mut Context<'_, Self>) {
-        let name = workspace_display_name(path);
+        let name = display_name(path);
         if self.config.remote.add_pinned_project(path) {
             self.persist_config_async(cx);
             self.set_info(tr!(
@@ -289,7 +280,7 @@ impl CresoWorkspace {
 
     /// Removes `path` from always-available Remote Companion projects and saves `config.toml`.
     pub(crate) fn remove_remote_pinned_project(&mut self, path: &Path, cx: &mut Context<'_, Self>) {
-        let name = workspace_display_name(path);
+        let name = display_name(path);
         if self.config.remote.remove_pinned_project(path) {
             self.persist_config_async(cx);
             self.set_info(tr!(

@@ -3,90 +3,28 @@
 //! Runs on the GPUI foreground executor only when an agent invokes a tool. Performs zero blocking
 //! filesystem I/O and emits zero `cx.notify()` calls.
 
-use std::collections::HashSet;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use creso_agents::creso_mcp::MAX_SELECTION_BYTES;
 use creso_agents::creso_mcp::model::{
-    AgentSnapshotEntry, AgentStatus, CursorSnapshot, DiagnosticSeverity, DiagnosticSnapshot,
+    AgentSnapshotEntry, CursorSnapshot, DiagnosticSeverity, DiagnosticSnapshot,
     DiagnosticsSnapshot, EditorSnapshot, OpenTabSnapshot, SelectionSnapshot,
 };
-use creso_agents::{AgentRunState, collect_chat_edited_files};
 use creso_extension_api::language::Severity;
 use creso_kit::component::input::RopeExt as _;
 use creso_kit::{App, BorrowAppContext as _};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::agents_snapshot;
 
 use super::CresoMcpService;
-use crate::agent_registry::AgentRegistry;
 use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
 
-/// Computes a cheap zero-allocation fingerprint of the hub's live chats so
-/// [`cached_agents_snapshot`] only rebuilds the `Arc<[AgentSnapshotEntry]>` when chat state
-/// actually changed.
-fn agent_registry_revision(reg: &AgentRegistry) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    reg.workspaces.len().hash(&mut hasher);
-    for (root, rt) in &reg.workspaces {
-        root.hash(&mut hasher);
-        rt.sessions.len().hash(&mut hasher);
-        for session in &rt.sessions {
-            session.chat_id.hash(&mut hasher);
-            session.title.hash(&mut hasher);
-            session.provider.hash(&mut hasher);
-            session.selected_model.hash(&mut hasher);
-            std::mem::discriminant(&session.run_state).hash(&mut hasher);
-            session
-                .has_background_work(SystemTime::now())
-                .hash(&mut hasher);
-            session.cwd.hash(&mut hasher);
-            session.ephemeral.hash(&mut hasher);
-            session.opened_at_ms.hash(&mut hasher);
-            session.messages.len().hash(&mut hasher);
-            for msg in &session.messages {
-                msg.tool_calls.len().hash(&mut hasher);
-                for call in &msg.tool_calls {
-                    call.name.hash(&mut hasher);
-                    call.summary.hash(&mut hasher);
-                    std::mem::discriminant(&call.status).hash(&mut hasher);
-                    call.touched_files.hash(&mut hasher);
-                }
-                if let Some(cp) = &msg.checkpoint {
-                    for path in cp.changed_paths() {
-                        path.hash(&mut hasher);
-                    }
-                }
-            }
-            if let Some(stored) = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id) {
-                stored.updated_at_secs.hash(&mut hasher);
-            }
-        }
-        rt.chat_store.chats.len().hash(&mut hasher);
-        for stored in &rt.chat_store.chats {
-            stored.id.hash(&mut hasher);
-            stored.title.hash(&mut hasher);
-            stored.provider.hash(&mut hasher);
-            stored.model_id.hash(&mut hasher);
-            stored.cwd.hash(&mut hasher);
-            stored.archived.hash(&mut hasher);
-            stored.updated_at_secs.hash(&mut hasher);
-            stored.messages.len().hash(&mut hasher);
-        }
-    }
-    hasher.finish()
-}
-
 /// Returns the revision-cached `Arc` snapshot of all workspace chats, rebuilding only on change.
 pub(super) fn cached_agents_snapshot(cx: &mut App) -> Arc<[AgentSnapshotEntry]> {
-    let Some(reg) = cx.chat_state::<AgentRegistry>() else {
+    let Some(revision) = agents_snapshot::revision(cx) else {
         return Arc::from([]);
     };
-    let revision = agent_registry_revision(reg);
     if let Some(cached) = cx
         .try_global::<CresoMcpService>()
         .and_then(|svc| svc.agents_cache.as_ref())
@@ -96,89 +34,13 @@ pub(super) fn cached_agents_snapshot(cx: &mut App) -> Arc<[AgentSnapshotEntry]> 
         return cached;
     }
 
-    let built = build_agents_snapshot(reg);
+    let built = agents_snapshot::snapshot(cx);
     if cx.has_global::<CresoMcpService>() {
         cx.update_global::<CresoMcpService, _>(|svc, _| {
             svc.agents_cache = Some((revision, Arc::clone(&built)));
         });
     }
     built
-}
-
-fn build_agents_snapshot(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
-    let mut entries = Vec::new();
-    for (root, rt) in &reg.workspaces {
-        let mut seen = HashSet::new();
-        for session in &rt.sessions {
-            seen.insert(session.chat_id.as_str());
-            let stored = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id);
-            let status = map_run_state(
-                session.run_state,
-                session.has_background_work(SystemTime::now()),
-            );
-            let stored_updated = stored.map_or(0, |chat| chat.updated_at_secs);
-            let opened_secs = session.opened_at_ms / 1000;
-            // Do not bake `now_secs` into the cached snapshot; `filter_and_format_agents` applies
-            // live timestamps for active sessions on each call.
-            let updated_at_secs = stored_updated.max(opened_secs);
-            let edited_files = session
-                .edited_files()
-                .into_iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect();
-            entries.push(AgentSnapshotEntry {
-                chat_id: session.chat_id.clone(),
-                title: session.title.clone(),
-                provider: session.provider.display_name().to_owned(),
-                model: session.selected_model.clone(),
-                status,
-                project_root: root.clone(),
-                cwd: session.cwd.clone(),
-                // Branch is resolved fresh from `.git/HEAD` on the background worker thread.
-                branch: None,
-                edited_files,
-                updated_at_secs,
-                archived: false,
-                ephemeral: session.ephemeral,
-            });
-        }
-
-        for stored in &rt.chat_store.chats {
-            if seen.contains(stored.id.as_str()) {
-                continue;
-            }
-            let edited_files =
-                collect_chat_edited_files(stored.messages.iter().map(Arc::as_ref), &stored.cwd)
-                    .into_iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect();
-            entries.push(AgentSnapshotEntry {
-                chat_id: stored.id.clone(),
-                title: stored.title.clone(),
-                provider: stored.provider.display_name().to_owned(),
-                model: stored.model_id.clone(),
-                status: AgentStatus::Idle,
-                project_root: root.clone(),
-                cwd: stored.cwd.clone(),
-                branch: None,
-                edited_files,
-                updated_at_secs: stored.updated_at_secs,
-                archived: stored.archived,
-                ephemeral: false,
-            });
-        }
-    }
-    Arc::from(entries)
-}
-
-const fn map_run_state(state: AgentRunState, background: bool) -> AgentStatus {
-    match state {
-        AgentRunState::Connecting | AgentRunState::Working => AgentStatus::Working,
-        AgentRunState::WaitingForApproval => AgentStatus::WaitingForApproval,
-        AgentRunState::Idle if background => AgentStatus::Background,
-        AgentRunState::Idle => AgentStatus::Idle,
-        AgentRunState::Error => AgentStatus::Failed,
-    }
 }
 
 /// Finds the open [`CresoWorkspace`] entity displaying `raw_cwd` or `canonical_cwd` without any

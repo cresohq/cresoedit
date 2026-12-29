@@ -5,20 +5,19 @@
 //! App Nap is held off while agents work or a paired phone may ask for updates, whatever the
 //! setting says and also on battery.
 //!
-//! Follows changes that are announced anyway: the agent registry, the Pilot and routine runners,
+//! Follows changes that are announced anyway: the chats, the Pilot and routine runners,
 //! and the Companion's start, stop, and devices. Work is only followed while it decides about one
 //! of the two.
 
 use std::time::{Duration, SystemTime};
 
+use creso_chats_client::project::AgentWork;
 use creso_core::keep_awake::{KeepAwakeMode, NAP_REASON, SleepBlocker};
 use creso_kit::platform::prevent_app_nap;
 use creso_kit::{ActivityGuard, App, BorrowAppContext, Global, Subscription, Task};
-use creso_ui_agents::editor::{AppChats as _, Shared};
+use creso_ui_agents::chats;
 use creso_ui_pilot::activity;
 use tracing::warn;
-
-use crate::agent_registry::{AgentRegistry, AgentWork};
 
 /// Longest wait before a wake-up's end is compared with the clock again. Timers do not count time
 /// while the computer sleeps, so an end that passed meanwhile is noticed within this interval.
@@ -138,9 +137,7 @@ impl KeepAwake {
 
     /// Whether agents, Creso Pilot, or a routine work in any project.
     fn is_working(cx: &mut App) -> bool {
-        let agents = cx
-            .chat_state::<AgentRegistry>()
-            .map_or(AgentWork::None, |registry| registry.work(SystemTime::now()));
+        let agents = chats::work(SystemTime::now(), cx);
         Self::look_again_after(agents, cx);
         agents != AgentWork::None || activity::is_working(cx)
     }
@@ -208,7 +205,7 @@ impl WorkFollower {
     fn new(cx: &mut App) -> Self {
         let mut subscriptions =
             activity::observe(cx, KeepAwake::refresh, KeepAwake::runners_changed);
-        subscriptions.push(cx.observe_global::<Shared<AgentRegistry>>(KeepAwake::refresh));
+        subscriptions.push(chats::observe(cx, KeepAwake::refresh));
         Self {
             _subscriptions: subscriptions,
             wakeup_end: None,

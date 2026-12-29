@@ -1,3 +1,4 @@
+mod builtin_mcp;
 mod completion;
 mod permissions;
 

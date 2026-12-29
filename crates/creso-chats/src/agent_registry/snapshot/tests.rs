@@ -4,7 +4,7 @@ use std::path::Path;
 use creso_agents::{AgentProfilesConfig, ProviderId, UsageSnapshot};
 use creso_remote::{ChatDetailDto, ChatSummaryDto, GitOverviewDto, RemoteRunState};
 
-use super::{build_workspace_snapshot, sort_active_chats_newest_first, workspace_display_name};
+use super::{build_workspace_snapshot, sort_active_chats_newest_first};
 use crate::agent_registry::runtime::WorkspaceAgentRuntime;
 
 fn ctx<'a>(
@@ -59,15 +59,6 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         usage: UsageSnapshot::default(),
         usage_limits: Vec::new(),
     }
-}
-
-#[test]
-fn workspace_display_name_prefers_folder_basename() {
-    assert_eq!(
-        workspace_display_name(Path::new("/Users/dev/cresoedit")),
-        "cresoedit"
-    );
-    assert_eq!(workspace_display_name(Path::new("/")), "/");
 }
 
 #[test]
