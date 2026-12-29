@@ -9,7 +9,7 @@ use creso_agents::{
 };
 use creso_kit::App;
 
-use crate::AgentSessionState;
+use crate::ChatCopy;
 use creso_ui_pilot::pilot::ModelChoice;
 
 /// Label shown on a composer config-option button: the matching choice label, otherwise the
@@ -44,7 +44,7 @@ pub(crate) fn effective_dormant_model<'a>(
 /// from the model lists (only read when `session.config_options` lacks a model option).
 #[must_use]
 pub(super) fn composer_fallback_options(
-    session: &AgentSessionState,
+    session: &ChatCopy,
     profiles: &AgentProfilesConfig,
     cx: &App,
 ) -> Option<Vec<ConfigOption>> {

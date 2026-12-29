@@ -88,7 +88,7 @@ impl AgentPanelView {
         }
         let usable = has_usable_targets(settings, &self.state.profiles);
         let switch = DelegationSwitch::of(usable, state.delegation.enabled);
-        let local_id = state.local_id;
+        let chat_key = state.chat_key;
         let button = Button::new("chat-delegation-switch")
             .xsmall()
             .icon(Icon::new(LucideIcon::Workflow).xsmall())
@@ -100,7 +100,7 @@ impl AgentPanelView {
             })
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 match switch.enables_on_click() {
-                    Some(enable) => this.set_agent_chat_delegation(local_id, enable, cx),
+                    Some(enable) => this.set_agent_chat_delegation(chat_key, enable, cx),
                     None => this.open_delegation_settings(window, cx),
                 }
             }));

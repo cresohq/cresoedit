@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::copy::ChatKey;
 use creso_history::{HistoryStore, RevertConflict, RevertPlan};
 use creso_kit::component::button::{Button, ButtonVariants as _};
 use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
@@ -38,13 +38,13 @@ pub(crate) struct TurnUndoModal {
 impl TurnUndoModal {
     /// Builds a conflict-aware preview modal for `plan`.
     pub(crate) fn preview(
-        local_id: LocalSessionId,
+        chat: ChatKey,
         plan: RevertPlan,
         store: Arc<HistoryStore>,
         focus_handle: FocusHandle,
     ) -> Self {
         Self {
-            state: TurnUndoState::preview(local_id, plan, store),
+            state: TurnUndoState::preview(chat, plan, store),
             scroll: ScrollHandle::new(),
             focus_handle,
         }
@@ -173,7 +173,7 @@ pub(crate) fn confirm_turn_undo_modal(
     let Some(ActiveModal::TurnUndo(modal)) = &mut ws.modal.active else {
         return;
     };
-    let Some((local_id, plan, store)) = modal.state.take_apply_payload() else {
+    let Some((chat, plan, store)) = modal.state.take_apply_payload() else {
         return;
     };
     modal.set_notice(None);
@@ -186,7 +186,7 @@ pub(crate) fn confirm_turn_undo_modal(
             .spawn(async move { apply_store.apply_revert(plan, &protected) })
             .await;
         let _ = this.update_in(cx, |ws, window, cx| {
-            ws.finish_turn_undo(local_id, store, &outcome, window, cx);
+            ws.finish_turn_undo(chat, store, &outcome, window, cx);
         });
     })
     .detach();

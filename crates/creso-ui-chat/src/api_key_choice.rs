@@ -1,8 +1,10 @@
 //! Choosing between the account's sign-in and the stored API key for one Claude chat, from the
 //! chat's account menu (shared rules in `creso_chats_client::account_menu`).
 
-use creso_agents::{AgentError, LocalSessionId};
+use crate::Chat;
+use creso_agents::AgentError;
 use creso_chats_client::account_menu::ApiKeyMenu;
+use creso_chats_client::copy::ChatKey;
 use creso_chats_client::protocol::Command;
 use creso_kit::App;
 use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -23,7 +25,7 @@ pub(super) fn chip_mode_suffix(uses_api_key: bool) -> &'static str {
 pub(super) fn add_menu_items(
     mut menu: PopupMenu,
     uses_api_key: bool,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     workspace: &ChatHandle,
     cx: &App,
 ) -> PopupMenu {
@@ -42,8 +44,8 @@ pub(super) fn add_menu_items(
                 .checked(model.uses_api_key == use_api_key)
                 .disabled(!enabled)
                 .on_click(move |_, _, cx| {
-                    let _ = ws.update(cx, |this, cx| {
-                        this.choose_chat_api_key(local_id, use_api_key, cx);
+                    let _ = ws.update(cx, |_, cx| {
+                        Chat::choose_chat_api_key(chat_key, use_api_key, cx);
                     });
                 }),
         );

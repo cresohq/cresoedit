@@ -18,7 +18,7 @@ use crate::protocol::{
 };
 use crate::words::ChatError;
 
-fn message() -> ChatMessage {
+pub(super) fn message() -> ChatMessage {
     ChatMessage {
         id: 2,
         role: ChatMessageRole::Assistant,

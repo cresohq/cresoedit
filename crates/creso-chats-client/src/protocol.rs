@@ -18,8 +18,8 @@ pub use change::{
     RestoringChat,
 };
 pub use command::{
-    Answer, ChatAction, Command, Env, RewindTurns, SendMode, SignInCode, StartChat, Thinking,
-    TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
+    Thinking, Transcript, TurnEnd, UnattendedChat,
 };
 
 use crate::words::ChatError;

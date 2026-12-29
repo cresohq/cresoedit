@@ -53,6 +53,13 @@ impl Requests {
         self.open.remove(&number)
     }
 
+    /// Whether the request `number` changes what is shown until its answer is here.
+    pub(super) fn shows(&self, number: u64) -> bool {
+        self.open
+            .get(&number)
+            .is_some_and(|open| open.starts || open.prediction.is_some())
+    }
+
     /// The open requests that show something in the chat `key`, oldest first.
     pub(super) fn predictions(&self, key: ChatKey) -> impl Iterator<Item = &Prediction> {
         self.open

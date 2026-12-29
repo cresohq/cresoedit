@@ -275,8 +275,8 @@ impl CresoWorkspace {
 
     fn schedule_agents_init(window: &Window, cx: &Context<'_, Self>) {
         cx.spawn_in(window, async move |weak, cx| {
-            let _ = weak.update_in(cx, |this, window, cx| {
-                this.with_chat(cx, |chat, cx| chat.init_agents_background(window, cx));
+            let _ = weak.update_in(cx, |this, _, cx| {
+                this.with_chat(cx, creso_ui_chat::Chat::init_agents_background);
             });
         })
         .detach();

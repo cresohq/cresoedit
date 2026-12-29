@@ -10,6 +10,7 @@ use crate::AgentPanelView;
 use crate::AgentSessionRef;
 use crate::ChatHandle;
 use crate::chip_preview::has_preview_content;
+use crate::event_ui::Asking;
 use crate::file_picker::with_file_menu;
 use crate::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
@@ -18,6 +19,7 @@ use crate::selectable_markdown::{selectable_markdown_state_view, selectable_mark
 use creso_agents::{
     ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt, split_tool_calls,
 };
+use creso_chats_client::copy::ChatKey;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -32,7 +34,7 @@ use creso_kit::{
 
 /// The chips a message (or an unsent prompt) owns, so a click can name the chip it hit.
 struct ChipOwner<'a> {
-    local_id: u64,
+    chat_key: ChatKey,
     kind: OwnerKind,
     chips: &'a [ContextAttachment],
 }
@@ -44,17 +46,17 @@ enum OwnerKind {
 }
 
 impl<'a> ChipOwner<'a> {
-    const fn message(local_id: u64, msg_id: u64, chips: &'a [ContextAttachment]) -> Self {
+    const fn message(chat_key: ChatKey, msg_id: u64, chips: &'a [ContextAttachment]) -> Self {
         Self {
-            local_id,
+            chat_key,
             kind: OwnerKind::Message(msg_id),
             chips,
         }
     }
 
-    const fn prompt(local_id: u64, id: u64, chips: &'a [ContextAttachment]) -> Self {
+    const fn prompt(chat_key: ChatKey, id: u64, chips: &'a [ContextAttachment]) -> Self {
         Self {
-            local_id,
+            chat_key,
             kind: OwnerKind::Prompt(id),
             chips,
         }
@@ -85,12 +87,12 @@ impl AgentPanelView {
         let Some((source, id)) = owner.source(chip) else {
             return element.into_any_element();
         };
-        let local_id = owner.local_id;
+        let chat_key = owner.chat_key;
         div()
             .id(("message-chip-preview", id))
             .cursor_pointer()
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                open_chip_preview_from(this, local_id, &source, window, cx);
+                open_chip_preview_from(this, chat_key, &source, window, cx);
             }))
             .child(element)
             .into_any_element()
@@ -119,7 +121,7 @@ impl AgentPanelView {
 
         card = card.children(self.render_message_header_chips(
             header_chips,
-            &ChipOwner::message(session.state.local_id, msg_id, &msg.context_chips),
+            &ChipOwner::message(session.state.chat_key, msg_id, &msg.context_chips),
             cx,
         ));
 
@@ -141,7 +143,12 @@ impl AgentPanelView {
             && plan.decision != PlanDecision::Pending
         {
             // Pending plans use the compact sticky bar above the composer.
-            card = card.child(self.render_plan_card(session.state.local_id, plan, false, cx));
+            card = card.child(self.render_plan_card(
+                &Asking::Open(session.state.chat_key),
+                plan,
+                false,
+                cx,
+            ));
         }
 
         if session
@@ -164,7 +171,7 @@ impl AgentPanelView {
         prompt: &QueuedPrompt,
         cx: &App,
     ) -> Div {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let id = prompt.id;
         let actions = div()
             .flex()
@@ -183,7 +190,7 @@ impl AgentPanelView {
                     .label(tr!("common.edit"))
                     .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.edit_queued_prompt(local_id, id, window, cx);
+                        this.edit_queued_prompt(chat_key, id, window, cx);
                     })),
             )
             .child(
@@ -194,7 +201,7 @@ impl AgentPanelView {
                     .tooltip(tr!("agents.messages.remove_unsent_message"))
                     .accessibility_label(tr!("agents.messages.remove_unsent_message"))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.remove_queued_prompt(local_id, id, window, cx);
+                        this.remove_queued_prompt(chat_key, id, window, cx);
                     })),
             );
         let (header_chips, body_blocks) =
@@ -209,11 +216,11 @@ impl AgentPanelView {
             ))
             .children(self.render_message_header_chips(
                 header_chips,
-                &ChipOwner::prompt(local_id, id, &prompt.attachments),
+                &ChipOwner::prompt(chat_key, id, &prompt.attachments),
                 cx,
             ));
         if !body_blocks.is_empty() {
-            let owner = ChipOwner::prompt(local_id, id, &prompt.attachments);
+            let owner = ChipOwner::prompt(chat_key, id, &prompt.attachments);
             let mut body = self.render_message_body(id, true, body_blocks, &[], &owner, cx);
             if user_message_is_collapsible(&prompt.text) {
                 body = body
@@ -277,12 +284,12 @@ impl AgentPanelView {
         held: &[(MarkdownPart, Entity<TextViewState>)],
         cx: &App,
     ) -> Div {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
         let collapsible = is_user && user_message_is_collapsible(&msg.text);
         let expanded = session.ui.expanded_user_messages.contains(&msg_id);
-        let owner = ChipOwner::message(local_id, msg_id, &msg.context_chips);
+        let owner = ChipOwner::message(chat_key, msg_id, &msg.context_chips);
         let mut body = self.render_message_body(msg_id, is_user, body_blocks, held, &owner, cx);
         if collapsible && !expanded {
             body = body
@@ -291,26 +298,31 @@ impl AgentPanelView {
         }
         card = card.child(body);
         if collapsible {
-            card = card.child(self.render_user_message_expand_toggle(local_id, msg_id, expanded));
+            card = card.child(self.render_user_message_expand_toggle(chat_key, msg_id, expanded));
         }
         card
     }
 
-    fn render_user_message_expand_toggle(&self, local_id: u64, msg_id: u64, expanded: bool) -> Div {
+    fn render_user_message_expand_toggle(
+        &self,
+        chat_key: ChatKey,
+        msg_id: u64,
+        expanded: bool,
+    ) -> Div {
         let label = if expanded {
             tr!("agents.messages.show_less")
         } else {
             tr!("agents.messages.show_more")
         };
         div().flex().flex_row().justify_end().child(
-            Button::new(("toggle-user-msg", (local_id << 20) ^ msg_id))
+            Button::new(("toggle-user-msg", (chat_key.number() << 20) ^ msg_id))
                 .xsmall()
                 .ghost()
                 .label(label)
                 .aria_expanded(expanded)
                 .accessibility_label(label)
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.update_agent_ui(local_id, cx, |ui| {
+                    this.update_agent_ui(chat_key, cx, |ui| {
                         ui.timeline.hold_position();
                         if !ui.expanded_user_messages.remove(&msg_id) {
                             ui.expanded_user_messages.insert(msg_id);
@@ -328,7 +340,7 @@ impl AgentPanelView {
         cx: &App,
     ) -> Div {
         let msg_id = msg.id;
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let Some(edit) = session.ui.rewind_edit.as_ref() else {
             return div();
         };
@@ -343,7 +355,7 @@ impl AgentPanelView {
                     .token(move |token, _, _| render_inline_token(token, &token_icons))
                     .on_token_click(token_click_listener(
                         self.workspace.clone(),
-                        local_id,
+                        chat_key,
                         |token_id| ChipSource::RewindEdit { token_id },
                     )),
                 cx,
@@ -360,7 +372,7 @@ impl AgentPanelView {
                             .label(tr!("common.cancel"))
                             .disabled(session.state.rewinding)
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                                this.cancel_sent_prompt_edit(local_id, window, cx);
+                                this.cancel_sent_prompt_edit(chat_key, window, cx);
                             })),
                     )
                     .child(
@@ -373,7 +385,7 @@ impl AgentPanelView {
                                     || !session.state.can_rewind(msg),
                             )
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                                this.rewind_agent_prompt(local_id, msg_id, true, window, cx);
+                                this.rewind_agent_prompt(chat_key, msg_id, true, window, cx);
                             })),
                     ),
             )
@@ -388,14 +400,14 @@ impl AgentPanelView {
         owner: &ChipOwner<'_>,
         cx: &App,
     ) -> Div {
-        let local_id = owner.local_id;
+        let chat_key = owner.chat_key;
         let theme = cx.theme();
         let fg = theme.foreground;
         let ws = self.workspace.clone();
         if body_blocks.len() == 1
             && let Some(MessageBlock::Markdown(md)) = body_blocks.first()
         {
-            let key = (local_id << 20) ^ msg_id;
+            let key = (chat_key.number() << 20) ^ msg_id;
             return div().text_xs().text_color(fg).child(markdown_block(
                 key,
                 md,
@@ -410,7 +422,7 @@ impl AgentPanelView {
         for (block_idx, block) in body_blocks.into_iter().enumerate() {
             match block {
                 MessageBlock::Markdown(md) => {
-                    let md_key = (local_id << 20) ^ (msg_id << 8) ^ (block_idx as u64);
+                    let md_key = (chat_key.number() << 20) ^ (msg_id << 8) ^ (block_idx as u64);
                     let state = held_state(held, block_idx);
                     body = body.child(markdown_block(md_key, md, is_user, &ws, state));
                 }
@@ -452,13 +464,13 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let msg_id = msg.id;
         let expanded = session.ui.expanded_thoughts.contains(&msg_id);
 
         let mut box_div = div().flex().flex_col().gap_1().child(
             div()
-                .id(("toggle-thoughts", (local_id << 20) ^ msg_id))
+                .id(("toggle-thoughts", (chat_key.number() << 20) ^ msg_id))
                 .flex()
                 .flex_row()
                 .items_center()
@@ -468,7 +480,7 @@ impl AgentPanelView {
                 .text_color(muted)
                 .cursor_pointer()
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.update_agent_ui(local_id, cx, |ui| {
+                    this.update_agent_ui(chat_key, cx, |ui| {
                         ui.timeline.hold_position();
                         if !ui.expanded_thoughts.remove(&msg_id) {
                             ui.expanded_thoughts.insert(msg_id);
@@ -494,7 +506,7 @@ impl AgentPanelView {
                 .find(|(part, _)| *part == MarkdownPart::Thinking)
                 .map_or_else(
                     || {
-                        let id = ("agent-thought-md", (local_id << 20) ^ msg_id);
+                        let id = ("agent-thought-md", (chat_key.number() << 20) ^ msg_id);
                         selectable_markdown_view(id, msg.thinking.clone(), ws)
                     },
                     |(_, state)| selectable_markdown_state_view(state, ws),

@@ -1,6 +1,8 @@
 //! Conversation UI shared by the Agent Dock and fullscreen view.
 
 use crate::AgentPanelView;
+use crate::Chat;
+use crate::event_ui::Asking;
 mod approval_control;
 mod attachments;
 mod background;
@@ -71,7 +73,7 @@ impl AgentPanelView {
             session.state.prompt_queue.len() - usize::from(connecting_prompt_id.is_some());
         let column = self.chat_column();
         let mut root = div()
-            .id(("agent-conv-dropzone", session.state.local_id))
+            .id(("agent-conv-dropzone", session.state.chat_key.number()))
             .flex()
             .flex_col()
             .flex_1()
@@ -123,13 +125,13 @@ impl AgentPanelView {
         if let Some(perm) = &session.state.pending_permission {
             root = root.child(in_column(
                 column,
-                self.render_permission_bar(session.state.local_id, perm, true, cx),
+                self.render_permission_bar(&Asking::Open(session.state.chat_key), perm, true, cx),
             ));
         }
         if let Some(plan) = &session.state.pending_plan {
             root = root.child(in_column(
                 column,
-                self.render_pending_plan_bar(session.state.local_id, plan, cx),
+                self.render_pending_plan_bar(&Asking::Open(session.state.chat_key), plan, cx),
             ));
         }
         if queued_count > 0 {
@@ -251,14 +253,14 @@ impl AgentPanelView {
 
     fn render_session_account_control(&self, session: AgentSessionRef<'_>) -> impl IntoElement {
         let provider = session.state.provider;
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         // Prefer the user-assigned profile name over the signed-in email in chat chrome.
         let mut account_text = chat_profile_chip_label(
             &session.state.profile_label,
             session.state.account_label.as_deref(),
         );
         // Whether the chat runs on the stored key, when its account can.
-        let api_key_mode = creso_chats::agent_panel::account_menu::chat_api_key_mode(
+        let api_key_mode = creso_chats_client::account_menu::chat_api_key_mode(
             session.state,
             &self.state.profiles,
         );
@@ -281,7 +283,7 @@ impl AgentPanelView {
                 .collect();
             let active_id = session.state.profile_id.clone().unwrap_or_default();
             let workspace = self.workspace.clone();
-            Button::new(("session-account-menu", local_id))
+            Button::new(("session-account-menu", chat_key.number()))
                 .xsmall()
                 .ghost()
                 .label(format!("{account_text} ▾"))
@@ -293,8 +295,8 @@ impl AgentPanelView {
                             PopupMenuItem::new(prof_label.clone())
                                 .checked(*prof_id == active_id)
                                 .on_click(move |_, _window, cx| {
-                                    let _ = ws.update(cx, |this, cx| {
-                                        this.switch_session_account(local_id, &pid, cx);
+                                    let _ = ws.update(cx, |_, cx| {
+                                        Chat::switch_session_account(chat_key, &pid, cx);
                                     });
                                 }),
                         );
@@ -303,7 +305,7 @@ impl AgentPanelView {
                         menu = super::api_key_choice::add_menu_items(
                             menu.separator(),
                             uses_api_key,
-                            local_id,
+                            chat_key,
                             &workspace,
                             cx,
                         );
@@ -322,7 +324,7 @@ impl AgentPanelView {
                 })
                 .into_any_element()
         } else if provider.terminal_login_hint().is_some() {
-            Button::new(("session-provider-settings", local_id))
+            Button::new(("session-provider-settings", chat_key.number()))
                 .xsmall()
                 .ghost()
                 .label(tr!("agents.conversation.provider_setup"))
@@ -332,7 +334,7 @@ impl AgentPanelView {
                 }))
                 .into_any_element()
         } else {
-            Button::new(("session-agy-switch-account", local_id))
+            Button::new(("session-agy-switch-account", chat_key.number()))
                 .xsmall()
                 .ghost()
                 .label(tr!("agents.conversation.switch_account"))
@@ -354,7 +356,7 @@ impl AgentPanelView {
         let terminal_login = provider.terminal_login_hint().is_some();
         let profile_id = session.state.profile_id.clone();
         let trust_needed = provider == ProviderId::Cursor && is_workspace_trust_error(error_msg);
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let session_cwd = session.state.cwd.clone();
         let ws = self.workspace.clone();
         div()
@@ -372,7 +374,7 @@ impl AgentPanelView {
                     .text_xs()
                     .text_color(theme.foreground)
                     .child(selectable_markdown_view(
-                        ("session-err-md", session.state.local_id),
+                        ("session-err-md", session.state.chat_key.number()),
                         linkify_markdown_urls(error_msg),
                         &ws,
                     )),
@@ -386,14 +388,14 @@ impl AgentPanelView {
                     .justify_end()
                     .gap_1()
                     .child(if trust_needed {
-                        Button::new(("session-err-trust-btn", session.state.local_id))
+                        Button::new(("session-err-trust-btn", session.state.chat_key.number()))
                             .xsmall()
                             .label(tr!("agents.conversation.trust_workspace"))
                             .on_click(self.workspace_listener(move |this, _, _window, cx| {
-                                this.trust_agent_workspace(local_id, session_cwd.clone(), cx);
+                                this.trust_agent_workspace(chat_key, session_cwd.clone(), cx);
                             }))
                     } else {
-                        Button::new(("session-err-login-btn", session.state.local_id))
+                        Button::new(("session-err-login-btn", session.state.chat_key.number()))
                             .xsmall()
                             .label(if terminal_login {
                                 tr!("agents.conversation.provider_setup")

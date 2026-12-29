@@ -4,16 +4,15 @@ use creso_agents::ArchivedChat;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Disableable as _, Sizable, tooltip::Tooltip};
 use creso_kit::{
-    Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    App, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
-use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
+use super::event_ui::{Asking, RestorePrompt};
 use super::session_tab::one_line_capped;
 use super::{AgentPanelView, provider_icon};
-use creso_chats::agent_registry::archive_restore::RestorePrompt;
-use creso_chats::agent_registry::{AgentRegistry, StoreLoadState};
+use creso_chats_client::project::StoreLoadState;
 use creso_ui_shared::clock_format::{day_and_time_label as archived_at_label, time_or_day_label};
 
 impl AgentPanelView {
@@ -63,7 +62,7 @@ impl AgentPanelView {
             .peekable();
 
         let status = runtime
-            .and_then(|rt| rt.chat_store.load_error())
+            .and_then(|rt| rt.load_error.as_deref())
             .map(|error| tr!("agents.archive.could_not_load_chat_archive", error))
             .or_else(|| {
                 if runtime.is_some_and(|rt| rt.load_state != StoreLoadState::Loaded) {
@@ -87,7 +86,7 @@ impl AgentPanelView {
             let now = ZonedDateTime::now();
             let twelve_hour = self.state.config.twelve_hour_clock;
             for (index, item) in filtered.enumerate() {
-                let restoring = runtime.is_some_and(|rt| rt.restoring_chats.contains(&item.id));
+                let restoring = runtime.is_some_and(|rt| rt.restoring_chat(&item.id).is_some());
                 let short_time = time_or_day_label(item.updated_at_secs, &now, twelve_hour);
                 let archived_at = archived_at_label(item.updated_at_secs, &now, twelve_hour);
                 list = list.child(self.render_archive_row(
@@ -125,11 +124,7 @@ impl AgentPanelView {
         let chat_id_restore = item.id.clone();
         let chat_id_delete = item.id.clone();
         // Before its agent starts, a restore can be neither stopped nor deleted.
-        let stoppable = restoring
-            && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
-                cx.chat_state::<AgentRegistry>()
-                    .is_some_and(|reg| reg.is_archive_connecting(cwd, &item.id))
-            });
+        let stoppable = self.is_restore_connecting(&item.id, cx);
         let details = if restoring {
             String::from(tr!("agents.archive.restoring_chat"))
         } else {
@@ -224,6 +219,13 @@ impl AgentPanelView {
             })
     }
 
+    /// Whether the agent of a chat that is being restored has started, so it can be stopped.
+    pub(super) fn is_restore_connecting(&self, chat_id: &str, cx: &App) -> bool {
+        self.runtime(cx)
+            .and_then(|project| project.restoring_chat(chat_id))
+            .is_some_and(|chat| chat.connecting)
+    }
+
     /// The request the agent of the restoring chat `chat_id` waits for, answerable here
     /// because the chat joins the chat list only once the agent has loaded it.
     pub(super) fn render_restore_prompt(
@@ -231,15 +233,13 @@ impl AgentPanelView {
         chat_id: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let cwd = self.state.attached_cwd.as_deref()?;
-        let (local_id, prompt) = cx
-            .chat_state::<AgentRegistry>()?
-            .archive_restore_prompt(cwd, chat_id)?;
-        Some(match prompt {
+        let chat = self.runtime(cx)?.restoring_chat(chat_id)?;
+        let asking = Asking::Restoring(chat_id.to_owned());
+        Some(match RestorePrompt::of(chat)? {
             RestorePrompt::Permission(request) => {
-                self.render_permission_bar(local_id, request, false, cx)
+                self.render_permission_bar(&asking, request, false, cx)
             }
-            RestorePrompt::Plan(plan) => self.render_pending_plan_bar(local_id, plan, cx),
+            RestorePrompt::Plan(plan) => self.render_pending_plan_bar(&asking, plan, cx),
         })
     }
 

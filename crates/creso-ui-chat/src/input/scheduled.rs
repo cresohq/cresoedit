@@ -1,16 +1,15 @@
 //! Schedule picker and planned-message actions.
 
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{Answer, ChatAction};
 use std::time::SystemTime;
 
-use creso_agents::LocalSessionId;
 use creso_kit::component::input::InputState;
 use creso_kit::{AppContext, Window};
 use jiff::ZonedDateTime;
 
 use crate::{Chat, ChatContext};
 use crate::{ScheduleTimePicker, schedule};
-use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) fn validate_schedule<T>(
     open: bool,
@@ -106,38 +105,28 @@ impl Chat {
         schedule::resolve_send_at(&ZonedDateTime::now(), hour, minute)
     }
 
-    pub(crate) fn remove_scheduled_prompt(
-        &self,
-        local_id: LocalSessionId,
-        id: u64,
-        cx: &mut ChatContext<'_>,
-    ) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::cancel_scheduled(&cwd, local_id, Some(id), &mut cx.chats());
-        cx.notify();
+    pub(crate) fn remove_scheduled_prompt(chat_key: ChatKey, id: u64, cx: &mut ChatContext<'_>) {
+        cx.act_or_say(chat_key, ChatAction::CancelPlanned { id: Some(id) });
     }
 
-    pub(crate) fn clear_scheduled_prompts(
-        &self,
-        local_id: LocalSessionId,
-        cx: &mut ChatContext<'_>,
-    ) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::cancel_scheduled(&cwd, local_id, None, &mut cx.chats());
-        cx.notify();
+    pub(crate) fn clear_scheduled_prompts(chat_key: ChatKey, cx: &mut ChatContext<'_>) {
+        cx.act_or_say(chat_key, ChatAction::CancelPlanned { id: None });
     }
 
     pub(crate) fn send_scheduled_prompt_now(
-        &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         id: u64,
-        window: &mut Window,
+        window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        if AgentRegistry::send_scheduled_prompt_now(&cwd, local_id, id, &mut cx.chats()) {
-            self.focus_agent_prompt_input(window, cx);
+        let action = ChatAction::SendPlanned { id };
+        cx.act_in(window, chat_key, action, |this, answer, window, cx| {
+            match answer {
+                Ok(Answer::Changed(true)) => this.focus_agent_prompt_input(window, cx),
+                Ok(_) => return,
+                Err(error) => this.report_error(error.text()),
+            }
             cx.notify();
-        }
+        });
     }
 }

@@ -20,8 +20,8 @@ use creso_kit::{
 
 use super::chat_column::in_column;
 use super::tab_strip::ChatTabStripView;
-use super::{AgentPanelView, AgentSessionState};
-use creso_chats::agent_registry::open_order::newest_first;
+use super::{AgentPanelView, ChatCopy};
+use creso_chats_client::project::newest_first;
 
 /// Width of the pinned rail and the peek overlay.
 const RAIL_WIDTH_REMS: f32 = 16.0;
@@ -265,7 +265,7 @@ impl AgentPanelView {
     }
 
     /// The active chats in the order the rail lists them (newest first).
-    fn rail_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a AgentSessionState> {
+    fn rail_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a ChatCopy> {
         newest_first(self.visible_agent_sessions(cx), |session| {
             session.opened_at_ms
         })

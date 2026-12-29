@@ -314,7 +314,7 @@ impl CresoWorkspace {
         self.install_project_watcher(watcher, root_path, window, cx);
         super::remote_project::sync_remote_project(self, root_path, cx);
         self.discover_and_refresh_git(root_path, window, cx);
-        self.with_chat(cx, |chat, cx| chat.sync_workspace_chat_store(window, cx));
+        self.with_chat(cx, creso_ui_chat::Chat::sync_workspace_chat_store);
         if replace_editor_tabs {
             self.restore_workspace_editor_tabs(root_path, existing_tabs, window, cx);
         } else {

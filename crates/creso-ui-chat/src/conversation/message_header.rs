@@ -1,5 +1,6 @@
 //! The line above a chat message: its author, the time, and what can be done with it.
 
+use creso_chats_client::copy::ChatKey;
 use std::sync::Arc;
 
 use creso_agents::{ChatMessage, ChatMessageRole, ToolCallStatus};
@@ -21,7 +22,7 @@ impl AgentPanelView {
         cx: &App,
     ) -> Div {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
         let copied = session.ui.copied_message_id == Some(msg_id);
@@ -41,7 +42,7 @@ impl AgentPanelView {
                 || session.ui.rewind_edit.is_some();
             header_right = header_right
                 .child(
-                    Button::new(("rewind-msg", (local_id << 20) ^ msg_id))
+                    Button::new(("rewind-msg", (chat_key.number() << 20) ^ msg_id))
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Undo2).xsmall())
@@ -49,11 +50,11 @@ impl AgentPanelView {
                         .accessibility_label(tr!("agents.messages.rewind_to_before_this_message"))
                         .disabled(disabled)
                         .on_click(self.workspace_listener(move |this, _, window, cx| {
-                            this.rewind_agent_prompt(local_id, msg_id, false, window, cx);
+                            this.rewind_agent_prompt(chat_key, msg_id, false, window, cx);
                         })),
                 )
                 .child(
-                    Button::new(("edit-sent-msg", (local_id << 20) ^ msg_id))
+                    Button::new(("edit-sent-msg", (chat_key.number() << 20) ^ msg_id))
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Pencil).xsmall())
@@ -61,7 +62,7 @@ impl AgentPanelView {
                         .accessibility_label(tr!("agents.messages.edit_and_resend"))
                         .disabled(disabled)
                         .on_click(self.workspace_listener(move |this, _, window, cx| {
-                            this.edit_sent_prompt(local_id, msg_id, window, cx);
+                            this.edit_sent_prompt(chat_key, msg_id, window, cx);
                         })),
                 );
         }
@@ -91,7 +92,7 @@ impl AgentPanelView {
 
     /// Undoes the file changes of this prompt's agent turn (all providers, via local history).
     fn render_undo_turn_button(&self, session: AgentSessionRef<'_>, msg_id: u64) -> Button {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let running = session.state.run_state.is_busy()
             && session
                 .state
@@ -106,7 +107,7 @@ impl AgentPanelView {
         } else {
             tr!("agents.messages.undo_changes_is_unavailable_local")
         };
-        Button::new(("undo-turn-files", (local_id << 20) ^ msg_id))
+        Button::new(("undo-turn-files", (chat_key.number() << 20) ^ msg_id))
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Undo).xsmall())
@@ -114,7 +115,7 @@ impl AgentPanelView {
             .accessibility_label(label)
             .disabled(running || !history_on)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                this.undo_turn_changes(local_id, msg_id, window, cx);
+                this.undo_turn_changes(chat_key, msg_id, window, cx);
             }))
     }
 
@@ -156,7 +157,7 @@ impl AgentPanelView {
         if msg.text.is_empty() {
             return header_right;
         }
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let msg_id = msg.id;
         if msg.role == ChatMessageRole::Assistant && !msg.is_streaming {
             let is_read =
@@ -164,11 +165,11 @@ impl AgentPanelView {
             // Stays while it reads, also when the setting was turned off meanwhile.
             if is_read || self.state.config.read_aloud.is_shown() {
                 header_right =
-                    header_right.child(self.render_read_aloud_button(local_id, msg_id, is_read));
+                    header_right.child(self.render_read_aloud_button(chat_key, msg_id, is_read));
             }
         }
         header_right.child(
-            Button::new(("copy-msg-btn", (local_id << 20) ^ msg_id))
+            Button::new(("copy-msg-btn", (chat_key.number() << 20) ^ msg_id))
                 .xsmall()
                 .ghost()
                 .icon(
@@ -185,25 +186,25 @@ impl AgentPanelView {
                     tr!("agents.messages.copy_message")
                 })
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.copy_agent_message(local_id, msg_id, cx);
+                    this.copy_agent_message(chat_key, msg_id, cx);
                 })),
         )
     }
 
-    fn render_read_aloud_button(&self, local_id: u64, msg_id: u64, is_read: bool) -> Button {
+    fn render_read_aloud_button(&self, chat_key: ChatKey, msg_id: u64, is_read: bool) -> Button {
         let (icon, label) = if is_read {
             (LucideIcon::Square, tr!("agents.read_aloud.stop_reading"))
         } else {
             (LucideIcon::Volume2, tr!("agents.read_aloud.read_aloud"))
         };
-        Button::new(("read-aloud-btn", (local_id << 20) ^ msg_id))
+        Button::new(("read-aloud-btn", (chat_key.number() << 20) ^ msg_id))
             .xsmall()
             .ghost()
             .icon(Icon::new(icon).xsmall())
             .tooltip(label)
             .accessibility_label(label)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                crate::read_aloud::toggle(this, local_id, msg_id, window, cx);
+                crate::read_aloud::toggle(this, chat_key, msg_id, window, cx);
             }))
     }
 }

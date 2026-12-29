@@ -262,7 +262,7 @@ impl AgentPanelView {
                             agents.show_archive_drawer = show_archive_drawer;
                         });
                         if this.agent_state(cx).show_archive_drawer {
-                            this.sync_workspace_chat_store(window, cx);
+                            this.sync_workspace_chat_store(cx);
                         } else {
                             this.focus_agent_prompt_if_visible(window, cx);
                         }

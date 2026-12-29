@@ -7,7 +7,9 @@ use crate::AgentSessionRef;
 use crate::file_picker::with_file_menu;
 use crate::{Chat, ChatHandle, ChatRenderContext};
 use creso_agents::claude_mode::is_claude_mode_option;
-use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
+use creso_agents::{AgentRunState, ConfigOption};
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::ChatAction;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Selectable, Sizable,
@@ -19,7 +21,6 @@ use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px, rems,
 };
-use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -32,7 +33,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let controls = if self.speech_ui.status.is_active() {
             self.render_recording_bar(cx)
                 .child(self.render_send_button(session))
@@ -70,7 +71,7 @@ impl AgentPanelView {
             .border_color(theme.border)
             .children(self.render_context_chips_row(session, cx))
             .children(self.render_skill_picker(cx))
-            .child(self.render_prompt_field(local_id, cx))
+            .child(self.render_prompt_field(chat_key, cx))
             .children(self.state.skill_command_error.as_ref().map(|message| {
                 div()
                     .text_xs()
@@ -82,7 +83,7 @@ impl AgentPanelView {
     }
 
     fn render_send_button(&self, session: AgentSessionRef<'_>) -> Button {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let queues_behind_another_prompt = session.state.run_state.is_busy()
             && (session.state.run_state != AgentRunState::Connecting
                 || !session.state.prompt_queue.is_empty());
@@ -95,24 +96,24 @@ impl AgentPanelView {
         } else {
             tr!("agents.composer.send_prompt_enter")
         };
-        Button::new(("agent-send-queue-btn", local_id))
+        Button::new(("agent-send-queue-btn", chat_key.number()))
             .xsmall()
             .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
             .disabled(session.state.send_blocked())
             .tooltip(tooltip)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 if !this.handle_skill_enter(false, window, cx) {
-                    this.send_agent_prompt(local_id, false, window, cx);
+                    this.send_agent_prompt(chat_key, false, window, cx);
                 }
             }))
     }
 
     /// Stops the running turn, or the automatic continue that waits for a usage limit.
     fn render_stop_turn_button(&self, session: AgentSessionRef<'_>) -> Option<Button> {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let is_busy = session.state.run_state.is_busy();
         (is_busy || session.state.usage_limit_continue.is_some()).then(|| {
-            Button::new(("agent-stop-turn-btn", local_id))
+            Button::new(("agent-stop-turn-btn", chat_key.number()))
                 .xsmall()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
                 .tooltip(if is_busy {
@@ -120,8 +121,8 @@ impl AgentPanelView {
                 } else {
                     tr!("agents.composer.cancel_automatic_continue")
                 })
-                .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.cancel_agent_turn(local_id, cx);
+                .on_click(self.workspace_listener(move |_, _, _, cx| {
+                    Chat::cancel_agent_turn(chat_key, cx);
                 }))
         })
     }
@@ -131,7 +132,7 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let mut controls = div().flex().flex_row().flex_wrap().items_center().gap_1();
         let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
         let config_options = fallback_options
@@ -143,7 +144,7 @@ impl AgentPanelView {
             // Effort stands next to that dropdown in the row above the prompt.
             if !is_claude_mode_option(provider, opt) && !opt.is_thought_option() {
                 controls =
-                    controls.child(self.render_config_option_control(local_id, opt_idx, opt));
+                    controls.child(self.render_config_option_control(chat_key, opt_idx, opt));
             }
         }
         controls
@@ -244,9 +245,9 @@ impl AgentPanelView {
             .child(Input::new(input).appearance(false).xsmall())
     }
 
-    fn render_schedule_clock_button(&self, local_id: LocalSessionId) -> impl IntoElement {
+    fn render_schedule_clock_button(&self, chat_key: ChatKey) -> impl IntoElement {
         let active = self.state.schedule_picker.is_some();
-        Button::new(("agent-schedule-clock", local_id))
+        Button::new(("agent-schedule-clock", chat_key.number()))
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Clock).xsmall())
@@ -268,7 +269,7 @@ impl AgentPanelView {
         crate::schedule::resolve_send_at(&jiff::ZonedDateTime::now(), hour, minute)
     }
 
-    fn render_prompt_field(&self, local_id: LocalSessionId, cx: &Context<'_, Self>) -> Div {
+    fn render_prompt_field(&self, chat_key: ChatKey, cx: &Context<'_, Self>) -> Div {
         let token_icons = inline_token_icons(&self.state.inline_attachments);
         let textarea = self
             .agent_textarea(&self.state.prompt_input)
@@ -293,11 +294,11 @@ impl AgentPanelView {
                 this.dismiss_skill_picker(cx);
             }))
             .capture_action(self.workspace_listener(move |this, _: &Paste, window, cx| {
-                this.paste_agent_clipboard(local_id, window, cx);
+                this.paste_agent_clipboard(chat_key, window, cx);
             }))
             .on_action(
                 self.workspace_listener(move |this, _: &SteerAgentPrompt, window, cx| {
-                    this.send_agent_prompt(local_id, true, window, cx);
+                    this.send_agent_prompt(chat_key, true, window, cx);
                 }),
             )
     }
@@ -320,7 +321,7 @@ impl AgentPanelView {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let approval = self.render_approval_group(session, cx);
         let attaching = !session.state.pending_image_pastes.is_empty();
         let usage = self.render_usage_control(session, cx);
@@ -343,17 +344,18 @@ impl AgentPanelView {
         for (idx, chip) in session.state.attachments.iter().enumerate() {
             chips = chips.child(
                 div()
-                    .id(("remove-chip-btn", (local_id << 8) ^ (idx as u64)))
+                    .id(("remove-chip-btn", (chat_key.number() << 8) ^ (idx as u64)))
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        let cwd = this.bound_agent_cwd(cx);
-                        creso_chats::agent_registry::AgentRegistry::detach(
-                            &cwd,
-                            local_id,
-                            idx,
-                            &mut cx.chats(),
-                        );
-                        cx.notify();
+                        let chat = this.agent_session(chat_key, cx);
+                        let Some(mut attachments) = chat.map(|chat| chat.attachments.clone())
+                        else {
+                            return;
+                        };
+                        if idx < attachments.len() {
+                            attachments.remove(idx);
+                            cx.act_or_say(chat_key, ChatAction::SetAttachments { attachments });
+                        }
                     }))
                     .child(render_attachment_chip(chip, theme.secondary, fg, true)),
             );
@@ -386,7 +388,7 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
         let config_options = fallback_options
             .as_deref()
@@ -395,7 +397,7 @@ impl AgentPanelView {
             .iter()
             .enumerate()
             .filter(|(_, opt)| opt.is_thought_option())
-            .map(|(opt_idx, opt)| self.render_config_option_control(local_id, opt_idx, opt))
+            .map(|(opt_idx, opt)| self.render_config_option_control(chat_key, opt_idx, opt))
             .collect();
         let approval = session
             .state
@@ -406,7 +408,7 @@ impl AgentPanelView {
             .state
             .config
             .planned_messages_enabled
-            .then(|| self.render_schedule_clock_button(local_id));
+            .then(|| self.render_schedule_clock_button(chat_key));
         if effort.is_empty() && approval.is_none() && schedule.is_none() {
             return None;
         }
@@ -427,7 +429,7 @@ impl AgentPanelView {
     /// and a native popup dropdown menu for compact lists (Effort, Mode).
     fn render_config_option_control(
         &self,
-        local_id: u64,
+        chat_key: ChatKey,
         opt_idx: usize,
         opt: &ConfigOption,
     ) -> impl IntoElement {
@@ -438,11 +440,13 @@ impl AgentPanelView {
         let opt_label = opt.label.clone();
 
         if opt.choices.len() > SEARCHABLE_PICKER_THRESHOLD || opt.is_model_option() {
-            let mut button =
-                Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
-                    .debug_selector(|| format!("chat-option-{}", opt.id))
-                    .xsmall()
-                    .ghost();
+            let mut button = Button::new((
+                "agent-opt-picker-btn",
+                (chat_key.number() << 8) ^ (opt_idx as u64),
+            ))
+            .debug_selector(|| format!("chat-option-{}", opt.id))
+            .xsmall()
+            .ghost();
             if let Some(icon) = icon {
                 button = button.icon(icon);
             }
@@ -451,7 +455,7 @@ impl AgentPanelView {
                 .tooltip(tr!("agents.composer.choose_searchable", opt = opt.label))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.open_agent_option_picker(
-                        local_id,
+                        chat_key,
                         option_id.clone(),
                         opt_label.clone(),
                         window,
@@ -468,9 +472,12 @@ impl AgentPanelView {
             .collect();
         let workspace = self.workspace.clone();
 
-        let mut button = Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
-            .xsmall()
-            .ghost();
+        let mut button = Button::new((
+            "agent-opt-menu",
+            (chat_key.number() << 8) ^ (opt_idx as u64),
+        ))
+        .xsmall()
+        .ghost();
         if let Some(icon) = icon {
             button = button.icon(icon);
         }
@@ -486,9 +493,9 @@ impl AgentPanelView {
                         PopupMenuItem::new(label.clone())
                             .checked(*val == current_value)
                             .on_click(move |_, _, cx| {
-                                let _ = ws.update(cx, |this, cx| {
-                                    this.set_agent_config_option(
-                                        local_id,
+                                let _ = ws.update(cx, |_, cx| {
+                                    Chat::set_agent_config_option(
+                                        chat_key,
                                         opt_id.clone(),
                                         val_clone.clone(),
                                         cx,

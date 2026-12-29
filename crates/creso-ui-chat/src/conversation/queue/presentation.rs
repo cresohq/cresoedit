@@ -1,6 +1,6 @@
 use creso_agents::QueuedPrompt;
 
-use crate::{AgentSessionRef, AgentSessionState};
+use crate::{AgentSessionRef, ChatCopy};
 
 impl<'a> AgentSessionRef<'a> {
     pub(in crate::conversation) fn connecting_prompt(self) -> Option<&'a QueuedPrompt> {
@@ -8,10 +8,7 @@ impl<'a> AgentSessionRef<'a> {
     }
 }
 
-fn connecting_prompt(
-    session: &AgentSessionState,
-    edited_prompt_id: Option<u64>,
-) -> Option<&QueuedPrompt> {
+fn connecting_prompt(session: &ChatCopy, edited_prompt_id: Option<u64>) -> Option<&QueuedPrompt> {
     // Keep an open queue editor visible if its message becomes next in line.
     session
         .connecting_prompt()
@@ -23,19 +20,21 @@ mod tests {
     use std::path::PathBuf;
 
     use creso_agents::{AgentRunState, ProviderId};
+    use creso_chats_client::chat::ChatInfo;
+    use creso_chats_client::copy::ChatKey;
 
     use super::*;
 
-    fn new_chat() -> AgentSessionState {
-        AgentSessionState::new(
-            1,
+    fn new_chat() -> ChatCopy {
+        let mut info = ChatInfo::new(
             "chat".into(),
             PathBuf::from("/workspace"),
             ProviderId::Codex,
-            None,
-            None,
             "New chat".into(),
-        )
+        );
+        info.run_state = AgentRunState::Connecting;
+        info.hub_connected = true;
+        ChatCopy::new(ChatKey::PREVIEW, info)
     }
 
     #[test]

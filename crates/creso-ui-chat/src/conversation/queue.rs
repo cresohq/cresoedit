@@ -8,6 +8,7 @@ use crate::AgentSessionRef;
 use crate::file_picker::with_file_menu;
 use crate::input::QueuedPromptEdit;
 use creso_agents::{AgentRunState, ContextAttachment, QueuedPrompt};
+use creso_chats_client::copy::ChatKey;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -26,15 +27,15 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let clear = (count > 1).then(|| {
-            Button::new(("agent-queue-clear-btn", local_id))
+            Button::new(("agent-queue-clear-btn", chat_key.number()))
                 .xsmall()
                 .ghost()
                 .label(tr!("agents.shared.clear"))
                 .tooltip(tr!("agents.queue.remove_all_queued_messages"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
-                    this.clear_queued_prompts(local_id, connecting_prompt_id, window, cx);
+                    this.clear_queued_prompts(chat_key, connecting_prompt_id, window, cx);
                 }))
         });
         let dot = div().w(px(5.0)).h(px(5.0)).rounded_full().bg(theme.primary);
@@ -59,11 +60,11 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let id = item.id;
         let row = prompt_row(cx);
         if let Some(edit) = session.ui.queue_edit.as_ref().filter(|edit| edit.id == id) {
-            return self.render_queued_prompt_edit_row(row, local_id, id, edit, cx);
+            return self.render_queued_prompt_edit_row(row, chat_key, id, edit, cx);
         }
 
         let send_label = match session.state.run_state {
@@ -99,7 +100,7 @@ impl AgentPanelView {
                     .accessibility_label(send_label)
                     .disabled(session.state.send_now.is_some())
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.send_queued_prompt_now(local_id, id, cx);
+                        this.send_queued_prompt_now(chat_key, id, cx);
                     })),
             )
             .when(session.state.offers_steering(), |row| {
@@ -113,7 +114,7 @@ impl AgentPanelView {
                         )))
                         .disabled(!session.state.can_steer() || session.ui.queue_edit.is_some())
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
-                            this.steer_queued_prompt(local_id, id, cx);
+                            this.steer_queued_prompt(chat_key, id, cx);
                         })),
                 )
             })
@@ -124,7 +125,7 @@ impl AgentPanelView {
                     .label(tr!("common.edit"))
                     .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.edit_queued_prompt(local_id, id, window, cx);
+                        this.edit_queued_prompt(chat_key, id, window, cx);
                     })),
             )
             .child(
@@ -135,7 +136,7 @@ impl AgentPanelView {
                     .tooltip(tr!("agents.queue.remove_queued_message"))
                     .accessibility_label(tr!("agents.queue.remove_queued_message"))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.remove_queued_prompt(local_id, id, window, cx);
+                        this.remove_queued_prompt(chat_key, id, window, cx);
                     })),
             )
     }
@@ -143,7 +144,7 @@ impl AgentPanelView {
     fn render_queued_prompt_edit_row(
         &self,
         row: Div,
-        local_id: u64,
+        chat_key: ChatKey,
         id: u64,
         edit: &QueuedPromptEdit,
         cx: &Context<'_, Self>,
@@ -158,7 +159,7 @@ impl AgentPanelView {
                     .token(move |token, _, _| render_inline_token(token, &token_icons))
                     .on_token_click(token_click_listener(
                         self.workspace.clone(),
-                        local_id,
+                        chat_key,
                         |token_id| ChipSource::QueueEdit { token_id },
                     )),
                 cx,
@@ -174,7 +175,7 @@ impl AgentPanelView {
                             .ghost()
                             .label(tr!("common.cancel"))
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                                this.finish_queued_prompt_edit(local_id, id, false, window, cx);
+                                this.finish_queued_prompt_edit(chat_key, id, false, window, cx);
                             })),
                     )
                     .child(
@@ -182,7 +183,7 @@ impl AgentPanelView {
                             .xsmall()
                             .label(tr!("common.save"))
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                                this.finish_queued_prompt_edit(local_id, id, true, window, cx);
+                                this.finish_queued_prompt_edit(chat_key, id, true, window, cx);
                             })),
                     ),
             )

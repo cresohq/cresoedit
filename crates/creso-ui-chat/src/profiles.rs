@@ -1,19 +1,15 @@
 //! Account profiles and agent policy settings.
 
-use creso_chats::words::ChatError;
-use creso_chats_client::protocol::Command;
-use creso_ui_agents::chats;
-use creso_ui_agents::editor::{AppChats as _, with_app};
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{Answer, ChatAction, Command};
+use creso_ui_agents::chats::{self, Answered};
 use std::path::PathBuf;
 
-use creso_agents::{
-    AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
-};
+use creso_agents::{AgentProfilesConfig, ApprovalMode, PermissionRequest, ProviderId};
 use creso_kit::{BorrowAppContext, Window};
 
+use super::event_ui::Asking;
 use super::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
-use creso_chats::agent_registry::account_switch::AccountSwitchOutcome;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {
@@ -36,21 +32,26 @@ impl Chat {
 
         // Immediately approve waiting permission requests in this workspace allowed by the policy.
         if matches!(mode, ApprovalMode::Auto | ApprovalMode::AutoApprove) {
-            let pending: Vec<(LocalSessionId, PathBuf, PermissionRequest)> =
+            let pending: Vec<(ChatKey, PathBuf, PermissionRequest)> =
                 self.agent_runtime(cx).map_or_default(|rt| {
-                    rt.sessions
+                    rt.chats
                         .iter()
                         .filter_map(|s| {
                             s.pending_permission
                                 .clone()
-                                .map(|req| (s.local_id, s.cwd.clone(), req))
+                                .map(|req| (s.chat_key, s.cwd.clone(), req))
                         })
                         .collect()
                 });
-            for (local_id, cwd, req) in pending {
+            for (chat_key, cwd, req) in pending {
                 let allowed = req.can_auto_approve(mode, Some(&cwd));
                 if allowed && let Some(opt_id) = req.auto_approve_option() {
-                    self.respond_agent_permission(local_id, req.request_id, opt_id, cx);
+                    self.respond_agent_permission(
+                        &Asking::Open(chat_key),
+                        req.request_id,
+                        opt_id,
+                        cx,
+                    );
                 }
             }
         }
@@ -60,27 +61,20 @@ impl Chat {
     /// An approval mode picked in a chat's dropdown; a Claude chat in plan mode also leaves it.
     pub(crate) fn choose_agent_approval_mode(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         mode: ApprovalMode,
         leave_plan: bool,
         cx: &mut ChatContext<'_>,
     ) {
         self.set_agent_approval_mode(mode, cx);
         if leave_plan {
-            self.set_claude_plan_mode(local_id, false, cx);
+            Chat::set_claude_plan_mode(chat_key, false, cx);
         }
     }
 
-    /// Turns plan mode of the Claude chat `local_id` on or off.
-    pub(crate) fn set_claude_plan_mode(
-        &mut self,
-        local_id: LocalSessionId,
-        plan: bool,
-        cx: &mut ChatContext<'_>,
-    ) {
-        let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, &mut cx.chats());
-        self.finish_agent_request(result, cx);
+    /// Turns plan mode of the Claude chat `chat_key` on or off.
+    pub(crate) fn set_claude_plan_mode(chat_key: ChatKey, plan: bool, cx: &mut ChatContext<'_>) {
+        cx.act_or_say(chat_key, ChatAction::PlanMode { plan });
     }
 
     /// Enables or disables outbound network for Codex workspace-write sandboxes.
@@ -170,32 +164,36 @@ impl Chat {
     /// reconnects the CLI under the new profile. Remote resume is dropped because session
     /// IDs are account-scoped.
     pub(crate) fn switch_session_account(
-        &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         profile_id: &str,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, &mut cx.chats()) {
-            Ok(AccountSwitchOutcome::Switched { label, .. }) => {
-                self.set_info(tr!(
+        let profile_id = profile_id.to_owned();
+        let action = ChatAction::SwitchAccount { profile_id };
+        cx.act(chat_key, action, move |this, answer, cx| {
+            match answer {
+                Ok(Answer::Account {
+                    label,
+                    switched: true,
+                }) => this.set_info(tr!(
                     "agents.profiles.switched_this_chat_to_conversation",
                     label
-                ));
+                )),
+                Ok(Answer::Account { label, .. }) => {
+                    let provider = this
+                        .agent_session(chat_key, cx)
+                        .map_or("agent", |session| session.provider.display_name());
+                    this.set_info(tr!(
+                        "agents.profiles.active_account_set_to",
+                        provider,
+                        label
+                    ));
+                }
+                Ok(_) => return,
+                Err(error) => this.set_error(error.text()),
             }
-            Ok(AccountSwitchOutcome::Unchanged { label }) => {
-                let provider = self
-                    .agent_session(local_id, cx)
-                    .map_or("agent", |session| session.provider.display_name());
-                self.set_info(tr!(
-                    "agents.profiles.active_account_set_to",
-                    provider,
-                    label
-                ));
-            }
-            Err(err) => self.set_error(err.text()),
-        }
-        cx.notify();
+            cx.notify();
+        });
     }
 
     /// Turns the stored API key on or off for an account profile and saves `agents.json`.
@@ -227,33 +225,19 @@ impl Chat {
         cx.notify();
     }
 
-    /// Runs the chat `local_id` on the stored API key or on its account's sign-in. Picking the
+    /// Runs the chat `chat_key` on the stored API key or on its account's sign-in. Picking the
     /// key while it is not known to be stored reads the store off the UI thread first.
     pub(crate) fn choose_chat_api_key(
-        &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         use_api_key: bool,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        if !use_api_key || chats::key_stored(cx) == Some(true) {
-            let result =
-                AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, &mut cx.chats());
-            self.report_chat_api_key(use_api_key, result, cx);
-            return;
-        }
-        // The store is read off the UI thread; the answer arrives after this update ended.
-        let this = cx.handle();
-        AgentRegistry::choose_chat_api_key(
-            &cwd,
-            local_id,
-            use_api_key,
-            &mut cx.chats(),
-            move |result, cx| {
-                with_app(cx, |cx| {
-                    let _ =
-                        this.update(cx, |ws, cx| ws.report_chat_api_key(use_api_key, result, cx));
-                });
+        let use_key = use_api_key;
+        cx.act(
+            chat_key,
+            ChatAction::UseApiKey { use_key },
+            move |this, answer, cx| {
+                this.report_chat_api_key(use_api_key, answer, cx);
             },
         );
     }
@@ -261,16 +245,16 @@ impl Chat {
     fn report_chat_api_key(
         &mut self,
         use_api_key: bool,
-        result: Result<bool, ChatError>,
+        result: Answered,
         cx: &mut ChatContext<'_>,
     ) {
         match result {
-            Ok(true) => self.set_info(if use_api_key {
+            Ok(Answer::Changed(true)) => self.set_info(if use_api_key {
                 tr!("agents.profiles.this_chat_now_uses_the_stored")
             } else {
                 tr!("agents.profiles.this_chat_now_uses_the_accounts")
             }),
-            Ok(false) => return,
+            Ok(_) => return,
             Err(err) => self.set_error(err.text()),
         }
         cx.notify();
@@ -383,7 +367,7 @@ impl Chat {
                 .as_deref()
                 .is_some_and(|chat_id| {
                     self.agent_runtime(cx)
-                        .and_then(|rt| rt.session_by_chat_id(chat_id))
+                        .and_then(|rt| rt.chat_by_id(chat_id))
                         .is_some_and(|session| {
                             !self
                                 .agent_state(cx)

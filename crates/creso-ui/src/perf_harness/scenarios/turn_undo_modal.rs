@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use creso_chats_client::copy::ChatKey;
 use creso_history::{HistoryStore, TurnRef};
 use creso_kit::TestAppContext;
 
@@ -118,7 +119,8 @@ fn open_turn_undo_preview(
 
     harness.update_workspace(cx, |ws, window, cx| {
         let focus = cx.focus_handle();
-        let modal = TurnUndoModal::preview(1, plan, Arc::clone(&store), focus.clone());
+        let modal =
+            TurnUndoModal::preview(ChatKey::PREVIEW, plan, Arc::clone(&store), focus.clone());
         ws.present_modal(
             ActiveModal::TurnUndo(Box::new(modal)),
             Some(focus),

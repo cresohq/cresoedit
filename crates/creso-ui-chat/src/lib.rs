@@ -2,9 +2,9 @@
 //! workspace-scoped chat persistence & archive, searchable model picker, voice dictation,
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 //!
-//! Domain state (`AgentHub`, `WorkspaceChatStore`, live `AgentSessionState`s, and CLI cache)
-//! lives in the global [`creso_chats::agent_registry::AgentRegistry`] and
-//! [`creso_chats::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
+//! The chats themselves belong to the chat logic: the views read the copy of it
+//! ([`creso_ui_agents::chats`]) and send commands. [`AgentPanelState`] holds only what belongs to
+//! this window.
 
 #![cfg_attr(
     test,
@@ -77,21 +77,21 @@ mod text_handoff;
 mod view;
 pub mod whisper_recognizer;
 
-use creso_ui_agents::editor::{self, AppChats as _};
+use creso_chats_client::copy::ChatKey;
+use creso_ui_agents::chats;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId,
-};
+use creso_agents::{ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, ProviderId};
 use creso_kit::component::input::{InputState, TextareaState};
 use creso_kit::component::speech::SpeechState;
 use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
-use creso_chats::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
+use creso_chats_client::copy::ProjectCopy;
+use creso_core::canonicalize_project_path;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub use account_login::AccountCodeForm;
@@ -99,6 +99,8 @@ pub use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings};
 pub use cli_toast::CliUpdateLater;
 pub use context::{ChatContext, ChatHandle, ChatRenderContext};
 pub use conversation::ChatDiffOpenMode;
+pub(crate) use creso_chats_client::clis::CliTaskProgress;
+pub(crate) use creso_chats_client::copy::ChatCopy;
 pub use host::{Chat, ChatHost, ChatSettingsPage, TargetDiff};
 use input::CapturedEditorCopy;
 pub use provider_icon::provider_icon;
@@ -106,7 +108,6 @@ pub(crate) use schedule::ScheduleTimePicker;
 pub use settings_view::{
     ProviderSettings, agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
 };
-pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub use surface::{
     AgentPanelLayout, AgentPanelView, AgentStatusBadge, ChatServices, ChatWindowState,
 };
@@ -119,7 +120,7 @@ use state::SpeechCancelMode;
 pub struct AgentPanelState {
     config: config::AgentPanelConfig,
     pub profiles: AgentProfilesConfig,
-    /// Canonical workspace path currently attached in [`AgentRegistry`] for this window.
+    /// Canonical workspace path whose chats this window shows.
     pub(crate) attached_cwd: Option<PathBuf>,
     /// Stable chat ID (`StoredChat::id`) currently selected in this window's Agent Dock / Fullscreen.
     pub active_chat_id: Option<String>,
@@ -138,11 +139,11 @@ pub struct AgentPanelState {
     pub show_archive_drawer: bool,
     pub(crate) archive_filter: Option<ProviderId>,
     /// Session targeted by the latest agent-tab context menu (Rename / Archive).
-    pub(crate) context_menu_session: Option<LocalSessionId>,
+    pub(crate) context_menu_session: Option<ChatKey>,
     /// Chats selected with Shift/Cmd-click in the fullscreen rail's active list.
     pub(crate) rail_selection: rail_selection::RailSelection,
     pub prompt_input: Entity<TextareaState>,
-    expanded_skill_draft: Option<(LocalSessionId, SharedString)>,
+    expanded_skill_draft: Option<(ChatKey, SharedString)>,
     pub(crate) skill_command_error: Option<String>,
     skill_picker: skills::SkillPicker,
     pub speech_state: Entity<SpeechState>,
@@ -151,7 +152,7 @@ pub struct AgentPanelState {
     /// How the next [`SpeechEvent::Cancelled`](creso_kit::component::speech::SpeechEvent::Cancelled) should be reported.
     speech_cancel_mode: SpeechCancelMode,
     /// After Local Whisper finishes transcribing, send this session's prompt.
-    speech_send_after_final: Option<LocalSessionId>,
+    speech_send_after_final: Option<ChatKey>,
     pub(crate) new_profile_inputs: BTreeMap<ProviderId, Entity<InputState>>,
 }
 
@@ -262,84 +263,71 @@ impl Chat {
     ) -> R {
         self.panel().update(cx, |panel, cx| {
             let result = update(&mut panel.state);
+            panel.read_shown_chat(cx);
             cx.notify();
             result
         })
     }
 
-    /// Attaches this window's active workspace to the global [`AgentRegistry`].
-    pub fn init_agents_background(&mut self, window: &Window, cx: &mut ChatContext<'_>) {
-        self.sync_workspace_chat_store(window, cx);
+    /// Shows the chats of this window's project.
+    pub fn init_agents_background(&mut self, cx: &mut ChatContext<'_>) {
+        self.sync_workspace_chat_store(cx);
     }
 
-    /// Detaches this window from its current workspace in [`AgentRegistry`] without tearing down
-    /// pinned remote workspaces or other windows' active turns.
-    pub fn detach_workspace_agents(&self, cx: &mut App) {
-        if let Some(cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
-            editor::detach_window(&cwd, self.window_id(), cx);
+    /// Leaves the project of this window. Its chats go on where another window shows them, a turn
+    /// runs, or the phone keeps them.
+    pub fn detach_workspace_agents(&self, cx: &mut ChatContext<'_>) {
+        self.hold_edited_prompts(false, cx);
+        if let Some(project) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
+            chats::close_project(project, self.window_id(), cx);
         }
     }
 
-    /// Canonical path currently bound to the global [`AgentRegistry`] for this window.
+    /// The project this window shows the chats of, as the chat logic names it.
     pub fn bound_agent_cwd(&self, cx: &App) -> PathBuf {
         self.agent_state(cx)
             .attached_cwd
             .clone()
-            .unwrap_or_else(|| normalize_workspace_path(&self.active_agent_cwd()))
+            .unwrap_or_else(|| canonicalize_project_path(&self.active_agent_cwd()))
     }
 
-    /// Read-only handle to this window's workspace runtime inside [`AgentRegistry`].
-    pub fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
-        let cwd = self.bound_agent_cwd(cx);
-        cx.chat_state::<AgentRegistry>()?.workspace(&cwd)
+    /// What is known about the chats of this window's project.
+    pub fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a ProjectCopy> {
+        chats::project(&self.bound_agent_cwd(cx), cx)
     }
 
-    /// All non-ephemeral sessions for enabled providers in this window's workspace.
-    pub(crate) fn visible_agent_sessions<'a>(&self, cx: &'a App) -> Vec<&'a AgentSessionState> {
-        let Some(rt) = self.agent_runtime(cx) else {
-            return Vec::new();
-        };
-        rt.sessions
-            .iter()
-            .filter(|s| {
-                !s.ephemeral
-                    && self
-                        .agent_state(cx)
-                        .profiles
-                        .is_provider_enabled(s.provider)
-            })
-            .collect()
+    /// The chats of the enabled providers in this window's project.
+    pub(crate) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a ChatCopy> {
+        let profiles = &self.agent_state(cx).profiles;
+        let project = self.agent_runtime(cx);
+        project.map_or_default(|project| project.visible_chats(profiles).collect())
     }
 
-    /// Looks up a single session state in this window's workspace by `local_id`.
-    pub fn agent_session<'a>(
-        &self,
-        local_id: LocalSessionId,
-        cx: &'a App,
-    ) -> Option<&'a AgentSessionState> {
-        self.agent_runtime(cx)?.session(local_id)
+    /// Looks up a single session state in this window's workspace by `chat_key`.
+    pub fn agent_session<'a>(&self, chat_key: ChatKey, cx: &'a App) -> Option<&'a ChatCopy> {
+        self.agent_runtime(cx)?.chat(chat_key)
     }
 
-    /// Returns the currently selected session's live `LocalSessionId`, if any.
-    pub fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+    /// Returns the currently selected session's live `ChatKey`, if any.
+    pub fn active_agent_session_id(&self, cx: &App) -> Option<ChatKey> {
         let chat_id = self.agent_state(cx).active_chat_id.as_deref()?;
         self.agent_runtime(cx)?
-            .session_by_chat_id(chat_id)
+            .chat_by_id(chat_id)
             .filter(|s| {
                 self.agent_state(cx)
                     .profiles
                     .is_provider_enabled(s.provider)
             })
-            .map(|s| s.local_id)
+            .map(|s| s.chat_key)
     }
 
-    /// Combines the global [`AgentSessionState`] with this window's [`SessionViewUi`].
+    /// Combines the global [`ChatCopy`] with this window's [`SessionViewUi`].
     pub(crate) fn agent_session_ref<'a>(
         &'a self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         cx: &'a App,
     ) -> Option<AgentSessionRef<'a>> {
-        let state = self.agent_session(local_id, cx)?;
+        let state = self.agent_session(chat_key, cx)?;
         let ui = self.agent_state(cx).ui_by_chat.get(&state.chat_id)?;
         Some(AgentSessionRef { state, ui })
     }
@@ -347,11 +335,11 @@ impl Chat {
     /// Updates window-local UI for a live chat.
     pub(crate) fn update_agent_ui<R>(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         cx: &mut App,
         update: impl FnOnce(&mut SessionViewUi) -> R,
     ) -> Option<R> {
-        let chat_id = self.agent_session_or_preview(local_id, cx)?.chat_id.clone();
+        let chat_id = self.agent_session_or_preview(chat_key, cx)?.chat_id.clone();
         Some(self.update_agent_state(cx, |agents| update(agents.ui_for_chat_mut(&chat_id))))
     }
 
@@ -359,11 +347,11 @@ impl Chat {
     /// that read a message or change how it is shown.
     pub(crate) fn agent_session_or_preview<'a>(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         cx: &'a App,
-    ) -> Option<&'a AgentSessionState> {
-        self.agent_session(local_id, cx)
-            .or_else(|| self.panel().read(cx).preview_session(local_id))
+    ) -> Option<&'a ChatCopy> {
+        self.agent_session(chat_key, cx)
+            .or_else(|| self.panel().read(cx).preview_session(chat_key))
     }
 
     pub(crate) fn ensure_agent_ui_entries(&self, cx: &mut App) {
@@ -371,23 +359,20 @@ impl Chat {
             .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
     }
 
-    /// Syncs `active_chat_id` after async store hydration finishes.
-    pub fn reconcile_active_chat_selection(
-        &self,
-        visible_chat_ids: &[String],
-        window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) {
-        self.update_agent_state(cx, |agents| {
-            agents.reconcile_chats(
-                &visible_chat_ids
-                    .iter()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>(),
-            );
-        });
+    /// The saved chats of this window's project are here: shows one of them. A chat search started
+    /// meanwhile saw none of them.
+    pub fn show_loaded_chats(&self, window: &mut Window, cx: &mut ChatContext<'_>) {
         if self.config().agent_dock_visible || self.is_chat_fullscreen() {
             self.focus_agent_prompt_if_visible(window, cx);
+        }
+        AgentPanelView::refresh_chat_search(self.panel(), cx);
+        self.hold_edited_prompts(true, cx);
+    }
+
+    /// Scrolls the chat to its end.
+    pub fn show_end(&self, chat: ChatKey, cx: &App) {
+        if let Some(chat) = self.agent_session_ref(chat, cx) {
+            chat.ui.pin_timeline_to_bottom();
         }
     }
 }

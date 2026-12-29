@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::copy::ChatKey;
 use creso_history::{HistoryStore, RevertConflict, RevertPlan};
 
 static NEXT_MODAL_ID: AtomicU64 = AtomicU64::new(1);
@@ -18,7 +18,7 @@ fn next_modal_id() -> u64 {
 enum TurnUndoKind {
     /// Preview of a turn revert that has at least one conflict (and possibly clean files to apply).
     Preview {
-        local_id: LocalSessionId,
+        chat: ChatKey,
         /// `None` only while `apply_revert` is actively running.
         plan: Option<RevertPlan>,
         /// Snapshot of planned restore paths kept visible while `apply_revert` runs.
@@ -44,18 +44,14 @@ pub(super) struct TurnUndoState {
 }
 
 impl TurnUndoState {
-    pub(super) fn preview(
-        local_id: LocalSessionId,
-        plan: RevertPlan,
-        store: Arc<HistoryStore>,
-    ) -> Self {
+    pub(super) fn preview(chat: ChatKey, plan: RevertPlan, store: Arc<HistoryStore>) -> Self {
         let restore_paths = plan.file_paths().collect();
         let conflicts = plan.conflicts().to_vec();
         let shared_changes = plan.shared_changes();
         Self {
             id: next_modal_id(),
             kind: TurnUndoKind::Preview {
-                local_id,
+                chat,
                 plan: Some(plan),
                 restore_paths,
                 conflicts,
@@ -185,15 +181,15 @@ impl TurnUndoState {
 
     pub(super) fn take_apply_payload(
         &mut self,
-    ) -> Option<(LocalSessionId, RevertPlan, Arc<HistoryStore>)> {
+    ) -> Option<(ChatKey, RevertPlan, Arc<HistoryStore>)> {
         if self.is_loading_history() {
             return None;
         }
-        let TurnUndoKind::Preview { local_id, plan, .. } = &mut self.kind else {
+        let TurnUndoKind::Preview { chat, plan, .. } = &mut self.kind else {
             return None;
         };
         let plan = plan.take()?;
-        Some((*local_id, plan, Arc::clone(&self.store)))
+        Some((*chat, plan, Arc::clone(&self.store)))
     }
 
     pub(super) fn title(&self) -> String {

@@ -1,4 +1,5 @@
 use crate::AgentPanelView;
+use crate::event_ui::Asking;
 use creso_agents::{ApprovalMode, PermissionOptionKind, PermissionRequest};
 use creso_kit::component::{
     ActiveTheme, Sizable,
@@ -12,7 +13,7 @@ impl AgentPanelView {
     /// The agent's question with its options; `mode_buttons` adds the approval mode shortcuts.
     pub(crate) fn render_permission_bar(
         &self,
-        local_id: u64,
+        chat: &Asking,
         perm: &PermissionRequest,
         mode_buttons: bool,
         cx: &Context<'_, Self>,
@@ -25,6 +26,7 @@ impl AgentPanelView {
         for (idx, opt) in perm.options.iter().enumerate() {
             let req_id = perm.request_id.clone();
             let opt_id = opt.option_id.clone();
+            let asking = chat.clone();
             let (bg, text_col) = match opt.kind {
                 PermissionOptionKind::AllowOnce | PermissionOptionKind::AllowAlways => {
                     (theme.primary, theme.primary_foreground)
@@ -35,7 +37,7 @@ impl AgentPanelView {
             };
             buttons = buttons.child(
                 div()
-                    .id(("perm-btn", (local_id << 8) ^ (idx as u64)))
+                    .id(("perm-btn", (chat.number() << 8) ^ (idx as u64)))
                     .px_2()
                     .py_1()
                     .rounded_sm()
@@ -44,7 +46,7 @@ impl AgentPanelView {
                     .text_color(text_col)
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.respond_agent_permission(local_id, req_id.clone(), opt_id.clone(), cx);
+                        this.respond_agent_permission(&asking, req_id.clone(), opt_id.clone(), cx);
                     }))
                     .child(opt.label.clone()),
             );
@@ -53,7 +55,7 @@ impl AgentPanelView {
         if mode_buttons {
             buttons = buttons
                 .child(
-                    Button::new(("perm-enable-smart-auto-btn", local_id))
+                    Button::new(("perm-enable-smart-auto-btn", chat.number()))
                         .xsmall()
                         .ghost()
                         .label(tr!("agents.permission.auto"))
@@ -63,7 +65,7 @@ impl AgentPanelView {
                         })),
                 )
                 .child(
-                    Button::new(("perm-enable-auto-btn", local_id))
+                    Button::new(("perm-enable-auto-btn", chat.number()))
                         .xsmall()
                         .ghost()
                         .label(tr!("agents.permission.full_auto"))

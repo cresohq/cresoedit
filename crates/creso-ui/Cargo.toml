@@ -71,6 +71,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 [dev-dependencies]
 # The version accesskit_unix, _macos and _windows of creso-kit-engine use.
 accesskit_consumer = "0.39.3"
+creso-ui-agents = { workspace = true, features = ["test-support"] }
 creso-ui-chat = { workspace = true, features = ["test-support"] }
 creso-ui-extensions = { workspace = true, features = ["test-support"] }
 creso-ui-shared = { workspace = true, features = ["test-support"] }

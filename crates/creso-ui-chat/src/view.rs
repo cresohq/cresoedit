@@ -1,12 +1,14 @@
 //! Fullscreen AI Workspace rendering, window-local session UI state, and plan preview chrome.
 
 use crate::{AgentPanelView, surface::AgentPanelEvent};
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::copy::ChatKey;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
-use creso_agents::{AgentPlan, LocalSessionId, PlanTodo};
+use creso_agents::{AgentPlan, PlanTodo};
 use creso_core::DocumentId;
+use creso_git::client::TargetReview;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
@@ -19,11 +21,13 @@ use super::{
     conversation::{ChatFileStatsCache, Timeline},
     input::QueuedPromptEdit,
     rewind::RewindEdit,
-    state::AgentSessionState,
 };
+use crate::event_ui::Asking;
 use crate::read_aloud::Reading;
 use crate::{Chat, ChatContext, ChatSettingsPage};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::copy::ChatCopy;
+use creso_chats_client::protocol::Command;
+use creso_ui_agents::chats;
 use creso_ui_shared::window_chrome::{
     has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
 };
@@ -46,6 +50,8 @@ pub struct SessionViewUi {
     pub(crate) changed_files_expanded: bool,
     pub(crate) changed_files_stats: ChatFileStatsCache,
     pub(super) timeline: Timeline,
+    /// The changes the chat's target made, until they are applied or discarded.
+    pub(super) target_review: Option<Arc<TargetReview>>,
 }
 
 impl std::fmt::Debug for SessionViewUi {
@@ -75,7 +81,14 @@ impl SessionViewUi {
             changed_files_expanded: false,
             changed_files_stats: ChatFileStatsCache::default(),
             timeline: Timeline::new(),
+            target_review: None,
         }
+    }
+
+    /// Drops `review` after it was applied or discarded, unless a newer one took its place.
+    pub(super) fn finish_target_review(&mut self, review: &Arc<TargetReview>) {
+        let shown = &mut self.target_review;
+        shown.take_if(|shown| Arc::ptr_eq(shown, review));
     }
 
     /// Returns to the latest message and resumes following new content.
@@ -84,10 +97,10 @@ impl SessionViewUi {
     }
 }
 
-/// Borrowed view combining a global [`AgentSessionState`] with this window's [`SessionViewUi`].
+/// Borrowed view combining a global [`ChatCopy`] with this window's [`SessionViewUi`].
 #[derive(Clone, Copy)]
 pub struct AgentSessionRef<'a> {
-    pub(crate) state: &'a AgentSessionState,
+    pub(crate) state: &'a ChatCopy,
     pub(crate) ui: &'a SessionViewUi,
 }
 
@@ -260,11 +273,11 @@ impl Chat {
     /// Copies a chat message's full text to the system clipboard and flashes a checkmark.
     pub(crate) fn copy_agent_message(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         msg_id: u64,
         cx: &mut ChatContext<'_>,
     ) {
-        let Some((chat_id, text)) = self.agent_session_or_preview(local_id, cx).and_then(|s| {
+        let Some((chat_id, text)) = self.agent_session_or_preview(chat_key, cx).and_then(|s| {
             s.message_text(msg_id)
                 .map(|t| (s.chat_id.clone(), t.to_owned()))
         }) else {
@@ -307,15 +320,15 @@ impl Chat {
             self.is_chat_fullscreen(),
         );
         self.set_chat_fullscreen(false);
-        self.sync_workspace_chat_store(window, cx);
+        self.sync_workspace_chat_store(cx);
         if self.config().agent_dock_visible {
             self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-            AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
+            chats::tell(Command::ParkIdle { except: None }, cx);
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
         } else {
-            AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
+            chats::tell(Command::ParkIdle { except: None }, cx);
             self.focus_editor(window, cx);
         }
         self.save_config(cx);
@@ -326,10 +339,10 @@ impl Chat {
     pub fn toggle_agent_fullscreen(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.set_chat_fullscreen(!self.is_chat_fullscreen());
         if self.is_chat_fullscreen() {
-            self.sync_workspace_chat_store(window, cx);
+            self.sync_workspace_chat_store(cx);
             self.panel().update(cx, AgentPanelView::resume_github_stage);
         }
-        AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
+        chats::tell(Command::ParkIdle { except: None }, cx);
 
         if self.is_chat_fullscreen() {
             if self.active_agent_session_id(cx).is_some() {
@@ -385,21 +398,26 @@ impl Chat {
     /// Opens or focuses the rendered Markdown preview for an agent plan.
     pub(crate) fn open_agent_plan_preview(
         &mut self,
-        local_id: LocalSessionId,
+        chat: &Asking,
         request_id: &str,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        // A chat that is being restored shows its plan request in the archive.
-        let session = self.agent_session(local_id, cx).or_else(|| {
-            cx.chat_state::<AgentRegistry>()
-                .and_then(|reg| reg.restoring_session(local_id))
-        });
-        let Some((chat_id, plan)) = session.and_then(|s| {
-            s.find_plan(request_id)
-                .cloned()
-                .map(|p| (s.chat_id.clone(), p))
-        }) else {
+        let shown = match chat {
+            Asking::Open(key) => self.agent_session(*key, cx).and_then(|chat| {
+                let plan = chat.find_plan(request_id)?.clone();
+                Some((chat.chat_id.clone(), plan))
+            }),
+            // The archive shows the plan of a chat that is being restored.
+            Asking::Restoring(chat_id) => {
+                let project = self.agent_runtime(cx);
+                let chat = project.and_then(|project| project.restoring_chat(chat_id));
+                let plan = chat.and_then(|chat| chat.plan.clone());
+                plan.filter(|plan| plan.request_id == request_id)
+                    .map(|plan| (chat_id.clone(), plan))
+            }
+        };
+        let Some((chat_id, plan)) = shown else {
             return;
         };
 

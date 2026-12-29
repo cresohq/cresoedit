@@ -12,6 +12,7 @@
 mod markdown_rows;
 mod scroll_guard;
 
+use creso_chats_client::copy::ChatKey;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -224,12 +225,12 @@ impl AgentPanelView {
         panel: WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let message_count = session.state.messages.len() + usize::from(has_connecting_prompt);
         session.ui.timeline.sync_message_count(message_count);
         // A cached view's root fills its slot itself; the cache does not stretch it.
         let timeline = div()
-            .id(("agent-timeline-scroll", local_id))
+            .id(("agent-timeline-scroll", chat_key.number()))
             .flex()
             .flex_col()
             .size_full();
@@ -271,8 +272,8 @@ impl AgentPanelView {
                     let Some(panel) = panel.upgrade() else {
                         return div().into_any_element();
                     };
-                    Self::prepare_markdown_rows(&panel, local_id, index, &rows, cx);
-                    Self::render_timeline_row(&panel, local_id, index, cx)
+                    Self::prepare_markdown_rows(&panel, chat_key, index, &rows, cx);
+                    Self::render_timeline_row(&panel, chat_key, index, cx)
                         .unwrap_or_else(|| div().into_any_element())
                 })
                 .flex_1()
@@ -290,14 +291,14 @@ impl AgentPanelView {
     /// drawn (see [`RowMeasurement::prepare_row`]).
     fn prepare_markdown_rows(
         panel: &Entity<Self>,
-        local_id: creso_agents::LocalSessionId,
+        chat_key: ChatKey,
         index: usize,
         rows: &RowMeasurement,
         cx: &mut App,
     ) {
         let updates = {
             let this = panel.read(cx);
-            let Some(session) = this.agent_session_ref(local_id, cx) else {
+            let Some(session) = this.agent_session_ref(chat_key, cx) else {
                 return;
             };
             rows.prepare_row(index, |row| {
@@ -315,12 +316,12 @@ impl AgentPanelView {
 
     fn render_timeline_row(
         panel: &creso_kit::Entity<Self>,
-        local_id: creso_agents::LocalSessionId,
+        chat_key: ChatKey,
         index: usize,
         cx: &App,
     ) -> Option<AnyElement> {
         let this = panel.read(cx);
-        let session = this.agent_session_ref(local_id, cx)?;
+        let session = this.agent_session_ref(chat_key, cx)?;
         let (id, row) = if let Some(msg) = session.state.messages.get(index) {
             (
                 ("timeline-message", msg.id),

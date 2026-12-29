@@ -1,21 +1,18 @@
 //! Target selection and explicit review actions shared by the dock and fullscreen chat.
 use super::host::TargetDiff;
-use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
-use creso_agents::{LocalSessionId, ProviderId};
-use creso_chats::agent_registry::{
-    AgentRegistry, ChatStart,
-    targets::{Offer, ReviewError},
-};
-use creso_chats::context::ReadHost as _;
+use super::{AgentPanelView, Chat, ChatContext, ChatCopy};
+use creso_agents::ProviderId;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{ChatAction, StartChat};
 use creso_chats_client::target::TargetInfo;
-use creso_extension_api::targets::{Phase, Status};
+use creso_extension_api::targets::Phase;
 use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
     diff::DiffFile,
 };
-use creso_kit::{Div, ParentElement, Styled, Window, div};
-use creso_ui_agents::editor::AppChats as _;
+use creso_kit::{AsyncApp, Div, ParentElement, Styled, Window, div};
+use creso_ui_agents::targets::{self, Offer};
 use creso_ui_git::git_panel::live_diff_content_fingerprint;
 use std::sync::Arc;
 
@@ -61,77 +58,63 @@ pub(super) fn pick_target(
         let Some(offer) = offers.into_iter().nth(index - 1) else {
             return;
         };
-        let Ok((chat, executor)) = this.update_in(cx, |_, _, cx| {
-            let chat = AgentRegistry::reserve_chat_id(&cwd, provider, &mut cx.chats());
-            (chat, cx.chats_ref().background_executor())
+        let project = cwd.clone();
+        let Ok(prepared) = this.update_in(cx, |_, _, cx| {
+            targets::prepare(project, provider, offer, cx)
         }) else {
             return;
         };
-        let repo = cwd.clone();
-        let id = chat.clone();
-        let result = cx
-            .background_executor()
-            .spawn(async move { offer.prepare(&repo, &id, &executor) })
-            .await;
-        let _ = this.update_in(cx, |ws, window, cx| {
-            if ws.bound_agent_cwd(cx) != cwd {
-                return;
-            }
-            match result {
-                Ok((target, updates)) => {
-                    ws.start_selected_chat(
-                        provider,
-                        ChatStart {
-                            target: Some((chat.clone(), target)),
-                            ..ChatStart::default()
-                        },
-                        window,
-                        cx,
-                    );
-                    updates.watch(cwd, chat, &cx.chats_ref());
+        let prepared = prepared.await;
+        AsyncApp::update(cx, |cx| {
+            let shown = this.update_in(cx, |ws, window, cx| {
+                if ws.bound_agent_cwd(cx) != cwd {
+                    return false;
                 }
-                Err(error) => {
-                    ws.set_error(error.text());
-                    cx.notify();
+                match &prepared {
+                    Ok(chat) => {
+                        let mut start = StartChat::new(provider);
+                        start.target = Some(chat.clone());
+                        ws.start_selected_chat(start, window, cx, |_, _, _, _| {});
+                    }
+                    Err(error) => {
+                        ws.set_error(error.text());
+                        cx.notify();
+                    }
                 }
+                true
+            });
+            if let (Ok(chat), Ok(false) | Err(_)) = (&prepared, shown) {
+                targets::give_up(chat, cx);
             }
         });
     })
     .detach();
 }
 
-fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
+fn review_target(ws: &Chat, id: ChatKey, cx: &ChatContext<'_>) {
     let cwd = ws.bound_agent_cwd(cx);
     let Some(s) = ws.agent_session(id, cx) else {
         return;
     };
     let chat = s.chat_id.clone();
-    let Some(fetch) = s.fetch_target(cwd.clone()) else {
+    let Some(review) = targets::review(cwd.clone(), chat.clone(), cx) else {
         return;
     };
     cx.spawn(async move |this, cx| {
-        let result = cx
-            .background_executor()
-            .spawn(async move {
-                let review = fetch()?;
-                let (files, fingerprint) = if review.patch().is_empty() {
-                    (Vec::new(), 0)
-                } else {
-                    parse_target_diff(&review.patch()).map_err(ReviewError::Git)?
+        let result = match review.await {
+            Ok(review) => {
+                let read = async move {
+                    let (files, fingerprint) = if review.patch().is_empty() {
+                        (Vec::new(), 0)
+                    } else {
+                        parse_target_diff(&review.patch()).map_err(Some)?
+                    };
+                    Ok((review, files, fingerprint))
                 };
-                Ok((review, files, fingerprint))
-            })
-            .await;
-        if let Err(ReviewError::Status(next)) = result {
-            cx.update(|cx| {
-                if let Some(current) =
-                    AgentRegistry::find_local_id_by_chat_id(&cwd, &chat, &cx.chats_ref())
-                {
-                    AgentRegistry::target_status(&cwd, current, next, &mut cx.chats());
-                }
-            });
-            return;
-        }
+                cx.background_executor().spawn(read).await
+            }
+            Err(error) => Err(error),
+        };
         let _ = this.update(cx, |ws, cx| {
             if ws.bound_agent_cwd(cx) != cwd {
                 return;
@@ -141,9 +124,13 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
                     let review = Arc::new(review);
                     let empty = review.patch().is_empty();
                     let shown = (!empty).then(|| review.clone());
-                    if !AgentRegistry::set_target_review(&cwd, id, shown, &mut cx.chats()) {
+                    if ws
+                        .agent_session(id, cx)
+                        .is_none_or(|chat| chat.target.is_none())
+                    {
                         return;
                     }
+                    ws.update_agent_ui(id, cx, |ui| ui.target_review = shown);
                     if empty {
                         ws.set_info(tr!("agents.targets.no_target_changes"));
                     } else {
@@ -159,8 +146,8 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
                         );
                     }
                 }
-                Err(ReviewError::Git(err)) => ws.set_error(err),
-                Err(ReviewError::Status(_)) => return,
+                Err(Some(error)) => ws.set_error(error),
+                Err(None) => return,
             }
             cx.notify();
         });
@@ -168,13 +155,14 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
     .detach();
 }
 
-fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &ChatContext<'_>) {
+fn finish_target_review(ws: &Chat, id: ChatKey, action: Action, cx: &ChatContext<'_>) {
     let cwd = ws.bound_agent_cwd(cx);
     let Some(s) = ws.agent_session(id, cx) else {
         return;
     };
     let branch = format!("target/{}", s.chat_id);
-    let Some(review) = s.target_review.clone() else {
+    let ui = ws.agent_state(cx).ui_by_chat.get(&s.chat_id);
+    let Some(review) = ui.and_then(|ui| ui.target_review.clone()) else {
         return;
     };
     cx.spawn(async move |this, cx| {
@@ -201,7 +189,7 @@ fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &Chat
             }
             match result {
                 Ok(message) => {
-                    AgentRegistry::finish_target_review(&cwd, id, &review, &mut cx.chats());
+                    ws.update_agent_ui(id, cx, |ui| ui.finish_target_review(&review));
                     ws.set_info(message);
                 }
                 Err(err) => ws.set_error(err.to_string()),
@@ -220,8 +208,8 @@ enum Action {
 }
 
 impl AgentPanelView {
-    pub(super) fn target_bar(&self, s: &AgentSessionState, t: &TargetInfo) -> Div {
-        let id = s.local_id;
+    pub(super) fn target_bar(&self, s: &ChatCopy, t: &TargetInfo) -> Div {
+        let id = s.chat_key;
         let mut row = div()
             .flex()
             .flex_wrap()
@@ -229,7 +217,7 @@ impl AgentPanelView {
             .items_center()
             .text_xs()
             .child(format!("{} · {:?} {}", t.binding.name, t.state, t.message));
-        if s.target_folder().is_some_and(|folder| folder.is_ok()) {
+        if t.location().is_ok() {
             row = row.child(
                 Button::new("review-target")
                     .xsmall()
@@ -243,12 +231,8 @@ impl AgentPanelView {
                     Button::new("reconnect-target")
                         .xsmall()
                         .label(tr!("agents.targets.reconnect"))
-                        .on_click(self.workspace_listener(move |ws, _, _, cx| {
-                            AgentRegistry::ensure_session_connected(
-                                &ws.bound_agent_cwd(cx),
-                                id,
-                                &mut cx.chats(),
-                            );
+                        .on_click(self.workspace_listener(move |_, _, _, cx| {
+                            cx.act_or_say(id, ChatAction::Connect);
                         })),
                 );
             }
@@ -259,17 +243,13 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label(tr!("agents.targets.end_target"))
-                    .on_click(self.workspace_listener(move |ws, _, _, cx| {
-                        AgentRegistry::target_status(
-                            &ws.bound_agent_cwd(cx),
-                            id,
-                            Status::new(Phase::Ended, String::new()),
-                            &mut cx.chats(),
-                        );
+                    .on_click(self.workspace_listener(move |_, _, _, cx| {
+                        cx.act_or_say(id, ChatAction::EndTarget);
                     })),
             );
         }
-        if s.target_review.is_some() {
+        let ui = self.state.ui_by_chat.get(&s.chat_id);
+        if ui.is_some_and(|ui| ui.target_review.is_some()) {
             for (label, action) in [
                 (tr!("agents.targets.apply_to_working_tree"), Action::Apply),
                 (tr!("agents.targets.create_branch"), Action::Branch),

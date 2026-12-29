@@ -10,7 +10,7 @@ mod predict;
 mod project;
 mod requests;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,7 +34,7 @@ pub struct ChatsCopy {
     projects: BTreeMap<PathBuf, ProjectCopy>,
     accounts: Arc<Accounts>,
     /// The number of the last batch.
-    received: u64,
+    received: Cell<u64>,
     /// A batch is missing: everything until the next first state is ignored.
     lost: bool,
     last_key: u64,

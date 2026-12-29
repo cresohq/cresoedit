@@ -384,7 +384,13 @@ impl AgentRegistry {
         from: Option<u64>,
         cx: &mut Cx<'_>,
     ) -> Option<usize> {
-        act(project, id, ChatAction::FinishRewind { from }, cx).ok()?;
+        act(
+            project,
+            id,
+            ChatAction::FinishRewind { from, prompt: None },
+            cx,
+        )
+        .ok()?;
         let runtime = cx.global::<Registry>().workspaces.get(project)?;
         Some(runtime.session(id)?.messages.len())
     }

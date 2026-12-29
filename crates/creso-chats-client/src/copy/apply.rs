@@ -66,18 +66,46 @@ pub enum News {
 type OldKeys = HashMap<(PathBuf, String), ChatKey>;
 
 impl ChatsCopy {
+    /// Takes over a batch of answers that change nothing here, so no view has to be drawn again.
+    ///
+    /// # Errors
+    /// Returns any other batch, for [`Self::apply`].
+    pub fn apply_answers(&self, batch: Batch) -> Result<Applied, Batch> {
+        let mut requests = self.requests.borrow_mut();
+        let follows = !self.lost && batch.number == self.received.get().saturating_add(1);
+        if batch.first
+            || !follows
+            || !batch.changes.is_empty()
+            || (batch.replies.iter()).any(|reply| requests.shows(reply.request))
+        {
+            return Err(batch);
+        }
+        self.received.set(batch.number);
+        requests.say(ToLogic::Got(batch.number));
+        let mut applied = Applied::default();
+        for reply in batch.replies {
+            if requests.close(reply.request).is_some() {
+                let answer = (reply.request, reply.outcome.into_result());
+                applied.replies.push(answer);
+            }
+        }
+        Ok(applied)
+    }
+
     /// Takes over a batch. One that does not follow the last is ignored, and the logic is asked
     /// for a new first state.
     pub fn apply(&mut self, batch: Batch) -> Applied {
         let mut applied = Applied::default();
-        if !batch.first && (self.lost || batch.number != self.received.saturating_add(1)) {
-            if batch.number > self.received && !self.lost {
+        if !batch.first && (self.lost || batch.number != self.received.get().saturating_add(1)) {
+            if batch.number > self.received.get() && !self.lost {
                 self.lost = true;
-                self.requests.get_mut().say(ToLogic::Again(self.received));
+                self.requests
+                    .get_mut()
+                    .say(ToLogic::Again(self.received.get()));
             }
             return applied;
         }
-        self.received = batch.number;
+        self.received.set(batch.number);
         self.lost = false;
         self.requests.get_mut().say(ToLogic::Got(batch.number));
 

@@ -10,6 +10,8 @@ use std::path::Path;
 use crate::context::{Cx, ReadCx};
 use creso_agents::{AgentError, ChatMessageRole, ContextAttachment, LocalSessionId, RewindPlan};
 
+use creso_chats_client::protocol::RewoundPrompt;
+
 use super::{AgentRegistry, normalize_workspace_path};
 
 impl AgentRegistry {
@@ -55,23 +57,29 @@ impl AgentRegistry {
         Some(remaining)
     }
 
-    /// Sends the edited prompt of a finished rewind when `send` is true and the agent takes it.
-    /// Otherwise the prompt is kept as a system message, so its text is not lost.
+    /// Sends the edited prompt of a finished rewind if it should be sent and the agent takes it.
+    /// Otherwise it is kept as a system message if it should be, so its text is not lost.
     ///
     /// Returns `true` when the prompt was sent.
-    pub fn send_or_keep_rewind_prompt(
+    pub(crate) fn go_on_after_rewind(
         cwd: &Path,
         local_id: LocalSessionId,
-        text: &str,
-        attachments: &[ContextAttachment],
-        send: bool,
+        prompt: RewoundPrompt,
         cx: &mut Cx<'_>,
     ) -> bool {
+        let RewoundPrompt {
+            text,
+            attachments,
+            send,
+            keep,
+        } = prompt;
         let canonical = normalize_workspace_path(cwd);
-        if send && Self::dispatch_prompt_now(&canonical, local_id, text, attachments, cx) {
+        if send && Self::dispatch_prompt_now(&canonical, local_id, &text, &attachments, cx) {
             return true;
         }
-        Self::keep_unsent_rewind_prompt(&canonical, local_id, text, attachments.to_vec(), cx);
+        if keep {
+            Self::keep_unsent_rewind_prompt(&canonical, local_id, &text, attachments, cx);
+        }
         false
     }
 

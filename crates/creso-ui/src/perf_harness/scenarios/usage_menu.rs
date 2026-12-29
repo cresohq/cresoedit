@@ -3,10 +3,9 @@
 
 use creso_agents::UsageWindow;
 use creso_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::test_support;
 
 use super::super::fixture::{Harness, OpenFile};
-use crate::agent_registry::AgentRegistry;
 
 const BUTTON: &str = "agent-usage-button";
 const MENU: &str = "agent-usage-menu";
@@ -16,24 +15,20 @@ const REFRESH: &str = "agent-usage-refresh";
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
     let harness = Harness::boot("usage_menu", OpenFile::Main, cx);
-    harness.update_workspace(cx, |ws, window, cx| {
+    harness.update_workspace(cx, |ws, _, cx| {
         ws.agent_panel
             .update(cx, |panel, cx| panel.add_idle_chats_for_perf(1, cx));
-        let cwd = ws.chat().bound_agent_cwd(cx);
-        let chat = ws.chat().active_agent_session_id(cx);
-        assert!(chat.is_some(), "no chat is open");
-        AgentRegistry::with_session_mut(
-            &cwd,
-            chat.unwrap_or_default(),
-            false,
-            &mut cx.chats(),
-            |session| {
-                session.usage.quota_windows = vec![UsageWindow {
-                    label: String::from("5h Window"),
-                    used_percent: 62.0,
-                    reset_at: None,
-                }];
-            },
+        let windows = [UsageWindow {
+            label: String::from("5h Window"),
+            used_percent: 62.0,
+            reset_at: None,
+        }];
+        test_support::set_quota(&ws.chat().bound_agent_cwd(cx), &windows, cx);
+    });
+    harness.update_workspace(cx, |ws, window, cx| {
+        assert!(
+            ws.chat().active_agent_session_id(cx).is_some(),
+            "no chat is open"
         );
         ws.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
         cx.notify();

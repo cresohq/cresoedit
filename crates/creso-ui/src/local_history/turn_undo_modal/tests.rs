@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use creso_chats_client::copy::ChatKey;
 use creso_history::{HistoryLimits, HistoryStore, RevertConflict, TurnRef};
 
 use super::state::{TurnUndoState, modal_subtitle, modal_title_for_preview};
@@ -138,7 +139,7 @@ fn preview_state_exposes_clean_and_conflicted_files_and_blocks_double_apply()
     assert_eq!(plan.file_count(), 1);
     assert_eq!(plan.conflicts().len(), 1);
 
-    let mut state = TurnUndoState::preview(42, plan, Arc::clone(&store));
+    let mut state = TurnUndoState::preview(ChatKey::PREVIEW, plan, Arc::clone(&store));
     assert_eq!(state.title(), "Undo this message's changes in 1 file?");
     assert_eq!(state.subtitle(), "1 to restore · 1 skipped · Esc");
     assert_eq!(state.restore_paths(), &[PathBuf::from("clean.txt")]);

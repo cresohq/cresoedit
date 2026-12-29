@@ -1,6 +1,7 @@
 //! Queued prompt editing and automatic dispatch policy.
 
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::ChatAction;
 use std::collections::HashMap;
 
 use creso_agents::ContextAttachment;
@@ -11,54 +12,25 @@ use crate::file_picker::FileMenuView;
 use crate::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
-use crate::view::SessionViewUi;
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
-use creso_chats::host::QueueEdit;
 
 pub(crate) struct QueuedPromptEdit {
     pub(crate) id: u64,
     pub(crate) input: Entity<TextareaState>,
     pub(crate) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
-    pub(crate) resume_queue: bool,
     pub(crate) file_menu: Entity<FileMenuView>,
-}
-
-impl SessionViewUi {
-    /// Checks or closes the queue editor when it edits `prompt_id`. Returns whether it does so
-    /// for a check, and whether it had paused the queue for a discard.
-    pub fn update_queue_edit(&mut self, prompt_id: u64, action: QueueEdit) -> bool {
-        match action {
-            QueueEdit::Check { resume_queue } => {
-                if let Some(edit) = self.queue_edit.as_mut().filter(|edit| edit.id == prompt_id) {
-                    edit.resume_queue |= resume_queue;
-                    return true;
-                }
-                false
-            }
-            QueueEdit::Discard => self.discard_queue_edit(prompt_id),
-        }
-    }
-
-    /// Closes the queue editor if it edits `id`. Returns whether the editor had paused the
-    /// queue, so the caller resumes it.
-    pub(crate) fn discard_queue_edit(&mut self, id: u64) -> bool {
-        self.queue_edit
-            .take_if(|edit| edit.id == id)
-            .is_some_and(|edit| edit.resume_queue)
-    }
 }
 
 impl Chat {
     pub(crate) fn edit_queued_prompt(
         &self,
-        local_id: u64,
+        chat_key: ChatKey,
         id: u64,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let Some(item) = self.agent_session_ref(local_id, cx).and_then(|session| {
+        let Some(item) = self.agent_session_ref(chat_key, cx).and_then(|session| {
             if session.ui.queue_edit.is_some() || session.state.send_now == Some(id) {
                 return None;
             }
@@ -87,28 +59,29 @@ impl Chat {
         let panel = self.panel().downgrade();
         let workspace = cx.handle();
         let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
-        self.update_agent_ui(local_id, cx, |ui| {
+        self.update_agent_ui(chat_key, cx, |ui| {
             ui.queue_edit = Some(QueuedPromptEdit {
                 id,
                 input,
                 inline_attachments,
                 header_attachments,
-                resume_queue: false,
                 file_menu,
             });
         });
+        // It is not sent while it is edited.
+        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: Some(id) });
         cx.notify();
     }
 
     pub(crate) fn finish_queued_prompt_edit(
         &mut self,
-        local_id: u64,
+        chat_key: ChatKey,
         id: u64,
         save: bool,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let extracted = self.agent_session_ref(local_id, cx).and_then(|session| {
+        let extracted = self.agent_session_ref(chat_key, cx).and_then(|session| {
             let edit = session
                 .ui
                 .queue_edit
@@ -129,69 +102,63 @@ impl Chat {
         let Some(maybe_save) = extracted else {
             return;
         };
-        let cwd = self.bound_agent_cwd(cx);
         if let Some((text, attachments)) = maybe_save {
-            let chats = &mut cx.chats();
-            let saved =
-                AgentRegistry::edit_queued_prompt(&cwd, local_id, id, &text, attachments, chats);
-            if !saved {
+            if text.is_empty() && attachments.is_empty() {
                 self.set_error(tr!("agents.queue.add_a_message_or_keep_a"));
                 cx.notify();
                 return;
             }
+            let action = ChatAction::EditQueued {
+                id,
+                text,
+                attachments,
+            };
+            cx.act_or_say(chat_key, action);
         }
-        let resume = self
-            .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))
-            .unwrap_or(false);
-        if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, &mut cx.chats());
-        }
+        // The queue goes on if it waited for this edit.
+        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: None });
+        self.update_agent_ui(chat_key, cx, |ui| ui.queue_edit = None);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 
     pub(crate) fn remove_queued_prompt(
         &self,
-        local_id: u64,
+        chat_key: ChatKey,
         id: u64,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::remove_queued_prompt(&cwd, local_id, id, &mut cx.chats());
-        let resume = self
-            .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))
-            .unwrap_or(false);
-        if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, &mut cx.chats());
-        }
+        cx.act_or_say(chat_key, ChatAction::RemoveQueued { id });
+        self.update_agent_ui(chat_key, cx, |ui| {
+            ui.queue_edit.take_if(|edit| edit.id == id);
+        });
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 
     pub(crate) fn clear_queued_prompts(
         &self,
-        local_id: u64,
+        chat_key: ChatKey,
         connecting_prompt_id: Option<u64>,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::clear_queue(&cwd, local_id, connecting_prompt_id, &mut cx.chats());
-        self.update_agent_ui(local_id, cx, |ui| {
-            ui.queue_edit = None;
-        });
+        let keep = connecting_prompt_id;
+        cx.act_or_say(chat_key, ChatAction::ClearQueue { keep });
+        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: None });
+        self.update_agent_ui(chat_key, cx, |ui| ui.queue_edit = None);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 
     pub(crate) fn send_queued_prompt_now(
-        &mut self,
-        local_id: u64,
+        &self,
+        chat_key: ChatKey,
         id: u64,
         cx: &mut ChatContext<'_>,
     ) {
-        if self.agent_session_ref(local_id, cx).is_some_and(|session| {
+        if self.agent_session_ref(chat_key, cx).is_some_and(|session| {
             session
                 .ui
                 .queue_edit
@@ -200,42 +167,38 @@ impl Chat {
         }) {
             return;
         }
-        let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) =
-            AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, &mut cx.chats())
-        {
-            self.report_error(&err);
-        }
-        cx.notify();
+        let action = ChatAction::SendQueued {
+            id,
+            reject_plan: true,
+        };
+        cx.act_or_say(chat_key, action);
     }
 
     /// Sends a queued prompt into the running turn without stopping it.
-    pub(crate) fn steer_queued_prompt(&mut self, local_id: u64, id: u64, cx: &mut ChatContext<'_>) {
+    pub(crate) fn steer_queued_prompt(&self, chat_key: ChatKey, id: u64, cx: &mut ChatContext<'_>) {
         if self
-            .agent_session_ref(local_id, cx)
+            .agent_session_ref(chat_key, cx)
             .is_some_and(|session| session.ui.queue_edit.is_some())
         {
             return;
         }
-        let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, &mut cx.chats()) {
-            self.report_error(&err);
-        }
-        cx.notify();
+        cx.act_or_say(chat_key, ChatAction::Steer { id });
     }
 
-    /// Steers the prompt just queued from the composer; it stays queued when the agent cannot
-    /// take it now.
-    pub(crate) fn steer_last_queued_prompt(&mut self, local_id: u64, cx: &mut ChatContext<'_>) {
-        let last = self
-            .agent_session_ref(local_id, cx)
-            .and_then(|session| session.state.prompt_queue.iter().last().map(|item| item.id));
-        let cwd = self.bound_agent_cwd(cx);
-        if let Some(id) = last
-            && let Err(err) =
-                AgentRegistry::steer_queued_prompt(&cwd, local_id, id, &mut cx.chats())
-        {
-            self.report_error(&err);
+    /// Holds the queued prompts edited in this window back, or no more. The window holds nothing
+    /// back while it shows another project.
+    pub(crate) fn hold_edited_prompts(&self, hold: bool, cx: &mut ChatContext<'_>) {
+        let ui = &self.agent_state(cx).ui_by_chat;
+        let edited = |chat_id: &str| Some(ui.get(chat_id)?.queue_edit.as_ref()?.id);
+        let edits: Vec<_> = self.agent_runtime(cx).map_or_default(|project| {
+            let chats = project.chats.iter();
+            chats
+                .filter_map(|chat| Some((chat.chat_key, edited(&chat.chat_id)?)))
+                .collect()
+        });
+        for (chat, id) in edits {
+            let id = hold.then_some(id);
+            cx.act_or_say(chat, ChatAction::HoldQueued { id });
         }
     }
 }

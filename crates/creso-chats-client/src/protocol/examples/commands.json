@@ -312,6 +312,16 @@
       }
     }
   ],
+  "transcripts": [
+    {
+      "transcripts": {
+        "chats": [
+          "claude-1700000000-1"
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
   "unwatch_turn": [
     {
       "unwatch_turn": {

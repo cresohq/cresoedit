@@ -27,7 +27,7 @@ impl AgentPanelView {
         cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let expanded = session.ui.expanded_tools.contains(&msg_id);
         let grouped = calls.len() > 2;
         let mut group = div()
@@ -61,7 +61,7 @@ impl AgentPanelView {
                     .aria_expanded(expanded)
                     .accessibility_label(format!("{label}, {summary}"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.update_agent_ui(local_id, cx, |ui| {
+                        this.update_agent_ui(chat_key, cx, |ui| {
                             ui.timeline.hold_position();
                             if !ui.expanded_tools.remove(&msg_id) {
                                 ui.expanded_tools.insert(msg_id);
@@ -117,7 +117,7 @@ impl AgentPanelView {
         cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let key = (msg_id, index);
         let title = tool_call_preview(&describe_tool_call(call, &session.state.mcp.server_labels));
         let description = tool_call_detail(call);
@@ -172,7 +172,7 @@ impl AgentPanelView {
                 .aria_expanded(expanded)
                 .accessibility_label(format!("{title}, {status}"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.update_agent_ui(local_id, cx, |ui| {
+                    this.update_agent_ui(chat_key, cx, |ui| {
                         ui.timeline.hold_position();
                         if !ui.expanded_tool_calls.remove(&key) {
                             ui.expanded_tool_calls.insert(key);

@@ -1,88 +1,43 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
-use creso_chats::agent_registry::runtime::StoreLoadState;
 use creso_kit::{App, Context, Window};
-use creso_ui_agents::editor::AgentHost;
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::test_support::{self, TakenChats};
 
 use super::ChatSearchTarget;
 use crate::archive_preview::open_chat_search_hit;
-use crate::{AgentPanelView, AgentSessionState, Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
+use crate::{AgentPanelView, Chat, ChatContext};
 
 impl AgentPanelView {
     /// Takes this project's chats out and marks its store as still loading, as right after
     /// switching to a project whose chats are not read yet. Returns the chats taken out.
-    pub fn start_loading_chats_for_perf(
-        &self,
-        cx: &mut Context<'_, Self>,
-    ) -> Vec<AgentSessionState> {
-        let Some(cwd) = self.state.attached_cwd.clone() else {
-            return Vec::new();
-        };
-        cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
-            let runtime = registry.ensure_workspace_mut(&cwd, false);
-            runtime.load_state = StoreLoadState::Loading;
-            std::mem::take(&mut runtime.sessions)
-        })
+    pub fn start_loading_chats_for_perf(&self, cx: &mut Context<'_, Self>) -> TakenChats {
+        let cwd = self.state.attached_cwd.clone();
+        cwd.map_or_default(|cwd| test_support::start_loading(&cwd, cx))
     }
 
-    /// Ends the load started by `start_loading_chats_for_perf`: puts the chats back and tells
-    /// the windows, as the registry does once a store has loaded. `false` without a host.
+    /// Ends the load started by `start_loading_chats_for_perf`: puts the chats back. `false`
+    /// without a project.
     pub fn finish_loading_chats_for_perf(
         &self,
-        sessions: Vec<AgentSessionState>,
+        chats: TakenChats,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let (Some(cwd), Some(host)) = (self.state.attached_cwd.clone(), AgentHost::get(cx)) else {
+        let Some(cwd) = self.state.attached_cwd.clone() else {
             return false;
         };
-        let (attached, visible) = cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
-            let runtime = registry.ensure_workspace_mut(&cwd, false);
-            runtime.sessions = sessions;
-            runtime.load_state = StoreLoadState::Loaded;
-            let visible = runtime
-                .visible_sessions(&self.state.profiles)
-                .map(|session| session.chat_id.clone())
-                .collect();
-            (runtime.attached_windows.clone(), visible)
-        });
-        (host.reconcile_window_selections)(&cwd, &attached, visible, cx);
+        test_support::finish_loading(&cwd, chats, cx);
         true
     }
 
     /// Moves the archived chat `chat_id` back into the chat list without starting its agent,
-    /// as a finished restore does, and tells the windows the archive changed. `false` when the
-    /// chat is not archived.
+    /// as a finished restore does. `false` when the chat is not archived.
     pub fn restore_archived_chat_for_perf(
         &self,
         chat_id: &str,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(cwd) = self.state.attached_cwd.clone() else {
-            return false;
-        };
-        let restored = cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
-            let runtime = registry.ensure_workspace_mut(&cwd, false);
-            let entry = runtime.chat_store.archived_chat(chat_id).cloned()?;
-            let stored = entry.load_for_workspace(&cwd).ok()?;
-            let local_id = 950_000 + u64::try_from(runtime.sessions.len()).unwrap_or_default();
-            let session = AgentSessionState::from_stored(local_id, stored, false);
-            if !runtime
-                .chat_store
-                .restore(&entry, session.to_stored_chat(false))
-            {
-                return None;
-            }
-            runtime.sessions.push(session);
-            registry.session_index.insert(local_id, cwd.clone());
-            Some(())
-        });
-        if restored.is_none() {
-            return false;
-        }
-        AgentRegistry::notify_archive_changed(&cwd, &mut cx.chats());
-        true
+        let cwd = self.state.attached_cwd.clone();
+        cwd.is_some_and(|cwd| test_support::restore_archived(&cwd, chat_id, cx))
     }
 
     /// The text in the chat search field.
@@ -127,7 +82,7 @@ impl AgentPanelView {
             .is_following_tail();
         let title = self
             .active_agent_session_id(cx)
-            .and_then(|id| self.runtime(cx)?.session(id))
+            .and_then(|id| self.runtime(cx)?.chat(id))
             .map(|session| session.title.clone())?;
         Some((title, following))
     }

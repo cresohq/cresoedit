@@ -21,7 +21,7 @@ fn only_shell_tasks_with_an_output_file_can_be_followed() {
         followed,
         Some(FollowedTask {
             key: FollowKey {
-                local_id: 7,
+                chat: 7,
                 task_id: "b1".to_owned(),
             },
             name: String::from("npm run dev"),

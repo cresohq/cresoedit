@@ -15,7 +15,7 @@ use creso_kit::{
 
 use crate::{AgentPanelView, AgentSessionRef};
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::ChatStart;
+use creso_chats_client::protocol::StartChat;
 
 /// The tip this window shows, and the new chat it belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,9 +89,9 @@ impl AgentPanelView {
 
 /// Starts a chat the user asked for with nothing to put into it yet, so it may show a tip.
 pub(crate) fn start_empty_chat(
-    ws: &mut Chat,
+    ws: &Chat,
     provider: ProviderId,
-    window: &mut Window,
+    window: &Window,
     cx: &mut ChatContext<'_>,
 ) {
     let previous = ws.agent_state(cx).active_chat_id.clone();
@@ -99,22 +99,24 @@ pub(crate) fn start_empty_chat(
     let replaces_unused = ws
         .active_agent_session_id(cx)
         .and_then(|id| ws.agent_session(id, cx))
-        .is_some_and(super::super::AgentSessionState::is_unused);
-    ws.start_selected_chat(provider, ChatStart::default(), window, cx);
-
-    let state = ws.agent_state(cx);
-    let Some(chat_id) = state.active_chat_id.clone() else {
-        return;
-    };
-    if previous.as_ref() == Some(&chat_id) || !state.prompt_input.read(cx).value().is_empty() {
-        return;
-    }
-    let carried = state
-        .chat_tip
-        .as_ref()
-        .filter(|tip| replaces_unused && previous.as_ref() == Some(&tip.chat_id))
-        .map(|tip| tip.prompt.clone());
-    show_chat_tip(ws, chat_id, provider, carried, cx);
+        .is_some_and(super::super::ChatCopy::is_unused);
+    ws.start_selected_chat(
+        StartChat::new(provider),
+        window,
+        cx,
+        move |ws, chat_id, _, cx| {
+            let state = ws.agent_state(cx);
+            if !state.prompt_input.read(cx).value().is_empty() {
+                return;
+            }
+            let carried = state
+                .chat_tip
+                .as_ref()
+                .filter(|tip| replaces_unused && previous.as_ref() == Some(&tip.chat_id))
+                .map(|tip| tip.prompt.clone());
+            show_chat_tip(ws, chat_id.to_owned(), provider, carried, cx);
+        },
+    );
 }
 
 /// Shows `carried`, or else today's tip, in the new chat `chat_id`.

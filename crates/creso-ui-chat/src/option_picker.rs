@@ -1,6 +1,7 @@
 //! Searchable, scrollable overlay picker for large agent config option lists (e.g. 30+ Cursor models).
 
-use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, LocalSessionId};
+use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice};
+use creso_chats_client::copy::ChatKey;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::input::{Input, InputEvent, InputState};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
@@ -8,20 +9,19 @@ use creso_kit::{
     App, AppContext, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
-use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use creso_ui_agents::chats;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 use crate::{Chat, ChatContext, ChatRenderContext};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::protocol::ChatAction;
 use creso_ui_shared::view_helpers::modal_backdrop;
 
 /// Currently open searchable option picker target.
 #[derive(Debug, Clone)]
 pub struct ActiveOptionPicker {
-    pub(crate) local_id: LocalSessionId,
+    pub(crate) chat_key: ChatKey,
     pub(crate) option_id: String,
     pub(crate) label: String,
 }
@@ -108,7 +108,7 @@ impl Chat {
         picker: &ActiveOptionPicker,
         cx: &App,
     ) -> PickerChoices {
-        let Some(session) = self.agent_session(picker.local_id, cx) else {
+        let Some(session) = self.agent_session(picker.chat_key, cx) else {
             return PickerChoices {
                 current_value: String::new(),
                 choices: Vec::new(),
@@ -160,7 +160,7 @@ impl Chat {
             .map(|c| (c.value.clone(), c.label.clone()))
             .collect();
 
-        let local_id = picker.local_id;
+        let chat_key = picker.chat_key;
         let option_id = picker.option_id.clone();
 
         let mut list = div()
@@ -191,7 +191,7 @@ impl Chat {
         for (idx, (val, label)) in filtered.into_iter().enumerate() {
             let selected = val == current_value;
             list = list.child(Self::render_option_picker_row(
-                idx, local_id, &option_id, val, label, selected, cx,
+                idx, chat_key, &option_id, val, label, selected, cx,
             ));
         }
         list
@@ -199,7 +199,7 @@ impl Chat {
 
     fn render_option_picker_row(
         idx: usize,
-        local_id: u64,
+        chat_key: ChatKey,
         option_id: &str,
         val: String,
         label: String,
@@ -232,7 +232,7 @@ impl Chat {
             })
             .hover(move |s| s.bg(hover_bg))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.set_agent_config_option(local_id, opt_id.clone(), val_select.clone(), cx);
+                Chat::set_agent_config_option(chat_key, opt_id.clone(), val_select.clone(), cx);
                 this.chat_window_mut().option_picker = None;
                 this.focus_agent_prompt_input(window, cx);
                 cx.notify();
@@ -301,13 +301,13 @@ impl Chat {
     /// Opens the searchable & scrollable option picker overlay (for large model lists).
     pub(crate) fn open_agent_option_picker(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         option_id: String,
         label: String,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let session_info = self.agent_session(local_id, cx).map(|session| {
+        let session_info = self.agent_session(chat_key, cx).map(|session| {
             let opt = session
                 .config_options
                 .iter()
@@ -323,12 +323,12 @@ impl Chat {
             )
         });
         // Only the chat's server knows its models: such a chat connects to list them.
-        let on_custom_server = self.agent_session(local_id, cx).is_some_and(|session| {
+        let on_custom_server = self.agent_session(chat_key, cx).is_some_and(|session| {
             let profiles = &self.agent_state(cx).profiles;
             let profile_id = session.profile_id.as_deref();
             profiles.profile_custom_server(profile_id).is_some()
         });
-        let local_id = match session_info {
+        let chat_key = match session_info {
             Some((provider, false, run_state, true, false)) if !on_custom_server => {
                 // Dormant chat without a live model list yet: reuse already-known models or run
                 // the lightweight provider probe once without starting a full chat subprocess.
@@ -344,10 +344,13 @@ impl Chat {
                         });
                     });
                 }
-                local_id
+                chat_key
             }
-            Some((_, false, _, _, false)) => self.ensure_agent_session_connected(local_id, cx),
-            _ => local_id,
+            Some((_, false, _, _, false)) => {
+                cx.act_or_say(chat_key, ChatAction::Connect);
+                chat_key
+            }
+            _ => chat_key,
         };
         self.chat_window()
             .option_picker_input
@@ -359,7 +362,7 @@ impl Chat {
             .focus_handle(cx);
         focus.focus(window, cx);
         self.chat_window_mut().option_picker = Some(ActiveOptionPicker {
-            local_id,
+            chat_key,
             option_id,
             label,
         });
@@ -380,7 +383,7 @@ impl Chat {
             .next()
             .map(|c| c.value.clone());
         if let Some(val) = chosen {
-            self.set_agent_config_option(picker.local_id, picker.option_id, val, cx);
+            Chat::set_agent_config_option(picker.chat_key, picker.option_id, val, cx);
         }
         self.chat_window_mut().option_picker = None;
         self.focus_agent_prompt_input(window, cx);
@@ -391,29 +394,20 @@ impl Chat {
     /// Model and thinking changes on a dormant chat are recorded without spawning its CLI and
     /// applied on connect; connected chats and other options are sent to the live CLI.
     pub(crate) fn set_agent_config_option(
-        &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         option_id: String,
         value: String,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        if !AgentRegistry::choose_option_while_dormant(
-            &cwd,
-            local_id,
-            &option_id,
-            &value,
-            &mut cx.chats(),
-        ) {
-            let live_id = AgentRegistry::ensure_session_connected(&cwd, local_id, &mut cx.chats());
-            if let Err(err) =
-                AgentRegistry::set_config_option(&cwd, live_id, option_id, value, &mut cx.chats())
-            {
-                self.report_error(&err);
+        let action = ChatAction::SetOption { option_id, value };
+        cx.act(chat_key, action, |this, answer, cx| {
+            if let Err(error) = answer {
+                this.report_error(error.text());
             }
-        }
-        self.sync_shared_agent_profiles(cx);
-        cx.notify();
+            // The choice is the preferred one for new chats now.
+            this.sync_shared_agent_profiles(cx);
+            cx.notify();
+        });
     }
 }
 

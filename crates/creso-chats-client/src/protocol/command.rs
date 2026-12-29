@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::SystemTime;
 
-use creso_agents::{ApprovalMode, AttachedImage, ContextAttachment, ProviderId};
+use creso_agents::{ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId};
 use serde::{Deserialize, Serialize};
 
 use crate::ephemeral::{EphemeralRequest, EphemeralResult};
@@ -27,6 +28,12 @@ pub enum Command {
     },
     /// Send the transcripts of exactly these chats of a project.
     ReadChats {
+        project: PathBuf,
+        chats: Vec<String>,
+    },
+    /// Read the transcripts of these chats once, for example to search them. Answer:
+    /// [`Answer::Transcripts`].
+    Transcripts {
         project: PathBuf,
         chats: Vec<String>,
     },
@@ -278,16 +285,16 @@ pub enum ChatAction {
     BeginRewind,
     /// Take the agent back. Answered when it is.
     RewindAgent(RewindTurns),
-    /// Unlock the chat. With `from`, that message and all later ones leave it.
+    /// Unlock the chat. With `from`, that message and all later ones leave it, and `prompt` goes
+    /// on from there. Answer: [`Answer::Changed`], whether `prompt` was sent.
     FinishRewind {
         from: Option<u64>,
+        prompt: Option<RewoundPrompt>,
     },
-    /// The edited message of a rewind: sent if `send` and the agent takes it, or kept as a note.
-    /// Answer: [`Answer::Changed`], whether it was sent.
-    RewoundPrompt {
+    /// Add a message that could not be sent after a rewind to the transcript as a note.
+    KeepUnsent {
         text: String,
         attachments: Vec<ContextAttachment>,
-        send: bool,
     },
     /// Add a note to the transcript.
     Note {
@@ -311,6 +318,8 @@ pub enum ChatAction {
     },
     /// The user trusts the folder now: try again.
     FolderTrusted,
+    /// Close the place an extension provides for the agent.
+    EndTarget,
 }
 
 /// When a message is sent.
@@ -422,6 +431,17 @@ pub struct RewindTurns {
     pub latest_turn_id: String,
 }
 
+/// The edited message a rewound chat goes on with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewoundPrompt {
+    pub text: String,
+    pub attachments: Vec<ContextAttachment>,
+    /// Send it, if the agent takes it.
+    pub send: bool,
+    /// Add it to the transcript as a note if it is not sent.
+    pub keep: bool,
+}
+
 /// What a request that was done has to say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -446,6 +466,16 @@ pub enum Answer {
     Once(EphemeralResult),
     TurnEnded(TurnEnd),
     TaskEnded(creso_agents::BackgroundTaskState),
+    Transcripts(Vec<Transcript>),
+}
+
+/// What was written in a chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transcript {
+    pub chat_id: String,
+    /// Unix time of the last change, when known.
+    pub updated_at_secs: Option<u64>,
+    pub messages: Vec<Arc<ChatMessage>>,
 }
 
 /// How the turn of a watched chat ended.

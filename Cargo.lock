@@ -2488,6 +2488,7 @@ dependencies = [
  "creso-chats",
  "creso-chats-client",
  "creso-core",
+ "creso-git",
  "creso-history",
  "creso-i18n",
  "creso-kit",
@@ -2504,7 +2505,6 @@ version = "4.6.0"
 dependencies = [
  "async-channel",
  "creso-agents",
- "creso-chats",
  "creso-chats-client",
  "creso-core",
  "creso-extension-api",

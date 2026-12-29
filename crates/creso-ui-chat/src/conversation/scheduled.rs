@@ -1,6 +1,7 @@
 //! Planned-message strip above the composer.
 
 use super::queue::{prompt_preview, prompt_row, prompt_strip};
+use crate::Chat;
 use crate::schedule::format_send_at;
 use crate::{AgentPanelView, AgentSessionRef};
 use creso_agents::ScheduledPrompt;
@@ -18,18 +19,18 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let count = session.state.scheduled_prompts.len();
         let now = ZonedDateTime::now();
 
         let clear = (count > 1).then(|| {
-            Button::new(("agent-scheduled-clear-btn", local_id))
+            Button::new(("agent-scheduled-clear-btn", chat_key.number()))
                 .xsmall()
                 .ghost()
                 .label(tr!("agents.shared.clear"))
                 .tooltip(tr!("agents.scheduled.remove_all_planned_messages"))
-                .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.clear_scheduled_prompts(local_id, cx);
+                .on_click(self.workspace_listener(move |_, _, _, cx| {
+                    Chat::clear_scheduled_prompts(chat_key, cx);
                 }))
         });
         let clock = Icon::new(LucideIcon::Clock)
@@ -52,7 +53,7 @@ impl AgentPanelView {
         now: &ZonedDateTime,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let id = item.id;
         let when = format_send_at(item.send_at, now);
         let preview = prompt_preview(&item.text, &item.attachments);
@@ -78,8 +79,8 @@ impl AgentPanelView {
                     .tooltip(tr!("agents.shared.send_now"))
                     .accessibility_label(tr!("agents.scheduled.send_planned_message_now"))
                     .disabled(session.state.rewinding)
-                    .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.send_scheduled_prompt_now(local_id, id, window, cx);
+                    .on_click(self.workspace_listener(move |_, _, window, cx| {
+                        Chat::send_scheduled_prompt_now(chat_key, id, window, cx);
                     })),
             )
             .child(
@@ -89,8 +90,8 @@ impl AgentPanelView {
                     .icon(Icon::new(LucideIcon::Trash).xsmall())
                     .tooltip(tr!("agents.scheduled.remove_planned_message"))
                     .accessibility_label(tr!("agents.scheduled.remove_planned_message"))
-                    .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.remove_scheduled_prompt(local_id, id, cx);
+                    .on_click(self.workspace_listener(move |_, _, _, cx| {
+                        Chat::remove_scheduled_prompt(chat_key, id, cx);
                     })),
             )
     }

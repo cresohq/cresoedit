@@ -1,14 +1,16 @@
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
     ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
 };
 
+use super::changes::message;
 use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
-    Answer, ChatAction, Command, Env, RewindTurns, SendMode, SignInCode, StartChat, Thinking,
-    ToLogic, TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
+    Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat,
 };
 use crate::words::ChatError;
 
@@ -53,7 +55,7 @@ fn unattended() -> UnattendedChat {
 #[expect(clippy::too_many_lines, reason = "one example for each command")]
 fn commands() -> TestResult {
     let kinds = kinds!(Command:
-        OpenProject CloseProject ReadChats Chat Start ReserveId Archive Restore CancelRestore
+        OpenProject CloseProject ReadChats Transcripts Chat Start ReserveId Archive Restore CancelRestore
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
@@ -71,6 +73,10 @@ fn commands() -> TestResult {
         Command::ReadChats {
             project: project(),
             chats: vec![chat_id()],
+        },
+        Command::Transcripts {
+            project: project(),
+            chats: vec![chat()],
         },
         Command::Chat {
             project: project(),
@@ -197,21 +203,45 @@ fn commands() -> TestResult {
     check("commands.json", &examples, &names(&kinds))
 }
 
+fn rewind_actions() -> [ChatAction; 4] {
+    [
+        ChatAction::BeginRewind,
+        ChatAction::RewindAgent(RewindTurns {
+            thread_id: "thread".into(),
+            before_turn_id: "turn-1".into(),
+            latest_turn_id: "turn-2".into(),
+        }),
+        ChatAction::FinishRewind {
+            from: Some(3),
+            prompt: Some(RewoundPrompt {
+                text: "hello again".into(),
+                attachments: Vec::new(),
+                send: true,
+                keep: false,
+            }),
+        },
+        ChatAction::KeepUnsent {
+            text: "hello".into(),
+            attachments: vec![file()],
+        },
+    ]
+}
+
 #[test]
 fn chat_actions() -> TestResult {
     let kinds = kinds!(ChatAction:
         Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue
         SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
         SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
-        FinishPaste BeginRewind RewindAgent FinishRewind RewoundPrompt Note StopTask FollowTask
-        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted);
+        FinishPaste BeginRewind RewindAgent FinishRewind KeepUnsent Note StopTask FollowTask
+        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted EndTarget);
     let send = |mode| ChatAction::Send {
         text: "hello".into(),
         attachments: vec![file()],
         mode,
     };
     let later = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    let examples = [
+    let mut examples = vec![
         ChatAction::Connect,
         send(SendMode::Next),
         send(SendMode::Steer),
@@ -267,18 +297,6 @@ fn chat_actions() -> TestResult {
             paste: 1,
             image: None::<AttachedImage>,
         },
-        ChatAction::BeginRewind,
-        ChatAction::RewindAgent(RewindTurns {
-            thread_id: "thread".into(),
-            before_turn_id: "turn-1".into(),
-            latest_turn_id: "turn-2".into(),
-        }),
-        ChatAction::FinishRewind { from: Some(3) },
-        ChatAction::RewoundPrompt {
-            text: "hello".into(),
-            attachments: Vec::new(),
-            send: true,
-        },
         ChatAction::Note {
             text: "Opened with another agent".into(),
         },
@@ -295,14 +313,16 @@ fn chat_actions() -> TestResult {
         ChatAction::CancelLimitWait,
         ChatAction::ReadUsage { only_unknown: true },
         ChatAction::FolderTrusted,
+        ChatAction::EndTarget,
     ];
+    examples.extend(rewind_actions());
     check("chat_actions.json", &examples, &names(&kinds))
 }
 
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded);
+        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts);
     let examples = [
         Answer::Nothing,
         Answer::Chat(chat()),
@@ -327,6 +347,11 @@ fn answers() -> TestResult {
             limited_until: Some(1_700_000_000),
         }),
         Answer::TaskEnded(BackgroundTaskState::Stopped),
+        Answer::Transcripts(vec![Transcript {
+            chat_id: chat(),
+            updated_at_secs: Some(1_700_000_000),
+            messages: vec![Arc::new(message())],
+        }]),
     ];
     check("answers.json", &examples, &names(&kinds))
 }

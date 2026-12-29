@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::ChatAction;
 use creso_history::{HistoryStore, RevertOutcome, TurnRef};
 use creso_kit::{Context, Window};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use super::LocalHistory;
 use super::format::{describe_undo_plan, undo_summary};
 use super::turn_undo_modal::{TurnUndoModal, modal_title_for_preview};
-use crate::agent_registry::AgentRegistry;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
@@ -20,7 +20,7 @@ impl CresoWorkspace {
     /// prompt `prompt_id`. The conversation itself is left unchanged.
     pub(crate) fn undo_agent_turn_changes(
         &mut self,
-        local_id: LocalSessionId,
+        chat: ChatKey,
         prompt_id: u64,
         window: &Window,
         cx: &mut Context<'_, Self>,
@@ -32,7 +32,7 @@ impl CresoWorkspace {
         }
         let Some(chat_id) = self
             .chat()
-            .agent_session(local_id, cx)
+            .agent_session(chat, cx)
             .map(|session| session.chat_id.clone())
         else {
             return;
@@ -72,7 +72,7 @@ impl CresoWorkspace {
             if !plan.conflicts().is_empty() {
                 let _ = this.update_in(cx, |ws, window, cx| {
                     let focus_handle = cx.focus_handle();
-                    let modal = TurnUndoModal::preview(local_id, plan, store, focus_handle.clone());
+                    let modal = TurnUndoModal::preview(chat, plan, store, focus_handle.clone());
                     ws.present_modal(
                         ActiveModal::TurnUndo(Box::new(modal)),
                         Some(focus_handle),
@@ -103,7 +103,7 @@ impl CresoWorkspace {
                 .spawn(async move { apply_store.apply_revert(plan, &protected) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.finish_turn_undo(local_id, store, &outcome, window, cx);
+                ws.finish_turn_undo(chat, store, &outcome, window, cx);
             });
         })
         .detach();
@@ -111,15 +111,17 @@ impl CresoWorkspace {
 
     pub(super) fn finish_turn_undo(
         &mut self,
-        local_id: LocalSessionId,
+        chat: ChatKey,
         store: Arc<HistoryStore>,
         outcome: &RevertOutcome,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let summary = undo_summary(outcome);
-        let cwd = store.root();
-        AgentRegistry::add_note(cwd, local_id, summary.clone(), &mut cx.chats());
+        let note = ChatAction::Note {
+            text: summary.clone(),
+        };
+        chats::act(chat, note, cx);
         if !outcome.restored.is_empty() {
             self.refresh_git_async(window, cx);
         }

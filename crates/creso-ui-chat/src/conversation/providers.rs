@@ -1,15 +1,15 @@
-use creso_agents::{LocalSessionId, ProviderId};
+use creso_agents::ProviderId;
+use creso_chats_client::copy::ChatKey;
 use creso_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
 use creso_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
-use creso_ui_agents::editor::AppChats as _;
 
 use crate::{AgentPanelView, AgentSessionRef};
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::protocol::ChatAction;
 
 impl AgentPanelView {
     pub(super) fn render_session_provider_control(
@@ -33,10 +33,10 @@ impl AgentPanelView {
                 .into_any_element();
         }
 
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let can_switch = session.state.can_switch_provider();
         let workspace = self.workspace.clone();
-        Button::new(("session-provider-menu", local_id))
+        Button::new(("session-provider-menu", chat_key.number()))
             .xsmall()
             .ghost()
             .label(format!("{} ▾", current.display_name()))
@@ -55,8 +55,8 @@ impl AgentPanelView {
                     let workspace = workspace.clone();
                     menu = menu.item(PopupMenuItem::new(provider.display_name()).on_click(
                         move |_, window, cx| {
-                            let _ = workspace.update(cx, |this, cx| {
-                                this.switch_agent_provider(local_id, provider, window, cx);
+                            let _ = workspace.update(cx, |_, cx| {
+                                Chat::switch_agent_provider(chat_key, provider, window, cx);
                             });
                         },
                     ));
@@ -69,17 +69,18 @@ impl AgentPanelView {
 
 impl Chat {
     fn switch_agent_provider(
-        &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         provider: ProviderId,
-        window: &mut Window,
+        window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::switch_session_provider(&cwd, local_id, provider, &mut cx.chats()) {
-            Ok(()) => self.focus_agent_prompt_input(window, cx),
-            Err(error) => self.set_error(error.text()),
-        }
-        cx.notify();
+        let action = ChatAction::SwitchProvider { provider };
+        cx.act_in(window, chat_key, action, |this, answer, window, cx| {
+            match answer {
+                Ok(_) => this.focus_agent_prompt_input(window, cx),
+                Err(error) => this.set_error(error.text()),
+            }
+            cx.notify();
+        });
     }
 }

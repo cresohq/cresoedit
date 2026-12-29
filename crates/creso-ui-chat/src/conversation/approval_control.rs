@@ -2,8 +2,10 @@
 //! permission control: Claude's own mode dropdown is hidden, its mode follows the approval mode
 //! (see [`creso_agents::claude_mode`]), and plan mode is a separate item in this menu.
 
+use crate::Chat;
 use creso_agents::claude_mode::{claude_mode_option, is_plan_active, offers_plan};
-use creso_agents::{ApprovalMode, LocalSessionId, ProviderId};
+use creso_agents::{ApprovalMode, ProviderId};
+use creso_chats_client::copy::ChatKey;
 use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
@@ -41,8 +43,8 @@ fn approval_button_text(current: ApprovalMode, plan_active: bool) -> (String, &'
 
 /// Fixed approval chip of an unattended chat (Creso Pilot, routines): it approves every action
 /// whatever the workspace's approval mode is, so it offers no menu.
-fn full_auto_chip(local_id: u64) -> Button {
-    Button::new(("agent-approval-mode", local_id))
+fn full_auto_chip(chat_key: ChatKey) -> Button {
+    Button::new(("agent-approval-mode", chat_key.number()))
         .xsmall()
         .ghost()
         .label(creso_i18n::library_text(
@@ -58,13 +60,13 @@ fn approval_item(
     mode: ApprovalMode,
     current: ApprovalMode,
     plan_active: bool,
-    (workspace, local_id): (ChatHandle, LocalSessionId),
+    (workspace, chat_key): (ChatHandle, ChatKey),
 ) -> PopupMenuItem {
     PopupMenuItem::new(label)
         .checked(current == mode)
         .on_click(move |_, _, cx| {
             let _ = workspace.update(cx, |this, cx| {
-                this.choose_agent_approval_mode(local_id, mode, plan_active, cx);
+                this.choose_agent_approval_mode(chat_key, mode, plan_active, cx);
             });
         })
 }
@@ -72,9 +74,9 @@ fn approval_item(
 impl AgentPanelView {
     pub(super) fn render_approval_control(&self, session: AgentSessionRef<'_>) -> AnyElement {
         let state = session.state;
-        let local_id = state.local_id;
+        let chat_key = state.chat_key;
         if state.full_auto {
-            return full_auto_chip(local_id).into_any_element();
+            return full_auto_chip(chat_key).into_any_element();
         }
         let current = self
             .state
@@ -98,13 +100,13 @@ impl AgentPanelView {
             );
         let (label, tooltip) = approval_button_text(current, plan.active);
         let workspace = self.workspace.clone();
-        Button::new(("agent-approval-mode", local_id))
+        Button::new(("agent-approval-mode", chat_key.number()))
             .xsmall()
             .ghost()
             .label(label)
             .tooltip(tooltip)
             .dropdown_menu(move |menu, _, _| {
-                let target = (workspace.clone(), local_id);
+                let target = (workspace.clone(), chat_key);
                 let menu = menu
                     .item(approval_item(
                         tr!("agents.approval_control.ask_confirm_every_action"),
@@ -137,8 +139,8 @@ impl AgentPanelView {
                     ))
                     .checked(plan.active)
                     .on_click(move |_, _, cx| {
-                        let _ = ws.update(cx, |this, cx| {
-                            this.set_claude_plan_mode(local_id, !plan.active, cx);
+                        let _ = ws.update(cx, |_, cx| {
+                            Chat::set_claude_plan_mode(chat_key, !plan.active, cx);
                         });
                     }),
                 )

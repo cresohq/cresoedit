@@ -1,6 +1,8 @@
 //! The usage display at the top left of the composer: one limit, and all of them in a popover.
 
-use creso_agents::{LocalSessionId, UsageSnapshot, UsageWindow};
+use creso_agents::{UsageSnapshot, UsageWindow};
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::ChatAction;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Icon, Sizable, Theme, ThemeStyled,
@@ -11,7 +13,6 @@ use creso_kit::{
     Anchor, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Styled, div,
     px, relative,
 };
-use creso_ui_agents::editor::AppChats as _;
 
 use crate::{AgentPanelView, AgentSessionRef};
 use creso_ui_shared::actions::DismissModal;
@@ -177,7 +178,7 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let summary = usage_summary(&session.state.usage);
         let refreshable = session.state.provider.supports_quota();
         if summary.is_none() && !refreshable {
@@ -190,17 +191,14 @@ impl AgentPanelView {
                 .debug_selector(|| String::from("agent-usage-refresh"))
                 .capture_any_mouse_down(move |_, _, _| pressed.set(true))
                 .child(
-                    Button::new(("session-refresh-usage", local_id))
+                    Button::new(("session-refresh-usage", chat_key.number()))
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                         .tooltip(tr!("agents.usage_menu.refresh_usage_limits"))
                         .on_click(self.workspace_listener(move |_, _, _, cx| {
-                            creso_chats::agent_registry::AgentRegistry::refresh_usage(
-                                local_id,
-                                &cx.chats_ref(),
-                            );
-                            cx.notify();
+                            let only_unknown = false;
+                            cx.act_or_say(chat_key, ChatAction::ReadUsage { only_unknown });
                         })),
                 )
         });
@@ -211,7 +209,7 @@ impl AgentPanelView {
                 .flex_shrink_0()
                 .items_center()
                 .children(
-                    summary.map(|(level, text)| self.usage_popover(local_id, level, text, cx)),
+                    summary.map(|(level, text)| self.usage_popover(chat_key, level, text, cx)),
                 )
                 .children(refresh),
         )
@@ -219,7 +217,7 @@ impl AgentPanelView {
 
     fn usage_popover(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         level: Option<UsageLevel>,
         text: String,
         cx: &Context<'_, Self>,
@@ -232,7 +230,7 @@ impl AgentPanelView {
                 .rounded_full()
                 .bg(level.color(theme))
         });
-        let button = Button::new(("agent-usage-button", local_id))
+        let button = Button::new(("agent-usage-button", chat_key.number()))
             .debug_selector(|| String::from("agent-usage-button"))
             .xsmall()
             .ghost()
@@ -243,7 +241,7 @@ impl AgentPanelView {
         let panel = cx.weak_entity();
         let refresh_pressed = self.usage_refresh_pressed.clone();
         let reset_pressed = refresh_pressed.clone();
-        Popover::new(("agent-usage-popover", local_id))
+        Popover::new(("agent-usage-popover", chat_key.number()))
             .anchor(Anchor::BottomLeft)
             .track_focus(&focus)
             // The surface below closes on presses outside it, except on the refresh button.
@@ -272,7 +270,7 @@ impl AgentPanelView {
                         let _ = popover.update(cx, |popover, cx| popover.dismiss(window, cx));
                     })
                     .children(panel.upgrade().and_then(|panel| {
-                        let session = panel.read(cx).runtime(cx)?.session(local_id)?;
+                        let session = panel.read(cx).runtime(cx)?.chat(chat_key)?;
                         Some(render_usage_rows(&session.usage, cx))
                     }))
             })

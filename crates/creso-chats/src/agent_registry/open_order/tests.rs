@@ -4,13 +4,10 @@ use std::path::PathBuf;
 
 use creso_agents::ProviderId;
 
+use creso_chats_client::project::newest_first;
+
 use super::*;
 use crate::agent_panel::AgentSessionState;
-
-/// `(name, opened_at_ms)` pairs.
-fn names(items: &[(&'static str, u64)]) -> Vec<&'static str> {
-    items.iter().map(|(name, _)| *name).collect()
-}
 
 fn stored(id: &str, opened_at_ms: u64) -> StoredChat {
     let mut session = AgentSessionState::new(
@@ -32,20 +29,6 @@ fn restored(saved: Vec<StoredChat>) -> Vec<(String, u64)> {
         .into_iter()
         .map(|chat| (chat.id, chat.opened_at_ms))
         .collect()
-}
-
-#[test]
-fn the_sidebar_lists_the_latest_opened_chat_first() {
-    let sessions = vec![("a", 10), ("b", 20), ("restored", 40), ("c", 30)];
-    let sorted = newest_first(sessions, |(_, opened)| *opened);
-    assert_eq!(names(&sorted), ["restored", "c", "b", "a"]);
-}
-
-#[test]
-fn chats_with_the_same_open_time_list_the_last_added_first() {
-    let sessions = vec![("old-1", 0), ("old-2", 0), ("new", 5)];
-    let sorted = newest_first(sessions, |(_, opened)| *opened);
-    assert_eq!(names(&sorted), ["new", "old-2", "old-1"]);
 }
 
 #[test]

@@ -1,10 +1,13 @@
 //! Message actions for restoring a Codex conversation and its attributable file edits.
 
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{Answer, ChatAction, RewindTurns, RewoundPrompt};
+use creso_chats_client::words::ChatError;
+use creso_ui_agents::chats;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{ChatMessage, ContextAttachment, LocalSessionId, RewindPlan, RewindResult};
+use creso_agents::{ChatMessage, ContextAttachment, RewindPlan, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
 use creso_kit::component::input::TextareaState;
 use creso_kit::{App, AppContext, AsyncApp, AsyncWindowContext, Entity, Focusable, Window};
@@ -16,7 +19,6 @@ use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,
@@ -29,12 +31,12 @@ pub(super) struct RewindEdit {
 impl Chat {
     pub(super) fn edit_sent_prompt(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         msg_id: u64,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let Some((index, text, chips)) = self.agent_session_ref(local_id, cx).and_then(|session| {
+        let Some((index, text, chips)) = self.agent_session_ref(chat_key, cx).and_then(|session| {
             if session.state.rewinding
                 || session.state.run_state.is_busy()
                 || session.ui.rewind_edit.is_some()
@@ -68,7 +70,7 @@ impl Chat {
         let panel = self.panel().downgrade();
         let workspace = cx.handle();
         let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
-        self.update_agent_ui(local_id, cx, |ui| {
+        self.update_agent_ui(chat_key, cx, |ui| {
             ui.timeline.set_edit_focus(index, Some(focus));
             ui.rewind_edit = Some(RewindEdit {
                 id: msg_id,
@@ -83,26 +85,26 @@ impl Chat {
 
     pub(super) fn cancel_sent_prompt_edit(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         if self
-            .agent_session(local_id, cx)
+            .agent_session(chat_key, cx)
             .is_none_or(|session| session.rewinding)
         {
             return;
         }
         let edit_id = self
-            .update_agent_ui(local_id, cx, |ui| ui.rewind_edit.take())
+            .update_agent_ui(chat_key, cx, |ui| ui.rewind_edit.take())
             .flatten()
             .map(|edit| edit.id);
         if let Some(edit_id) = edit_id {
             let msg_idx = self
-                .agent_session(local_id, cx)
+                .agent_session(chat_key, cx)
                 .and_then(|s| s.messages.iter().position(|msg| msg.id == edit_id));
             if let Some(index) = msg_idx {
-                self.update_agent_ui(local_id, cx, |ui| ui.timeline.set_edit_focus(index, None));
+                self.update_agent_ui(chat_key, cx, |ui| ui.timeline.set_edit_focus(index, None));
             }
         }
         self.focus_agent_prompt_input(window, cx);
@@ -111,34 +113,35 @@ impl Chat {
 
     pub(super) fn rewind_agent_prompt(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         msg_id: u64,
         edit: bool,
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let local_id = self.ensure_agent_session_connected(local_id, cx);
-        let Some((rewinding, is_busy, hub_connected, cwd)) =
-            self.agent_session(local_id, cx).map(|s| {
-                (
-                    s.rewinding,
-                    s.run_state.is_busy(),
-                    s.hub_connected,
-                    s.cwd.clone(),
-                )
-            })
-        else {
+        let Some(session) = self.agent_session(chat_key, cx) else {
             return;
         };
-        if rewinding || is_busy || !hub_connected {
-            if hub_connected && is_busy {
+        if !session.hub_connected {
+            cx.act(chat_key, ChatAction::Connect, move |this, _, cx| {
+                let session = this.agent_session(chat_key, cx);
+                if session.is_some_and(|chat| chat.hub_connected && chat.run_state.is_busy()) {
+                    this.set_info(tr!("agents.rewind.wait_for_this_chat_to_be"));
+                    cx.notify();
+                }
+            });
+            return;
+        }
+        if session.rewinding || session.run_state.is_busy() {
+            if session.run_state.is_busy() {
                 self.set_info(tr!("agents.rewind.wait_for_this_chat_to_be"));
                 cx.notify();
             }
             return;
         }
-        let Some((mut prompt, checkpoints)) =
-            self.agent_session(local_id, cx).and_then(|session| {
+        let cwd = session.cwd.clone();
+        let Some((first_removed, mut prompt, checkpoints)) =
+            self.agent_session(chat_key, cx).and_then(|session| {
                 let start = session
                     .messages
                     .iter()
@@ -151,13 +154,13 @@ impl Chat {
                     .filter(|msg| msg.is_turn_prompt())
                     .map(|msg| msg.checkpoint.clone())
                     .collect::<Option<Vec<_>>>();
-                Some((prompt, checkpoints))
+                Some((start, prompt, checkpoints))
             })
         else {
             return;
         };
         if edit {
-            let edited = self.agent_session_ref(local_id, cx).and_then(|session| {
+            let edited = self.agent_session_ref(chat_key, cx).and_then(|session| {
                 let edit = session
                     .ui
                     .rewind_edit
@@ -187,7 +190,7 @@ impl Chat {
             return;
         };
         let bound_cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::begin_rewind(&bound_cwd, local_id, &mut cx.chats());
+        cx.act_or_say(chat_key, ChatAction::BeginRewind);
         let protected = self.unsaved_paths();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -196,7 +199,7 @@ impl Chat {
                 .spawn(async move { RewindPlan::preview(&cwd, &checkpoints, &protected) })
                 .await;
             let outcome = match preview {
-                Ok(plan) => confirm_and_rewind(&this, cx, &bound_cwd, local_id, plan, edit).await,
+                Ok(plan) => confirm_and_rewind(&this, cx, &bound_cwd, chat_key, plan, edit).await,
                 Err(err) => Err(err.to_string()),
             };
             let reloaded = match &outcome {
@@ -209,8 +212,9 @@ impl Chat {
                 prompt,
                 edit,
                 outcome,
+                first_removed,
             };
-            end_rewind(&this, cx, &bound_cwd, local_id, end, reloaded);
+            end_rewind(&this, cx, &bound_cwd, chat_key, end, reloaded).await;
         })
         .detach();
     }
@@ -220,14 +224,13 @@ impl Chat {
         self.bound_agent_cwd(cx) == cwd
     }
 
-    /// Shows the end of a rewind in the window that started it. The chat itself was already
-    /// updated by [`AgentRegistry::finish_rewind`].
+    /// Shows the end of a rewind in the window that started it. The chat itself is rewound
+    /// already and goes on with the edited prompt if it was `sent`.
     fn finish_rewind(
         &mut self,
-        cwd: &Path,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         end: RewindEnd,
-        remaining: usize,
+        sent: bool,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
@@ -236,6 +239,7 @@ impl Chat {
             prompt,
             edit,
             outcome,
+            first_removed: remaining,
         } = end;
         let result = match outcome {
             Ok(Some(result)) => result,
@@ -245,21 +249,13 @@ impl Chat {
                 return;
             }
         };
-        self.update_agent_ui(local_id, cx, |ui| show_rewound_chat(ui, remaining));
+        self.update_agent_ui(chat_key, cx, |ui| show_rewound_chat(ui, remaining));
         if !result.restored.is_empty() {
             self.refresh_project(window, cx);
         }
         if result.late_conflicts.is_empty() {
             self.set_info(rewind_status(&result));
-            if edit
-                && AgentRegistry::dispatch_prompt_now(
-                    cwd,
-                    local_id,
-                    &prompt.text,
-                    &prompt.context_chips,
-                    &mut cx.chats(),
-                )
-            {
+            if sent {
                 return;
             }
         } else {
@@ -280,14 +276,14 @@ impl Chat {
                 .open(window, cx),
             );
         }
-        let can_restore_into_composer = self.active_agent_session_id(cx) == Some(local_id)
+        let can_restore_into_composer = self.active_agent_session_id(cx) == Some(chat_key)
             && self
                 .agent_state(cx)
                 .prompt_input
                 .read(cx)
                 .value()
                 .is_empty()
-            && self.agent_session(local_id, cx).is_some_and(|session| {
+            && self.agent_session(chat_key, cx).is_some_and(|session| {
                 session.attachments.is_empty() && session.pending_image_pastes.is_empty()
             });
         if can_restore_into_composer {
@@ -299,7 +295,8 @@ impl Chat {
                         &mut agents.inline_attachment_seq,
                     )
                 });
-            AgentRegistry::set_attachments(cwd, local_id, header_attachments, &mut cx.chats());
+            let attachments = header_attachments;
+            cx.act_or_say(chat_key, ChatAction::SetAttachments { attachments });
             self.update_agent_state(cx, |agents| agents.inline_attachments = inline_attachments);
             self.agent_state(cx)
                 .prompt_input
@@ -307,13 +304,11 @@ impl Chat {
                 .update(cx, |input, cx| input.set_value(content, window, cx));
             self.focus_agent_prompt_input(window, cx);
         } else if edit {
-            AgentRegistry::keep_unsent_rewind_prompt(
-                cwd,
-                local_id,
-                &prompt.text,
-                prompt.context_chips,
-                &mut cx.chats(),
-            );
+            let action = ChatAction::KeepUnsent {
+                text: prompt.text,
+                attachments: prompt.context_chips,
+            };
+            cx.act_or_say(chat_key, action);
         }
     }
 }
@@ -324,47 +319,67 @@ struct RewindEnd {
     prompt: ChatMessage,
     edit: bool,
     outcome: Result<Option<RewindResult>, String>,
+    /// The place of the first message that goes, and so the number of those that stay.
+    first_removed: usize,
+}
+
+impl RewindEnd {
+    /// The edited prompt the chat goes on with. `keep` leaves it in the chat if it is not sent.
+    fn next_prompt(&self, keep: bool) -> Option<RewoundPrompt> {
+        let result = self.outcome.as_ref().ok()?.as_ref()?;
+        self.edit.then(|| RewoundPrompt {
+            text: self.prompt.text.clone(),
+            attachments: self.prompt.context_chips.clone(),
+            send: result.late_conflicts.is_empty(),
+            keep,
+        })
+    }
 }
 
 /// Ends a rewind in the project it started in, also when its window closed or switched projects
 /// meanwhile: the chat is updated and unlocked first, then the window shows the result if it
-/// still shows that project.
-fn end_rewind(
+/// still shows that project. Without such a window, an edited prompt that cannot be sent stays in
+/// the chat.
+#[expect(
+    clippy::future_not_send,
+    reason = "The future borrows GPUI's non-Send AsyncWindowContext on the window thread"
+)]
+async fn end_rewind(
     this: &ChatHandle,
     cx: &mut AsyncWindowContext,
     cwd: &Path,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     end: RewindEnd,
     reloaded: Vec<ReloadedDocument>,
 ) {
-    let rewound_from = matches!(end.outcome, Ok(Some(_))).then_some(end.prompt.id);
-    let (remaining, chat_id) = AsyncApp::update(cx, |cx| {
-        let remaining = AgentRegistry::finish_rewind(cwd, local_id, rewound_from, &mut cx.chats());
-        let chat_id = cx
-            .chat_state::<AgentRegistry>()
-            .and_then(|reg| reg.workspace(cwd)?.session(local_id))
-            .map(|session| session.chat_id.clone());
-        (remaining, chat_id)
+    let shown = |cx: &mut AsyncWindowContext| {
+        this.update_in(cx, |ws, _, cx| ws.shows_agent_project(cwd, cx))
+            .unwrap_or(false)
+    };
+    let from = matches!(end.outcome, Ok(Some(_))).then_some(end.prompt.id);
+    let prompt = end.next_prompt(!shown(cx));
+    let remaining = end.first_removed;
+    let chat_id = AsyncApp::update(cx, |cx| {
+        let (_, chat) = chats::copy(cx)?.chat(chat_key)?;
+        Some(chat.chat_id.clone())
     });
-    let shown = this
-        .update_in(cx, |ws, _, cx| ws.shows_agent_project(cwd, cx))
-        .unwrap_or(false);
-    if shown {
+    let finish = ChatAction::FinishRewind { from, prompt };
+    let finished = AsyncApp::update(cx, |cx| chats::answer_to(chat_key, finish, cx));
+    let sent = matches!(finished.recv().await, Ok(Ok(Answer::Changed(true))));
+    if shown(cx) {
         let _ = this.update_in(cx, |ws, window, cx| {
             // Restored files are on disk even when the chat is gone: open tabs must show them.
             for (id, path, result) in reloaded {
                 ws.reload_document(id, &path, result, window, cx);
             }
-            if let Some(remaining) = remaining {
-                ws.finish_rewind(cwd, local_id, end, remaining, window, cx);
+            if chat_id.is_some() {
+                ws.finish_rewind(chat_key, end, sent, window, cx);
             }
         });
         return;
     }
     // A window that switched projects keeps its view of the chat for when it switches back.
-    if let (Some(remaining), Some(chat_id)) =
-        (remaining.filter(|_| rewound_from.is_some()), chat_id)
-    {
+    if let Some(chat_id) = chat_id.filter(|_| from.is_some()) {
         let _ = this.update_in(cx, |ws, _, cx| {
             ws.update_agent_state(cx, |agents| {
                 if let Some(ui) = agents.ui_by_chat.get_mut(&chat_id) {
@@ -373,12 +388,6 @@ fn end_rewind(
             });
         });
     }
-    AsyncApp::update(cx, |cx| {
-        if remaining.is_some() {
-            finish_detached_rewind(cwd, local_id, &end, cx);
-        }
-        AgentRegistry::evict_if_unused(cwd, &mut cx.chats());
-    });
 }
 
 /// Drops the finished edit and scrolls a rewound chat with `remaining` messages to its end.
@@ -386,23 +395,6 @@ fn show_rewound_chat(ui: &mut SessionViewUi, remaining: usize) {
     ui.timeline.sync_message_count(remaining);
     ui.rewind_edit = None;
     ui.pin_timeline_to_bottom();
-}
-
-/// Ends a rewind whose window closed or now shows another project: an edited prompt is still
-/// sent, or kept in the chat when it cannot be.
-fn finish_detached_rewind(cwd: &Path, local_id: LocalSessionId, end: &RewindEnd, cx: &mut App) {
-    if end.edit
-        && let Ok(Some(result)) = &end.outcome
-    {
-        AgentRegistry::send_or_keep_rewind_prompt(
-            cwd,
-            local_id,
-            &end.prompt.text,
-            &end.prompt.context_chips,
-            result.late_conflicts.is_empty(),
-            &mut cx.chats(),
-        );
-    }
 }
 
 fn confirm_rewind(
@@ -469,7 +461,7 @@ async fn confirm_and_rewind(
     this: &ChatHandle,
     cx: &mut AsyncWindowContext,
     cwd: &Path,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     mut plan: RewindPlan,
     edit: bool,
 ) -> Result<Option<RewindResult>, String> {
@@ -486,7 +478,7 @@ async fn confirm_and_rewind(
         // Confirming after this window switched projects cancels: its open files belong to the
         // other project now.
         let Ok(Some(protected)) = this.update_in(cx, |ws, _, cx| {
-            ws.agent_session(local_id, cx)
+            ws.agent_session(chat_key, cx)
                 .filter(|session| session.rewinding && ws.shows_agent_project(cwd, cx))
                 .map(|_| ws.unsaved_paths())
         }) else {
@@ -504,17 +496,20 @@ async fn confirm_and_rewind(
         if changed {
             continue;
         }
-        let Ok(request) = this.update_in(cx, |_, _, cx| {
-            AgentRegistry::rewind_session(local_id, plan, &cx.chats_ref())
-        }) else {
-            return Ok(None);
-        };
-        let reply = request.map_err(|err| err.to_string())?;
-        let confirmed = reply
-            .recv()
-            .await
-            .map_err(|_| String::from(tr!("agents.rewind.codex_disconnected_while_rewinding_the")))?
-            .map_err(|err| err.to_string())?;
+        let (thread, before, latest) = plan.turns();
+        let turns = ChatAction::RewindAgent(RewindTurns {
+            thread_id: thread.to_owned(),
+            before_turn_id: before.to_owned(),
+            latest_turn_id: latest.to_owned(),
+        });
+        let rewound = AsyncApp::update(cx, |cx| chats::answer_to(chat_key, turns, cx));
+        match rewound.recv().await {
+            Ok(Ok(_)) => {}
+            Ok(Err(ChatError::CliExited)) | Err(_) => {
+                return Err(tr!("agents.rewind.codex_disconnected_while_rewinding_the").into());
+            }
+            Ok(Err(error)) => return Err(error.text()),
+        }
         let protected = this
             .update_in(cx, |ws, _, cx| {
                 ws.shows_agent_project(cwd, cx).then(|| ws.unsaved_paths())
@@ -523,9 +518,7 @@ async fn confirm_and_rewind(
             .flatten()
             .unwrap_or(protected);
         return Ok(Some(
-            executor
-                .spawn(async move { confirmed.apply(&protected) })
-                .await,
+            executor.spawn(async move { plan.apply(&protected) }).await,
         ));
     }
 }

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::{AgentRunState, ChatMessageRole, LocalSessionId, ProviderId};
 
+use creso_chats_client::protocol::RewoundPrompt;
+
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::normalize_workspace_path;
@@ -131,8 +133,13 @@ fn unsent_replacement_prompt_stays_in_the_chat() -> Result<(), Box<dyn Error>> {
     let (_temp, first, second) = detached_projects(&cx)?;
     cx.update(|app| {
         AgentRegistry::finish_rewind(&first, CHAT, Some(2), app);
-        let sent =
-            AgentRegistry::send_or_keep_rewind_prompt(&first, CHAT, "again", &[], false, app);
+        let prompt = RewoundPrompt {
+            text: "again".into(),
+            attachments: Vec::new(),
+            send: false,
+            keep: true,
+        };
+        let sent = AgentRegistry::go_on_after_rewind(&first, CHAT, prompt, app);
         assert!(!sent);
         let kept = texts(&["first", "Unsent replacement prompt\n\nagain"]);
         assert_eq!(chat(&first, app), Some((false, kept, None)));

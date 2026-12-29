@@ -16,7 +16,7 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::TurnActivity;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
-use crate::agent_registry::targets::Target;
+use crate::agent_registry::targets::{Target, Updates};
 use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
 pub use creso_chats_client::mcp::{DelegationTools, SessionMcp};
@@ -163,8 +163,9 @@ pub trait Editor: ReadEditor {
     /// What changed for a client that is part of this program.
     fn deliver(&mut self, _client: ClientId, _batch: Batch) {}
 
-    /// Hands over the target the client prepared for the reserved chat `chat_id`.
-    fn take_target(&mut self, _chat_id: &str) -> Option<Target> {
+    /// Hands over the target the client prepared for the reserved chat `chat_id`, and what it
+    /// reports about itself.
+    fn take_target(&mut self, _chat_id: &str) -> Option<(Target, Updates)> {
         None
     }
 

@@ -1,18 +1,16 @@
 //! Window-facing CLI status, install, update, and login delegates for the agent CLIs.
 
+use creso_chats_client::copy::ChatKey;
 use creso_chats_client::protocol::{Answer, Command};
 use creso_ui_agents::chats;
-use creso_ui_agents::editor::AppChats as _;
 use std::path::PathBuf;
 
-use creso_agents::{
-    ALL_PROVIDERS, CliStatus, LocalSessionId, ProviderId, install_preview, trust_workspace,
-};
+use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId, install_preview, trust_workspace};
 use creso_kit::{App, Window};
 
 use super::account_login::AccountCodeForm;
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::protocol::ChatAction;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {
@@ -196,7 +194,7 @@ impl Chat {
     /// Trusts the chat's folder for the Cursor CLI, then lets the next message reconnect.
     pub(crate) fn trust_agent_workspace(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         session_cwd: PathBuf,
         cx: &ChatContext<'_>,
     ) {
@@ -205,7 +203,6 @@ impl Chat {
             return;
         };
         self.set_info(tr!("agents.cli.trusting_this_folder_for_the_cursor"));
-        let registry_cwd = self.bound_agent_cwd(cx);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -213,7 +210,7 @@ impl Chat {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(()) => {
-                    AgentRegistry::folder_trusted(&registry_cwd, local_id, &mut cx.chats());
+                    cx.act_or_say(chat_key, ChatAction::FolderTrusted);
                     this.set_info(tr!("agents.cli.folder_trusted_send_your_message_again"));
                     cx.notify();
                 }

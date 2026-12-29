@@ -11,12 +11,11 @@ use creso_kit::component::{
     button::{Button, ButtonVariants},
 };
 use creso_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
-use creso_ui_agents::editor::AppChats as _;
 use jiff::tz::TimeZone;
 
 use crate::session_tab::one_line_capped;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::protocol::{Answer, ChatAction};
 use creso_ui_terminal::FollowedTask;
 
 impl AgentPanelView {
@@ -44,16 +43,15 @@ impl AgentPanelView {
         };
         let mut strip = running_work_strip(icon, header, background_accent(cx));
         if let Some(wakeup) = wakeup {
-            let local_id = session.state.local_id;
+            let chat_key = session.state.chat_key;
             let cancel = Button::new("agent-wakeup-cancel")
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
                 .tooltip(tr!("agents.background.cancel_wake_up"))
                 .accessibility_label(tr!("agents.background.cancel_wake_up"))
-                .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    let cwd = this.bound_agent_cwd(cx);
-                    AgentRegistry::cancel_wakeup(&cwd, local_id, &mut cx.chats());
+                .on_click(self.workspace_listener(move |_, _, _, cx| {
+                    cx.act_or_say(chat_key, ChatAction::CancelWakeup);
                 }));
             strip = strip.child(background_row(
                 LucideIcon::Clock,
@@ -75,7 +73,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let stop = task.can_stop.then(|| {
-            let local_id = session.state.local_id;
+            let chat_key = session.state.chat_key;
             let task_id = task.id.clone();
             Button::new(("agent-background-stop", stable_id(&task.id)))
                 .xsmall()
@@ -83,17 +81,13 @@ impl AgentPanelView {
                 .icon(Icon::new(LucideIcon::Square).xsmall())
                 .tooltip(tr!("agents.background.stop_background_task"))
                 .accessibility_label(tr!("agents.background.stop_background_task"))
-                .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    let cwd = this.bound_agent_cwd(cx);
-                    AgentRegistry::stop_background_task(
-                        &cwd,
-                        local_id,
-                        task_id.clone(),
-                        &mut cx.chats(),
-                    );
+                .on_click(self.workspace_listener(move |_, _, _, cx| {
+                    let task_id = task_id.clone();
+                    cx.act_or_say(chat_key, ChatAction::StopTask { task_id });
                 }))
         });
-        let open = FollowedTask::from_task(session.state.local_id, task).map(|followed| {
+        let chat_key = session.state.chat_key;
+        let open = FollowedTask::from_task(chat_key.number(), task).map(|followed| {
             Button::new(("agent-background-open", stable_id(&task.id)))
                 .xsmall()
                 .ghost()
@@ -101,12 +95,19 @@ impl AgentPanelView {
                 .tooltip(tr!("agents.background.open_in_terminal"))
                 .accessibility_label(tr!("agents.background.open_in_terminal"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
-                    let ended = AgentRegistry::follow_background_task(
-                        followed.key.local_id,
-                        &followed.key.task_id,
-                        &mut cx.chats(),
+                    let (end, ended) = async_channel::bounded(1);
+                    let task_id = followed.key.task_id.clone();
+                    // Without an answer the channel closes, and the output counts as complete.
+                    cx.act(
+                        chat_key,
+                        ChatAction::FollowTask { task_id },
+                        move |_, answer, _| {
+                            if let Ok(Answer::TaskEnded(state)) = answer {
+                                let _ = end.try_send(state);
+                            }
+                        },
                     );
-                    this.open_background_output(followed.clone(), ended, window, cx);
+                    this.open_background_output(followed.clone(), Some(ended), window, cx);
                 }))
         });
         background_row(

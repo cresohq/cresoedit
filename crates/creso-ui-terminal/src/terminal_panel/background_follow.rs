@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{BackgroundTask, BackgroundTaskState, LocalSessionId};
+use creso_agents::{BackgroundTask, BackgroundTaskState};
 use creso_ui_shared::background_task::FollowKey;
 
 /// Program that follows the output file (`tail -n +1 -F <file>`).
@@ -25,11 +25,11 @@ pub struct FollowedTask {
 
 impl FollowedTask {
     /// The task as a followed command, or `None` when it has no output to read.
-    pub fn from_task(local_id: LocalSessionId, task: &BackgroundTask) -> Option<Self> {
+    pub fn from_task(chat: u64, task: &BackgroundTask) -> Option<Self> {
         let output_file = task.followable_output()?.to_path_buf();
         Some(Self {
             key: FollowKey {
-                local_id,
+                chat,
                 task_id: task.id.clone(),
             },
             name: tab_name(task),

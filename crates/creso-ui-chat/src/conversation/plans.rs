@@ -1,5 +1,6 @@
 use super::formatting::{plan_step_count, truncate_plan_overview};
 use crate::AgentPanelView;
+use crate::event_ui::Asking;
 use creso_agents::{AgentPlan, PlanDecision};
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
@@ -9,14 +10,14 @@ use creso_kit::{
 };
 
 impl AgentPanelView {
-    pub(crate) fn render_pending_plan_bar(&self, local_id: u64, plan: &AgentPlan, cx: &App) -> Div {
-        self.render_plan_card(local_id, plan, true, cx)
+    pub(crate) fn render_pending_plan_bar(&self, chat: &Asking, plan: &AgentPlan, cx: &App) -> Div {
+        self.render_plan_card(chat, plan, true, cx)
     }
 
     /// Compact plan strip: title, short overview, Open / Accept / Reject — full body lives in the editor.
     pub(super) fn render_plan_card(
         &self,
-        local_id: u64,
+        chat: &Asking,
         plan: &AgentPlan,
         show_actions: bool,
         cx: &App,
@@ -117,18 +118,14 @@ impl AgentPanelView {
             );
         }
 
-        card = card.child(self.render_plan_actions(
-            local_id,
-            plan.request_id.as_str(),
-            interactive,
-            cx,
-        ));
+        card =
+            card.child(self.render_plan_actions(chat, plan.request_id.as_str(), interactive, cx));
         card
     }
 
     fn render_plan_actions(
         &self,
-        local_id: u64,
+        chat: &Asking,
         request_id: &str,
         interactive: bool,
         cx: &App,
@@ -136,8 +133,9 @@ impl AgentPanelView {
         let theme = cx.theme();
         let open_id = request_id.to_owned();
         let accept_id = open_id.clone();
+        let (open_chat, accept_chat, reject_chat) = (chat.clone(), chat.clone(), chat.clone());
         let reject_id = open_id.clone();
-        let open_elem_id = plan_action_element_id(local_id, request_id);
+        let open_elem_id = plan_action_element_id(chat.number(), request_id);
         let mut row = div()
             .flex()
             .flex_row()
@@ -155,7 +153,7 @@ impl AgentPanelView {
                     .text_color(theme.foreground)
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.open_agent_plan_preview(local_id, &open_id, window, cx);
+                        this.open_agent_plan_preview(&open_chat, &open_id, window, cx);
                     }))
                     .child(tr!("agents.plans.open_preview")),
             );
@@ -164,7 +162,7 @@ impl AgentPanelView {
             row = row
                 .child(
                     div()
-                        .id(("plan-accept", local_id))
+                        .id(("plan-accept", chat.number()))
                         .px_2()
                         .py_1()
                         .rounded_sm()
@@ -173,13 +171,13 @@ impl AgentPanelView {
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
-                            this.respond_agent_plan(local_id, &accept_id, true, cx);
+                            this.respond_agent_plan(&accept_chat, &accept_id, true, cx);
                         }))
                         .child(tr!("agents.plans.accept")),
                 )
                 .child(
                     div()
-                        .id(("plan-reject", local_id))
+                        .id(("plan-reject", chat.number()))
                         .px_2()
                         .py_1()
                         .rounded_sm()
@@ -188,7 +186,7 @@ impl AgentPanelView {
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
-                            this.respond_agent_plan(local_id, &reject_id, false, cx);
+                            this.respond_agent_plan(&reject_chat, &reject_id, false, cx);
                         }))
                         .child(tr!("agents.shared.reject")),
                 );
@@ -198,8 +196,8 @@ impl AgentPanelView {
     }
 }
 
-fn plan_action_element_id(local_id: u64, request_id: &str) -> u64 {
-    let mut hash = local_id ^ 0xC0FF_EE42;
+fn plan_action_element_id(chat: u64, request_id: &str) -> u64 {
+    let mut hash = chat ^ 0xC0FF_EE42;
     for byte in request_id.as_bytes() {
         hash = hash.wrapping_mul(131).wrapping_add(u64::from(*byte));
     }

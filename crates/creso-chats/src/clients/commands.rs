@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use creso_agents::{AccountLogin, LocalSessionId};
-use creso_chats_client::protocol::{Answer, Command, StartChat};
+use creso_chats_client::protocol::{Answer, Command, StartChat, Transcript};
 use creso_pilot::{LimitKey, PilotThinking};
 
 use super::{Asker, ClientId, actions, client, late, schedule};
@@ -71,6 +71,9 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
                 client.reads.insert(project, chats);
                 schedule(cx);
             }
+        }
+        Command::Transcripts { project, chats } => {
+            return Some(Ok(Answer::Transcripts(transcripts(&project, &chats, cx))));
         }
         Command::Chat {
             project,
@@ -233,13 +236,32 @@ fn start_for_accounts(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
     done()
 }
 
+fn transcripts(project: &Path, chats: &[String], cx: &Cx<'_>) -> Vec<Transcript> {
+    let registry = cx.try_global::<AgentRegistry>();
+    let Some(runtime) = registry.and_then(|registry| registry.workspaces.get(project)) else {
+        return Vec::new();
+    };
+    let saved = runtime.chat_store.active_chats();
+    let open = chats.iter().filter_map(|id| runtime.session_by_chat_id(id));
+    open.map(|chat| Transcript {
+        chat_id: chat.chat_id.clone(),
+        updated_at_secs: saved
+            .iter()
+            .find(|saved| saved.id == chat.chat_id)
+            .map(|saved| saved.updated_at_secs),
+        messages: chat.messages.clone(),
+    })
+    .collect()
+}
+
 fn start_chat(project: &Path, chat: StartChat, cx: &mut Cx<'_>) -> Result<Answer, ChatError> {
-    let target = match chat.target {
+    let (target, updates) = match chat.target {
         Some(id) => {
-            let target = cx.take_target(&id).ok_or(ChatError::TargetUnavailable)?;
-            Some((id, target))
+            let prepared = cx.take_target(&id);
+            let (target, updates) = prepared.ok_or(ChatError::TargetUnavailable)?;
+            (Some((id, target)), Some(updates))
         }
-        None => None,
+        None => (None, None),
     };
     let start = ChatStart {
         target,
@@ -258,5 +280,8 @@ fn start_chat(project: &Path, chat: StartChat, cx: &mut Cx<'_>) -> Result<Answer
         chat.title,
         cx,
     )?;
+    if let Some(updates) = updates {
+        updates.watch(project.to_path_buf(), created.chat_id.clone(), cx);
+    }
     Ok(Answer::Chat(created.chat_id))
 }

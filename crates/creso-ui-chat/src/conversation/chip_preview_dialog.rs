@@ -4,9 +4,10 @@
 //! and the timeline and the composer are not notified by it. Text rows are laid out through a
 //! `uniform_list`, so only the visible lines are shaped, however long the paste is.
 
+use creso_chats_client::copy::ChatKey;
 use std::sync::Arc;
 
-use creso_agents::{ContextAttachment, LocalSessionId};
+use creso_agents::ContextAttachment;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::Button;
 use creso_kit::component::input::InlineTokenClickEvent;
@@ -73,28 +74,28 @@ pub(super) fn open_chip_preview(chip: &ContextAttachment, window: &mut Window, c
 /// Wires a click on an inline token of the composer's own queue/rewind editors.
 pub(super) fn token_click_listener(
     workspace: ChatHandle,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     source: impl Fn(String) -> ChipSource + 'static,
 ) -> impl Fn(&InlineTokenClickEvent, &mut Window, &mut App) + 'static {
     move |event, window, cx| {
         let token_id = event.token().id().to_string();
         let source = source(token_id);
         let _ = workspace.update(cx, |workspace, cx| {
-            open_chip_preview_from(workspace, local_id, &source, window, cx);
+            open_chip_preview_from(workspace, chat_key, &source, window, cx);
         });
     }
 }
 
-/// Opens the preview for the chip `source` names in chat `local_id`, if it still exists.
+/// Opens the preview for the chip `source` names in chat `chat_key`, if it still exists.
 pub(super) fn open_chip_preview_from(
     workspace: &Chat,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     source: &ChipSource,
     window: &mut Window,
     cx: &mut App,
 ) {
     let chip = workspace
-        .agent_session_ref(local_id, cx)
+        .agent_session_ref(chat_key, cx)
         .and_then(|session| {
             let state = session.state;
             match source {

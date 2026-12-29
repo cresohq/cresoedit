@@ -3,19 +3,18 @@
 //! Displays an absolute send time (like `Today 17:00`), so it needs no per-second redraws.
 
 use creso_agents::PendingUsageLimitContinue;
-use creso_chats::words::ChatError;
+use creso_chats_client::words::ChatError;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
 use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
-use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
 use crate::schedule::format_send_at;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_chats::agent_registry::AgentRegistry;
+use creso_chats_client::protocol::ChatAction;
 
 impl AgentPanelView {
     /// Renders the calm waiting strip shown instead of a dead error while waiting for a quota
@@ -28,7 +27,7 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let accent = theme.warning;
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let now = ZonedDateTime::now();
         let when = format_send_at(pending.send_at, &now);
 
@@ -68,7 +67,7 @@ impl AgentPanelView {
                             ),
                     )
                     .child(
-                        Button::new(("agent-usage-limit-cancel-btn", local_id))
+                        Button::new(("agent-usage-limit-cancel-btn", chat_key.number()))
                             .xsmall()
                             .ghost()
                             .label(tr!("common.cancel"))
@@ -78,14 +77,8 @@ impl AgentPanelView {
                             .accessibility_label(tr!(
                                 "agents.usage_limit.cancel_automatic_continue_after_reset"
                             ))
-                            .on_click(self.workspace_listener(move |this, _, _, cx| {
-                                let cwd = this.bound_agent_cwd(cx);
-                                AgentRegistry::cancel_usage_limit_continue(
-                                    &cwd,
-                                    local_id,
-                                    &mut cx.chats(),
-                                );
-                                cx.notify();
+                            .on_click(self.workspace_listener(move |_, _, _, cx| {
+                                cx.act_or_say(chat_key, ChatAction::CancelLimitWait);
                             })),
                     ),
             )

@@ -56,7 +56,7 @@ pub(crate) enum ActiveModal {
     CreateBranch(BranchCreation),
     /// Rename an active agent chat tab.
     RenameAgentChat {
-        local_id: creso_agents::LocalSessionId,
+        chat: creso_chats_client::copy::ChatKey,
         input: Entity<InputState>,
         _subscription: Subscription,
     },

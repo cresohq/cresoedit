@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use async_channel::Receiver;
-use creso_agents::{BackgroundTaskState, LocalSessionId};
+use creso_agents::BackgroundTaskState;
+use creso_chats_client::copy::ChatKey;
 use creso_core::{AppConfig, CoreError, Document, DocumentId, LanguageId};
 use creso_git::GitRepo;
 use creso_kit::component::input::{EditorState, InputState};
@@ -15,13 +16,13 @@ use creso_kit::{
 };
 use creso_projects::ProjectFile;
 
-use crate::agent_registry::targets::Offer;
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
 use crate::pilot::PilotProject;
 use crate::settings_modal::{SettingsCategory, set_chat_tips};
 use crate::terminal_panel::FollowedTask;
 use crate::workspace::{CresoWorkspace, merge_conflicts, navigation, pull_requests};
+use creso_ui_agents::targets::Offer;
 use creso_ui_chat::{
     AgentPanelView, AgentStatusBadge, Chat, ChatContext, ChatDiffOpenMode, ChatHost,
     ChatRenderContext, ChatServices, ChatSettingsPage, ChatWindowState, ProviderSettings,
@@ -212,7 +213,7 @@ impl ChatHost for CresoWorkspace {
 
     fn open_rename_dialog(
         &mut self,
-        id: LocalSessionId,
+        id: ChatKey,
         input: Entity<InputState>,
         subscription: Subscription,
         window: &mut Window,
@@ -221,17 +222,15 @@ impl ChatHost for CresoWorkspace {
         self.with_cx(cx, |ws, cx| ws.cancel_theme_preview(window, cx));
         input.update(cx, |state, cx| state.focus(window, cx));
         self.modal.active = Some(ActiveModal::RenameAgentChat {
-            local_id: id,
+            chat: id,
             input,
             _subscription: subscription,
         });
     }
 
-    fn rename_dialog(&self) -> Option<(LocalSessionId, &Entity<InputState>)> {
+    fn rename_dialog(&self) -> Option<(ChatKey, &Entity<InputState>)> {
         match &self.modal.active {
-            Some(ActiveModal::RenameAgentChat {
-                local_id, input, ..
-            }) => Some((*local_id, input)),
+            Some(ActiveModal::RenameAgentChat { chat, input, .. }) => Some((*chat, input)),
             _ => None,
         }
     }
@@ -330,13 +329,7 @@ impl ChatHost for CresoWorkspace {
         self.rewind_protected_paths()
     }
 
-    fn undo_turn_changes(
-        &mut self,
-        id: LocalSessionId,
-        prompt_id: u64,
-        window: &Window,
-        cx: &mut App,
-    ) {
+    fn undo_turn_changes(&mut self, id: ChatKey, prompt_id: u64, window: &Window, cx: &mut App) {
         self.with_cx(cx, |ws, cx| {
             ws.undo_agent_turn_changes(id, prompt_id, window, cx);
         });

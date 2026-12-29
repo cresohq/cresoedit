@@ -1,13 +1,17 @@
 //! Prompt composer, context attachments, and queued prompts.
 
-use creso_ui_agents::editor::AppChats as _;
-use std::collections::HashSet;
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{ChatAction, SendMode, StartChat};
+use creso_chats_client::words::ChatError;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
-use creso_agents::{AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES};
+use creso_agents::{AgentRunState, AttachedImage, ContextAttachment, MAX_CLIPBOARD_IMAGE_BYTES};
 use creso_core::{DocumentId, copy_line};
-use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
+use creso_kit::component::input::{InlineTokenError, InlineTokenSpan, InputContent};
 use creso_kit::{ClipboardEntry, ClipboardItem, Window};
 
 use super::file_mention::mention_attachment;
@@ -17,8 +21,7 @@ use super::inline_attachments::{
 };
 use super::text_handoff::named_text_attachment;
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
-use creso_chats::agent_registry::image_paste::ImagePasteOutcome;
+use creso_ui_agents::chats;
 use creso_ui_shared::clipboard::{clipboard_paths, read_clipboard};
 
 use scheduled::validate_schedule;
@@ -28,6 +31,26 @@ use scheduled::validate_schedule;
 pub(super) struct CapturedEditorCopy {
     text: String,
     attachment: ContextAttachment,
+}
+
+/// What the composer held when a message was sent.
+struct Draft {
+    content: InputContent,
+    inline_attachments: HashMap<String, ContextAttachment>,
+    /// The attachments above the text.
+    attachments: Vec<ContextAttachment>,
+}
+
+/// A number for an image that is being read. It differs from those of other programs that show
+/// the same chat.
+fn next_paste() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let now = now.map_or(1, |now| u64::try_from(now.as_nanos()).unwrap_or(1));
+    let next = |last: u64| Some(now.max(last.saturating_add(1)));
+    let last = LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, next);
+    let (Ok(last) | Err(last)) = last;
+    now.max(last.saturating_add(1))
 }
 
 mod queue;
@@ -54,16 +77,7 @@ impl Chat {
         if paths.is_empty() {
             return;
         }
-        if self.active_agent_session_id(cx).is_none()
-            && let Some(provider) = self.default_chat_provider(cx)
-        {
-            self.start_selected_chat(
-                provider,
-                creso_chats::agent_registry::ChatStart::default(),
-                window,
-                cx,
-            );
-        }
+        self.chat_for_composer(window, cx);
         let mut seen = HashSet::new();
         let mut added = 0_usize;
         for path in paths {
@@ -160,14 +174,14 @@ impl Chat {
 
     pub(super) fn paste_agent_clipboard(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         // The textarea handles plain text, including ⌘⇧V and Ctrl+⇧V, as a normal paste.
         if !prefers_plain_text_paste(window.modifiers().shift)
             && let Some(item) = read_clipboard(cx)
-            && self.try_paste_agent_attachment(local_id, &item, window, cx)
+            && self.try_paste_agent_attachment(chat_key, &item, window, cx)
         {
             cx.stop_propagation();
         }
@@ -175,7 +189,7 @@ impl Chat {
 
     fn try_paste_agent_attachment(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         item: &ClipboardItem,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
@@ -195,7 +209,7 @@ impl Chat {
             }
             return self.try_paste_large_text_as_attachment(item, window, cx);
         };
-        let Some(supports_images) = self.agent_session(local_id, cx).map(|s| s.supports_images)
+        let Some(supports_images) = self.agent_session(chat_key, cx).map(|s| s.supports_images)
         else {
             return false;
         };
@@ -209,24 +223,24 @@ impl Chat {
             cx.notify();
             return true;
         }
-        let cwd = self.bound_agent_cwd(cx);
-        let Some(paste) = AgentRegistry::begin_image_paste(&cwd, local_id, &mut cx.chats()) else {
-            return false;
-        };
+        let paste = next_paste();
+        cx.act_or_say(chat_key, ChatAction::BeginPaste { paste });
         let image = image.bytes.clone();
         let decode = cx
             .background_executor()
             .spawn(async move { AttachedImage::from_bytes(&image) });
-        // The registry resolves the paste in the chat it was pasted into, even when this window
-        // has switched projects or closed in the meantime.
+        // The image goes to the chat it was pasted into, even when this window has switched
+        // projects or closed in the meantime.
         cx.spawn(async move |workspace, cx| {
-            let decoded = decode.await;
-            let outcome =
-                cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, &mut cx.chats()));
-            if let ImagePasteOutcome::Failed(err) = outcome {
-                let _ = workspace.update(cx, |this, _| {
-                    this.report_error(&err);
-                });
+            let (image, error) = match decode.await {
+                Ok(image) => (Some(image), None),
+                Err(error) => (None, Some(error)),
+            };
+            cx.update(|cx| {
+                chats::act(chat_key, ChatAction::FinishPaste { paste, image }, cx);
+            });
+            if let Some(error) = error {
+                let _ = workspace.update(cx, |this, _| this.report_error(&error));
             }
         })
         .detach();
@@ -255,17 +269,7 @@ impl Chat {
         if normalize_newlines(&pasted) != normalize_newlines(&captured.text) {
             return false;
         }
-        if self.active_agent_session_id(cx).is_none()
-            && let Some(provider) = self.default_chat_provider(cx)
-        {
-            self.start_selected_chat(
-                provider,
-                creso_chats::agent_registry::ChatStart::default(),
-                window,
-                cx,
-            );
-        }
-        if self.active_agent_session_id(cx).is_some() {
+        if self.chat_for_composer(window, cx).is_some() {
             let label = captured.attachment.label.clone();
             self.insert_inline_attachment(captured.attachment, window, cx);
             self.set_info(tr!("agents.input.attached_to_agent_prompt", label));
@@ -297,43 +301,49 @@ impl Chat {
         true
     }
 
-    /// Sends the current prompt input to `local_id`, or queues it if the agent is currently busy.
+    /// Sends the current prompt input to `chat_key`, or queues it if the agent is currently busy.
     /// With `steer`, a queued prompt goes into the running turn when the agent can take it.
     pub(crate) fn send_agent_prompt(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         steer: bool,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         if self
-            .agent_session(local_id, cx)
-            .is_some_and(super::AgentSessionState::send_blocked)
+            .agent_session(chat_key, cx)
+            .is_some_and(|chat| chat.send_blocked())
         {
             return;
         }
-        if self.defer_send_until_local_transcript(local_id, cx) {
+        if self.defer_send_until_local_transcript(chat_key, cx) {
             return;
         }
         let input_entity = self.agent_state(cx).prompt_input.clone();
         let content = input_entity.read(cx).content();
-        let Some((prompt, attachments)) = self.agent_session(local_id, cx).and_then(|session| {
-            let (prompt, attachments) = extract_prompt_with_inline_attachments(
-                &content,
-                &self.agent_state(cx).inline_attachments,
-                &session.attachments,
-            );
-            if prompt.is_empty() && attachments.is_empty() {
-                None
-            } else {
-                Some((prompt, attachments))
-            }
-        }) else {
+        let Some(session) = self.agent_session(chat_key, cx) else {
             return;
         };
+        let agents = self.agent_state(cx);
+        let (text, attachments) = extract_prompt_with_inline_attachments(
+            &content,
+            &agents.inline_attachments,
+            &session.attachments,
+        );
+        if text.is_empty() && attachments.is_empty() {
+            return;
+        }
+        // While a turn runs the message waits in the queue, and the timeline stays where it is.
+        let follows = !session.run_state.is_busy()
+            || (session.run_state == AgentRunState::Connecting && session.prompt_queue.is_empty());
+        let draft = Draft {
+            content,
+            inline_attachments: agents.inline_attachments.clone(),
+            attachments: session.attachments.clone(),
+        };
 
-        let schedule_open = self.config().planned_messages_enabled
-            && self.agent_state(cx).schedule_picker.is_some();
+        let schedule_open =
+            self.config().planned_messages_enabled && agents.schedule_picker.is_some();
         let Ok(scheduled_for) =
             validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
         else {
@@ -341,92 +351,69 @@ impl Chat {
             cx.notify();
             return;
         };
-        let local_id = self.ensure_agent_session_connected(local_id, cx);
-        if self
-            .agent_session(local_id, cx)
-            .is_none_or(|session| !session.hub_connected)
-        {
-            cx.notify();
-            return;
-        }
-
-        // A pending Cursor plan keeps `WaitingForApproval` (busy). Without dismissing it first,
-        // Enter only enqueues the prompt and `dispatch_next_queued_prompt` never runs.
-        if self
-            .agent_session(local_id, cx)
-            .is_some_and(|session| session.pending_plan.is_some())
-        {
-            let cwd = self.bound_agent_cwd(cx);
-            let result = AgentRegistry::answer_open_plan(&cwd, local_id, false, &mut cx.chats());
-            self.finish_agent_request(result.map_err(|err| err.text()), cx);
-        }
-
-        let Some((hub_connected, run_state)) = self
-            .agent_session(local_id, cx)
-            .map(|s| (s.hub_connected, s.run_state))
-        else {
-            return;
+        let mode = match scheduled_for {
+            Some(time) => SendMode::At(time),
+            None if steer => SendMode::Steer,
+            None => SendMode::Next,
         };
-        if !hub_connected {
-            cx.notify();
-            return;
-        }
-
-        let cwd = self.bound_agent_cwd(cx);
-        if let Some(send_at) = scheduled_for {
-            AgentRegistry::plan_prompt(
-                &cwd,
-                local_id,
-                prompt,
-                attachments,
-                send_at,
-                &mut cx.chats(),
-            );
+        let action = ChatAction::Send {
+            text,
+            attachments,
+            mode,
+        };
+        cx.act_in(window, chat_key, action, move |this, answer, window, cx| {
+            if let Err(error) = answer {
+                this.take_back_prompt(chat_key, draft, &error, window, cx);
+            }
+        });
+        if scheduled_for.is_some() {
             self.clear_agent_schedule_picker(cx);
-        } else if run_state.is_busy() {
-            let first_while_connecting =
-                AgentRegistry::queue_prompt(&cwd, local_id, prompt, attachments, &mut cx.chats());
-            if first_while_connecting.is_none() {
-                tracing::warn!(local_id, cwd = %cwd.display(), "Queued prompt has no chat");
-            }
-            if first_while_connecting == Some(true) {
-                self.update_agent_ui(local_id, cx, |ui| ui.pin_timeline_to_bottom());
-            }
-            if steer {
-                self.steer_last_queued_prompt(local_id, cx);
-            }
-        } else {
-            if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
-                cx.notify();
-                return;
-            }
-            AgentRegistry::clear_attachments(&cwd, local_id, &mut cx.chats());
+        } else if follows {
+            self.update_agent_ui(chat_key, cx, |ui| ui.pin_timeline_to_bottom());
         }
 
-        self.update_agent_state(cx, |agents| agents.inline_attachments.clear());
-        self.update_agent_state(cx, |agents| agents.expanded_skill_draft = None);
+        self.update_agent_state(cx, |agents| {
+            agents.inline_attachments.clear();
+            agents.expanded_skill_draft = None;
+        });
         self.stop_agent_dictation_for_send(cx);
         input_entity.update(cx, |state, cx| state.set_value("", window, cx));
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 
-    pub(super) fn dispatch_agent_prompt(
-        &self,
-        local_id: LocalSessionId,
-        prompt: &str,
-        attachments: &[ContextAttachment],
+    /// Puts a message that was not sent back into the composer, unless the user went on.
+    fn take_back_prompt(
+        &mut self,
+        chat_key: ChatKey,
+        draft: Draft,
+        error: &ChatError,
+        window: &mut Window,
         cx: &mut ChatContext<'_>,
-    ) -> bool {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, &mut cx.chats())
+    ) {
+        // The chat itself shows why its agent did not start.
+        let chat = self.agent_session(chat_key, cx);
+        if chat.is_none_or(|chat| chat.last_error.as_ref() != Some(error)) {
+            self.report_error(error.text());
+        }
+        let missing = chat.is_some_and(|chat| chat.attachments.is_empty());
+        if missing && !draft.attachments.is_empty() {
+            let attachments = draft.attachments;
+            cx.act_or_say(chat_key, ChatAction::SetAttachments { attachments });
+        }
+        let input = self.agent_state(cx).prompt_input.clone();
+        if self.active_agent_session_id(cx) == Some(chat_key) && input.read(cx).value().is_empty() {
+            self.update_agent_state(cx, |agents| {
+                agents.inline_attachments = draft.inline_attachments;
+            });
+            input.update(cx, |input, cx| input.set_value(draft.content, window, cx));
+        }
+        cx.notify();
     }
 
     /// Cancels an active agent turn.
-    pub(crate) fn cancel_agent_turn(&mut self, local_id: LocalSessionId, cx: &mut ChatContext<'_>) {
-        let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::cancel_turn(&cwd, local_id, &mut cx.chats());
-        self.finish_agent_request(result, cx);
+    pub(crate) fn cancel_agent_turn(chat_key: ChatKey, cx: &mut ChatContext<'_>) {
+        cx.act_or_say(chat_key, ChatAction::Stop);
     }
 
     /// Attaches the active editor file/selection, or a focused terminal selection, as a context
@@ -501,21 +488,35 @@ impl Chat {
         true
     }
 
-    fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+    /// The shown chat, or a new one when there is none.
+    fn chat_for_composer(&self, window: &Window, cx: &mut ChatContext<'_>) -> Option<ChatKey> {
+        if let Some(active) = self.active_agent_session_id(cx) {
+            return Some(active);
+        }
+        // Several paths may ask before the new chat has its id and is shown.
+        let project = self.agent_runtime(cx);
+        let starting = project.and_then(|project| {
+            let mut chats = project.chats.iter();
+            chats.find(|chat| chat.chat_id.is_empty())
+        });
+        if let Some(starting) = starting {
+            return Some(starting.chat_key);
+        }
+        let provider = self.default_chat_provider(cx)?;
+        self.start_selected_chat(StartChat::new(provider), window, cx, |_, _, _, _| {})
+    }
+
+    /// Shows the composer, and a chat for it.
+    fn ensure_agent_composer_ready(
+        &mut self,
+        window: &Window,
+        cx: &mut ChatContext<'_>,
+    ) -> Option<ChatKey> {
         if !self.config().agent_dock_visible && !self.is_chat_fullscreen() {
             self.config_mut().agent_dock_visible = true;
             self.save_config(cx);
         }
-        if self.active_agent_session_id(cx).is_none()
-            && let Some(provider) = self.default_chat_provider(cx)
-        {
-            self.start_selected_chat(
-                provider,
-                creso_chats::agent_registry::ChatStart::default(),
-                window,
-                cx,
-            );
-        }
+        self.chat_for_composer(window, cx)
     }
 
     /// Starts a new chat with the default agent and attaches `text` to its prompt as a chip
@@ -535,21 +536,12 @@ impl Chat {
             self.open_provider_settings(window, cx);
             return;
         };
-        let previous = self.active_agent_session_id(cx);
-        self.start_selected_chat(
-            provider,
-            creso_chats::agent_registry::ChatStart::default(),
-            window,
-            cx,
-        );
-        let started = self.active_agent_session_id(cx);
-        if started.is_none() || started == previous {
-            // `start_selected_chat` already reported why the chat could not start.
-            return;
-        }
-        let label = chip.label.clone();
-        self.insert_inline_attachment(chip, window, cx);
-        self.set_info(tr!("agents.input.attached_to_a_new_agent_chat", label));
+        let start = StartChat::new(provider);
+        self.start_selected_chat(start, window, cx, move |this, _, window, cx| {
+            let label = chip.label.clone();
+            this.insert_inline_attachment(chip, window, cx);
+            this.set_info(tr!("agents.input.attached_to_a_new_agent_chat", label));
+        });
     }
 
     /// Inserts a non-image context chip inline at the composer cursor, falling back to the top
@@ -612,12 +604,11 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        self.ensure_agent_composer_ready(window, cx);
-        if let Some(active_id) = self.active_agent_session_id(cx) {
-            let cwd = self.bound_agent_cwd(cx);
-            // Already inside a `Chat` update (e.g. ⌘V paste); skip the
-            // registry window notify and refresh via `cx.notify` below.
-            AgentRegistry::attach(&cwd, active_id, chip, &mut cx.chats());
+        if let Some(chat) = self.ensure_agent_composer_ready(window, cx) {
+            let shown = self.agent_session(chat, cx);
+            let mut attachments = shown.map_or_default(|chat| chat.attachments.clone());
+            attachments.push(chip);
+            cx.act_or_say(chat, ChatAction::SetAttachments { attachments });
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();

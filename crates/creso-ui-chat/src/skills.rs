@@ -37,8 +37,8 @@ impl Chat {
     fn active_agent_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
         let runtime = self.agent_runtime(cx);
         self.active_agent_session_id(cx)
-            .and_then(|id| runtime?.session(id).zip(runtime))
-            .map_or(&[], |(session, runtime)| runtime.session_commands(session))
+            .and_then(|id| runtime?.chat(id).zip(runtime))
+            .map_or(&[], |(session, runtime)| runtime.commands(session))
     }
 
     fn expanded_skill_draft_is_current(&self, draft: &str, cx: &ChatContext<'_>) -> bool {
@@ -133,7 +133,7 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) -> bool {
-        let Some(local_id) = self.active_agent_session_id(cx) else {
+        let Some(chat_key) = self.active_agent_session_id(cx) else {
             return false;
         };
         let input = self.agent_state(cx).prompt_input.clone();
@@ -146,7 +146,7 @@ impl Chat {
             agents.skill_picker = SkillPicker::default();
         });
         if send {
-            self.send_agent_prompt(local_id, false, window, cx);
+            self.send_agent_prompt(chat_key, false, window, cx);
         } else {
             self.focus_agent_prompt_input(window, cx);
         }
@@ -162,7 +162,7 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) -> bool {
-        let Some(local_id) = self.active_agent_session_id(cx) else {
+        let Some(chat_key) = self.active_agent_session_id(cx) else {
             return false;
         };
         let input = self.agent_state(cx).prompt_input.clone();
@@ -224,7 +224,7 @@ impl Chat {
                 state.replace(text, window, cx);
             });
             if matches!(command, PromptSkillCommand::Insert(_)) {
-                let expanded_skill_draft = Some((local_id, input.read(cx).value()));
+                let expanded_skill_draft = Some((chat_key, input.read(cx).value()));
                 self.update_agent_state(cx, |agents| {
                     agents.expanded_skill_draft = expanded_skill_draft;
                 });
@@ -272,8 +272,8 @@ impl AgentPanelView {
     fn active_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
         let runtime = self.runtime(cx);
         self.active_agent_session_id(cx)
-            .and_then(|id| runtime?.session(id).zip(runtime))
-            .map_or(&[], |(session, runtime)| runtime.session_commands(session))
+            .and_then(|id| runtime?.chat(id).zip(runtime))
+            .map_or(&[], |(session, runtime)| runtime.commands(session))
     }
 
     pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
@@ -315,7 +315,7 @@ impl AgentPanelView {
         let picker = &self.state.skill_picker;
         let session = self
             .active_agent_session_id(cx)
-            .and_then(|id| self.runtime(cx)?.session(id));
+            .and_then(|id| self.runtime(cx)?.chat(id));
         let commands = self.active_commands(cx);
         let agent_label = session.map_or_else(
             || tr!("agents.skills.agent"),

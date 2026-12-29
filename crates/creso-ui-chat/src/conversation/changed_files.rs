@@ -1,6 +1,7 @@
 //! Collapsible per-chat "Changed files" bar backed by live Git numstat and the center diff viewer.
 
 use crate::{AgentPanelView, surface::AgentPanelEvent};
+use creso_chats_client::copy::ChatKey;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -233,7 +234,7 @@ impl AgentPanelView {
         let summary =
             build_chat_changed_files_summary(&edited_files, &session.ui.changed_files_stats.stats);
         let theme = cx.theme();
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let expanded = session.ui.changed_files_expanded;
         let label = header_file_count_label(summary.total_files);
 
@@ -263,14 +264,14 @@ impl AgentPanelView {
             .border_color(theme.border)
             .bg(theme.secondary.opacity(0.35))
             .p_0p5()
-            .child(self.render_changed_files_header(local_id, expanded, label, header_right, cx));
+            .child(self.render_changed_files_header(chat_key, expanded, label, header_right, cx));
 
         if !expanded {
             return Some(box_div);
         }
 
         let mut list = div()
-            .id(("chat-changed-files-list", local_id))
+            .id(("chat-changed-files-list", chat_key.number()))
             .flex()
             .flex_col()
             .min_w_0()
@@ -283,7 +284,7 @@ impl AgentPanelView {
             .border_color(theme.border);
 
         for (index, row) in summary.rows.into_iter().enumerate() {
-            list = list.child(Self::render_changed_file_row(local_id, index, row, cx));
+            list = list.child(Self::render_changed_file_row(chat_key, index, row, cx));
         }
 
         box_div = box_div.child(list);
@@ -292,14 +293,14 @@ impl AgentPanelView {
 
     fn render_changed_files_header(
         &self,
-        local_id: u64,
+        chat_key: ChatKey,
         expanded: bool,
         label: String,
         header_right: Div,
         cx: &Context<'_, Self>,
     ) -> Button {
         let theme = cx.theme();
-        Button::new(("chat-changed-files-toggle", local_id))
+        Button::new(("chat-changed-files-toggle", chat_key.number()))
             .small()
             .ghost()
             .w_full()
@@ -307,7 +308,7 @@ impl AgentPanelView {
             .accessibility_label(label.clone())
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 let now_expanded = this
-                    .update_agent_ui(local_id, cx, |ui| {
+                    .update_agent_ui(chat_key, cx, |ui| {
                         ui.changed_files_expanded = !ui.changed_files_expanded;
                         ui.changed_files_expanded
                     })
@@ -344,7 +345,7 @@ impl AgentPanelView {
     }
 
     fn render_changed_file_row(
-        local_id: u64,
+        chat_key: ChatKey,
         index: usize,
         row: ChatChangedFileRow,
         cx: &Context<'_, Self>,
@@ -367,7 +368,8 @@ impl AgentPanelView {
                 path = row.path.display()
             )
         };
-        let row_id = local_id
+        let row_id = chat_key
+            .number()
             .wrapping_mul(10_000)
             .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
 
@@ -462,11 +464,11 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let Some(local_id) = self.active_agent_session_id(cx) else {
+        let Some(chat_key) = self.active_agent_session_id(cx) else {
             return;
         };
         let Some((chat_id, edited_files)) = self
-            .agent_session(local_id, cx)
+            .agent_session(chat_key, cx)
             .map(|session| (session.chat_id.clone(), session.edited_files()))
         else {
             return;

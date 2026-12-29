@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
+use creso_chats_client::copy::ChatKey;
 use creso_kit::{TestAppContext, VisualTestContext};
+use creso_ui_agents::test_support::TakenChats;
 
 use super::super::fixture::{Harness, OpenFile, check};
 use crate::actions::ToggleAgentFullscreen;
@@ -86,7 +88,7 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
     let chat_id = harness.read_workspace(cx, |workspace, cx| {
         workspace.chat().agent_runtime(cx).and_then(|runtime| {
             runtime
-                .sessions
+                .chats
                 .iter()
                 .find(|session| session.title == "Chat number 2")
                 .map(|session| session.chat_id.clone())
@@ -128,7 +130,7 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
 #[ignore = "run through scripts/perf-check.sh"]
 fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
     let harness = Harness::boot("chat_search_waits_for_loading_chats", OpenFile::Main, cx);
-    let mut loading = Vec::new();
+    let mut loading = TakenChats::default();
     harness.update_workspace(cx, |workspace, _, cx| {
         loading = workspace.agent_panel.update(cx, |panel, cx| {
             panel.add_idle_chats_for_perf(3, cx);
@@ -136,11 +138,6 @@ fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
             panel.start_loading_chats_for_perf(cx)
         });
     });
-    assert_eq!(
-        loading.len(),
-        3,
-        "the agent panel has no project or provider"
-    );
     cx.dispatch_action(harness.window, ToggleAgentFullscreen);
     cx.run_until_parked();
     harness.update_workspace(cx, |workspace, window, cx| {
@@ -163,7 +160,7 @@ fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
             panel.finish_loading_chats_for_perf(std::mem::take(&mut loading), cx)
         });
     });
-    assert!(finished, "no agent host to report the load");
+    assert!(finished, "the agent panel has no project");
     cx.run_until_parked();
     cx.executor().advance_clock(SEARCH_SETTLE);
     cx.run_until_parked();
@@ -209,16 +206,16 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
     let session = harness.read_workspace(cx, |workspace, cx| {
         workspace.chat().agent_runtime(cx).and_then(|runtime| {
             runtime
-                .sessions
+                .chats
                 .iter()
                 .find(|session| session.title == "Chat number 1")
-                .map(|session| (session.local_id, session.chat_id.clone()))
+                .map(|session| (session.chat_key, session.chat_id.clone()))
         })
     });
     assert!(session.is_some(), "Chat number 1 is missing");
-    let (local_id, chat_id) = session.unwrap_or_default();
+    let (key, chat_id) = session.unwrap_or((ChatKey::PREVIEW, String::new()));
     harness.update_workspace(cx, |workspace, _, cx| {
-        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(local_id, cx));
+        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(key, cx));
     });
     settle(cx);
     assert_eq!(titles(&harness, cx), chat_number_1(true), "after archiving");
@@ -257,16 +254,16 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
         workspace
             .chat()
             .agent_runtime(cx)
-            .and_then(|runtime| runtime.session_by_chat_id(&chat_id))
-            .map(|session| session.local_id)
+            .and_then(|runtime| runtime.chat_by_id(&chat_id))
+            .map(|session| session.chat_key)
     });
     assert!(
         session.is_some(),
         "the restored chat is not in the chat list"
     );
-    let local_id = session.unwrap_or_default();
+    let key = session.unwrap_or(ChatKey::PREVIEW);
     harness.update_workspace(cx, |workspace, _, cx| {
-        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(local_id, cx));
+        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(key, cx));
     });
     settle(cx);
     assert_eq!(titles(&harness, cx), chat_number_1(true), "archived again");

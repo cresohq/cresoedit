@@ -5,10 +5,11 @@
 //! batches. Both sides run on the main thread of one program, so everything a click causes has
 //! arrived before the next frame.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use async_channel::Receiver;
 use creso_agents::thinking::ThinkingChoice;
 use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
 use creso_chats::clients::{self, ClientId};
@@ -55,6 +56,8 @@ struct Link {
     waiting: HashMap<u64, Waiting>,
     /// Closed when no CLI is being looked for any more.
     clis_waiting: Vec<async_channel::Sender<()>>,
+    /// The project each window shows, by window.
+    open: BTreeMap<u64, PathBuf>,
     /// The chat each window shows, by window.
     shown: BTreeMap<u64, (PathBuf, String)>,
 }
@@ -92,6 +95,7 @@ pub fn connect(cx: &mut App) {
         sending: false,
         waiting: HashMap::new(),
         clis_waiting: Vec::new(),
+        open: BTreeMap::new(),
         shown: BTreeMap::new(),
     });
 }
@@ -145,7 +149,7 @@ pub fn detect_clis(all: bool, cx: &mut App) {
 
 /// Looks for the CLIs of the enabled providers and returns a receiver that closes once that is
 /// done, or `None` when all of them are known.
-pub fn wait_for_clis(cx: &mut App) -> Option<async_channel::Receiver<()>> {
+pub fn wait_for_clis(cx: &mut App) -> Option<Receiver<()>> {
     detect_clis(false, cx);
     let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
     if clis(cx)?.enabled_known(profiles) {
@@ -240,6 +244,26 @@ pub fn ask(command: Command, cx: &mut App, then: impl FnOnce(Answered, &mut App)
     wait(asked, cx, then);
 }
 
+/// Asks the logic for something. The answer comes through the receiver.
+pub fn answer(command: Command, cx: &mut App) -> Receiver<Answered> {
+    let (answer, receiver) = async_channel::bounded(1);
+    ask(command, cx, move |answered, _| {
+        // Nobody waits any more when the window closed meanwhile.
+        let _ = answer.try_send(answered);
+    });
+    receiver
+}
+
+/// Does something with a chat. The answer comes through the receiver.
+pub fn answer_to(chat: ChatKey, action: ChatAction, cx: &mut App) -> Receiver<Answered> {
+    let (answer, receiver) = async_channel::bounded(1);
+    act_then(chat, action, cx, move |answered, _| {
+        // Nobody waits any more when the window closed meanwhile.
+        let _ = answer.try_send(answered);
+    });
+    receiver
+}
+
 /// Asks an agent once, without a chat, for the window `window`. `then` gets the number returned
 /// here and the result, or why the agent could not start. The number is 0 when nothing was asked.
 pub fn ask_once(
@@ -310,15 +334,18 @@ pub fn act(chat: ChatKey, action: ChatAction, cx: &mut App) {
 }
 
 /// Starts a chat with `title` and calls `then` with the answer: its id, or why it did not start.
+/// The key names the chat already before that.
 pub fn start(
     project: PathBuf,
     chat: StartChat,
     title: String,
     cx: &mut App,
     then: impl FnOnce(Answered, &mut App) + 'static,
-) {
+) -> Option<ChatKey> {
     let started = change(cx, |copy, _| copy.start(project, chat, title));
+    let key = started.as_ref().ok().map(|(key, _)| *key);
     wait(started.map(|(_, number)| number), cx, then);
+    key
 }
 
 /// Calls `then` once when the turn of a chat ends. With `own_limits` the caller handles usage
@@ -348,6 +375,42 @@ pub fn refused(project: &Path, error: &ChatError, cx: &mut App) {
     if let Some(host) = AgentHost::get(cx) {
         (host.refused)(project, error, cx);
     }
+}
+
+/// `window` shows the project at `project` from now on: its chats are loaded and stay loaded.
+pub fn open_project(project: PathBuf, window: WindowId, cx: &mut App) {
+    let viewer = window.as_u64();
+    if cx.has_global::<Link>() {
+        let open = &mut cx.global_mut::<Link>().open;
+        open.insert(viewer, project.clone());
+    }
+    tell(Command::OpenProject { project, viewer }, cx);
+}
+
+/// `window` does not show the project at `project` any more.
+pub fn close_project(project: PathBuf, window: WindowId, cx: &mut App) {
+    let viewer = window.as_u64();
+    if cx.has_global::<Link>() {
+        cx.global_mut::<Link>().open.remove(&viewer);
+    }
+    tell(Command::CloseProject { project, viewer }, cx);
+}
+
+/// The windows that show the project at `project`, by id.
+#[must_use]
+pub fn windows_showing(project: &Path, cx: &App) -> HashSet<u64> {
+    cx.try_global::<Link>().map_or_default(|link| {
+        let windows = link.open.iter().filter(|(_, open)| *open == project);
+        windows.map(|(window, _)| *window).collect()
+    })
+}
+
+/// The projects windows show, each once.
+pub fn shown_projects(cx: &App) -> impl Iterator<Item = &ProjectCopy> {
+    let paths: BTreeSet<&PathBuf> = cx
+        .try_global::<Link>()
+        .map_or_default(|link| link.open.values().collect());
+    paths.into_iter().filter_map(|path| project(path, cx))
 }
 
 /// Tells the logic which chat a window shows (`None`: none), so its transcript is here.
@@ -393,12 +456,20 @@ pub(crate) fn deliver(client: ClientId, batch: Batch, cx: &mut App) {
     {
         return;
     }
-    let mut applied = change(cx, |copy, _| copy.apply(batch));
+    let Some(copy) = copy(cx) else {
+        return;
+    };
+    let mut applied = match copy.apply_answers(batch) {
+        Ok(applied) => {
+            let outgoing = copy.take_outgoing();
+            send_soon(outgoing, cx);
+            applied
+        }
+        Err(batch) => change(cx, |copy, _| copy.apply(batch)),
+    };
     let replies = std::mem::take(&mut applied.replies);
-    if applied.accounts
-        && let Some(copy) = copy(cx)
-    {
-        let accounts = AccountsCopy(Arc::clone(copy.accounts()));
+    if applied.accounts {
+        let accounts = AccountsCopy(Arc::clone(cx.global::<Copy>().0.accounts()));
         cx.set_global(accounts);
         if !cx.global::<Link>().clis_waiting.is_empty() {
             release_clis_waiting(cx);

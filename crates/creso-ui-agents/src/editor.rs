@@ -2,7 +2,6 @@
 //! view is only drawn again when a state it reads changes.
 
 use std::any::Any;
-use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
@@ -13,19 +12,19 @@ use creso_chats_client::protocol::Batch;
 use creso_chats_client::words::ChatError;
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
-use creso_kit::{AnyWeakEntity, App, AsyncApp, BorrowAppContext as _, Global, WindowId};
+use creso_kit::{App, AsyncApp, BorrowAppContext as _, Global};
 use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
 
-use creso_chats::agent_registry::desktop::DesktopUpdateBatch;
-use creso_chats::agent_registry::{AgentRegistry, TurnActivity};
+use creso_chats::agent_registry::TurnActivity;
+use creso_chats::agent_registry::targets::{Target, Updates};
 use creso_chats::clients::ClientId;
 use creso_chats::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
     Reads, SendFuture, Task,
 };
-use creso_chats::host::{Editor, QueueEdit, ReadEditor, SessionMcp};
+use creso_chats::host::{Editor, ReadEditor, SessionMcp};
 
 type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
 type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> SessionMcp;
@@ -43,15 +42,7 @@ pub struct AgentHost {
     pub sync_remote_workspaces: fn(bool, &mut App),
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     pub chat_file_changes: fn(&Path, &str, &mut App) -> creso_kit::Task<Vec<ChatFileChange>>,
-    pub notify_desktop_agents_batch: fn(&Path, DesktopUpdateBatch, &mut App),
-    pub tick_desktop_clocks: fn(&mut App),
-    pub reconcile_window_selections: fn(&Path, &HashSet<u64>, Vec<String>, &mut App),
-    pub cli_notice: fn(bool, &str, &mut App),
-    pub notify_all_windows: fn(&mut App),
-    pub update_queue_edit: fn(&Path, &str, u64, QueueEdit, &mut App) -> bool,
     pub refresh_git: fn(&Path, &mut App) -> bool,
-    pub select_chat: fn(&Path, &str, &mut App),
-    pub pin_timeline: fn(&Path, &str, &mut App),
     /// The copy of the chats changed ([`crate::chats`]).
     pub chats_applied: fn(&Applied, &mut App),
     /// Something the user did in a project was refused.
@@ -114,41 +105,6 @@ pub fn with_app(cx: &mut Cx<'_>, action: impl FnOnce(&mut App)) {
         .and_then(|program| program.downcast_mut::<App>())
     {
         action(app);
-    }
-}
-
-/// The agent panels of the windows, by window.
-#[derive(Debug, Default)]
-struct DesktopPanels(HashMap<u64, AnyWeakEntity>);
-
-impl Global for DesktopPanels {}
-
-/// The agent panel of a window that shows a project.
-pub fn desktop_panel(window: u64, cx: &App) -> Option<&AnyWeakEntity> {
-    cx.try_global::<DesktopPanels>()?.0.get(&window)
-}
-
-/// The agent panels of all windows that show a project.
-pub fn desktop_panels(cx: &App) -> impl Iterator<Item = &AnyWeakEntity> {
-    let panels = cx.try_global::<DesktopPanels>();
-    panels.into_iter().flat_map(|panels| panels.0.values())
-}
-
-/// `window` shows the project at `cwd` in `panel`: loads its chats when needed.
-pub fn attach_window(cwd: &Path, window: WindowId, panel: AnyWeakEntity, cx: &mut App) {
-    if cx.has_global::<Shared<AgentRegistry>>() {
-        let panels = cx.default_global::<DesktopPanels>();
-        panels.0.insert(window.as_u64(), panel);
-        AgentRegistry::attach_window(cwd, window.as_u64(), &mut cx.chats());
-    }
-}
-
-/// `window` closes or shows another project than the one at `cwd`.
-pub fn detach_window(cwd: &Path, window: WindowId, cx: &mut App) {
-    if cx.has_global::<Shared<AgentRegistry>>() {
-        let panels = cx.default_global::<DesktopPanels>();
-        panels.0.remove(&window.as_u64());
-        AgentRegistry::detach_window(cwd, window.as_u64(), &mut cx.chats());
     }
 }
 
@@ -329,52 +285,16 @@ impl Editor for EditorCx<'_> {
         cx.spawn(async move |_| changes.await)
     }
 
-    fn chats_changed(&mut self, project: &Path, update: DesktopUpdateBatch) {
-        self.host(|host, cx| (host.notify_desktop_agents_batch)(project, update, cx));
-    }
-
-    fn tick_clocks(&mut self) {
-        self.host(|host, cx| (host.tick_desktop_clocks)(cx));
-    }
-
-    fn chats_loaded(&mut self, project: &Path, windows: &HashSet<u64>, visible_chats: Vec<String>) {
-        self.host(|host, cx| {
-            (host.reconcile_window_selections)(project, windows, visible_chats, cx);
-        });
-    }
-
-    fn cli_notice(&mut self, success: bool, message: &str) {
-        self.host(|host, cx| (host.cli_notice)(success, message, cx));
-    }
-
-    fn redraw_all(&mut self) {
-        self.host(|host, cx| (host.notify_all_windows)(cx));
-    }
-
-    fn queue_edit(
-        &mut self,
-        project: &Path,
-        chat_id: &str,
-        prompt_id: u64,
-        action: QueueEdit,
-    ) -> bool {
-        self.host(|host, cx| (host.update_queue_edit)(project, chat_id, prompt_id, action, cx))
-    }
-
     fn refresh_git(&mut self, project: &Path) -> bool {
         self.host(|host, cx| (host.refresh_git)(project, cx))
     }
 
-    fn select_chat(&mut self, project: &Path, chat_id: &str) {
-        self.host(|host, cx| (host.select_chat)(project, chat_id, cx));
-    }
-
-    fn pin_timeline(&mut self, project: &Path, chat_id: &str) {
-        self.host(|host, cx| (host.pin_timeline)(project, chat_id, cx));
-    }
-
     fn deliver(&mut self, client: ClientId, batch: Batch) {
         crate::chats::deliver(client, batch, self.0);
+    }
+
+    fn take_target(&mut self, chat_id: &str) -> Option<(Target, Updates)> {
+        crate::targets::take(chat_id, self.0)
     }
 
     fn program(&mut self) -> Option<&mut dyn Any> {

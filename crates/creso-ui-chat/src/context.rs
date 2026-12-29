@@ -246,6 +246,33 @@ impl<'a> ChatContext<'a> {
         });
     }
 
+    /// Like [`Self::act`], for an answer that needs `window`.
+    pub fn act_in(
+        &mut self,
+        window: &Window,
+        key: ChatKey,
+        action: ChatAction,
+        then: impl FnOnce(&mut Chat, Answered, &mut Window, &mut ChatContext<'_>) + 'static,
+    ) {
+        let chat = self.handle();
+        let window = window.window_handle();
+        chats::act_then(key, action, self.app, move |answer, cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = chat.update(cx, |chat, cx| then(chat, answer, window, cx));
+            });
+        });
+    }
+
+    /// Does something with a chat. If that is refused, the window says why.
+    pub fn act_or_say(&mut self, key: ChatKey, action: ChatAction) {
+        self.act(key, action, |chat, answer, cx| {
+            if let Err(error) = answer {
+                chat.report_error(error.text());
+                cx.notify();
+            }
+        });
+    }
+
     /// Runs a task that gets the handle of the workspace. Hold or detach it.
     #[track_caller]
     pub fn spawn<F, R>(&self, task: F) -> Task<R>

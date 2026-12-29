@@ -7,19 +7,7 @@
 //! their saved order (least recently active first) ahead of every newer chat, and get the open
 //! times 1, 2, 3, … in that order, so later restarts keep it even after they get new messages.
 
-use std::cmp::Reverse;
-
 use creso_agents::StoredChat;
-
-/// Orders the session list (oldest opened first) newest first for the fullscreen sidebar.
-///
-/// Chats with the same open time are listed in reverse session order, so the most recently added
-/// one comes first.
-pub fn newest_first<T>(mut sessions: Vec<T>, opened_at_ms: impl Fn(&T) -> u64) -> Vec<T> {
-    sessions.reverse();
-    sessions.sort_by_key(|session| Reverse(opened_at_ms(session)));
-    sessions
-}
 
 /// Orders saved active chats by when they opened, oldest first.
 ///

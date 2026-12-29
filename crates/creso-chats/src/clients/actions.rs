@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use creso_agents::{ContextAttachment, LocalSessionId, RewindPlan};
-use creso_chats_client::protocol::{Answer, ChatAction, RewindTurns, SendMode};
+use creso_chats_client::protocol::{Answer, ChatAction, RewindTurns, RewoundPrompt, SendMode};
+use creso_extension_api::targets::{Phase, Status};
 
 use super::commands::{Now, done, find};
 use super::{Asker, client};
@@ -147,8 +148,12 @@ fn run_settings(
 ) -> Now {
     match action {
         ChatAction::SetOption { option_id, value } => {
-            let set = AgentRegistry::set_config_option(project, id, option_id, value, cx);
-            return nothing(set.map_err(ChatError::from));
+            // A model or a thinking level of a chat without a CLI waits until it connects.
+            if !AgentRegistry::choose_option_while_dormant(project, id, &option_id, &value, cx) {
+                let id = AgentRegistry::ensure_session_connected(project, id, cx);
+                let set = AgentRegistry::set_config_option(project, id, option_id, value, cx);
+                return nothing(set.map_err(ChatError::from));
+            }
         }
         ChatAction::PlanMode { plan } => {
             let set = AgentRegistry::set_claude_plan_mode(project, id, plan, cx);
@@ -200,23 +205,12 @@ fn run_settings(
         }
         ChatAction::BeginRewind => AgentRegistry::begin_rewind(project, id, cx),
         ChatAction::RewindAgent(turns) => return rewind(asker, id, turns, cx),
-        ChatAction::FinishRewind { from } => {
-            AgentRegistry::finish_rewind(project, id, from, cx);
-        }
-        ChatAction::RewoundPrompt {
-            text,
-            attachments,
-            send,
-        } => {
-            let sent = AgentRegistry::send_or_keep_rewind_prompt(
-                project,
-                id,
-                &text,
-                &attachments,
-                send,
-                cx,
-            );
+        ChatAction::FinishRewind { from, prompt } => {
+            let sent = finish_rewind(project, id, from, prompt, cx);
             return Some(Ok(Answer::Changed(sent)));
+        }
+        ChatAction::KeepUnsent { text, attachments } => {
+            AgentRegistry::keep_unsent_rewind_prompt(project, id, &text, attachments, cx);
         }
         ChatAction::Note { text } => AgentRegistry::add_note(project, id, text, cx),
         ChatAction::StopTask { task_id } => {
@@ -247,6 +241,10 @@ fn run_settings(
             only_unknown: false,
         } => AgentRegistry::refresh_usage(id, cx),
         ChatAction::FolderTrusted => AgentRegistry::folder_trusted(project, id, cx),
+        ChatAction::EndTarget => {
+            let ended = Status::new(Phase::Ended, String::new());
+            AgentRegistry::target_status(project, id, ended, cx);
+        }
         // `run` handles all others.
         _ => {}
     }
@@ -323,6 +321,22 @@ pub(super) fn resume_queue(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
     if let Ok(id) = find(project, chat_id, cx) {
         AgentRegistry::dispatch_next_queued_prompt(project, id, cx);
     }
+}
+
+/// Ends a rewind and goes on with `prompt`. Returns whether it was sent.
+fn finish_rewind(
+    project: &Path,
+    id: LocalSessionId,
+    from: Option<u64>,
+    prompt: Option<RewoundPrompt>,
+    cx: &mut Cx<'_>,
+) -> bool {
+    AgentRegistry::finish_rewind(project, id, from, cx);
+    let sent =
+        prompt.is_some_and(|prompt| AgentRegistry::go_on_after_rewind(project, id, prompt, cx));
+    // The rewind kept a project open that no window shows any more.
+    AgentRegistry::evict_if_unused(project, cx);
+    sent
 }
 
 fn rewind(asker: Asker, id: LocalSessionId, turns: RewindTurns, cx: &Cx<'_>) -> Now {

@@ -43,7 +43,8 @@ impl TestClient {
     }
 
     pub(super) fn hear(&mut self, batch: &Batch) -> TestResult<Applied> {
-        Ok(self.copy.apply(sent(batch)?))
+        let answers = self.copy.apply_answers(sent(batch)?);
+        Ok(answers.unwrap_or_else(|batch| self.copy.apply(batch)))
     }
 
     /// Asks for something and returns the answer, if it is there at once.

@@ -4,10 +4,10 @@
 //! The archived transcript is read on the background executor when the result is opened and
 //! is dropped when the preview closes.
 
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::copy::ChatKey;
 use std::path::Path;
 
-use creso_agents::{AgentError, ArchivedChat, LocalSessionId, StoredChat};
+use creso_agents::{AgentError, ArchivedChat, StoredChat};
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
@@ -18,24 +18,22 @@ use creso_kit::{
 use super::chat_column::in_column;
 use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
-use super::state::ARCHIVE_PREVIEW_ID;
-use super::{AgentPanelView, AgentSessionState};
+use super::{AgentPanelView, ChatCopy};
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::AgentRegistry;
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {
     pub(super) entry: ArchivedChat,
-    pub(super) session: AgentSessionState,
+    pub(super) session: ChatCopy,
 }
 
 impl AgentPanelView {
-    /// The preview's session when `local_id` is the preview.
-    pub(super) fn preview_session(&self, local_id: LocalSessionId) -> Option<&AgentSessionState> {
+    /// The preview's session when `chat_key` is the preview.
+    pub(super) fn preview_session(&self, chat_key: ChatKey) -> Option<&ChatCopy> {
         self.archive_preview
             .as_ref()
             .map(|preview| &preview.session)
-            .filter(|session| session.local_id == local_id)
+            .filter(|session| session.chat_key == chat_key)
     }
 
     /// Closes the preview and drops a preview that is still loading.
@@ -61,7 +59,7 @@ impl AgentPanelView {
         let entry = &preview.entry;
         let restoring = self
             .runtime(cx)
-            .is_some_and(|runtime| runtime.restoring_chats.contains(&entry.id));
+            .is_some_and(|runtime| runtime.restoring_chat(&entry.id).is_some());
         let header = div()
             .flex()
             .flex_row()
@@ -121,11 +119,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let chat_id = entry.id.clone();
-        let stoppable = restoring
-            && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
-                cx.chat_state::<AgentRegistry>()
-                    .is_some_and(|reg| reg.is_archive_connecting(cwd, &entry.id))
-            });
+        let stoppable = self.is_restore_connecting(&entry.id, cx);
         div()
             .flex()
             .flex_row()
@@ -189,16 +183,16 @@ pub(crate) fn open_chat_search_hit(
         open_archived_chat_preview(ws, &target.chat_id, target.message_index, cx);
         return;
     }
-    let Some((local_id, message_count)) = ws
+    let Some((chat_key, message_count)) = ws
         .agent_runtime(cx)
-        .and_then(|runtime| runtime.session_by_chat_id(&target.chat_id))
-        .map(|session| (session.local_id, session.messages.len()))
+        .and_then(|runtime| runtime.chat_by_id(&target.chat_id))
+        .map(|session| (session.chat_key, session.message_count()))
     else {
         ws.set_error(tr!("agents.shared.this_chat_is_no_longer_open"));
         cx.notify();
         return;
     };
-    ws.select_agent_session(local_id, window, cx);
+    ws.select_agent_session(chat_key, window, cx);
     if let Some(index) = target.message_index {
         ws.update_agent_state(cx, |agents| {
             if let Some(ui) = agents.ui_by_chat.get(&target.chat_id) {
@@ -267,7 +261,7 @@ fn show_archive_preview(
             return;
         }
     };
-    let session = AgentSessionState::from_stored(ARCHIVE_PREVIEW_ID, stored, false);
+    let session = ChatCopy::preview(stored);
     let message_count = session.messages.len();
     ws.panel().update(cx, |panel, cx| {
         let ui = panel.state.ui_for_chat_mut(&entry.id);

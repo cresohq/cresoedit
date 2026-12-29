@@ -1,20 +1,22 @@
 //! Window-facing session selection, creation, rename, archive, and workspace attachment.
 //!
-//! All underlying session state, `AgentHub` processes, and chat persistence live in
-//! [`creso_chats::agent_registry::AgentRegistry`].
+//! The chats themselves, their agents, and what is saved belong to the chat logic: this reads the
+//! copy of it and sends commands ([`creso_ui_agents::chats`]).
 
-use creso_ui_agents::editor::{self, AppChats as _, with_app};
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{Answer, ChatAction, Command, StartChat};
+use creso_ui_agents::chats::{self, Answered};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{LocalSessionId, ProviderId, clamp_chat_title};
+use creso_agents::{ProviderId, clamp_chat_title};
 use creso_kit::component::input::{InputEvent, InputState};
 use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::{AgentRegistry, ChatStart, normalize_workspace_path};
-use creso_chats::words::ChatError;
+use creso_chats_client::words::ChatError;
+use creso_core::canonicalize_project_path;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
@@ -22,34 +24,29 @@ impl Chat {
     pub fn show_agent_chat(&self, chat_id: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
         let mut chats = self.visible_agent_sessions(cx).into_iter();
         let chat = chats.find(|chat| chat.chat_id == chat_id);
-        if let Some(local_id) = chat.map(|chat| chat.local_id) {
-            self.show_session(local_id, window, cx);
+        if let Some(chat_key) = chat.map(|chat| chat.chat_key) {
+            self.show_session(chat_key, window, cx);
         }
     }
 
     /// Shows an open chat in the fullscreen workspace.
-    fn show_session(
-        &self,
-        local_id: LocalSessionId,
-        window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) {
+    fn show_session(&self, chat_key: ChatKey, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.panel()
             .update(cx, super::AgentPanelView::show_chat_stage);
-        self.select_agent_session(local_id, window, cx);
+        self.select_agent_session(chat_key, window, cx);
     }
 
     /// Selects an open agent tab in this window and pins its timeline to the bottom.
     pub(crate) fn select_agent_session(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         let Some(chat_id) = self
             .visible_agent_sessions(cx)
             .into_iter()
-            .find(|s| s.local_id == local_id)
+            .find(|s| s.chat_key == chat_key)
             .map(|s| s.chat_id.clone())
         else {
             return;
@@ -65,27 +62,16 @@ impl Chat {
             agents.ui_for_chat_mut(&chat_id).pin_timeline_to_bottom();
         });
         self.refresh_active_chat_changed_files_stats(false, window, cx);
-        AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
-        AgentRegistry::ensure_usage_probed(local_id, &cx.chats_ref());
+        chats::tell(Command::ParkIdle { except: None }, cx);
+        let only_unknown = true;
+        chats::act(chat_key, ChatAction::ReadUsage { only_unknown }, cx);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 
-    /// Connects a dormant persisted session to its CLI subprocess if not connected yet.
-    /// Returns the (possibly updated) live `LocalSessionId`.
-    pub(super) fn ensure_agent_session_connected(
-        &self,
-        local_id: LocalSessionId,
-        cx: &mut ChatContext<'_>,
-    ) -> LocalSessionId {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::ensure_session_connected(&cwd, local_id, &mut cx.chats())
-    }
-
-    /// Binds this window to its active workspace inside [`AgentRegistry`].
-    pub fn sync_workspace_chat_store(&mut self, window: &Window, cx: &mut ChatContext<'_>) {
-        let _ = window;
-        let cwd = normalize_workspace_path(&self.active_agent_cwd());
+    /// Shows the project of this window in its chat panel, and its chats.
+    pub fn sync_workspace_chat_store(&mut self, cx: &mut ChatContext<'_>) {
+        let cwd = canonicalize_project_path(&self.active_agent_cwd());
         // The project opens again once its folder is renamed.
         if creso_ui_shared::moving_folder::is_moving(&cwd, cx) {
             return;
@@ -93,9 +79,8 @@ impl Chat {
         if self.agent_state(cx).attached_cwd.as_deref() == Some(cwd.as_path()) {
             return;
         }
-        if let Some(previous_cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take())
-        {
-            editor::detach_window(&previous_cwd, self.window_id(), cx);
+        if self.agent_state(cx).attached_cwd.is_some() {
+            self.detach_workspace_agents(cx);
             self.chat_project_left();
         }
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
@@ -104,19 +89,12 @@ impl Chat {
         self.update_agent_state(cx, |agents| agents.active_chat_id = None);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
-        editor::attach_window(&cwd, self.window_id(), self.panel().downgrade().into(), cx);
+        chats::open_project(cwd.clone(), self.window_id(), cx);
+        self.hold_edited_prompts(true, cx);
         self.chat_project_changed(&cwd, cx);
         creso_ui_pilot::routines::RoutinesHub::project_opened(&cwd, cx);
         self.ensure_agent_ui_entries(cx);
         self.refresh_chat_search(cx);
-    }
-
-    /// Runs an active chat search again when this window still shows the project at `cwd`, for
-    /// example once its chat store has loaded.
-    pub fn refresh_chat_search_if_attached(&self, cwd: &Path, cx: &mut ChatContext<'_>) {
-        if self.panel().read(cx).is_attached_to(cwd) {
-            self.refresh_chat_search(cx);
-        }
     }
 
     fn refresh_chat_search(&self, cx: &mut ChatContext<'_>) {
@@ -187,70 +165,83 @@ impl Chat {
         super::conversation::start_empty_chat(self, provider, window, cx);
     }
 
+    /// Starts a chat and shows it. `then` runs once it is there, with its id. Otherwise the window
+    /// says why it did not start.
     pub(super) fn start_selected_chat(
+        &self,
+        mut start: StartChat,
+        window: &Window,
+        cx: &mut ChatContext<'_>,
+        then: impl FnOnce(&mut Self, &str, &mut Window, &mut ChatContext<'_>) + 'static,
+    ) -> Option<ChatKey> {
+        let previous = self.active_agent_session_id(cx);
+        let unused = previous
+            .and_then(|previous| self.agent_session(previous, cx))
+            .filter(|chat| chat.is_unused());
+        start.title = unused.map(|chat| chat.title.clone());
+        let title = start.title.clone();
+        let title = title.unwrap_or_else(|| start.provider.display_name().to_owned());
+        let project = self.bound_agent_cwd(cx);
+        let shown_in = project.clone();
+        let chat = cx.handle();
+        let window = window.window_handle();
+        chats::start(project, start, title, cx, move |answer, cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = chat.update(cx, |this, cx| {
+                    match answer {
+                        Ok(Answer::Chat(chat_id)) if this.bound_agent_cwd(cx) == shown_in => {
+                            this.show_started_chat(&chat_id, previous, window, cx);
+                            then(this, &chat_id, window, cx);
+                        }
+                        Ok(_) => {}
+                        Err(error) => this.set_error(error.text()),
+                    }
+                    cx.notify();
+                });
+            });
+        })
+    }
+
+    /// Shows the new chat `chat_id`. The chat that was shown before goes if it is unused.
+    fn show_started_chat(
         &mut self,
-        provider: ProviderId,
-        start: ChatStart,
+        chat_id: &str,
+        previous: Option<ChatKey>,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let previous_active = self.active_agent_session_id(cx);
-        let reuse_title = previous_active.and_then(|previous_id| {
-            self.agent_session(previous_id, cx)
-                .and_then(|s| s.is_unused().then(|| s.title.clone()))
+        self.update_agent_state(cx, |agents| {
+            agents.ui_for_chat_mut(chat_id);
+            agents.active_chat_id = Some(chat_id.to_owned());
+            agents.show_archive_drawer = false;
         });
-        let cwd = self.bound_agent_cwd(cx);
-
-        match AgentRegistry::create_chat(
-            &cwd,
-            provider,
-            None,
-            start,
-            None,
-            reuse_title,
-            &mut cx.chats(),
-        ) {
-            Ok(created) => {
-                self.update_agent_state(cx, |agents| {
-                    agents.ui_for_chat_mut(&created.chat_id);
-                });
-                self.update_agent_state(cx, |agents| agents.active_chat_id = Some(created.chat_id));
-                self.panel().update(cx, |panel, cx| {
-                    panel.close_archive_preview(cx);
-                    panel.show_chat_stage(cx);
-                });
-                self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-                if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
-                    self.config_mut().agent_dock_visible = true;
-                    self.save_config(cx);
-                }
-                if let Some(previous_id) = previous_active
-                    && previous_id != created.local_id
-                    && self
-                        .agent_session(previous_id, cx)
-                        .is_some_and(super::AgentSessionState::is_unused)
-                {
-                    self.archive_agent_session(previous_id, cx);
-                }
-                self.focus_agent_prompt_input(window, cx);
-            }
-            Err(err) => {
-                self.set_error(err.text());
-            }
+        self.panel().update(cx, |panel, cx| {
+            panel.close_archive_preview(cx);
+            panel.show_chat_stage(cx);
+        });
+        if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
+            self.config_mut().agent_dock_visible = true;
+            self.save_config(cx);
         }
-        cx.notify();
+        let unused = previous
+            .and_then(|previous| self.agent_session(previous, cx))
+            .filter(|chat| chat.chat_id != chat_id && chat.is_unused());
+        if let Some(unused) = unused.map(|chat| chat.chat_key) {
+            self.archive_agent_session(unused, cx);
+        }
+        self.focus_agent_prompt_input(window, cx);
     }
 
     /// Opens the native context menu for an agent chat tab (Rename / Mark / Archive).
     pub(crate) fn open_agent_session_context_menu(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         let Some(marked) = self
-            .agent_session(local_id, cx)
+            .agent_session(chat_key, cx)
             .map(|session| session.marked)
         else {
             return;
@@ -260,8 +251,8 @@ impl Chat {
         } else {
             tr!("agents.sessions.mark_chat")
         };
-        self.update_agent_state(cx, |agents| agents.context_menu_session = Some(local_id));
-        self.select_agent_session(local_id, window, cx);
+        self.update_agent_state(cx, |agents| agents.context_menu_session = Some(chat_key));
+        self.select_agent_session(chat_key, window, cx);
         self.focus_handle().focus(window, cx);
         NativeMenu::new()
             .menu(
@@ -279,14 +270,14 @@ impl Chat {
 
     /// Opens the rename modal for the chat targeted by the context menu (or the active chat).
     pub fn begin_rename_agent_chat(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        let local_id = self
+        let chat_key = self
             .update_agent_state(cx, |agents| agents.context_menu_session.take())
             .or_else(|| self.active_agent_session_id(cx));
-        let Some(local_id) = local_id else {
+        let Some(chat_key) = chat_key else {
             return;
         };
         let Some(title) = self
-            .agent_session(local_id, cx)
+            .agent_session(chat_key, cx)
             .map(|session| session.title.clone())
         else {
             return;
@@ -315,13 +306,13 @@ impl Chat {
             },
         );
 
-        self.open_rename_dialog(local_id, input, subscription, window, cx);
+        self.open_rename_dialog(chat_key, input, subscription, window, cx);
         cx.notify();
     }
 
     /// Applies the rename modal value to the live session and workspace chat store.
     pub fn submit_rename_agent_chat(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        let Some((local_id, input)) = self.rename_dialog() else {
+        let Some((chat_key, input)) = self.rename_dialog() else {
             return;
         };
         let title = clamp_chat_title(&input.read(cx).value());
@@ -329,10 +320,18 @@ impl Chat {
             return;
         }
 
-        let cwd = self.bound_agent_cwd(cx);
-        if AgentRegistry::rename_chat(&cwd, local_id, &title, &mut cx.chats()) {
-            self.set_info(tr!("agents.sessions.chat_renamed"));
-        }
+        cx.act(
+            chat_key,
+            ChatAction::Rename { title },
+            |this, answer, cx| {
+                match answer {
+                    Ok(Answer::Changed(true)) => this.set_info(tr!("agents.sessions.chat_renamed")),
+                    Ok(_) => return,
+                    Err(error) => this.set_error(error.text()),
+                }
+                cx.notify();
+            },
+        );
         self.close_dialog(window, cx);
         self.focus_agent_prompt_if_visible(window, cx);
         cx.notify();
@@ -340,102 +339,105 @@ impl Chat {
 
     /// Marks the chat targeted by the context menu (or the active chat), or removes its mark.
     pub fn toggle_context_menu_agent_chat_mark(&self, cx: &mut ChatContext<'_>) {
-        let local_id = self
+        let chat_key = self
             .update_agent_state(cx, |agents| agents.context_menu_session.take())
             .or_else(|| self.active_agent_session_id(cx));
-        let Some(local_id) = local_id else {
+        let Some(chat_key) = chat_key else {
             return;
         };
         let Some(marked) = self
-            .agent_session(local_id, cx)
+            .agent_session(chat_key, cx)
             .map(|session| session.marked)
         else {
             return;
         };
-        AgentRegistry::set_chat_marked(
-            &self.bound_agent_cwd(cx),
-            local_id,
-            !marked,
-            &mut cx.chats(),
-        );
+        cx.act_or_say(chat_key, ChatAction::Mark { marked: !marked });
     }
 
     /// Archives the chat targeted by the context menu (or the active chat).
     pub fn archive_context_menu_agent_chat(&mut self, cx: &mut ChatContext<'_>) {
-        let local_id = self
+        let chat_key = self
             .update_agent_state(cx, |agents| agents.context_menu_session.take())
             .or_else(|| self.active_agent_session_id(cx));
-        if let Some(local_id) = local_id {
-            self.archive_agent_session(local_id, cx);
+        if let Some(chat_key) = chat_key {
+            self.archive_agent_session(chat_key, cx);
         }
     }
 
     /// Archives an active agent chat (persists its full conversation to the workspace archive,
     /// stops its background subprocess, and removes it from active tabs).
-    pub fn archive_agent_session(&mut self, local_id: LocalSessionId, cx: &mut ChatContext<'_>) {
-        self.archive_agent_sessions(&[local_id], cx);
+    pub fn archive_agent_session(&mut self, chat_key: ChatKey, cx: &mut ChatContext<'_>) {
+        self.archive_agent_sessions(&[chat_key], cx);
     }
 
     /// Archives several active chats, persisting the store once. Chats that cannot be archived
     /// right now (rewinding, store not loaded) stay. When the shown chat was archived, the view
     /// moves to a remaining chat.
-    pub(crate) fn archive_agent_sessions(
-        &mut self,
-        local_ids: &[LocalSessionId],
-        cx: &mut ChatContext<'_>,
-    ) {
-        let chats: Vec<(LocalSessionId, String)> = local_ids
+    pub(crate) fn archive_agent_sessions(&self, keys: &[ChatKey], cx: &mut ChatContext<'_>) {
+        let chats: Vec<String> = keys
             .iter()
-            .filter_map(|&id| Some((id, self.agent_session(id, cx)?.chat_id.clone())))
+            .filter_map(|&key| Some(self.agent_session(key, cx)?.chat_id.clone()))
             .collect();
-        let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::archive_sessions(&cwd, local_ids, &mut cx.chats()).as_slice() {
-            [] => {}
-            [title] => self.set_info(tr!("agents.sessions.archived_chat", title)),
-            titles => self.set_info(tr!("agents.sessions.archived_chats", count = titles.len())),
+        let command = Command::Archive {
+            project: self.bound_agent_cwd(cx),
+            chats: chats.clone(),
+        };
+        cx.ask(command, move |this, answer, cx| {
+            match answer {
+                Ok(Answer::Titles(titles)) => match titles.as_slice() {
+                    [] => {}
+                    [title] => this.set_info(tr!("agents.sessions.archived_chat", title)),
+                    titles => {
+                        let count = titles.len();
+                        this.set_info(tr!("agents.sessions.archived_chats", count = count));
+                    }
+                },
+                Ok(_) => {}
+                Err(error) => this.set_error(error.text()),
+            }
+            this.forget_archived(&chats, cx);
+            cx.notify();
+        });
+    }
+
+    /// Drops what this window keeps for those of `chats` that are not open any more.
+    fn forget_archived(&self, chats: &[String], cx: &mut ChatContext<'_>) {
+        let open = |chat_id: &str| {
+            let project = self.agent_runtime(cx);
+            project.is_some_and(|project| project.chat_by_id(chat_id).is_some())
+        };
+        let removed: Vec<&String> = chats.iter().filter(|id| !open(id)).collect();
+        if removed.is_empty() {
+            return;
         }
-        let removed: Vec<String> = chats
-            .into_iter()
-            .filter(|(id, _)| self.agent_session(*id, cx).is_none())
-            .map(|(_, chat_id)| chat_id)
-            .collect();
-        if !removed.is_empty() {
-            let shown_removed = self
-                .agent_state(cx)
-                .active_chat_id
-                .as_ref()
-                .is_some_and(|active| removed.contains(active));
-            let next_chat = self
-                .visible_agent_sessions(cx)
-                .last()
-                .map(|s| s.chat_id.clone());
-            self.update_agent_state(cx, |agents| {
-                for chat_id in &removed {
-                    agents.ui_by_chat.remove(chat_id);
-                }
-                if shown_removed {
-                    agents.active_chat_id = next_chat;
-                }
-            });
-        }
-        cx.notify();
+        let next = self.visible_agent_sessions(cx).last().copied();
+        let next = next.map(|chat| chat.chat_id.clone());
+        self.update_agent_state(cx, |agents| {
+            for chat_id in &removed {
+                agents.ui_by_chat.remove(*chat_id);
+            }
+            let active = agents.active_chat_id.as_ref();
+            if active.is_some_and(|active| removed.contains(&active)) {
+                agents.active_chat_id = next;
+            }
+        });
     }
 
     /// Click on a chat row. In the fullscreen rail (`full_width`), Shift extends and Cmd/Ctrl
     /// toggles the selection without switching chats; a plain click opens the chat.
     pub(crate) fn click_agent_session_row(
         &self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         full_width: bool,
         event: &ClickEvent,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         let chat_id = full_width
-            .then(|| self.agent_session(local_id, cx).map(|s| s.chat_id.clone()))
+            .then(|| self.agent_session(chat_key, cx).map(|s| s.chat_id.clone()))
             .flatten();
         let Some(chat_id) = chat_id else {
-            self.show_session(local_id, window, cx);
+            self.show_session(chat_key, window, cx);
             return;
         };
         let mods = event.modifiers();
@@ -455,40 +457,36 @@ impl Chat {
         self.panel().update(cx, |panel, _| {
             panel.state.rail_selection.select_only(&chat_id);
         });
-        self.show_session(local_id, window, cx);
+        self.show_session(chat_key, window, cx);
     }
 
     /// Archive button of a chat row. In the fullscreen rail, a selected row archives every
     /// selected chat; any other row archives only itself.
     pub(crate) fn archive_agent_session_row(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         full_width: bool,
         cx: &mut ChatContext<'_>,
     ) {
         let targets = if full_width {
-            self.rail_archive_targets(local_id, cx)
+            self.rail_archive_targets(chat_key, cx)
         } else {
             Vec::new()
         };
         if targets.len() < 2 {
-            self.archive_agent_session(local_id, cx);
+            self.archive_agent_session(chat_key, cx);
             return;
         }
         self.archive_agent_sessions(&targets, cx);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
     }
 
-    fn rail_archive_targets(
-        &self,
-        local_id: LocalSessionId,
-        cx: &ChatContext<'_>,
-    ) -> Vec<LocalSessionId> {
+    fn rail_archive_targets(&self, chat_key: ChatKey, cx: &ChatContext<'_>) -> Vec<ChatKey> {
         let panel = self.panel().read(cx);
         let Some(runtime) = panel.runtime(cx) else {
             return Vec::new();
         };
-        let Some(clicked) = runtime.session(local_id).map(|s| s.chat_id.as_str()) else {
+        let Some(clicked) = runtime.chat(chat_key).map(|s| s.chat_id.as_str()) else {
             return Vec::new();
         };
         let order = panel.rail_chat_order(cx);
@@ -498,8 +496,8 @@ impl Chat {
             .rail_selection
             .action_targets(&order, clicked)
             .into_iter()
-            .filter_map(|chat_id| runtime.session_by_chat_id(chat_id))
-            .map(|session| session.local_id)
+            .filter_map(|chat_id| runtime.chat_by_id(chat_id))
+            .map(|session| session.chat_key)
             .collect()
     }
 
@@ -510,39 +508,36 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        let target = cwd.clone();
-        let workspace = cx.handle();
-        let handle = window.window_handle();
-        AgentRegistry::restore_archived_chat(&cwd, chat_id, &mut cx.chats(), move |result, cx| {
-            let finish = move |cx: &mut App| {
-                let _ = handle.update(cx, |_, window, cx| {
-                    let _ = workspace.update(cx, |this, cx| {
-                        if this.bound_agent_cwd(cx) == target {
-                            this.finish_restoring_archived_chat(result, window, cx);
-                        }
-                    });
-                });
-            };
-            cx.defer(|cx| with_app(cx, finish));
+        let project = self.bound_agent_cwd(cx);
+        let target = project.clone();
+        let command = Command::Restore {
+            project,
+            chat_id: chat_id.to_owned(),
+        };
+        cx.ask_in(window, command, move |this, answer, window, cx| {
+            if this.bound_agent_cwd(cx) == target {
+                this.finish_restoring_archived_chat(answer, window, cx);
+            }
         });
     }
 
     /// Stops restoring an archived chat; it stays archived and its agent is closed.
     pub(crate) fn cancel_archive_restore(&self, chat_id: &str, cx: &mut ChatContext<'_>) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::cancel_archive_restore(&cwd, chat_id, &mut cx.chats());
-        cx.notify();
+        let command = Command::CancelRestore {
+            project: self.bound_agent_cwd(cx),
+            chat_id: chat_id.to_owned(),
+        };
+        chats::tell(command, cx);
     }
 
     fn finish_restoring_archived_chat(
         &mut self,
-        result: Result<String, ChatError>,
+        result: Answered,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
         match result {
-            Ok(restored_chat_id) => {
+            Ok(Answer::Chat(restored_chat_id)) => {
                 self.update_agent_state(cx, |agents| {
                     agents.ui_for_chat_mut(&restored_chat_id);
                 });
@@ -558,7 +553,7 @@ impl Chat {
                 }
                 self.focus_agent_prompt_input(window, cx);
             }
-            Err(ChatError::RestoreCancelled) => {}
+            Ok(_) | Err(ChatError::RestoreCancelled) => {}
             Err(err) => {
                 self.set_error(err.text());
                 if matches!(err, ChatError::CliNotInstalled(_)) {
@@ -570,22 +565,36 @@ impl Chat {
     }
 
     /// Permanently deletes an archived chat from the workspace store.
-    pub fn delete_archived_chat(&mut self, chat_id: &str, cx: &mut ChatContext<'_>) {
-        let cwd = self.bound_agent_cwd(cx);
-        if AgentRegistry::delete_archived_chat(&cwd, chat_id, &mut cx.chats()) {
-            self.set_info(tr!("agents.sessions.deleted_archived_chat"));
-        }
-        cx.notify();
+    pub fn delete_archived_chat(&self, chat_id: &str, cx: &mut ChatContext<'_>) {
+        self.delete_archived(vec![chat_id.to_owned()], cx, |_| {
+            String::from(tr!("agents.sessions.deleted_archived_chat"))
+        });
     }
 
-    pub(crate) fn delete_archived_chats(&mut self, chat_ids: &[String], cx: &mut ChatContext<'_>) {
-        let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::delete_archived_chats(&cwd, chat_ids, &mut cx.chats()) {
-            0 => {}
-            1 => self.set_info(tr!("agents.sessions.deleted_1_archived_chat")),
-            n => self.set_info(tr!("agents.sessions.deleted_archived_chats", n)),
-        }
-        cx.notify();
+    pub(crate) fn delete_archived_chats(&self, chat_ids: &[String], cx: &mut ChatContext<'_>) {
+        self.delete_archived(chat_ids.to_vec(), cx, |count| match count {
+            1 => String::from(tr!("agents.sessions.deleted_1_archived_chat")),
+            n => tr!("agents.sessions.deleted_archived_chats", n),
+        });
+    }
+
+    /// Deletes archived chats and shows `notice` for the number that is gone.
+    fn delete_archived(
+        &self,
+        chats: Vec<String>,
+        cx: &mut ChatContext<'_>,
+        notice: fn(usize) -> String,
+    ) {
+        let project = self.bound_agent_cwd(cx);
+        let command = Command::DeleteArchived { project, chats };
+        cx.ask(command, move |this, answer, cx| {
+            match answer {
+                Ok(Answer::Count(count)) if count > 0 => this.set_info(notice(count)),
+                Ok(_) => return,
+                Err(error) => this.set_error(error.text()),
+            }
+            cx.notify();
+        });
     }
 
     pub(super) fn active_agent_cwd(&self) -> PathBuf {

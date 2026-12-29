@@ -6,7 +6,9 @@ use super::formatting::{subagent_activity, subagent_heading, tool_call_count};
 use super::tools::{tool_disclosure_icon, tool_status_style};
 use crate::AgentPanelView;
 use crate::AgentSessionRef;
-use creso_agents::{LocalSessionId, SubagentBlock, SubagentStatus, ToolCallInfo, ToolCallStatus};
+use creso_agents::{SubagentBlock, SubagentStatus, ToolCallInfo, ToolCallStatus};
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::ChatAction;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -61,7 +63,7 @@ impl AgentPanelView {
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let accent = subagent_accent(cx);
-        let local_id = session.state.local_id;
+        let chat_key = session.state.chat_key;
         let index = block.index;
         let key = (msg_id, index);
         let expanded = session.ui.expanded_tool_calls.contains(&key);
@@ -134,7 +136,7 @@ impl AgentPanelView {
             .aria_expanded(expanded)
             .accessibility_label(accessibility)
             .on_click(self.workspace_listener(move |this, _, _, cx| {
-                this.update_agent_ui(local_id, cx, |ui| {
+                this.update_agent_ui(chat_key, cx, |ui| {
                     ui.timeline.hold_position();
                     if !ui.expanded_tool_calls.remove(&key) {
                         ui.expanded_tool_calls.insert(key);
@@ -144,7 +146,7 @@ impl AgentPanelView {
             }))
             .child(content);
         let stop = (delegated && block_status == SubagentStatus::Running)
-            .then(|| self.subagent_stop_button(local_id, block.launch.call_id.clone()));
+            .then(|| self.subagent_stop_button(chat_key, block.launch.call_id.clone()));
         let card = card.child(
             div()
                 .flex()
@@ -160,15 +162,16 @@ impl AgentPanelView {
     }
 
     /// Stops the delegated subagent whose block is `call_id`.
-    fn subagent_stop_button(&self, local_id: LocalSessionId, call_id: String) -> Button {
+    fn subagent_stop_button(&self, chat_key: ChatKey, call_id: String) -> Button {
         Button::new("subagent-stop")
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Square).xsmall())
             .tooltip(tr!("agents.subagents.stop_this_subagent"))
             .accessibility_label(tr!("agents.subagents.stop_this_subagent"))
-            .on_click(self.workspace_listener(move |this, _, _, cx| {
-                this.stop_delegated_subagent(local_id, &call_id, cx);
+            .on_click(self.workspace_listener(move |_, _, _, cx| {
+                let call_id = call_id.clone();
+                cx.act_or_say(chat_key, ChatAction::StopSubagent { call_id });
             }))
     }
 

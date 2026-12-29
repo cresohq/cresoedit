@@ -15,19 +15,19 @@ use creso_kit::{
 
 use super::provider_icon::provider_icon;
 use super::tab_strip::tab_box::TabBox;
-use super::{AgentPanelView, AgentSessionState};
+use super::{AgentPanelView, ChatCopy};
 
 impl AgentPanelView {
     pub(super) fn render_agent_session_tab(
         &self,
-        session: &AgentSessionState,
+        session: &ChatCopy,
         full_width: bool,
         selected: bool,
         rem: creso_kit::Pixels,
         cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let local_id = session.local_id;
+        let chat_key = session.chat_key;
         // In the AI workspace, no chat is highlighted while another area is shown.
         let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str())
             && (!self.is_fullscreen() || self.stage_views.stage == super::stage::AiStage::Chat);
@@ -40,7 +40,7 @@ impl AgentPanelView {
         let tooltip = session_tab_tooltip(
             session.provider.display_name(),
             &session.title,
-            activity_label(session.activity(&session.step(), SystemTime::now())),
+            activity_label(session.activity(SystemTime::now())),
             self.state.config.tooltip_title_chars,
         );
         let (bg, border) =
@@ -49,7 +49,7 @@ impl AgentPanelView {
         let tab_box = TabBox::new(is_active, f32::from(rem));
 
         div()
-            .id((tab_id, local_id))
+            .id((tab_id, chat_key.number()))
             .relative()
             .flex()
             .items_center()
@@ -69,13 +69,13 @@ impl AgentPanelView {
             .text_size(rems(0.6875))
             .cursor_pointer()
             .on_click(self.workspace_listener(move |this, event, window, cx| {
-                this.click_agent_session_row(local_id, full_width, event, window, cx);
+                this.click_agent_session_row(chat_key, full_width, event, window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Right,
                 self.workspace_listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_agent_session_context_menu(local_id, event.position, window, cx);
+                    this.open_agent_session_context_menu(chat_key, event.position, window, cx);
                 }),
             )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
@@ -105,7 +105,7 @@ impl AgentPanelView {
                     .bg(dot_color),
             )
             .child(
-                Button::new(("agent-session-archive", local_id))
+                Button::new(("agent-session-archive", chat_key.number()))
                     .xsmall()
                     .ghost()
                     .flex_shrink_0()
@@ -113,7 +113,7 @@ impl AgentPanelView {
                     .tooltip(tr!("agents.dock.archive_chat"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.archive_agent_session_row(local_id, full_width, cx);
+                        this.archive_agent_session_row(chat_key, full_width, cx);
                     })),
             )
     }
@@ -121,7 +121,7 @@ impl AgentPanelView {
 
 /// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
 /// works in the background gets the background accent instead of the muted Ready color.
-pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> creso_kit::Hsla {
+pub(crate) fn session_status_color(session: &ChatCopy, cx: &App) -> creso_kit::Hsla {
     if session.usage_limit_continue.is_some() {
         cx.theme().warning
     } else if session.has_background_work(SystemTime::now()) {

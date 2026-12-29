@@ -15,6 +15,7 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use async_channel::Receiver;
 use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, Snippet};
 use creso_kit::component::input::{Input, InputEvent, InputState};
 use creso_kit::component::{ActiveTheme, Sizable as _};
@@ -31,7 +32,9 @@ use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
 use crate::ChatHandle;
-use creso_chats::agent_registry::open_order::newest_first;
+use creso_chats_client::project::newest_first;
+use creso_chats_client::protocol::{Answer, Command, Transcript};
+use creso_ui_agents::chats::{self, Answered};
 use creso_ui_shared::actions::DismissModal;
 use creso_ui_shared::clock_format::day_and_time_label;
 
@@ -105,6 +108,21 @@ struct SearchSources {
     cwd: PathBuf,
     active: Vec<ActiveChatSource>,
     archived: Vec<ArchivedChat>,
+    /// The transcripts of the active chats, which the chat logic is asked for.
+    transcripts: Receiver<Answered>,
+}
+
+/// Puts what the chat logic knows about the active chats into them.
+fn add_transcripts(active: &mut [ActiveChatSource], read: Vec<Transcript>) {
+    for transcript in read {
+        let mut chats = active.iter_mut();
+        if let Some(chat) = chats.find(|chat| chat.chat_id == transcript.chat_id) {
+            chat.messages = transcript.messages;
+            if let Some(updated) = transcript.updated_at_secs {
+                chat.updated_at_secs = updated;
+            }
+        }
+    }
 }
 
 /// The result list. Notifies only itself while results come in.
@@ -209,9 +227,14 @@ impl ChatSearchView {
             };
             let SearchSources {
                 cwd,
-                active,
+                mut active,
                 archived,
+                transcripts,
             } = sources;
+            // Without an answer the titles are searched.
+            if let Ok(Ok(Answer::Transcripts(read))) = transcripts.recv().await {
+                add_transcripts(&mut active, read);
+            }
             let active_query = query.clone();
             let found = cx
                 .background_executor()
@@ -271,39 +294,41 @@ impl ChatSearchView {
         None
     }
 
-    /// Takes the project's visible chats: active ones in sidebar order (their messages shared,
-    /// not copied) and archive metadata. No archived messages are loaded here.
-    fn collect_sources(&mut self, cx: &App) -> Option<SearchSources> {
+    /// Takes the project's visible chats: active ones in sidebar order, whose messages the chat
+    /// logic is asked for (they are shared, not copied), and archive metadata. No archived
+    /// messages are loaded here.
+    fn collect_sources(&mut self, cx: &mut App) -> Option<SearchSources> {
         let panel = self.panel.upgrade()?;
         let panel = panel.read(cx);
         let cwd = panel.state.attached_cwd.clone()?;
-        let runtime = panel.runtime(cx)?;
         self.twelve_hour = panel.state.config.twelve_hour_clock;
-        let saved = runtime.chat_store.active_chats();
-        let active = newest_first(panel.visible_agent_sessions(cx), |session| {
-            session.opened_at_ms
-        })
-        .into_iter()
-        .map(|session| ActiveChatSource {
-            chat_id: session.chat_id.clone(),
-            title: session.title.clone(),
-            provider: session.provider,
-            updated_at_secs: saved
-                .iter()
-                .find(|chat| chat.id == session.chat_id)
-                .map_or(session.opened_at_ms / 1000, |chat| chat.updated_at_secs),
-            messages: session.messages.clone(),
-        })
-        .collect();
+        let active: Vec<ActiveChatSource> =
+            newest_first(panel.visible_agent_sessions(cx), |session| {
+                session.opened_at_ms
+            })
+            .into_iter()
+            .map(|session| ActiveChatSource {
+                chat_id: session.chat_id.clone(),
+                title: session.title.clone(),
+                provider: session.provider,
+                updated_at_secs: session.opened_at_ms / 1000,
+                messages: Vec::new(),
+            })
+            .collect();
         let archived = panel
             .visible_archived_chats(cx)
             .into_iter()
             .cloned()
             .collect();
+        let command = Command::Transcripts {
+            project: cwd.clone(),
+            chats: active.iter().map(|chat| chat.chat_id.clone()).collect(),
+        };
         Some(SearchSources {
             cwd,
             active,
             archived,
+            transcripts: chats::answer(command, cx),
         })
     }
 

@@ -2,11 +2,11 @@
 //!
 //! Unused means free: nothing exists here until somebody clicks the button of a reply.
 
+use creso_chats_client::copy::ChatKey;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::{Sender, WeakSender};
-use creso_agents::LocalSessionId;
 use creso_kit::{App, BorrowAppContext as _, Global, Window};
 use creso_live::{Listener, LiveCalls, ReadingEnd, SAMPLE_RATE};
 use creso_media::{PcmOutput, Silencer};
@@ -252,14 +252,14 @@ fn clear_notice(workspace: &mut Chat, cx: &App) {
 /// Reads a reply aloud, or stops when it is being read.
 pub(crate) fn toggle(
     workspace: &mut Chat,
-    local_id: LocalSessionId,
+    chat_key: ChatKey,
     msg_id: u64,
     window: &Window,
     cx: &mut ChatContext<'_>,
 ) {
     let Some((chat_id, text)) =
         workspace
-            .agent_session_or_preview(local_id, cx)
+            .agent_session_or_preview(chat_key, cx)
             .and_then(|session| {
                 let text = session.message_text(msg_id)?.to_owned();
                 Some((session.chat_id.clone(), text))

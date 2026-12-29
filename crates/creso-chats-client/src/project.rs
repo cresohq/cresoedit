@@ -1,5 +1,6 @@
 //! What is known about a project besides its chats.
 
+use std::cmp::Reverse;
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
@@ -35,4 +36,37 @@ pub enum AgentWork {
     Until(SystemTime),
     /// A turn runs or waits for an approval, or background tasks run.
     Running,
+}
+
+/// Orders the session list (oldest opened first) newest first for the fullscreen sidebar.
+///
+/// Chats with the same open time are listed in reverse session order, so the most recently added
+/// one comes first.
+#[must_use]
+pub fn newest_first<T>(mut sessions: Vec<T>, opened_at_ms: impl Fn(&T) -> u64) -> Vec<T> {
+    sessions.reverse();
+    sessions.sort_by_key(|session| Reverse(opened_at_ms(session)));
+    sessions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newest_first;
+
+    fn sidebar(chats: &[(&'static str, u64)]) -> Vec<&'static str> {
+        let sorted = newest_first(chats.to_vec(), |(_, opened)| *opened);
+        sorted.into_iter().map(|(name, _)| name).collect()
+    }
+
+    #[test]
+    fn the_sidebar_lists_the_latest_opened_chat_first() {
+        let chats = [("a", 10), ("b", 20), ("restored", 40), ("c", 30)];
+        assert_eq!(sidebar(&chats), ["restored", "c", "b", "a"]);
+    }
+
+    #[test]
+    fn chats_with_the_same_open_time_list_the_last_added_first() {
+        let chats = [("old-1", 0), ("old-2", 0), ("new", 5)];
+        assert_eq!(sidebar(&chats), ["new", "old-2", "old-1"]);
+    }
 }

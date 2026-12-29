@@ -1,17 +1,17 @@
 //! GPUI view for the docked and fullscreen agent panel.
 
+use creso_chats_client::copy::ChatKey;
 use creso_ui_agents::chats;
-use creso_ui_agents::editor::AppChats as _;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
+use creso_agents::{ArchivedChat, ProviderId};
 use creso_core::AppConfig;
 use creso_kit::{
     App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
-    Render, Subscription, Window,
+    Render, Subscription, Window, WindowId,
 };
 
 use creso_kit::component::input::{InputEvent, InputState};
@@ -25,9 +25,10 @@ use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_
 use super::file_picker::FileMenuView;
 use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
-use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
+use super::{AgentPanelState, AgentSessionRef, ChatCopy};
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_chats::agent_registry::{AgentRegistry, StatusCounts, WorkspaceAgentRuntime};
+use creso_chats_client::copy::ProjectCopy;
+use creso_chats_client::project::StatusCounts;
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 
 /// Where the workspace shows the chat panel.
@@ -97,7 +98,7 @@ pub(super) enum AgentPanelEvent {
     OpenFile(PathBuf),
     OpenGitDiff(PathBuf),
     RefreshChangedFiles,
-    SendPrompt(LocalSessionId),
+    SendPrompt(ChatKey),
     ToggleFullscreen,
 }
 
@@ -106,6 +107,7 @@ pub struct AgentPanelView {
     pub(super) workspace: ChatHandle,
     pub(super) window_frame: Entity<WindowFrame>,
     pub(super) services: ChatServices,
+    window_id: WindowId,
     layout: Option<AgentPanelLayout>,
     /// See [`ChatWindowState::dock_width`].
     pub(super) dock_width: Rc<Cell<f32>>,
@@ -253,6 +255,7 @@ impl AgentPanelView {
             workspace,
             window_frame,
             services,
+            window_id: window.window_handle().window_id(),
             layout: None,
             dock_width,
             rail_peek: false,
@@ -330,7 +333,7 @@ impl AgentPanelView {
                 && self.state.show_archive_drawer)
             && self
                 .active_agent_session_id(cx)
-                .and_then(|id| self.runtime(cx)?.session(id))
+                .and_then(|id| self.runtime(cx)?.chat(id))
                 .is_some_and(|session| {
                     session.run_state.is_busy() && session.turn_started_at.is_some()
                 })
@@ -338,9 +341,10 @@ impl AgentPanelView {
 
     pub fn shows_scheduled_prompts(&self, cx: &App) -> bool {
         self.is_visible()
-            && self
-                .runtime(cx)
-                .is_some_and(WorkspaceAgentRuntime::has_scheduled_prompts)
+            && self.runtime(cx).is_some_and(|project| {
+                let mut chats = project.chats.iter();
+                chats.any(|chat| !chat.scheduled_prompts.is_empty())
+            })
     }
 
     pub fn status_badge(&self, cx: &App) -> AgentStatusBadge {
@@ -348,28 +352,48 @@ impl AgentPanelView {
             .map_or(AgentStatusBadge::Idle(0), |runtime| {
                 AgentStatusBadge::new(
                     runtime.status_counts(&self.state.profiles, SystemTime::now()),
-                    runtime.visible_sessions(&self.state.profiles).count(),
+                    runtime.visible_chats(&self.state.profiles).count(),
                 )
             })
     }
 
-    pub fn reconcile_visible_chats(&mut self, cx: &App) {
-        let Some(cwd) = self.state.attached_cwd.as_deref() else {
+    /// Takes over which chats of the project are open. A selection that is gone moves on to
+    /// another chat.
+    pub fn reconcile_visible_chats(&mut self, cx: &mut App) {
+        let Some(project) = self.runtime(cx) else {
             return;
         };
-        let Some(runtime) = cx
-            .chat_state::<AgentRegistry>()
-            .and_then(|registry| registry.workspaces.get(cwd))
-        else {
-            return;
-        };
-        self.state.reconcile_chats(
-            runtime
-                .visible_sessions(&self.state.profiles)
-                .map(|session| session.chat_id.as_str())
-                .collect::<Vec<_>>()
-                .as_slice(),
-        );
+        let visible = project.visible_chats(&self.state.profiles);
+        // A chat that is being started has no id yet.
+        let ids: Vec<String> = visible
+            .filter(|chat| !chat.chat_id.is_empty())
+            .map(|chat| chat.chat_id.clone())
+            .collect();
+        let queued: Vec<(String, u64)> = (self.state.ui_by_chat.iter())
+            .filter_map(|(chat_id, ui)| Some((chat_id, ui.queue_edit.as_ref()?.id)))
+            .filter(|(chat_id, id)| {
+                let chat = project.chat_by_id(chat_id);
+                chat.is_some_and(|chat| chat.prompt_queue.iter().all(|prompt| prompt.id != *id))
+            })
+            .map(|(chat_id, id)| (chat_id.clone(), id))
+            .collect();
+        // Somebody else removed or sent the message that is edited here.
+        for (chat_id, id) in queued {
+            if let Some(ui) = self.state.ui_by_chat.get_mut(&chat_id) {
+                ui.queue_edit.take_if(|edit| edit.id == id);
+            }
+        }
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.state.reconcile_chats(&ids);
+        self.read_shown_chat(cx);
+    }
+
+    /// Lets the chat logic send the transcript of the chat this window shows, and no other.
+    pub(super) fn read_shown_chat(&self, cx: &mut App) {
+        let project = self.state.attached_cwd.as_deref();
+        let chat = self.state.active_chat_id.as_deref();
+        let shown = project.zip(chat).filter(|_| self.is_visible());
+        chats::show(self.window_id, shown, cx);
     }
 
     pub(super) fn workspace_listener<E: ?Sized>(
@@ -379,53 +403,48 @@ impl AgentPanelView {
         self.workspace.listener(listener)
     }
 
-    pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
-        cx.chat_state::<AgentRegistry>()?
-            .workspaces
-            .get(self.state.attached_cwd.as_deref()?)
+    pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a ProjectCopy> {
+        chats::project(self.state.attached_cwd.as_deref()?, cx)
     }
 
-    pub(super) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a AgentSessionState> {
+    pub(super) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a ChatCopy> {
         self.runtime(cx).map_or_else(Vec::new, |runtime| {
-            runtime.visible_sessions(&self.state.profiles).collect()
+            runtime.visible_chats(&self.state.profiles).collect()
         })
     }
 
-    pub(super) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a ArchivedChat> {
+    pub(super) fn visible_archived_chats<'a>(&'a self, cx: &'a App) -> Vec<&'a ArchivedChat> {
         self.runtime(cx).map_or_else(Vec::new, |runtime| {
             runtime
-                .chat_store
-                .archived_chats()
-                .iter()
-                .filter(|chat| self.state.profiles.is_provider_enabled(chat.provider))
+                .visible_archived_chats(&self.state.profiles)
                 .collect()
         })
     }
 
     /// The chat the timeline shows: an open archive preview, else the active chat.
-    pub(super) fn timeline_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+    pub(super) fn timeline_session_id(&self, cx: &App) -> Option<ChatKey> {
         self.archive_preview
             .as_ref()
-            .map(|preview| preview.session.local_id)
+            .map(|preview| preview.session.chat_key)
             .or_else(|| self.active_agent_session_id(cx))
     }
 
-    pub(super) fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+    pub(super) fn active_agent_session_id(&self, cx: &App) -> Option<ChatKey> {
         let chat_id = self.state.active_chat_id.as_deref()?;
         self.runtime(cx)?
-            .session_by_chat_id(chat_id)
+            .chat_by_id(chat_id)
             .filter(|session| self.state.profiles.is_provider_enabled(session.provider))
-            .map(|session| session.local_id)
+            .map(|session| session.chat_key)
     }
 
     pub(super) fn agent_session_ref<'a>(
         &'a self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         cx: &'a App,
     ) -> Option<AgentSessionRef<'a>> {
         let state = match &self.archive_preview {
-            Some(preview) if preview.session.local_id == local_id => &preview.session,
-            _ => self.runtime(cx)?.session(local_id)?,
+            Some(preview) if preview.session.chat_key == chat_key => &preview.session,
+            _ => self.runtime(cx)?.chat(chat_key)?,
         };
         let ui = self.state.ui_by_chat.get(&state.chat_id)?;
         Some(AgentSessionRef { state, ui })
@@ -548,6 +567,7 @@ impl Chat {
                 }
                 panel.update(cx, |panel, cx| {
                     panel.layout = layout;
+                    panel.read_shown_chat(cx);
                     cx.notify();
                 });
             });

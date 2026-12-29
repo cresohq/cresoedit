@@ -29,7 +29,7 @@ impl AgentPanelView {
 
     /// Ids of the listed archived chats (provider filter applied) that are not being restored.
     fn deletable_archived_chat_ids(&self, cx: &App) -> Vec<String> {
-        let restoring = self.runtime(cx).map(|rt| &rt.restoring_chats);
+        let project = self.runtime(cx);
         self.visible_archived_chats(cx)
             .into_iter()
             .filter(|chat| {
@@ -37,7 +37,7 @@ impl AgentPanelView {
                     .archive_filter
                     .is_none_or(|provider| chat.provider == provider)
             })
-            .filter(|chat| restoring.is_none_or(|ids| !ids.contains(&chat.id)))
+            .filter(|chat| project.is_none_or(|p| p.restoring_chat(&chat.id).is_none()))
             .map(|chat| chat.id.clone())
             .collect()
     }

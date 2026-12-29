@@ -52,7 +52,7 @@ def is_test(path):
     if path.name in NOT_TESTS:
         return False
     return path.name.endswith("tests.rs") or any(
-        part in name for part in ("/tests/", "_tests/", "/perf_harness", "perf_support")
+        part in name for part in ("/tests/", "_tests/", "/perf_harness", "perf_support", "test_support")
     )
 
 

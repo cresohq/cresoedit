@@ -63,6 +63,40 @@
       ]
     }
   ],
+  "transcripts": [
+    {
+      "transcripts": [
+        {
+          "chat_id": "claude-1700000000-1",
+          "messages": [
+            {
+              "context_chips": [],
+              "created_at_secs": 1700000000,
+              "id": 2,
+              "is_streaming": true,
+              "provider": "claude",
+              "role": "Assistant",
+              "text": "Hello",
+              "thinking": "A greeting",
+              "tool_calls": [
+                {
+                  "call_id": "call",
+                  "name": "read_file",
+                  "output": "fn main() {}",
+                  "status": "Completed",
+                  "summary": "Read a file",
+                  "touched_files": [
+                    "main.rs"
+                  ]
+                }
+              ]
+            }
+          ],
+          "updated_at_secs": 1700000000
+        }
+      ]
+    }
+  ],
   "turn_ended": [
     {
       "turn_ended": {

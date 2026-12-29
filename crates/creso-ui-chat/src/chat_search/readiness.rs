@@ -1,6 +1,6 @@
 //! Whether a chat search can read the chats of the panel's project yet.
 
-use creso_chats::agent_registry::runtime::StoreLoadState;
+use creso_chats_client::project::StoreLoadState;
 
 /// What a search run finds when its typing pause ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +28,7 @@ impl Readiness {
 
 #[cfg(test)]
 mod tests {
-    use creso_chats::agent_registry::runtime::StoreLoadState;
+    use creso_chats_client::project::StoreLoadState;
 
     use super::Readiness;
 

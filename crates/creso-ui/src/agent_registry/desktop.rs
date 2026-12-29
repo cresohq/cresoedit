@@ -1,111 +1,177 @@
-//! Desktop workspace updates requested by the agent registry.
-use creso_ui_agents::editor::AppChats as _;
-use std::{collections::HashSet, path::Path};
+//! Draws what changed in the chats in the windows that show them.
 
-use creso_chats::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
-use creso_chats_client::copy::Applied;
-use creso_kit::App;
-use creso_ui_agents::editor::{desktop_panel, desktop_panels};
+use std::path::Path;
+use std::time::Duration;
 
-use super::AgentRegistry;
-use crate::app_state::{AppState, notify_open_windows, open_windows_with_ids};
+use creso_chats_client::copy::{Applied, News, Touched};
+use creso_chats_client::words::ChatError;
+use creso_kit::{App, AppContext as _, Global, Task};
+use creso_ui_agents::chats;
 use creso_ui_chat::AgentPanelView;
 
-/// The copy of the chats changed: draws what shows it.
+use crate::app_state::{OpenWindow, notify_open_windows, open_windows, open_windows_with_ids};
+
+/// The open windows that show the project at `project`.
+fn windows_showing(project: &Path, cx: &App) -> Vec<OpenWindow> {
+    open_windows_with_ids(cx, &chats::windows_showing(project, cx))
+}
+
+/// The copy of the chats changed. Nothing else runs meanwhile, so every window can be updated.
 pub(crate) fn chats_applied(applied: &Applied, cx: &mut App) {
     if applied.accounts {
         notify_open_windows(cx);
     }
+    for (project, touched) in &applied.projects {
+        for window in windows_showing(project, cx) {
+            show_changes(&window, touched, cx);
+        }
+    }
+    for news in &applied.news {
+        match news {
+            News::Cli { success, message } => show_notice(open_windows(cx), *success, message, cx),
+            News::Select { project, chat_id } => select_chat(project, chat_id, cx),
+            News::ShowEnd { project, chat } => {
+                for window in windows_showing(project, cx) {
+                    window.update(cx, |ws, _, cx| ws.chat().show_end(*chat, cx));
+                }
+            }
+            // Creso Pilot hears it from a hook of its own.
+            News::LimitLifted { .. } => {}
+        }
+    }
+    start_clock(cx);
 }
 
-pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
-    let (Some(registry), Some(app)) = (
-        cx.chat_state::<AgentRegistry>(),
-        cx.try_global::<AppState>(),
-    ) else {
+fn show_changes(window: &OpenWindow, touched: &Touched, cx: &mut App) {
+    let Some(workspace) = window.workspace.upgrade() else {
         return;
     };
-    let Some(attached) = registry.desktop_attached_windows(cwd) else {
-        return;
-    };
-    let targets: Vec<_> = app
-        .windows
-        .iter()
-        .filter_map(|window| {
-            let id = window.window_id.as_u64();
-            if !attached.contains(&id) {
-                return None;
+    let panel = workspace.read(cx).agent_panel.clone();
+    if touched.chats || touched.loaded {
+        panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+    }
+    if touched.archive {
+        AgentPanelView::refresh_chat_search(&panel, cx);
+        // The archived chat may have been scrolled: do not keep what it was drawn from.
+        if cx
+            .update_window(window.handle, |_, window, _| window.drop_scroll_layers())
+            .is_err()
+        {
+            return;
+        }
+        crate::memory::release_soon(cx);
+    }
+    if touched.loaded {
+        window.update(cx, |ws, window, cx| {
+            ws.with_chat(cx, |chat, cx| chat.show_loaded_chats(window, cx));
+        });
+    }
+    if panel.read(cx).is_visible() {
+        cx.notify(panel.entity_id());
+    }
+    let badge = panel.read(cx).status_badge(cx);
+    let refresh_badge = workspace.read(cx).status.badge != badge;
+    let turn_ended = !touched.ended.is_empty();
+    if refresh_badge || turn_ended || touched.chats || touched.tools {
+        window.update(cx, |ws, window, cx| {
+            if refresh_badge {
+                ws.status.badge = badge;
+                cx.notify();
             }
-            let panel = desktop_panel(id, cx)?;
-            Some((window.handle, window.workspace.clone(), panel.clone()))
-        })
-        .collect();
-    if targets.is_empty() {
+            ws.with_chat(cx, |chat, cx| {
+                if turn_ended {
+                    chat.bump_chat_changed_files_stats(window, cx);
+                } else if touched.chats || touched.tools {
+                    chat.refresh_active_chat_changed_files_stats(false, window, cx);
+                }
+            });
+        });
+    }
+}
+
+fn show_notice(windows: Vec<OpenWindow>, success: bool, message: &str, cx: &mut App) {
+    for window in windows {
+        window.update(cx, |ws, _, cx| {
+            if success {
+                ws.set_info(message.to_owned());
+            } else {
+                ws.set_error(message.to_owned());
+            }
+            cx.notify();
+        });
+    }
+}
+
+/// Shows in the windows of `project` why something the user did was refused.
+pub(crate) fn show_refusal(project: &Path, error: &ChatError, cx: &mut App) {
+    show_notice(windows_showing(project, cx), false, &error.text(), cx);
+}
+
+/// Lets a window that shows `project` read its Git state again. `false` without one.
+pub(crate) fn refresh_git(project: &Path, cx: &mut App) -> bool {
+    let windows = windows_showing(project, cx);
+    let Some(window) = windows.first() else {
+        return false;
+    };
+    window.update(cx, |ws, window, cx| ws.refresh_git_async(window, cx));
+    true
+}
+
+fn select_chat(project: &Path, chat_id: &str, cx: &mut App) {
+    for window in windows_showing(project, cx) {
+        window.update(cx, |ws, _, cx| {
+            ws.chat().update_agent_state(cx, |agents| {
+                agents.active_chat_id = Some(chat_id.to_owned());
+                agents.show_archive_drawer = false;
+            });
+            ws.agent_panel
+                .update(cx, AgentPanelView::close_archive_preview);
+            cx.notify();
+        });
+    }
+}
+
+/// Moves the clocks of the windows once a second while a turn runs or a message is planned.
+struct Clock {
+    _task: Task<()>,
+}
+
+impl Global for Clock {}
+
+/// Whether a project a window shows has anything that counts time.
+fn needs_clock(cx: &App) -> bool {
+    chats::shown_projects(cx).any(|project| {
+        project.has_active_work()
+            || (project.chats.iter()).any(|chat| !chat.scheduled_prompts.is_empty())
+    })
+}
+
+fn start_clock(cx: &mut App) {
+    if cx.has_global::<Clock>() || !needs_clock(cx) {
         return;
     }
-    let cwd = cwd.to_path_buf();
-    // Producers can publish changes from within a workspace or panel action.
-    cx.defer(move |cx| {
-        for (window, workspace, panel) in targets {
-            let (Some(workspace), Some(panel)) = (workspace.upgrade(), panel.upgrade()) else {
-                continue;
-            };
-            let Ok(panel) = panel.downcast::<AgentPanelView>() else {
-                continue;
-            };
-            if !panel.read(cx).is_attached_to(&cwd) {
-                continue;
-            }
-
-            if update.reconcile_chats {
-                panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
-            }
-            if update.archive_changed {
-                AgentPanelView::refresh_chat_search(&panel, cx);
-                // The archived chat may have been scrolled: do not keep what it was drawn from.
-                let _ = window.update(cx, |_, window, _| window.drop_scroll_layers());
-                crate::memory::release_soon(cx);
-            }
-            if panel.read(cx).is_visible() {
-                cx.notify(panel.entity_id());
-            }
-            let badge = panel.read(cx).status_badge(cx);
-            let refresh_badge = workspace.read(cx).status.badge != badge;
-            let refresh_stats = update.changed_files != ChangedFilesUpdate::Keep;
-            if refresh_badge || refresh_stats {
-                let _ = window.update(cx, |_, window, cx| {
-                    workspace.update(cx, |workspace, cx| {
-                        if refresh_badge {
-                            workspace.status.badge = badge;
-                            cx.notify();
-                        }
-                        match update.changed_files {
-                            ChangedFilesUpdate::Keep => {}
-                            ChangedFilesUpdate::Refresh => {
-                                workspace.with_chat(cx, |chat, cx| {
-                                    chat.refresh_active_chat_changed_files_stats(false, window, cx);
-                                });
-                            }
-                            ChangedFilesUpdate::Bump => {
-                                workspace.with_chat(cx, |chat, cx| {
-                                    chat.bump_chat_changed_files_stats(window, cx);
-                                });
-                            }
-                        }
-                    });
-                });
+    let task = cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            if !cx.update(tick) {
+                break;
             }
         }
     });
+    cx.set_global(Clock { _task: task });
 }
 
-pub(crate) fn tick_desktop_clocks(cx: &mut App) {
+/// Returns whether the clock goes on.
+fn tick(cx: &mut App) -> bool {
+    if !needs_clock(cx) {
+        cx.remove_global::<Clock>();
+        return false;
+    }
     // Only the panels' clocks: notifying a panel would rebuild its chat timeline every second.
-    let clocks: Vec<_> = desktop_panels(cx)
-        .filter_map(creso_kit::AnyWeakEntity::upgrade)
-        .filter_map(|panel| {
-            let panel = panel.downcast::<AgentPanelView>().ok()?;
-            let panel = panel.read(cx);
+    let clocks: Vec<_> = open_windows(cx)
+        .into_iter()
+        .filter_map(|window| {
+            let panel = window.workspace.upgrade()?.read(cx).agent_panel.read(cx);
             (panel.shows_live_elapsed(cx) || panel.shows_scheduled_prompts(cx))
                 .then(|| panel.clock_id())
         })
@@ -113,29 +179,5 @@ pub(crate) fn tick_desktop_clocks(cx: &mut App) {
     for clock in clocks {
         cx.notify(clock);
     }
-}
-
-pub(crate) fn reconcile_window_selections(
-    cwd: &Path,
-    attached: &HashSet<u64>,
-    visible_chat_ids: Vec<String>,
-    cx: &mut App,
-) {
-    let targets = open_windows_with_ids(cx, attached);
-    let cwd = cwd.to_path_buf();
-    // Same deferral as the desktop notification callback: avoid nested
-    // `CresoWorkspace` updates if this runs during an existing lease.
-    cx.defer(move |cx| {
-        for target in targets {
-            target.update(cx, |ws, window, cx| {
-                ws.with_chat(cx, |chat, cx| {
-                    chat.reconcile_active_chat_selection(&visible_chat_ids, window, cx);
-                });
-                // A search started while the store loaded saw none of its chats.
-                ws.with_chat(cx, |chat, cx| {
-                    chat.refresh_chat_search_if_attached(&cwd, cx);
-                });
-            });
-        }
-    });
+    true
 }

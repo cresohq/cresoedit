@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use creso_chats_client::copy::ChatKey;
 use creso_kit::component::text::TextViewState;
 use creso_kit::{Context, TestAppContext, VisualTestContext, WeakEntity, point};
 
@@ -71,7 +72,7 @@ fn archiving_a_scrolled_chat_drops_its_scroll_layer(cx: &mut TestAppContext) {
         let shown = workspace.chat().active_agent_session_id(cx);
         assert!(shown.is_some(), "no chat is shown");
         workspace.with_chat(cx, |chat, cx| {
-            chat.archive_agent_session(shown.unwrap_or_default(), cx);
+            chat.archive_agent_session(shown.unwrap_or(ChatKey::PREVIEW), cx);
         });
     });
     window.run_until_parked();
@@ -125,7 +126,7 @@ fn a_long_chat_holds_few_messages_and_none_once_archived(cx: &mut TestAppContext
             let shown = workspace.chat().active_agent_session_id(cx);
             assert!(shown.is_some(), "no chat is shown");
             workspace.with_chat(cx, |chat, cx| {
-                chat.archive_agent_session(shown.unwrap_or_default(), cx);
+                chat.archive_agent_session(shown.unwrap_or(ChatKey::PREVIEW), cx);
             });
         });
         window.run_until_parked();

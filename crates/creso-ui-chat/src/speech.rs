@@ -1,6 +1,6 @@
 //! Dictation.
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::copy::ChatKey;
 use creso_kit::component::speech::{SpeechEvent, SpeechState};
 use creso_kit::{AppContext, Entity, Subscription, Window};
 use creso_speech::{SpeechLanguage, SpeechModelSpec, model_path, model_spec};
@@ -245,14 +245,14 @@ impl Chat {
     /// While dictation is recording/transcribing, stop first and send once Final arrives.
     pub(super) fn defer_send_until_local_transcript(
         &mut self,
-        local_id: LocalSessionId,
+        chat_key: ChatKey,
         cx: &mut ChatContext<'_>,
     ) -> bool {
         let status = self.agent_state(cx).speech_state.read(cx).status();
         if !status.is_active() {
             return false;
         }
-        self.update_agent_state(cx, |agents| agents.speech_send_after_final = Some(local_id));
+        self.update_agent_state(cx, |agents| agents.speech_send_after_final = Some(chat_key));
         if status.is_capturing() {
             self.agent_state(cx)
                 .speech_state

@@ -3,19 +3,20 @@
 //! The workspace implements [`ChatHost`]. The chat's logic is written as methods of [`Chat`], which
 //! is any such workspace, so it runs inside an update of the workspace and never names its type.
 
+use creso_chats_client::copy::ChatKey;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use async_channel::Receiver;
-use creso_agents::{BackgroundTaskState, LocalSessionId};
-use creso_chats::agent_registry::targets::Offer;
+use creso_agents::BackgroundTaskState;
 use creso_core::{AppConfig, CoreError, Document, DocumentId, LanguageId};
 use creso_git::GitRepo;
 use creso_kit::component::diff::DiffFile;
 use creso_kit::component::input::{EditorState, InputState};
 use creso_kit::{App, Entity, FocusHandle, Subscription, Window, WindowId};
 use creso_projects::ProjectFile;
+use creso_ui_agents::targets::Offer;
 use creso_ui_pilot::pilot::PilotProject;
 use creso_ui_shared::user_error::{ErrorDomain, user_message};
 use creso_ui_terminal::FollowedTask;
@@ -107,14 +108,14 @@ pub trait ChatHost: 'static {
     /// Shows the dialog that renames the chat `id`; `subscription` lives as long as it.
     fn open_rename_dialog(
         &mut self,
-        id: LocalSessionId,
+        id: ChatKey,
         input: Entity<InputState>,
         subscription: Subscription,
         window: &mut Window,
         cx: &mut App,
     );
     /// The chat that is being renamed, and its new name.
-    fn rename_dialog(&self) -> Option<(LocalSessionId, &Entity<InputState>)>;
+    fn rename_dialog(&self) -> Option<(ChatKey, &Entity<InputState>)>;
 
     // The project and its files.
 
@@ -159,13 +160,7 @@ pub trait ChatHost: 'static {
     /// Files with edits that a rewind must not overwrite.
     fn unsaved_paths(&self) -> BTreeSet<PathBuf>;
     /// Undoes the file changes of the turn that `prompt_id` started, after asking.
-    fn undo_turn_changes(
-        &mut self,
-        id: LocalSessionId,
-        prompt_id: u64,
-        window: &Window,
-        cx: &mut App,
-    );
+    fn undo_turn_changes(&mut self, id: ChatKey, prompt_id: u64, window: &Window, cx: &mut App);
 
     // Git, the terminal, and other features.
 
