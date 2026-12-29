@@ -1,13 +1,15 @@
 //! Saving, loading, archiving, and rewinding.
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
 use creso_agents::{
     AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, ProviderId, RewindPlan,
+    WorkspaceChatStore,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     AgentRegistry, Stage, TestResult, connected, finished, prompts, saved_chats, store_files, text,
@@ -253,5 +255,71 @@ fn a_rewind_goes_to_the_agent_and_shortens_the_chat() -> TestResult {
     let left = stage.run(|cx| AgentRegistry::finish_rewind(&stage.project, id, first, cx));
     assert_eq!(left, Some(0));
     assert!(!stage.chat(id, |chat| chat.rewinding)?);
+    Ok(())
+}
+
+/// Chats 4.6.0 saved for a project at `/work/example`: queued and planned messages, a plan, a
+/// target, an archived chat, and one of a provider this version does not know.
+const SAVED_BY_4_6: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../creso-chats/src/scenarios/chats-4.6.0"
+);
+
+/// Copies the files of `from` to `to`. Files of a project start with the hash of its path.
+fn copy_store(from: &Path, to: &Path, hash: &str) -> TestResult {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let target = to.join(name.replace("8aeec79346099dba", hash));
+        if entry.path().is_dir() {
+            copy_store(&entry.path(), &target, hash)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn chats_saved_by_4_6_load_and_are_saved_in_the_same_form() -> TestResult {
+    let stage = Stage::new()?;
+    let active = WorkspaceChatStore::store_path_for(&stage.store_dir(), &stage.project);
+    let hash = active.file_stem().ok_or("no name")?.to_string_lossy();
+    copy_store(Path::new(SAVED_BY_4_6), &stage.store_dir(), &hash)?;
+    let read = |path: &Path| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    };
+    let before = read(&active)?;
+    let count = before
+        .pointer("/chats")
+        .and_then(Value::as_array)
+        .map(Vec::len);
+    assert_eq!(count, Some(4));
+
+    let stage = stage.restart();
+    let mut shown = stage.registry(|registry| {
+        let project = registry.workspace(&stage.project);
+        project.map_or_else(Vec::new, |project| {
+            let chats = project.sessions.iter();
+            chats
+                .map(|chat| (chat.title.clone(), chat.messages.len()))
+                .collect()
+        })
+    });
+    shown.sort();
+    let expected = [("#2", 2), ("Plan it", 2), ("Rename the parser", 3)];
+    assert_eq!(shown, expected.map(|(title, count)| (title.into(), count)));
+    let store = saved_chats(&stage);
+    let [archived] = store.archived_chats() else {
+        return Err("not one archived chat".into());
+    };
+    let archived = archived.load_from(&stage.store_dir(), &stage.project)?;
+    assert_eq!(archived.messages.len(), 2);
+
+    // Closing the project saves every chat again, with nothing that 4.6.0 does not know.
+    std::fs::write(&active, b"{}")?;
+    let _open = stage.restart();
+    assert_eq!(read(&active)?, before);
     Ok(())
 }
