@@ -1,0 +1,22 @@
+name: Pull Request Closed
+
+# Stops the macOS jobs of a merged or closed pull request. They share one Mac with every other check,
+# and `main` is checked again. The Windows job goes on: nothing else checks Windows.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  stop:
+    strategy:
+      matrix:
+        job: [lint, test]
+    runs-on: ubuntu-latest
+    # Joining the group of a job in ci.yml cancels that job.
+    concurrency:
+      group: ci-${{ matrix.job }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: 'true'
