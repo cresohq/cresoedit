@@ -35,8 +35,8 @@ pub(crate) fn chats_applied(applied: &Applied, cx: &mut App) {
                     window.update(cx, |ws, _, cx| ws.chat().show_end(*chat, cx));
                 }
             }
-            // Creso Pilot hears it from a hook of its own.
-            News::LimitLifted { .. } => {}
+            // These have their own ways to whoever shows them.
+            News::LimitLifted { .. } | News::NewVersion(_) | News::Phone(_) => {}
         }
     }
     start_clock(cx);

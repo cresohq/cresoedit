@@ -331,7 +331,7 @@ bitflags::bitflags! {
     }
 }
 
-pub use platform_info::{OperatingSystem, PlatformInfo};
+pub use platform_info::{OperatingSystem, PlatformInfo, ThermalState};
 
 #[expect(missing_docs)]
 pub trait Platform: 'static {
@@ -414,6 +414,8 @@ pub trait Platform: 'static {
 
     fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
     fn on_reopen(&self, callback: Box<dyn FnMut()>);
+    /// See [`Application::on_quit_request`].
+    fn on_quit_request(&self, _callback: Box<dyn FnMut() -> bool>) {}
     /// Registers the callback invoked when the system is about to sleep.
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>);
     /// Registers the callback invoked when the system resumes from sleep.
@@ -606,19 +608,6 @@ pub enum PowerMode {
     Balanced,
     /// The system prioritizes performance over energy use.
     HighPower,
-}
-
-/// Thermal state of the system
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThermalState {
-    /// System has no thermal constraints
-    Nominal,
-    /// System is slightly constrained, reduce discretionary work
-    Fair,
-    /// System is moderately constrained, reduce CPU/GPU intensive work
-    Serious,
-    /// System is critically constrained, minimize all resource usage
-    Critical,
 }
 
 /// An opaque identifier for a hardware display

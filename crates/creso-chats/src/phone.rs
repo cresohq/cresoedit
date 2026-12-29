@@ -1,0 +1,430 @@
+//! The Remote Companion: serves the paired phones as long as the chat manager runs, with or
+//! without an editor.
+//!
+//! What the phones show follows the chats: a change wakes `follow`, which looks at most a few
+//! times a second and does nothing while no phone is connected or paired. What only an editor can
+//! do goes there (`calls.rs`).
+
+mod calls;
+mod server;
+#[cfg(test)]
+mod tests;
+
+use std::any::TypeId;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use creso_chats_client::project::display_name;
+use creso_chats_client::protocol::{Answer, PhoneCommand, PhonePairing, PhoneStatus};
+use creso_core::clock::unix_secs;
+use creso_remote::{
+    IconLoader, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus,
+    WorkspaceSnapshot, workspace_id_for_path,
+};
+use tokio::sync::Notify;
+
+use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::clients::ClientId;
+use crate::context::{AsyncCx, Cx, ReadCx, Reads, Task};
+use crate::editors::{Editors, PhoneViews as _};
+use crate::words::ChatError;
+use calls::Call;
+use server::{Serving, serve, server_config};
+
+/// Between two looks at the chats while a phone is connected.
+const PAUSE: Duration = Duration::from_millis(200);
+/// Between two looks while phones are only paired: what they see first is this old.
+const PAUSE_ALONE: Duration = Duration::from_secs(5);
+/// Some of what a connected phone shows changes with the time alone.
+const AT_LEAST: Duration = Duration::from_secs(30);
+
+/// The Companion of the chat manager. Nowhere else does it exist.
+#[derive(Debug, Default)]
+pub struct Phone {
+    icons: Option<IconLoader>,
+    /// What the running server was started with.
+    config: Option<RemoteServerConfig>,
+    /// Known once the server ran or the settings looked at the devices.
+    bridge: Option<RemoteBridge>,
+    /// Before `serving`, so that nothing starts it while it stops.
+    tasks: Vec<Task<()>>,
+    serving: Option<Serving>,
+    status: PhoneStatus,
+    /// Something in the chats changed.
+    changed: Arc<Notify>,
+    /// A number for what the phones show.
+    shown: Option<u64>,
+    /// The projects whose Pilot and routines the phones have.
+    pilots: BTreeSet<PathBuf>,
+    routines: BTreeSet<PathBuf>,
+    calls: BTreeMap<u64, Call>,
+    last_call: u64,
+    /// The messages the phones sent to the manager before this one.
+    sent_before: Vec<String>,
+}
+
+/// Something changed: the phones may show it.
+pub(crate) fn state_changed<T: 'static>(cx: &Cx<'_>) {
+    if TypeId::of::<T>() != TypeId::of::<Phone>()
+        && let Some(phone) = Reads::<Phone>::try_state(cx)
+        && phone.serving.is_some()
+    {
+        phone.changed.notify_one();
+    }
+}
+
+impl Phone {
+    /// Prepares the Companion of the chat manager. `icons` finds the pictures of app icons.
+    pub(crate) fn init(icons: IconLoader, cx: &mut Cx<'_>) {
+        cx.set_global(Self {
+            icons: Some(icons),
+            ..Self::default()
+        });
+    }
+
+    #[must_use]
+    pub const fn status(&self) -> &PhoneStatus {
+        &self.status
+    }
+
+    /// Whether it serves phones, which keeps the computer awake when the user wants that.
+    #[must_use]
+    pub const fn is_serving(&self) -> bool {
+        self.status.is_serving()
+    }
+
+    /// Follows the settings and what the editors told.
+    pub(crate) fn follow_editors(cx: &mut Cx<'_>) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let config = cx
+            .settings()
+            .and_then(|settings| server_config(&settings.remote));
+        if cx.global::<Self>().config != config {
+            Self::start(config, cx);
+        }
+        Self::feed(cx);
+    }
+
+    fn start(config: Option<RemoteServerConfig>, cx: &mut Cx<'_>) {
+        let approvals = cx
+            .settings()
+            .is_none_or(|settings| settings.remote.allow_approvals);
+        let phone = cx.global_mut::<Self>();
+        phone.config.clone_from(&config);
+        phone.tasks.clear();
+        let before = phone.serving.take();
+        // The calls end by themselves with the server, and their editors hear it.
+        phone.forget_shown();
+        if let Some(bridge) = &phone.bridge {
+            bridge.cancel_pairing();
+            bridge.clear_workspaces();
+            bridge.set_server_status(RemoteServerStatus::Stopped);
+        }
+        if let Some(config) = config {
+            // Phones list the installed agents.
+            SharedCliState::ensure_detected(cx);
+            let task = cx.spawn(async move |cx| serve(config, approvals, before, cx).await);
+            cx.global_mut::<Self>().tasks.push(task);
+        } else if before.is_some() {
+            let stop = cx.background_executor().spawn(async move { drop(before) });
+            stop.detach();
+        }
+        Self::refresh_status(cx);
+    }
+
+    fn forget_shown(&mut self) {
+        self.shown = None;
+        self.pilots.clear();
+        self.routines.clear();
+    }
+
+    /// The server starts with `bridge`, or the settings read the devices with it.
+    fn use_bridge(bridge: &RemoteBridge, cx: &mut Cx<'_>) {
+        let phone = cx.global_mut::<Self>();
+        bridge.remember_prompts(std::mem::take(&mut phone.sent_before));
+        phone.bridge = Some(bridge.clone());
+        phone.forget_shown();
+        Self::feed(cx);
+        Self::refresh_status(cx);
+    }
+
+    fn started(serving: Serving, bridge: &RemoteBridge, cx: &mut Cx<'_>) {
+        let (watched, commands) = (bridge.clone(), bridge.command_receiver());
+        let follow = cx.spawn(async move |cx| follow(watched, cx).await);
+        let hear = cx.spawn(async move |cx| {
+            while let Ok(command) = commands.recv().await {
+                cx.update(|cx| calls::run(command, cx));
+            }
+        });
+        let phone = cx.global_mut::<Self>();
+        phone.serving = Some(serving);
+        // The task that started it ends with this.
+        phone.tasks.extend([follow, hear]);
+        Self::refresh_status(cx);
+    }
+
+    /// Tells the bridge what the editors told: settings, looks, and what only they do.
+    fn feed(cx: &mut Cx<'_>) {
+        let Some(bridge) = cx.global::<Self>().bridge.clone() else {
+            return;
+        };
+        if let Some(settings) = cx.settings() {
+            bridge.set_allow_approvals(settings.remote.allow_approvals);
+            bridge.set_planned_messages_enabled(settings.planned_messages);
+            bridge.set_read_aloud_enabled(settings.read_aloud);
+        }
+        bridge.set_editor_open(cx.has_editor());
+        let icons = cx.global::<Self>().icons;
+        if let Some(look) = cx.editors().and_then(Editors::phone_look) {
+            if let Some(icons) = icons.filter(|_| !look.icon.is_empty()) {
+                bridge.set_host_icon(&look.icon, icons);
+            }
+            if let Some(theme) = &look.theme {
+                bridge.set_host_theme((**theme).clone());
+            }
+            bridge.set_themes((*look.themes).clone());
+        }
+        let (pilots, routines) = cx.phone_views();
+        let now: (BTreeSet<_>, BTreeSet<_>) = (
+            pilots
+                .iter()
+                .map(|(project, _)| (*project).clone())
+                .collect(),
+            routines
+                .iter()
+                .map(|(project, _)| (*project).clone())
+                .collect(),
+        );
+        for (project, pilot) in pilots {
+            let id = workspace_id_for_path(project);
+            bridge.sync_pilot(&id, &display_name(project), (**pilot).clone());
+        }
+        for (project, list) in routines {
+            bridge.sync_routines(&workspace_id_for_path(project), Some((**list).clone()));
+        }
+        let phone = cx.global_mut::<Self>();
+        for project in phone.pilots.difference(&now.0) {
+            bridge.remove_pilot(&workspace_id_for_path(project));
+        }
+        for project in phone.routines.difference(&now.1) {
+            bridge.sync_routines(&workspace_id_for_path(project), None);
+        }
+        (phone.pilots, phone.routines) = now;
+    }
+
+    /// An editor is gone, with everything it did for phones.
+    pub(crate) fn editor_left(editor: ClientId, cx: &mut Cx<'_>) {
+        if cx.has_global::<Self>() {
+            cx.global_mut::<Self>().end_calls_of(editor);
+            Self::follow_editors(cx);
+        }
+    }
+
+    /// Takes over what the settings show.
+    fn refresh_status(cx: &mut Cx<'_>) {
+        let phone = cx.global::<Self>();
+        let status = phone.bridge.as_ref().map_or_default(|bridge| PhoneStatus {
+            server: bridge.server_status(),
+            devices: bridge.list_devices(),
+            pairing: bridge.active_pairing().map(|pairing| PhonePairing {
+                expires_at_secs: unix_secs().saturating_add(pairing.remaining_secs()),
+                code: pairing.code,
+            }),
+        });
+        let unchanged = phone.status.server == status.server
+            && phone.status.devices == status.devices
+            && phone.status.pairing.as_ref().map(|pairing| &pairing.code)
+                == status.pairing.as_ref().map(|pairing| &pairing.code);
+        if !unchanged {
+            cx.global_mut::<Self>().status = status;
+        }
+    }
+
+    /// Does what the user asks for in the settings.
+    pub(crate) fn command(command: PhoneCommand, cx: &mut Cx<'_>) -> Result<Answer, ChatError> {
+        if !cx.has_global::<Self>() {
+            return Ok(Answer::Nothing);
+        }
+        if command == PhoneCommand::Restart {
+            let config = cx.global::<Self>().config.clone();
+            Self::start(config, cx);
+            return Ok(Answer::Nothing);
+        }
+        let Some(bridge) = cx.global::<Self>().bridge.clone() else {
+            Self::read_devices(cx);
+            return Ok(Answer::Nothing);
+        };
+        // Another program that serves the phones keeps a list of its own.
+        let own = bridge.server_status() != RemoteServerStatus::Standby;
+        match command {
+            PhoneCommand::StartPairing => {
+                let started = bridge.start_pairing();
+                started.map_err(|err| ChatError::Message(err.to_string()))?;
+            }
+            PhoneCommand::CancelPairing => bridge.cancel_pairing(),
+            PhoneCommand::Revoke { device_id } if own => {
+                bridge.revoke_device(&device_id);
+            }
+            PhoneCommand::RevokeAll if own => bridge.revoke_all_devices(),
+            PhoneCommand::Look
+            | PhoneCommand::Restart
+            | PhoneCommand::Revoke { .. }
+            | PhoneCommand::RevokeAll => {}
+        }
+        Self::refresh_status(cx);
+        Ok(Answer::Nothing)
+    }
+
+    /// Reads which devices are paired, for the settings of a Companion that is off.
+    fn read_devices(cx: &ReadCx<'_>) {
+        let read = cx
+            .background_executor()
+            .spawn(async { RemoteBridge::with_default_store(true) });
+        let task = cx.spawn(async move |cx| {
+            let bridge = read.await;
+            cx.update(|cx| {
+                if cx.global::<Self>().bridge.is_none() {
+                    Self::use_bridge(&bridge, cx);
+                }
+            });
+        });
+        task.detach();
+    }
+
+    /// The messages the last manager took from the phones: one that is sent again because its
+    /// answer got lost is not sent twice.
+    pub(crate) fn sent_before(prompts: Vec<String>, cx: &mut Cx<'_>) {
+        if cx.has_global::<Self>() {
+            cx.global_mut::<Self>().sent_before = prompts;
+        }
+    }
+
+    /// What phones ask for from now on waits for [`Self::finish`].
+    pub(crate) fn pause(cx: &mut Cx<'_>) {
+        if cx.has_global::<Self>() {
+            cx.global_mut::<Self>().tasks.clear();
+        }
+    }
+
+    /// Stops the server before the next manager starts one, and keeps what the phones sent last.
+    /// Blocks until the port is free.
+    pub(crate) fn finish(cx: &mut Cx<'_>) -> Vec<String> {
+        if !cx.has_global::<Self>() {
+            return Vec::new();
+        }
+        let phone = cx.global_mut::<Self>();
+        phone.tasks.clear();
+        drop(phone.serving.take());
+        phone.calls.clear();
+        let Some(bridge) = phone.bridge.take() else {
+            return std::mem::take(&mut phone.sent_before);
+        };
+        let commands = bridge.command_receiver();
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                // An agent that starts now would end at once.
+                RemoteCommand::SendPrompt {
+                    workspace_id,
+                    chat_id,
+                    prompt,
+                    images,
+                    reply,
+                } => {
+                    let kept = AgentRegistry::keep_remote_prompt(
+                        &workspace_id,
+                        &chat_id,
+                        &prompt,
+                        images,
+                        cx,
+                    );
+                    if let Some(reply) = reply {
+                        reply.respond(kept);
+                    }
+                }
+                command => match command.for_editor() {
+                    Ok((_, reach)) => reach.refuse(),
+                    Err(command) => AgentRegistry::handle_remote_command(*command, cx),
+                },
+            }
+        }
+        bridge.sent_prompts()
+    }
+}
+
+/// Keeps the phones and the settings up to date.
+#[expect(clippy::future_not_send, reason = "runs on the thread of the logic")]
+async fn follow(bridge: RemoteBridge, cx: &AsyncCx) {
+    let background = cx.background_executor().clone();
+    let changed = cx.update(|cx| Arc::clone(&cx.global::<Phone>().changed));
+    let mut news = bridge.news();
+    loop {
+        news.mark_unchanged();
+        let next = cx.update(|cx| look(&bridge, cx));
+        if let Some(snapshots) = next.snapshots {
+            // Comparing long chats takes a moment.
+            let bridge = bridge.clone();
+            let sync = background.spawn(async move { bridge.sync_workspaces(snapshots) });
+            sync.await;
+        }
+        tokio::select! {
+            _ = news.changed() => {}
+            () = async {
+                background.timer(next.pause).await;
+                changed.notified().await;
+            } => {}
+            () = async {
+                match next.at_least {
+                    Some(at_least) => background.timer(at_least).await,
+                    None => std::future::pending().await,
+                }
+            } => {}
+        }
+    }
+}
+
+struct Next {
+    snapshots: Option<BTreeMap<String, WorkspaceSnapshot>>,
+    pause: Duration,
+    at_least: Option<Duration>,
+}
+
+/// Finds what the phones lack, and says when to look again.
+fn look(bridge: &RemoteBridge, cx: &mut Cx<'_>) -> Next {
+    Phone::refresh_status(cx);
+    let has_phones = bridge.connected_clients() > 0;
+    let pairing = bridge.active_pairing();
+    if !has_phones && pairing.is_none() && !bridge.has_paired_devices() {
+        if cx.global_mut::<Phone>().shown.take().is_some() {
+            bridge.clear_workspaces();
+            cx.global_mut::<Phone>().forget_shown();
+        }
+        return Next {
+            snapshots: None,
+            pause: PAUSE_ALONE,
+            at_least: None,
+        };
+    }
+    let git = cx.editors().map_or_default(Editors::phone_git);
+    let shown = AgentRegistry::remote_sync_fingerprint(&git, has_phones, cx);
+    let snapshots = (cx.global::<Phone>().shown != Some(shown)).then(|| {
+        cx.global_mut::<Phone>().shown = Some(shown);
+        AgentRegistry::build_remote_snapshots(&git, has_phones, cx)
+    });
+    if snapshots.is_some() {
+        Phone::feed(cx);
+    }
+    // The code runs out without an event.
+    let runs_out = pairing.map(|pairing| Duration::from_secs(pairing.remaining_secs() + 1));
+    Next {
+        snapshots,
+        pause: if has_phones { PAUSE } else { PAUSE_ALONE },
+        at_least: runs_out
+            .into_iter()
+            .chain(has_phones.then_some(AT_LEAST))
+            .min(),
+    }
+}

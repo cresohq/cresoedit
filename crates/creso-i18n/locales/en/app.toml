@@ -1,6 +1,12 @@
 [app_state]
 open_project_folder_in_new_cresoedit = "Open project folder in new CresoEdit window"
 
+[agent_asks]
+body = "“{title}” in {project}"
+not_opened = "The chat of the notification could not be opened."
+open = "Open Chat"
+title = "An agent needs your answer"
+
 [bug_report]
 add_diagnostics = "Add Diagnostics"
 bug_report = "Bug report"

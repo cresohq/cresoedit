@@ -5,12 +5,15 @@
 
 use std::io;
 use std::process::ExitStatus;
+use std::sync::Arc;
 use std::thread;
 
 use async_channel::Receiver;
 use creso_manager::{
     Client, ClientEvent, Closed, ConnectError, Connector, HandoverEvent, WorkReport,
 };
+use tokio::runtime::Builder;
+use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::{info, warn};
 
@@ -20,7 +23,11 @@ use crate::protocol::{FromLogic, ToLogic};
 /// The sending half. What is said before there is a manager waits for it. Dropping it ends the
 /// connection after everything was sent.
 #[derive(Debug)]
-pub struct Connection(UnboundedSender<ToLogic>);
+pub struct Connection {
+    says: UnboundedSender<ToLogic>,
+    /// Do not wait for an older manager any longer.
+    now: Arc<Notify>,
+}
 
 /// What happens on the connection.
 #[derive(Debug)]
@@ -39,8 +46,10 @@ pub enum LineEvent {
 /// Why there is no connection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineEnd {
-    /// The manager is gone: it crashed, or a newer version took over.
+    /// The manager is gone, most likely because it crashed.
     Lost,
+    /// A newer version took over.
+    HandedOver,
     /// This program needs the update to this version.
     UpdateThisProgram(String),
     /// The two do not understand each other although their versions say so.
@@ -57,7 +66,13 @@ impl Connection {
     /// Says something. When the connection has ended, that is reported as an event.
     pub fn say(&self, message: ToLogic) {
         // The event that the connection ended is on its way.
-        let _ = self.0.send(message);
+        let _ = self.says.send(message);
+    }
+
+    /// Does not wait until the older manager of [`LineEvent::Waiting`] is done: it stops what
+    /// works.
+    pub fn change_now(&self) {
+        self.now.notify_one();
     }
 }
 
@@ -72,10 +87,12 @@ pub fn connect(connector: Connector) -> io::Result<(Connection, Receiver<LineEve
     let (says, said) = unbounded_channel();
     // The manager sends only a few batches ahead, so this stays short.
     let (events, hears) = async_channel::unbounded();
+    let now = Arc::<Notify>::default();
+    let hurry = Arc::clone(&now);
     thread::Builder::new()
         .name(String::from("creso-chats-line"))
         .spawn(move || {
-            let end = match find(&connector, &events) {
+            let end = match find(&connector, &events, &hurry) {
                 Ok(Some(client)) => attend(client, said, &events),
                 Ok(None) => None,
                 Err(end) => Some(end),
@@ -85,7 +102,7 @@ pub fn connect(connector: Connector) -> io::Result<(Connection, Receiver<LineEve
                 tell(&events, LineEvent::Ended(end));
             }
         })?;
-    Ok((Connection(says), hears))
+    Ok((Connection { says, now }, hears))
 }
 
 /// Tells the editor something. Returns whether it still listens.
@@ -97,6 +114,7 @@ fn tell(events: &async_channel::Sender<LineEvent>, event: LineEvent) -> bool {
 fn find(
     connector: &Connector,
     events: &async_channel::Sender<LineEvent>,
+    now: &Notify,
 ) -> Result<Option<Client>, LineEnd> {
     let error = match connector.connect() {
         Ok(client) => return Ok(Some(client)),
@@ -104,8 +122,17 @@ fn find(
             info!(release = %manager.release, "Waiting for an older chat manager to finish");
             let failed = |err: io::Error| LineEnd::Failed(err.to_string());
             let mut handover = connector.hand_over().map_err(failed)?;
+            let runtime = Builder::new_current_thread().build().map_err(failed)?;
             loop {
-                match handover.next_blocking() {
+                let next = runtime.block_on(async {
+                    loop {
+                        tokio::select! {
+                            next = handover.next() => break next,
+                            () = now.notified() => handover.now(),
+                        }
+                    }
+                });
+                match next {
                     Some(HandoverEvent::Waiting(report)) => {
                         if !tell(events, LineEvent::Waiting(report)) {
                             return Ok(None);
@@ -140,7 +167,7 @@ fn attend(
     if !tell(events, LineEvent::Connected) {
         return None;
     }
-    let runtime = match tokio::runtime::Builder::new_current_thread().build() {
+    let runtime = match Builder::new_current_thread().build() {
         Ok(runtime) => runtime,
         Err(err) => return Some(LineEnd::Failed(err.to_string())),
     };
@@ -218,7 +245,11 @@ fn say(
             }
             return Ok(());
         }
-        ToLogic::Editor(_) | ToLogic::Answer { .. } | ToLogic::Got(_) | ToLogic::Again(_) => {}
+        ToLogic::Editor(_)
+        | ToLogic::Answer { .. }
+        | ToLogic::Phone { .. }
+        | ToLogic::Got(_)
+        | ToLogic::Again(_) => {}
     }
     warn!(%error, "Did not send something to the chat manager");
     Ok(())
@@ -226,7 +257,8 @@ fn say(
 
 fn ended(why: &Closed) -> LineEnd {
     match why {
-        Closed::ByClient | Closed::HandedOver | Closed::Gone => LineEnd::Lost,
+        Closed::HandedOver => LineEnd::HandedOver,
+        Closed::ByClient | Closed::Gone => LineEnd::Lost,
         Closed::Broken(error) => {
             warn!(%error, "The connection to the chat manager broke");
             LineEnd::Lost

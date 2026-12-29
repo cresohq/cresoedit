@@ -48,6 +48,8 @@ pub mod prompt_skills;
 pub mod remote_settings;
 pub mod search_path;
 pub mod sharing;
+#[cfg(target_os = "linux")]
+pub mod system_notice;
 pub mod text;
 pub mod theme;
 pub mod thinking;

@@ -19,6 +19,7 @@ mod here;
 mod link;
 pub mod live_menu;
 pub mod logic;
+pub mod phone;
 #[cfg(test)]
 mod scenario_driver;
 /// The scenarios of `creso-chats` once more, with the state in the editor.

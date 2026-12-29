@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::context::Cx;
+use crate::tools::Tools;
 use creso_agents::LocalSessionId;
 use tracing::info;
 
@@ -37,7 +38,7 @@ impl AgentRegistry {
             parked
         });
         for (path, chat_id) in parked {
-            cx.revoke_chat(&path, &chat_id);
+            Tools::revoke_chat(&path, &chat_id, cx);
         }
     }
 
@@ -65,7 +66,7 @@ impl AgentRegistry {
             Some((path, chat_id))
         });
         if let Some((cwd, Some(chat_id))) = parked {
-            cx.revoke_chat(&cwd, &chat_id);
+            Tools::revoke_chat(&cwd, &chat_id, cx);
         }
     }
 

@@ -8,11 +8,12 @@ use creso_agents::creso_mcp::ToolAccess;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::{AgentProfilesConfig, McpServer};
 use creso_history::{ChatFileChange, TurnRef};
+use creso_remote::{EditorCall, GitOverviewDto, Pcm, PhoneSays};
 
 use super::{TestResult, check, kinds, names};
 use crate::protocol::{
-    ChatSettings, EditorAnswer, EditorChange, EditorTools, Env, ForEditor, FromLogic, McpToken,
-    OfferedServer, OfferedServers, Question,
+    ChatSettings, EditorAnswer, EditorChange, Env, ForEditor, FromLogic, OfferedServer,
+    OfferedServers, PhoneLook, Question,
 };
 use crate::turns::TurnActivity;
 
@@ -42,23 +43,25 @@ fn servers() -> OfferedServers {
 
 #[test]
 fn what_changes_about_an_editor() -> TestResult {
-    let kinds = kinds!(EditorChange: Profiles Settings Environment ProjectEnvironment Tools
-        Servers ProjectServers Moving Hosts);
+    let kinds = kinds!(EditorChange: Profiles Settings Environment ProjectEnvironment
+        Servers ProjectServers Moving Hosts Look Pilot Routines Git Windowless);
     let examples = [
         EditorChange::Profiles(3, Some(Arc::new(AgentProfilesConfig::default()))),
         EditorChange::Settings(ChatSettings::default()),
         EditorChange::Environment(env()),
         EditorChange::ProjectEnvironment(project(), Some(env())),
-        EditorChange::Tools(Some(EditorTools {
-            executable: PathBuf::from("/usr/bin/cresoedit"),
-            socket: PathBuf::from("/run/user/1000/mcp.sock"),
-            access: ToolAccess::INSPECT,
-            delegate_timeout_secs: 3600,
-        })),
         EditorChange::Servers(servers()),
         EditorChange::ProjectServers(project(), Some(servers())),
         EditorChange::Moving(Some((project(), PathBuf::from("/code/shop")))),
         EditorChange::Hosts(Vec::new()),
+        EditorChange::Look(PhoneLook {
+            icon: String::from("app-icon/default.png"),
+            ..PhoneLook::default()
+        }),
+        EditorChange::Pilot(project(), None),
+        EditorChange::Routines(project(), Some(Arc::new(Vec::new()))),
+        EditorChange::Git(project(), Some(Arc::new(GitOverviewDto::default()))),
+        EditorChange::Windowless(true),
     ];
     let logged = format!("{examples:?}");
     assert!(!logged.contains("secret"), "{logged}");
@@ -67,25 +70,12 @@ fn what_changes_about_an_editor() -> TestResult {
 
 #[test]
 fn what_an_editor_does() -> TestResult {
-    let kinds = kinds!(ForEditor: SaveProfiles AllowTools RevokeTools TurnActivity Ask);
+    let kinds = kinds!(ForEditor: SaveProfiles TurnActivity Ask Phone PhoneSays);
     let chat_id = || String::from("claude_1");
     let examples = [
         ForEditor::SaveProfiles {
             based_on: 3,
             profiles: Arc::new(AgentProfilesConfig::default()),
-        },
-        ForEditor::AllowTools {
-            token: McpToken(String::from("token")),
-            caller: CallerIdentity {
-                chat_id: chat_id(),
-                project_root: project(),
-                cwd: project(),
-                access: ToolAccess::INSPECT,
-            },
-        },
-        ForEditor::RevokeTools {
-            project: project(),
-            chat_id: chat_id(),
         },
         ForEditor::TurnActivity {
             project: project(),
@@ -116,20 +106,44 @@ fn what_an_editor_does() -> TestResult {
                 chat_id: chat_id(),
             },
         },
+        ForEditor::Ask {
+            number: 3,
+            question: Question::Tool {
+                caller: CallerIdentity {
+                    chat_id: chat_id(),
+                    project_root: project(),
+                    cwd: project(),
+                    access: ToolAccess::INSPECT,
+                },
+                tool: String::from("get_diagnostics"),
+                arguments: serde_json::json!({ "file": "src/main.rs" }),
+            },
+        },
+        ForEditor::Phone {
+            number: 1,
+            call: EditorCall::ReadAloud {
+                text: String::from("Done."),
+            },
+        },
+        ForEditor::PhoneSays {
+            number: 1,
+            says: PhoneSays::Sound(Pcm(vec![1, 2, 3])),
+        },
     ];
     check("for_editor.json", &examples, &names(&kinds))?;
     let answers = [
         EditorAnswer::Restored(Err(String::from("no branch"))),
         EditorAnswer::ChangedFiles(vec![ChatFileChange::default()]),
+        EditorAnswer::Tool(Ok(String::from("{}"))),
     ];
-    let kinds = kinds!(EditorAnswer: Restored ChangedFiles);
+    let kinds = kinds!(EditorAnswer: Restored ChangedFiles Tool);
     check("editor_answers.json", &answers, &names(&kinds))?;
     let kinds = kinds!(FromLogic: Changes Editor);
     let messages = [
         FromLogic::Changes(crate::protocol::Batch::default()),
-        FromLogic::Editor(ForEditor::RevokeTools {
-            project: project(),
-            chat_id: chat_id(),
+        FromLogic::Editor(ForEditor::PhoneSays {
+            number: 1,
+            says: PhoneSays::End,
         }),
     ];
     check("from_logic.json", &messages, &names(&kinds))

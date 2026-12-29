@@ -1,11 +1,14 @@
 //! What the manager is working on: it only ends, or hands over, once nothing is left.
+//!
+//! Besides work there are reasons to stay ([`StayGuard`]): they keep the manager running, but the
+//! next version can take them over.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 /// Works named in one report; the rest is only counted.
 const MAX_REPORTED: usize = 20;
@@ -51,7 +54,35 @@ pub struct Ending;
 struct State {
     next: u64,
     running: BTreeMap<u64, Work>,
+    /// How many reasons there are to stay without work.
+    stays: usize,
     ending: bool,
+}
+
+/// The manager could end now. Whoever knows what works decides ([`crate::Service::may_end`]).
+#[derive(Debug)]
+#[must_use = "without a decision the manager goes on"]
+pub struct MayEnd {
+    jobs: Jobs,
+    /// Another manager follows: a reason to stay does not count.
+    only_work: bool,
+    decided: oneshot::Sender<bool>,
+}
+
+impl MayEnd {
+    /// Returns whether the manager ends: nothing is left that it was told of. No work can begin
+    /// from then on.
+    #[expect(clippy::must_use_candidate, reason = "the manager hears it anyway")]
+    pub fn decide(self) -> bool {
+        let ends = if self.only_work {
+            self.jobs.end_if_done()
+        } else {
+            self.jobs.end_if_empty()
+        };
+        // The manager may have been asked to end meanwhile.
+        let _ = self.decided.send(ends);
+        ends
+    }
 }
 
 /// The works of one manager; clones share them.
@@ -91,12 +122,48 @@ impl Jobs {
         })
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub(crate) fn stay(&self) -> Result<StayGuard, Ending> {
+        {
+            let mut state = self.state();
+            if state.ending {
+                return Err(Ending);
+            }
+            state.stays += 1;
+        }
+        Ok(StayGuard(self.clone()))
+    }
+
+    /// Whether nothing works: another manager could go on.
+    pub(crate) fn nothing_works(&self) -> bool {
         self.state().running.is_empty()
     }
 
+    /// Whether there is no reason to run.
+    pub(crate) fn is_empty(&self) -> bool {
+        let state = self.state();
+        state.running.is_empty() && state.stays == 0
+    }
+
+    /// Lets somebody decide whether the manager ends, and waits for that.
+    pub(crate) fn may_end(&self, only_work: bool) -> (MayEnd, oneshot::Receiver<bool>) {
+        let (decided, decision) = oneshot::channel();
+        let ask = MayEnd {
+            jobs: self.clone(),
+            only_work,
+            decided,
+        };
+        (ask, decision)
+    }
+
+    /// Takes no more work from now on, unless there is still a reason to run.
+    fn end_if_empty(&self) -> bool {
+        let mut state = self.state();
+        state.ending |= state.running.is_empty() && state.stays == 0;
+        state.ending
+    }
+
     /// Takes no more work from now on, unless something still runs.
-    pub(crate) fn end_if_done(&self) -> bool {
+    fn end_if_done(&self) -> bool {
         let mut state = self.state();
         state.ending |= state.running.is_empty();
         state.ending
@@ -118,6 +185,20 @@ impl Jobs {
     /// Wakes up whenever work begins or ends.
     pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changes.subscribe()
+    }
+}
+
+/// Keeps the manager running until it is dropped, but lets another one take its place.
+#[derive(Debug)]
+#[must_use = "the manager may end when this is dropped"]
+pub struct StayGuard(Jobs);
+
+impl Drop for StayGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.state();
+        state.stays = state.stays.saturating_sub(1);
+        drop(state);
+        self.0.changes.send_replace(());
     }
 }
 
@@ -148,6 +229,18 @@ mod tests {
         drop(answer);
         assert!(jobs.end_if_done());
         assert_eq!(jobs.begin(Work::new("answer", "Late")).err(), Some(Ending));
+        Ok(())
+    }
+
+    #[test]
+    fn a_reason_to_stay_lets_another_one_take_over() -> Result<(), Ending> {
+        let jobs = Jobs::new();
+        let phone = jobs.stay()?;
+        assert!(!jobs.is_empty() && !jobs.end_if_empty());
+        assert!(jobs.nothing_works() && jobs.report().total == 0);
+        drop(phone);
+        assert!(jobs.end_if_empty());
+        assert!(jobs.stay().is_err());
         Ok(())
     }
 

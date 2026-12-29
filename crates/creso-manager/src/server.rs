@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::future::{pending, ready};
-use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{io, mem};
 
 use thiserror::Error;
 use tokio::sync::Notify;
@@ -16,15 +17,17 @@ use tokio::task::JoinSet;
 use tokio::time::{Sleep, sleep, timeout};
 use tracing::{debug, warn};
 
+use crate::change::{self, Change, Successor};
 use crate::children::Children;
 use crate::connect::START_LIMIT;
 use crate::connection::{self, FAREWELL_LIMIT, GREETING_LIMIT, Listener, Stop, greet, write};
 use crate::endpoint::{self, Endpoint, Stream};
 use crate::greeting::{Fit, Greeting};
 use crate::inbox::{Inbox, Message};
-use crate::jobs::{Ending, Jobs, Work, WorkGuard};
+use crate::jobs::{Ending, Jobs, MayEnd, StayGuard, Work, WorkGuard};
 use crate::outbox::{Outbox, Sender};
 use crate::place::Place;
+use crate::signals::AskedToEnd;
 use crate::wire::{Bye, Frame, WireError, encode};
 
 /// Connections at the same time. More wait until one ends.
@@ -53,8 +56,21 @@ pub trait Service: Send + Sync + 'static {
     fn room(&self, _client: &Arc<Peer>) {}
     /// A client that had joined is gone.
     fn left(&self, _client: &Arc<Peer>, _why: &Left) {}
-    /// The manager ends after this. Nobody is connected, and no other manager runs yet.
-    fn ending(&self) {}
+    /// Whether a new version waits to take over as soon as nothing works. Called when that changes.
+    fn change_waits(&self, _waits: bool) {}
+    /// A newer program does not want to wait: stop everything that works.
+    fn stop_work(&self) {}
+    /// The manager wants to end, or hand over. Call [`MayEnd::decide`] once
+    /// [`Manager::begin_work`] was called for everything that works, also on another thread.
+    fn may_end(&self, ask: MayEnd) {
+        ask.decide();
+    }
+    /// The manager ends after this. Nobody is connected, and no other manager runs yet. Returns
+    /// what the next one should know that is not on the disk. It only gets that when it `follows`
+    /// at once.
+    fn ending(&self, _follows: bool) -> Vec<u8> {
+        Vec::new()
+    }
 }
 
 /// Why a client is gone.
@@ -127,6 +143,10 @@ pub enum Ended {
     NothingToDo,
     /// A newer program took over.
     HandedOver,
+    /// The user signed out, or the program was removed.
+    NotNeeded,
+    /// The system or the user asked the process to end.
+    Asked,
 }
 
 /// Why the manager did not run.
@@ -156,6 +176,14 @@ impl Manager {
         self.jobs.begin(work)
     }
 
+    /// Keeps the manager running until the guard is dropped, but another manager may take over.
+    ///
+    /// # Errors
+    /// When the manager is about to end.
+    pub fn stay(&self) -> Result<StayGuard, Ending> {
+        self.jobs.stay()
+    }
+
     /// Starts programs that end with the manager.
     #[must_use]
     pub const fn children(&self) -> &Children {
@@ -171,6 +199,8 @@ struct Shared<S> {
     used: Notify,
     /// Wakes the manager up when a client wants to take over.
     take_over: Notify,
+    /// The program of a client that is newer.
+    newer: Mutex<Option<PathBuf>>,
     /// The connections of all clients; `None` once the manager is ending.
     outboxes: Mutex<Option<HashMap<u64, Arc<Outbox>>>>,
 }
@@ -179,50 +209,81 @@ impl<S> Shared<S> {
     fn outboxes(&self) -> MutexGuard<'_, Option<HashMap<u64, Arc<Outbox>>>> {
         self.outboxes.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn newer(&self) -> MutexGuard<'_, Option<PathBuf>> {
+        self.newer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// Runs the manager on this thread until it ends.
 ///
 /// The process should then exit successfully, or with an error if this returns one: the client
 /// that started it tells the two apart. `start` creates its service once it is certain
-/// that no other manager runs; nobody can connect before it returned.
+/// that no other manager runs; nobody can connect before it returned. It gets what
+/// [`Service::ending`] of the manager before this one returned, or nothing. It is called again
+/// when a new version of the program did not start and this one goes on.
 ///
 /// # Errors
 /// When another manager is running, or the folder or socket cannot be used.
 pub fn serve<S: Service>(
-    options: Options,
-    start: impl FnOnce(&Manager) -> io::Result<S>,
+    options: &Options,
+    mut start: impl FnMut(&Manager, &[u8]) -> io::Result<S>,
 ) -> Result<Ended, ServeError> {
-    options.place.prepare()?;
-    let lock = lock(&options.place)?;
-    let manager = Manager {
-        jobs: Jobs::new(),
-        children: Children::new(&options.place),
+    let (mut succeeds, mut state) = match change::before(&options.greeting)? {
+        Before::Nobody => (false, Vec::new()),
+        Before::Ended(state) => (true, state),
+        Before::GoesOn => return Ok(Ended::NothingToDo),
     };
-    let service = start(&manager)?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let shared = Arc::new(Shared {
-        service,
-        greeting: options.greeting,
-        jobs: manager.jobs.clone(),
-        used: Notify::new(),
-        take_over: Notify::new(),
-        outboxes: Mutex::new(Some(HashMap::new())),
-    });
-    let ended = runtime.block_on(async {
-        let endpoint = Endpoint::open(&options.place)?;
-        Ok::<_, io::Error>(attend_all(endpoint, &shared, options.goes_on_alone).await)
-    });
-    // Windows may still wait for a client to read, which must not keep the manager.
-    runtime.shutdown_background();
-    manager.jobs.end();
-    shared.service.ending();
-    manager.children.end_all();
-    // Only now may the next manager begin.
-    drop(lock);
-    Ok(ended?)
+    options.place.prepare()?;
+    // On Windows nothing takes the place of the manager.
+    let mut change = Change::new(options.goes_on_alone);
+    let mut starting = None;
+    loop {
+        let lock = lock(&options.place)?;
+        let manager = Manager {
+            jobs: Jobs::new(),
+            children: Children::new(&options.place),
+        };
+        let service = start(&manager, &state)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let shared = Arc::new(Shared {
+            service,
+            greeting: options.greeting.clone(),
+            jobs: manager.jobs.clone(),
+            used: Notify::new(),
+            take_over: Notify::new(),
+            newer: Mutex::default(),
+            outboxes: Mutex::new(Some(HashMap::new())),
+        });
+        let ended = runtime.block_on(async {
+            let endpoint = Endpoint::open(&options.place)?;
+            if mem::take(&mut succeeds) {
+                change::listens();
+            }
+            // Others may start a manager again: they find this one.
+            drop(starting.take());
+            Ok::<_, io::Error>(attend_all(endpoint, &shared, options, &mut change).await)
+        });
+        // Windows may still wait for a client to read, which must not keep the manager.
+        runtime.shutdown_background();
+        manager.jobs.end();
+        let follows = matches!(ended, Ok(Finish::Continues(..)));
+        state = shared.service.ending(follows);
+        manager.children.end_all();
+        // Only now may the next manager begin.
+        drop(lock);
+        let (successor, others_wait) = match ended? {
+            Finish::Ended(ended) => return Ok(ended),
+            Finish::Continues(successor, others_wait) => (successor, others_wait),
+        };
+        match successor.take_over(state.clone()) {
+            Ok(()) => return Ok(Ended::HandedOver),
+            Err(err) => change.failed(&err.to_string()),
+        }
+        starting = Some(others_wait);
+    }
 }
 
 /// Waits for the manager before this one, which stops listening shortly before it is done.
@@ -239,12 +300,31 @@ fn lock(place: &Place) -> Result<File, ServeError> {
     }
 }
 
+/// The manager before this one, if this process is to take its place.
+#[cfg_attr(windows, expect(dead_code, reason = "nothing takes its place there"))]
+pub(crate) enum Before {
+    /// This process is not.
+    Nobody,
+    /// It ended and left this.
+    Ended(Vec<u8>),
+    /// It goes on after all.
+    GoesOn,
+}
+
+/// Why the manager stops to look after its clients.
+enum Finish {
+    Ended(Ended),
+    /// This program takes over. Nobody else can start a manager while the file is there.
+    Continues(Successor, File),
+}
+
 /// Looks after all clients until there is a reason to end.
 async fn attend_all<S: Service>(
     endpoint: Endpoint,
     shared: &Arc<Shared<S>>,
-    goes_on_alone: bool,
-) -> Ended {
+    options: &Options,
+    change: &mut Change,
+) -> Finish {
     let mut connections = JoinSet::new();
     let mut ids = 0..;
     let mut attend = |connections: &mut JoinSet<()>, stream| {
@@ -252,11 +332,25 @@ async fn attend_all<S: Service>(
         connections.spawn(attend_one(stream, id, Arc::clone(shared)));
     };
     let mut work = shared.jobs.changes();
+    let mut asked = AskedToEnd::new();
+    let mut waits = false;
     // Dropped with the first client, so that no timer runs from then on.
     let mut first_client = Some(Box::pin(sleep(FIRST_CLIENT_LIMIT)));
-    let ended = loop {
-        let done = || !goes_on_alone || shared.jobs.is_empty();
-        if connections.is_empty() && first_client.is_none() && done() {
+    let finish = loop {
+        let newer = shared.newer().take();
+        if let Some(newer) = newer {
+            change.newer_program(newer);
+        }
+        let alone = connections.is_empty();
+        let waited = mem::replace(&mut waits, change.look(alone));
+        if waited != waits {
+            shared.service.change_waits(waits);
+        }
+        if alone && change.is_over() {
+            break Finish::Ended(Ended::NotNeeded);
+        }
+        let done = || !options.goes_on_alone || shared.jobs.is_empty();
+        if alone && first_client.is_none() && done() {
             // Somebody may be connecting right now.
             match timeout(LAST_LOOK, endpoint.accept()).await {
                 Ok(Ok(stream)) => {
@@ -266,9 +360,15 @@ async fn attend_all<S: Service>(
                 Ok(Err(err)) => warn!(%err, "Could not accept a client"),
                 Err(_) => {}
             }
-            if !goes_on_alone || shared.jobs.end_if_done() {
-                break Ended::NothingToDo;
+            match may_end(shared, false, &mut asked).await {
+                _ if !options.goes_on_alone => break Finish::Ended(Ended::NothingToDo),
+                Some(true) => break Finish::Ended(Ended::NothingToDo),
+                Some(false) => {}
+                None => break Finish::Ended(Ended::Asked),
             }
+        }
+        if waits && shared.jobs.nothing_works() && !change.start() {
+            continue;
         }
         tokio::select! {
             accepted = endpoint.accept(), if connections.len() < MAX_CONNECTIONS => match accepted {
@@ -284,10 +384,27 @@ async fn attend_all<S: Service>(
                 }
             }
             () = shared.take_over.notified() => {
-                if shared.jobs.end_if_done() {
-                    break Ended::HandedOver;
+                match may_end(shared, true, &mut asked).await {
+                    Some(true) => break Finish::Ended(Ended::HandedOver),
+                    Some(false) => {}
+                    None => break Finish::Ended(Ended::Asked),
                 }
             }
+            greeting = change.next() => {
+                let next = greeting.and_then(|greeting| {
+                    let alone = connections.is_empty();
+                    change.hand_over(&greeting, &shared.greeting, alone, &options.place)
+                });
+                if let Some((successor, others_wait)) = next {
+                    match may_end(shared, true, &mut asked).await {
+                        Some(true) => break Finish::Continues(successor, others_wait),
+                        // Something works again: the next program starts after that.
+                        Some(false) => {}
+                        None => break Finish::Ended(Ended::Asked),
+                    }
+                }
+            }
+            () = asked.heard() => break Finish::Ended(Ended::Asked),
             // The sender lives as long as `shared`.
             _ = work.changed() => {}
             () = shared.used.notified() => first_client = None,
@@ -304,7 +421,22 @@ async fn attend_all<S: Service>(
         debug!("Some clients did not notice that the chat manager ended");
     }
     connections.shutdown().await;
-    ended
+    finish
+}
+
+/// Whether the service has nothing left to do, or `None` when the process is asked to end. The
+/// clients are looked after meanwhile.
+async fn may_end<S: Service>(
+    shared: &Shared<S>,
+    only_work: bool,
+    asked: &mut AskedToEnd,
+) -> Option<bool> {
+    let (ask, decision) = shared.jobs.may_end(only_work);
+    shared.service.may_end(ask);
+    tokio::select! {
+        decision = decision => Some(decision.unwrap_or(false)),
+        () = asked.heard() => None,
+    }
 }
 
 /// Waits for the timer, or forever without one.
@@ -359,6 +491,11 @@ async fn attend_one<S: Service>(mut stream: Stream, id: u64, shared: Arc<Shared<
         return;
     };
     if fit == Fit::Same {
+        if let Some(program) = &greeting.program
+            && side.is_newer
+        {
+            *shared.newer() = Some(program.clone());
+        }
         shared.used.notify_one();
         let peer = Arc::new(Peer {
             id,
@@ -485,11 +622,12 @@ impl<S: Service> ManagerSide<'_, S> {
                 return Err(WireError::Unexpected("the versions do not fit"));
             }
             (Frame::Hello(_), _) => return Err(WireError::Unexpected("a second greeting")),
-            (Frame::HandOver | Frame::TakeOver, _) if !self.is_newer => {
+            (Frame::HandOver | Frame::TakeOver | Frame::StopWork, _) if !self.is_newer => {
                 self.outbox.end(Some(Bye::NotNewer));
             }
             (Frame::HandOver, _) => self.asked.notify_one(),
             (Frame::TakeOver, _) => self.shared.take_over.notify_one(),
+            (Frame::StopWork, _) => self.shared.service.stop_work(),
             (Frame::Waiting(_) | Frame::Bye { .. } | Frame::Unknown, _) => {}
         }
         Ok(())

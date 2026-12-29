@@ -1,6 +1,6 @@
 //! Public value types describing file versions, agent turns, and who changed what.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -89,6 +89,8 @@ pub(crate) struct TurnInfo {
     pub(crate) started_ms: u64,
     pub(crate) ended_ms: Option<u64>,
     pub(crate) paths: BTreeMap<String, ClaimSpan>,
+    /// Files it changed while nothing was recorded.
+    pub(crate) missed: BTreeSet<String>,
 }
 
 pub(crate) fn to_ms(time: SystemTime) -> u64 {

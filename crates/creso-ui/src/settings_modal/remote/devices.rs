@@ -68,7 +68,7 @@ pub(super) fn render_remote_devices_card(
                     .small()
                     .label(tr!("settings.devices.revoke"))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        RemoteService::revoke_device(&id_for_btn, cx);
+                        RemoteService::revoke_device(id_for_btn.clone(), cx);
                         this.set_info(tr!("settings.devices.revoked_remote_device"));
                         cx.notify();
                     })),

@@ -275,7 +275,8 @@ impl PartialEq for LiveCaller {
 impl Eq for LiveCaller {}
 
 /// A change to the projects a phone can reach, asked for in a call.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LiveProjectChange {
     /// Make a saved project available to paired devices.
     MakeAvailable {

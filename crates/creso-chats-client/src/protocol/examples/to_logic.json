@@ -20,7 +20,7 @@
     {
       "editor": [
         {
-          "tools": null
+          "moving": null
         }
       ]
     }
@@ -28,6 +28,14 @@
   "got": [
     {
       "got": 3
+    }
+  ],
+  "phone": [
+    {
+      "phone": {
+        "number": 1,
+        "says": "end"
+      }
     }
   ],
   "request": [

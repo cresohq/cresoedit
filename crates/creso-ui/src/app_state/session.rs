@@ -76,6 +76,7 @@ pub(super) fn handle_window_closed(window_id: WindowId, cx: &mut App) {
 
     if let Some(session) = session_to_save {
         send_session_write(session, cx);
+        creso_ui_agents::chats::about_changed(cx);
     }
 }
 
@@ -94,8 +95,8 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
                 .map(|tracked| (tracked.window_id, tracked.handle, tracked.workspace.clone()))
                 .collect()
         });
-    let remote_stopped = crate::remote_bridge::RemoteService::shutdown(cx);
-    let mcp_stopped = crate::creso_mcp::shutdown(cx);
+    creso_ui_chat::live_voice::end_call(cx);
+    let manager_ends_ssh = cfg!(unix) && creso_ui_agents::logic::is_connected(cx);
     let targets = creso_ui_agents::logic::shutdown(cx);
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
@@ -176,8 +177,13 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
     let backups_flushed = crate::unsaved_backups::UnsavedBackups::flushed(cx);
 
     background.spawn(async move {
-        // Ends the SSH masters of remote projects; nothing to do without one.
-        creso_ssh::registry::close_all();
+        // Ends the SSH masters of remote projects; nothing to do without one. The chat manager
+        // ends them once no agent works over them any more.
+        if manager_ends_ssh {
+            creso_ssh::registry::leave_all();
+        } else {
+            creso_ssh::registry::close_all();
+        }
         for saved in final_saves {
             let _ = saved.recv().await;
         }
@@ -189,10 +195,6 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         for target in targets {
             let _ = target.recv().await;
         }
-        if let Some(remote_stopped) = remote_stopped {
-            let _ = remote_stopped.recv().await;
-        }
-        mcp_stopped.await;
     })
 }
 

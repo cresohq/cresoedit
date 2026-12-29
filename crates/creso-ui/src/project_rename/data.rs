@@ -19,7 +19,7 @@ pub(super) struct DataDirs {
 impl Default for DataDirs {
     fn default() -> Self {
         Self {
-            history: crate::local_history::LocalHistory::data_root(),
+            history: creso_history::data_root(),
             pilot: creso_core::paths::pilot_dir(),
             environments: EnvironmentStore::default_base(),
         }

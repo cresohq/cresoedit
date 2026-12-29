@@ -18,6 +18,7 @@ use crate::protocol::{
     RemoteServerStatus, ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto,
     WorkspaceSnapshot,
 };
+use crate::server::prompt_dedup::SentPrompts;
 
 /// Capacity of the WebSocket server-event broadcast channel.
 const EVENT_BROADCAST_CAPACITY: usize = 256;
@@ -28,11 +29,12 @@ pub struct RemoteBridge {
     inner: Arc<RemoteBridgeInner>,
 }
 
-type IconLoader = fn(&str) -> Option<std::borrow::Cow<'static, [u8]>>;
+/// Finds the picture of an icon by its path.
+pub type IconLoader = fn(&str) -> Option<std::borrow::Cow<'static, [u8]>>;
 
 #[derive(Debug)]
 struct RemoteBridgeInner {
-    host_icon: RwLock<Option<(&'static str, IconLoader)>>,
+    host_icon: RwLock<Option<(String, IconLoader)>>,
     workspaces: RwLock<BTreeMap<String, WorkspaceSnapshot>>,
     /// Creso Pilot overviews by workspace ID (only workspaces whose Pilot was used).
     pilots: RwLock<BTreeMap<String, PilotStatusDto>>,
@@ -44,6 +46,9 @@ struct RemoteBridgeInner {
     /// Mirrors the host's Planned messages setting (Settings → Agents).
     planned_messages: AtomicBool,
     read_aloud: AtomicBool,
+    /// Whether a CresoEdit is open that can do what the chats alone cannot (Live, Creso Pilot,
+    /// routines, reading aloud).
+    editor_open: AtomicBool,
     /// Colors of the desktop's active theme, once the desktop sent them.
     host_theme: RwLock<Option<HostThemeDto>>,
     /// Every theme installed in CresoEdit, for choosing one on the phone.
@@ -55,9 +60,13 @@ struct RemoteBridgeInner {
     live_bases: Mutex<live::LiveBases>,
     /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
     revocations: watch::Sender<u64>,
+    /// Bumped when what the settings show changed: the server, clients, devices, or the pairing.
+    news: watch::Sender<u64>,
     cmd_tx: Sender<RemoteCommand>,
     cmd_rx: Receiver<RemoteCommand>,
     host_name: String,
+    /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
+    sent_prompts: SentPrompts,
     live_conversations: LiveConversations,
 }
 
@@ -80,6 +89,7 @@ impl RemoteBridge {
                 allow_approvals: AtomicBool::new(allow_approvals),
                 planned_messages: AtomicBool::new(true),
                 read_aloud: AtomicBool::new(false),
+                editor_open: AtomicBool::new(true),
                 host_icon: RwLock::new(None),
                 host_theme: RwLock::new(None),
                 themes: RwLock::new(Arc::new(Vec::new())),
@@ -88,9 +98,11 @@ impl RemoteBridge {
                 chat_changes: watch::Sender::new(0),
                 live_bases: Mutex::default(),
                 revocations: watch::Sender::new(0),
+                news: watch::Sender::new(0),
                 cmd_tx,
                 cmd_rx,
                 host_name,
+                sent_prompts: SentPrompts::default(),
                 live_conversations,
             }),
         }
@@ -106,6 +118,24 @@ impl RemoteBridge {
     #[must_use]
     pub fn command_receiver(&self) -> Receiver<RemoteCommand> {
         self.inner.cmd_rx.clone()
+    }
+
+    pub(crate) fn prompts(&self) -> &SentPrompts {
+        &self.inner.sent_prompts
+    }
+
+    /// The request IDs of recent prompts, for the program that serves the phones next.
+    #[must_use]
+    pub fn sent_prompts(&self) -> Vec<String> {
+        self.inner.sent_prompts.all()
+    }
+
+    /// Takes over the request IDs of the program that served the phones before.
+    pub fn remember_prompts(&self, prompts: Vec<String>) {
+        let now = std::time::Instant::now();
+        for prompt in prompts {
+            self.inner.sent_prompts.first_time(&prompt, now);
+        }
     }
 
     /// The saved conversations of Live.
@@ -166,10 +196,11 @@ impl RemoteBridge {
         }
     }
 
-    /// Returns whether phones can have chat replies read aloud.
+    /// Returns whether phones can have chat replies read aloud. The editor speaks, so not without
+    /// one.
     #[must_use]
     pub fn read_aloud_enabled(&self) -> bool {
-        self.inner.read_aloud.load(Ordering::Relaxed)
+        self.inner.read_aloud.load(Ordering::Relaxed) && self.is_editor_open()
     }
 
     /// Mirrors the host's Read replies aloud setting and notifies clients when it changes.
@@ -215,6 +246,7 @@ impl RemoteBridge {
         if let Ok(mut guard) = self.inner.status.write() {
             *guard = status;
         }
+        self.tell_news();
     }
 
     /// Number of currently connected WebSocket clients.
@@ -226,11 +258,13 @@ impl RemoteBridge {
     /// Increments the active WebSocket client counter.
     pub(crate) fn increment_clients(&self) {
         self.inner.connected_clients.fetch_add(1, Ordering::Relaxed);
+        self.tell_news();
     }
 
     /// Decrements the active WebSocket client counter.
     pub(crate) fn decrement_clients(&self) {
         self.inner.connected_clients.fetch_sub(1, Ordering::Relaxed);
+        self.tell_news();
     }
 
     /// Emits a [`ServerEvent`] to all currently connected WebSocket clients.
@@ -421,7 +455,10 @@ impl RemoteBridge {
             .auth
             .write()
             .map_err(|_| RemoteError::Runtime(String::from("auth lock poisoned")))?;
-        guard.start_pairing()
+        let pairing = guard.start_pairing();
+        drop(guard);
+        self.tell_news();
+        pairing
     }
 
     /// Cancels any active pairing challenge.
@@ -429,6 +466,7 @@ impl RemoteBridge {
         if let Ok(mut guard) = self.inner.auth.write() {
             guard.cancel_pairing();
         }
+        self.tell_news();
     }
 
     /// Returns the currently active pairing challenge, if unexpired.
@@ -463,7 +501,12 @@ impl RemoteBridge {
         let Ok(mut guard) = self.inner.auth.write() else {
             return Err(PairFailure::InvalidOrExpired);
         };
-        guard.redeem_pairing(client_ip, code, label)
+        let paired = guard.redeem_pairing(client_ip, code, label);
+        drop(guard);
+        if paired.is_ok() {
+            self.tell_news();
+        }
+        paired
     }
 
     pub(crate) fn verify_token(&self, token: &str) -> Option<AuthenticatedDevice> {
@@ -683,6 +726,7 @@ fn build_notification_hint(
 }
 
 mod devices;
+mod editor;
 mod host_theme;
 mod live;
 mod routines;

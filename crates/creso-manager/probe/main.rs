@@ -10,13 +10,14 @@ use std::fs::OpenOptions;
 use std::io::{self, BufRead as _, Write as _};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use creso_manager::{
-    ClientEvent, Connector, Greeting, Launch, Left, Manager, Message, Options, Peer, Place,
-    SendError, Service, Tied, Work, WorkGuard, manager_requested, serve,
+    ClientEvent, Connector, Greeting, Launch, Left, Manager, MayEnd, Message, Options, Peer, Place,
+    SendError, Service, StayGuard, Tied, Work, WorkGuard, manager_requested, serve,
 };
 use serde_json::{Value, json};
 
@@ -79,13 +80,21 @@ fn run_manager() -> Result<(), Box<dyn Error>> {
     if std::env::var_os("PROBE_ENDS_WITH_CLIENTS").is_some() {
         options.goes_on_alone = false;
     }
-    let served = serve(options, |manager| {
+    let served = serve(&options, |manager, state| {
+        if !state.is_empty() {
+            note("inherited", &String::from_utf8_lossy(state))
+                .map_err(|err| io::Error::other(err.to_string()))?;
+        }
         note("served", &pid).map_err(|err| io::Error::other(err.to_string()))?;
         Ok(Probe {
             manager: manager.clone(),
             panics: Mutex::default(),
             work: Mutex::default(),
             tied: Mutex::default(),
+            stays: Mutex::default(),
+            waits: AtomicBool::new(false),
+            late: Mutex::default(),
+            state: Mutex::new(String::from_utf8_lossy(state).into_owned()),
         })
     });
     note("ended", &format!("{pid} {served:?}"))
@@ -107,6 +116,13 @@ struct Probe {
     panics: Mutex<Option<u64>>,
     work: Mutex<HashMap<String, WorkGuard>>,
     tied: Mutex<Vec<Tied>>,
+    stays: Mutex<Vec<StayGuard>>,
+    /// A new version waits.
+    waits: AtomicBool,
+    /// Work it only mentions when the manager wants to end.
+    late: Mutex<Option<String>>,
+    /// What the next manager gets.
+    state: Mutex<String>,
 }
 
 impl Probe {
@@ -115,6 +131,8 @@ impl Probe {
         if let Some(title) = field(body, "begin").as_str() {
             let guard = self.manager.begin_work(Work::new("answer", title))?;
             work.insert(title.to_owned(), guard);
+        } else if let Some(title) = field(body, "begin late").as_str() {
+            *self.late.lock().unwrap_or_else(PoisonError::into_inner) = Some(title.to_owned());
         } else if let Some(title) = field(body, "finish").as_str() {
             work.remove(title);
         } else if let Some(command) = field(body, "run").as_array() {
@@ -134,6 +152,11 @@ impl Probe {
             let mut all = self.tied.lock().unwrap_or_else(PoisonError::into_inner);
             all.push(tied);
             return Ok(Some(json!({ "started": id })));
+        } else if field(body, "stay") == true {
+            let mut stays = self.stays.lock().unwrap_or_else(PoisonError::into_inner);
+            stays.push(self.manager.stay()?);
+        } else if let Some(state) = field(body, "remember").as_str() {
+            state.clone_into(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
         } else if field(body, "panic") == true {
             *self.panics.lock().unwrap_or_else(PoisonError::into_inner) = Some(client.id());
             panic_now();
@@ -149,6 +172,7 @@ impl Probe {
             "pid": std::process::id(),
             "session": session(),
             "echo": field(body, "echo"),
+            "waits": self.waits.load(Ordering::Relaxed),
         })))
     }
 }
@@ -184,6 +208,36 @@ impl Service for Probe {
         };
         // The client may be gone by now.
         let _ = sent;
+    }
+
+    fn change_waits(&self, waits: bool) {
+        self.waits.store(waits, Ordering::Relaxed);
+    }
+
+    fn stop_work(&self) {
+        let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        work.clear();
+    }
+
+    fn may_end(&self, ask: MayEnd) {
+        let late = self.late.lock().unwrap_or_else(PoisonError::into_inner);
+        let late = { late }.take();
+        if let Some(title) = late
+            && let Ok(guard) = self.manager.begin_work(Work::new("answer", &title))
+        {
+            let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+            work.insert(title, guard);
+            // The test waits for it.
+            let _ = note("late", "began");
+        }
+        ask.decide();
+    }
+
+    fn ending(&self, follows: bool) -> Vec<u8> {
+        // The test reads it.
+        let _ = note("follows", &follows.to_string());
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.clone().into_bytes()
     }
 
     fn room(&self, client: &Arc<Peer>) {

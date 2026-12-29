@@ -148,7 +148,10 @@ fn error_text(error: &ChatError) -> String {
             chat_provider = provider.display_name()
         ),
         ChatError::RunChatBusy => {
-            String::from(tr!("agents.unattended.the_earlier_chat_is_busy_with"))
+            String::from(tr!("agents.unattended.the_earlier_chat_still_works"))
+        }
+        ChatError::RunChatQueue => {
+            String::from(tr!("agents.unattended.messages_wait_in_the_earlier_chat"))
         }
         ChatError::PromptNotSent => {
             String::from(tr!("agents.unattended.the_prompt_could_not_be_sent"))
@@ -199,6 +202,7 @@ fn pick_an_account(reason: &str) -> String {
 fn notice_text(text: &ChatText) -> String {
     match text {
         ChatText::AnswerInterrupted => String::from(tr!("agents.events.answer_interrupted")),
+        ChatText::StartedWithoutEditor => String::from(tr!("agents.events.started_without_editor")),
         ChatText::StoppedByUser => String::from(tr!("agents.events.stopped_by_user")),
         ChatText::ResumeFailed(provider) => tr!(
             "agents.session_switch.could_not_continue_the_earlier",

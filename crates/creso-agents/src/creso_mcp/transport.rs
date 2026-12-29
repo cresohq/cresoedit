@@ -14,9 +14,9 @@ mod unix_socket;
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[cfg(windows)]
 pub use named_pipe::{McpSocketServer, call_socket, call_socket_waiting};
@@ -93,14 +93,9 @@ struct TokenState {
     tokens: HashMap<String, CallerIdentity>,
 }
 
-/// How long a call waits for its token to be known.
-const TOKEN_WAIT: Duration = Duration::from_secs(1);
-
 /// Thread-safe registry of active per-session bearer tokens.
 pub struct TokenStore {
     state: Mutex<TokenState>,
-    /// Woken for every new token.
-    allowed: Condvar,
 }
 
 impl std::fmt::Debug for TokenStore {
@@ -132,7 +127,6 @@ impl TokenStore {
                 enabled,
                 tokens: HashMap::new(),
             }),
-            allowed: Condvar::new(),
         }
     }
 
@@ -155,24 +149,6 @@ impl TokenStore {
             !(existing.chat_id == caller.chat_id && existing.project_root == caller.project_root)
         });
         guard.tokens.insert(token, caller);
-        drop(guard);
-        self.allowed.notify_all();
-    }
-
-    /// Like [`Self::verify`], but waits a moment for a token that is not known yet: the program
-    /// that starts the agent tells this one about it at the same time.
-    #[must_use]
-    pub fn verify_soon(&self, candidate: &str) -> TokenCheck {
-        let deadline = Instant::now() + TOKEN_WAIT;
-        loop {
-            let guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            let check = guard.check(candidate);
-            let left = deadline.saturating_duration_since(Instant::now());
-            if !matches!(check, TokenCheck::Invalid) || candidate.is_empty() || left.is_zero() {
-                return check;
-            }
-            drop(self.allowed.wait_timeout(guard, left));
-        }
     }
 
     /// Removes every token belonging to `chat_id` in `project_root`.
@@ -239,7 +215,7 @@ fn dispatch_ipc_line(line: &str, tokens: &TokenStore, handler: &ToolHandler) -> 
     let Ok(request) = serde_json::from_str::<IpcRequest>(line) else {
         return ToolCallOutcome::Err(String::from("Malformed IPC request."));
     };
-    match tokens.verify_soon(&request.token) {
+    match tokens.verify(&request.token) {
         TokenCheck::Valid(caller) if caller.access.allows(&request.tool) => {
             handler(caller, request.tool, request.arguments)
         }

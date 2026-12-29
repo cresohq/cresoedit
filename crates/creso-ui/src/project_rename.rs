@@ -178,7 +178,7 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
     // The logic lets go of the chats before the folder may move, so somebody has to answer.
     let is_ready = |cx: &mut App| {
         let state = chats::manager_state(cx);
-        state.is_none_or(|state| *state == ManagerState::Running)
+        state.is_none_or(ManagerState::is_running)
     };
     for _ in 0..MAX_POLLS {
         if cx.update(is_ready) {

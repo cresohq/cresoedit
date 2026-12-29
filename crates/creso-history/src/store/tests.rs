@@ -201,6 +201,7 @@ fn restores_versions_and_survives_a_restart() -> TestResult {
     );
 
     // A new store instance (next app launch) reads the same history.
+    p.store.release();
     let data_dir = p.store_dir_parent();
     let reopened = HistoryStore::new(&p.root, &data_dir, HistoryLimits::default());
     let again = reopened.timeline(&p.path("a.txt"), 10)?;
@@ -395,10 +396,7 @@ fn versions_recorded_after_a_failed_compaction_survive_a_restart() -> TestResult
     p.store.start_session()?;
     p.write("a.txt", "one\n", 1_000)?;
     p.write("a.txt", "two\n", 2_000)?;
-    let store_dir = fs::read_dir(p.data_dir.path())?
-        .next()
-        .ok_or("missing store directory")??
-        .path();
+    let store_dir = p.store.dir.clone();
 
     // A read-only history directory makes replacing the log fail.
     fs::set_permissions(&store_dir, fs::Permissions::from_mode(0o500))?;
@@ -415,6 +413,7 @@ fn versions_recorded_after_a_failed_compaction_survive_a_restart() -> TestResult
     assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 2);
 
     assert_eq!(p.write("a.txt", "three\n", 3_000)?, 1);
+    p.store.release();
     let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
     assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 3);
     Ok(())
@@ -428,6 +427,7 @@ fn appending_reopens_a_closed_log_instead_of_dropping_records() -> TestResult {
     p.store.lock()?.log = None;
     assert_eq!(p.write("a.txt", "two\n", 2_000)?, 1);
 
+    p.store.release();
     let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
     assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 2);
     Ok(())
@@ -501,6 +501,7 @@ fn clear_all_removes_every_project_and_keeps_open_stores_usable() -> TestResult 
     other.record_changes(&[(other_root.path().join("b.txt"), ms(1_000))])?;
     let total = crate::total_disk_usage(p.data_dir.path());
     assert!(total > p.store.disk_usage());
+    drop(other);
 
     let open = std::sync::Arc::new(p.store);
     crate::clear_all(p.data_dir.path(), &[std::sync::Arc::clone(&open)])?;
@@ -512,6 +513,34 @@ fn clear_all_removes_every_project_and_keeps_open_stores_usable() -> TestResult 
     Ok(())
 }
 
+#[test]
+fn a_project_another_program_records_does_not_keep_the_others() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let [first, busy, last] = ["a", "b", "c"].map(|name| folder.path().join(name));
+    for project in [&first, &busy, &last] {
+        fs::create_dir(project)?;
+    }
+    let recording = crate::in_use::InUse::wait(&busy)?;
+    let limit = Duration::from_millis(50);
+    let clear = || super::maintenance::clear_all_within(limit, folder.path(), &[]);
+    assert!(matches!(clear(), Err(crate::HistoryError::InUse)));
+    assert!(busy.exists() && !first.exists() && !last.exists());
+    drop(recording);
+    clear()?;
+    assert!(!busy.exists());
+    Ok(())
+}
+
+#[test]
+fn limits_come_from_the_settings() {
+    let mut settings = creso_core::LocalHistorySettings::default();
+    assert_eq!(HistoryLimits::from(&settings), HistoryLimits::default());
+    (settings.keep_days, settings.max_size_mb) = (30, 1024);
+    let limits = HistoryLimits::from(&settings);
+    assert_eq!(limits.max_age, Duration::from_hours(30 * 24));
+    assert_eq!(limits.max_total_bytes, 1024 * 1024 * 1024);
+}
+
 #[cfg(unix)]
 #[test]
 fn only_the_user_can_open_the_history_folder() -> TestResult {
@@ -520,9 +549,9 @@ fn only_the_user_can_open_the_history_folder() -> TestResult {
     let p = Project::new()?;
     p.store.start_session()?;
     p.write("a.txt", "secret\n", 1_000)?;
-    let folder = fs::read_dir(p.data_dir.path())?
-        .next()
-        .ok_or("missing store directory")??;
+    let mut entries = fs::read_dir(p.data_dir.path())?.filter_map(Result::ok);
+    let folder = entries.find(|entry| entry.path().is_dir());
+    let folder = folder.ok_or("missing store directory")?;
     assert_eq!(folder.metadata()?.permissions().mode() & 0o777, 0o700);
     Ok(())
 }

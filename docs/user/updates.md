@@ -26,6 +26,10 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 - **Uninstall** from **Installed apps** in Windows Settings, or run `uninstall.exe uninstall` in the install folder. It removes the program files, the Start menu entry, and the Explorer and `PATH` entries that still point at this install. Files you added to the folder stay.
 - **Portable ZIP:** quit CresoEdit and replace the unpacked `CresoEdit` folder with the new one.
 
+## Agents that work during an update
+
+On macOS and Linux you can update and restart CresoEdit while agents work: they [go on](agents.md#agents-go-on-while-cresoedit-is-closed), and the chats change to the new version as soon as they are done. A notice names the chats it waits for and offers **Stop and update now**.
+
 ## Update status
 
 **Settings → Application → Updates** shows the **Current version** and the **Update status**: up to date, checking, update available, downloading, or downloaded.

@@ -10,6 +10,7 @@ use std::time::Duration;
 use super::{HistoryLimits, HistoryStore, LOG_FILE, State, apply_record};
 use crate::compact;
 use crate::error::HistoryError;
+use crate::in_use::{self, InUse};
 use crate::log;
 
 /// Objects this young may belong to a change being recorded right now (stored before its version
@@ -79,6 +80,11 @@ impl HistoryStore {
     /// Returns an error when the history directory cannot be deleted.
     pub fn clear(&self) -> Result<(), HistoryError> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        // Nobody else may be recording. The lock is held until everything is gone.
+        let _in_use = match state.in_use.take() {
+            Some(in_use) => in_use,
+            None => InUse::wait(&self.dir)?,
+        };
         state.log = None;
         remove_path(&self.dir)?;
         state.files.clear();
@@ -86,6 +92,11 @@ impl HistoryStore {
         state.known.clear();
         state.loaded = false;
         Ok(())
+    }
+
+    /// Lets another program record this project. The next operation loads everything again.
+    pub fn release(&self) {
+        *self.state.lock().unwrap_or_else(PoisonError::into_inner) = State::default();
     }
 
     /// Bytes this project's history takes on disk.
@@ -99,15 +110,28 @@ impl HistoryStore {
 ///
 /// # Errors
 ///
-/// Returns an error when a history directory cannot be deleted.
+/// Returns the last error when a history cannot be deleted, such as one that another program
+/// records just now. The others are gone nevertheless.
 pub fn clear_all(data_root: &Path, open: &[Arc<HistoryStore>]) -> Result<(), HistoryError> {
+    clear_all_within(in_use::LIMIT, data_root, open)
+}
+
+/// Waits up to `limit` for each project that another program records.
+pub(super) fn clear_all_within(
+    limit: Duration,
+    data_root: &Path,
+    open: &[Arc<HistoryStore>],
+) -> Result<(), HistoryError> {
     let open_dirs: HashSet<&Path> = open.iter().map(|store| store.dir.as_path()).collect();
+    let mut cleared = Ok(());
     match fs::read_dir(data_root) {
         Ok(entries) => {
             for entry in entries {
                 let path = entry?.path();
-                if !open_dirs.contains(path.as_path()) {
-                    remove_path(&path)?;
+                if !open_dirs.contains(path.as_path()) && !in_use::is_lock(&path) {
+                    let removed =
+                        InUse::wait_for(&path, limit).and_then(|_in_use| Ok(remove_path(&path)?));
+                    cleared = removed.and(cleared);
                 }
             }
         }
@@ -115,9 +139,9 @@ pub fn clear_all(data_root: &Path, open: &[Arc<HistoryStore>]) -> Result<(), His
         Err(err) => return Err(err.into()),
     }
     for store in open {
-        store.clear()?;
+        cleared = store.clear().and(cleared);
     }
-    Ok(())
+    cleared
 }
 
 /// Bytes the history of every project below `data_root` takes on disk.

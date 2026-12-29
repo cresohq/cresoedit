@@ -67,6 +67,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
         server_labels: Vec::new(),
         fingerprint: 1,
         builtin_attached: true,
+        without_editor: false,
         delegate_wanted: false,
         delegation_tools: DelegationTools::Missing,
     });

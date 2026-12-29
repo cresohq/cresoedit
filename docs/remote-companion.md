@@ -112,7 +112,7 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 
 ## Several open CresoEdit windows
 
-When more than one CresoEdit process (two editor instances, or the editor and the standalone CLI) has the Remote Companion on for the same port, exactly one of them serves it. The others show **Served by another CresoEdit window** in **Settings → Remote** and stand by; pair and revoke devices in the window that serves.
+The [chat manager](user/agents.md#the-chat-manager) serves the Remote Companion for all windows and editors of a user, so it is served once, also while no editor is open. When another copy of CresoEdit (an older version, or a manager of its own data folder with the same paired devices) has it on for the same port, exactly one of them serves it. The others show **Served by another CresoEdit window** in **Settings → Remote** and stand by; pair and revoke devices in the one that serves.
 
 When the serving process quits, crashes, or turns Remote off, one of the waiting processes takes the port over within about a second. Paired devices are shared, so the phone keeps working: the web app reconnects on its own.
 

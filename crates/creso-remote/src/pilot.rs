@@ -182,6 +182,25 @@ pub struct PilotStatusDto {
     pub error: Option<String>,
 }
 
+impl PilotStatusDto {
+    /// What is left to show once the editor is closed.
+    #[must_use]
+    pub(crate) fn without_editor(self) -> Self {
+        Self {
+            state: PilotRunState::Idle,
+            state_label: String::from("CresoEdit is closed"),
+            current: None,
+            runs: Vec::new(),
+            retry_at: None,
+            can_start: false,
+            start_blocker: Some(String::from("Open CresoEdit on the computer.")),
+            queue_loading: false,
+            error: None,
+            ..self
+        }
+    }
+}
+
 /// One running issue, as the desktop knows it.
 #[derive(Debug, Clone, Copy)]
 pub struct PilotRunSource<'a> {

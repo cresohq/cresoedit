@@ -1,11 +1,10 @@
 //! Routines managed from the phone, against a runner with its own store and a fake agent host.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{AgentProfilesConfig, ProviderId};
-use creso_kit::{App, AppContext as _, Entity, TestAppContext};
-use creso_pilot::routine::{Routine, RunResult};
+use creso_kit::{AppContext as _, Entity, TestAppContext};
+use creso_pilot::routine::{Routine, RunRecord, RunResult, settle_interrupted};
 use creso_pilot::{PilotSettings, PilotStore};
 use creso_remote::{
     CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineError,
@@ -17,52 +16,12 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::handle;
-use crate::automation::{
-    self, AutomationHost, Done, NextPrompt, Readiness, TurnCallback, UnattendedChat,
-};
+use crate::automation;
+use crate::automation::fake::{FakeHost, STILL_WORKS};
 use crate::pilot::PilotHub;
 use crate::routines::{RoutineProject, RoutinesHub};
 
 const PROJECT: &str = "/tmp/creso-routines-remote-edit-test";
-
-/// Claude is installed, Codex is not; every chat starts.
-struct FakeHost;
-
-impl AutomationHost for FakeHost {
-    fn for_each_project(&self, _: &App, _: &mut dyn FnMut(&Path)) {}
-    fn readiness(&self, _: &Path, _: &App) -> Readiness {
-        Readiness::Ready
-    }
-    fn ensure_cli_detection(&self, _: &mut App) {}
-    fn wait_for_cli_detection(&self, _: &mut App) -> Option<async_channel::Receiver<()>> {
-        None
-    }
-    fn is_installed(&self, provider: ProviderId, _: &App) -> bool {
-        provider == ProviderId::Claude
-    }
-    fn preferred_config(&self, _: &Path, _: ProviderId, _: &App) -> BTreeMap<String, String> {
-        BTreeMap::new()
-    }
-    fn start_chat(&self, _: UnattendedChat, started: Done<String>, cx: &mut App) {
-        cx.defer(|cx| started(Ok(String::from("chat-1")), cx));
-    }
-    fn continue_chat(&self, _: &Path, _: NextPrompt, sent: Done<()>, cx: &mut App) {
-        cx.defer(|cx| sent(Ok(()), cx));
-    }
-    fn is_open_chat(&self, _: &Path, _: &str, _: &App) -> bool {
-        false
-    }
-    fn is_archived_chat(&self, _: &Path, _: &str, _: &App) -> bool {
-        false
-    }
-    fn newest_chat(&self, _: &Path, _: &Path, _: &str, _: &App) -> Option<String> {
-        None
-    }
-    fn restore_chat(&self, _: &Path, _: &str, _: Done<String>, _: &mut App) {}
-    fn watch_turn(&self, _: &Path, _: String, _: TurnCallback, _: &mut App) {}
-    fn unwatch_turn(&self, _: &Path, _: &str, _: &mut App) {}
-    fn stop_chat(&self, _: &Path, _: &str, _: &mut App) {}
-}
 
 struct Desk {
     runner: Entity<RoutineProject>,
@@ -386,4 +345,52 @@ fn unreadable_pilot_settings_are_not_replaced_by_a_confirmation(cx: &TestAppCont
         std::fs::read_to_string(&path).ok().as_deref(),
         Some("{ not json")
     );
+}
+
+/// The editor was closed during the run, and its agent went on: a second one must not start next
+/// to it.
+#[creso_kit::test]
+fn a_routine_waits_for_its_agent_that_went_on_without_the_editor(cx: &TestAppContext) {
+    let desk = Desk::new(cx);
+    let id = saved_id(&send(cx, create("One", "a", true)));
+    let leave_run = |chat: &str| {
+        cx.update(|cx| {
+            desk.runner.update(cx, |runner, _| {
+                let mut run = RunRecord::started(1, true);
+                run.chat_ids.push(chat.to_owned());
+                let mut routines = runner.routines.clone().unwrap_or_default();
+                for routine in &mut routines {
+                    routine.history = vec![run.clone()];
+                }
+                settle_interrupted(&mut routines, 2);
+                runner.routines = Some(routines);
+            });
+        });
+    };
+    let run_now = |request_id: &str| {
+        let action = RoutineAction::Run {
+            id: id.clone(),
+            request_id: request_id.to_owned(),
+        };
+        send(cx, action)
+    };
+    let results = || -> Vec<RunResult> {
+        let routines = desk.routines(cx);
+        let runs = routines.iter().flat_map(|routine| &routine.history);
+        runs.map(|run| run.result).collect()
+    };
+    leave_run(STILL_WORKS);
+    assert_eq!(run_now("x"), Err(RoutineError::Running));
+    cx.update(|cx| {
+        desk.runner
+            .update(cx, |runner, cx| runner.start_run(&id, true, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(results(), [RunResult::Stopped, RunResult::Skipped]);
+    // Also after the skipped run, which has no chat.
+    assert_eq!(run_now("y"), Err(RoutineError::Running));
+
+    leave_run("ended");
+    assert_eq!(run_now("z"), Ok(RoutineAnswer::Done));
+    assert_eq!(results(), [RunResult::Stopped, RunResult::Running]);
 }

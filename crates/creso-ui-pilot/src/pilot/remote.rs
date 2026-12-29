@@ -1,19 +1,19 @@
-//! Pushes Pilot overviews to the Remote Companion. Runs inside the Companion's existing sync
-//! step and only sends a project whose [`PilotSyncKey`] changed, so an idle Pilot costs nothing.
+//! Pilot overviews for the Remote Companion. Runs inside the Companion's existing sync step and
+//! only builds one for a project whose [`PilotSyncKey`] changed, so an idle Pilot costs nothing.
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_core::clock::unix_secs;
 use creso_github::GhStatus;
 use creso_kit::{App, Entity};
 use creso_pilot::FleetEvent;
 use creso_remote::{
-    PilotControl, PilotRunSource, PilotSource, RemoteBridge, pilot_status_dto, queue_is_stale,
-    workspace_id_for_path,
+    PilotControl, PilotRunSource, PilotSource, PilotStatusDto, pilot_status_dto, queue_is_stale,
 };
 
 use super::PilotHub;
@@ -135,9 +135,9 @@ pub fn needs_sync(
     })
 }
 
-/// Sends changed Pilot overviews; `sent` remembers what each project's overview was built from.
+/// Updates the Pilot overviews in `shown`; `sent` remembers what each one was built from.
 pub fn sync_pilots(
-    bridge: &RemoteBridge,
+    shown: &mut BTreeMap<PathBuf, Arc<PilotStatusDto>>,
     sent: &mut HashMap<PathBuf, PilotSyncKey, impl std::hash::BuildHasher>,
     cx: &App,
 ) {
@@ -191,9 +191,6 @@ pub fn sync_pilots(
             queue_loaded_at: pilot.queue_loaded_at,
             error: pilot.error.as_deref(),
         });
-        let name = project
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        bridge.sync_pilot(&workspace_id_for_path(project), &name, dto);
+        shown.insert(project.clone(), Arc::new(dto));
     }
 }

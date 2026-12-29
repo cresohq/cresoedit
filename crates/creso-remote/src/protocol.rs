@@ -61,7 +61,8 @@ pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
 pub const API_VERSION: u32 = 1;
 
 /// High-level runtime status of the local remote companion server.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RemoteServerStatus {
     /// Server is disabled and not listening on any socket.
     #[default]

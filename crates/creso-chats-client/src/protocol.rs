@@ -9,23 +9,27 @@
 mod change;
 mod command;
 mod editor;
+mod phone;
 #[cfg(test)]
 mod tests;
 
+use creso_remote::EditorSays;
 use serde::{Deserialize, Serialize};
 
 pub use change::{
-    Change, ChatChange, CreditsInfo, LimitLift, LimitResetAccount, MessageUpdate, ProjectChange,
-    RestoringChat,
+    Change, ChatChange, CreditsInfo, HoldsUp, LimitLift, LimitResetAccount, MessageUpdate,
+    ProjectChange, RestoringChat,
 };
 pub use command::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
     StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
 };
 pub use editor::{
-    ChatSettings, EditorAnswer, EditorChange, EditorState, EditorTools, ForEditor, FromLogic,
-    McpToken, OfferedServer, OfferedServers, Question,
+    ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServer,
+    OfferedServers, Question,
 };
+
+pub use phone::{PhoneCommand, PhoneLook, PhonePairing, PhoneStatus};
 
 use crate::words::ChatError;
 
@@ -53,6 +57,8 @@ pub enum ToLogic {
     Editor(Vec<EditorChange>),
     /// The answer to [`ForEditor::Ask`].
     Answer { number: u64, answer: EditorAnswer },
+    /// What the editor says to the phone of [`ForEditor::Phone`].
+    Phone { number: u64, says: EditorSays },
 }
 
 /// What the logic says: everything that changed since the batch before.

@@ -129,6 +129,14 @@ installing_the_language_pack = "正在安装 {name} 语言包…"
 the_language_pack_is_not_working = "{name} 语言包无法正常工作"
 try_again = "重试"
 
+[leaving_agents]
+explained = "关闭 CresoEdit 后，智能体会继续工作。再次打开时，你可以看到它们完成的所有内容。"
+go_on = "退出，智能体继续工作"
+more = { one = "以及另外 {count} 个", other = "以及另外 {count} 个" }
+setting = "可在“设置 → 智能体 → 自动化”中关闭此询问。"
+stop = "停止并退出"
+title = { one = "一个智能体仍在工作", other = "{count} 个智能体仍在工作" }
+
 [lifecycle]
 answer_the_open_dialog_about_unsaved = "请先处理已打开的未保存更改对话框。"
 cresoedit_recovered_from_a_crash = "CresoEdit 已从崩溃中恢复。"

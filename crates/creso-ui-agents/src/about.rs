@@ -97,22 +97,14 @@ pub(crate) fn changes(cx: &mut App) -> Option<ToLogic> {
 pub(crate) fn for_editor(message: ForEditor, cx: &mut App) {
     match message {
         ForEditor::SaveProfiles { based_on, profiles } => save(based_on, &profiles, cx),
-        ForEditor::AllowTools { token, caller } => {
-            if let Some(host) = AgentHost::get(cx) {
-                (host.allow_tools)(token, caller, cx);
-            }
-        }
-        ForEditor::RevokeTools { project, chat_id } => {
-            if let Some(host) = AgentHost::get(cx) {
-                (host.revoke_tools)(&project, &chat_id, cx);
-            }
-        }
         ForEditor::TurnActivity { project, activity } => {
             if let Some(host) = AgentHost::get(cx) {
                 (host.record_turn_activity)(activity, &project, cx);
             }
         }
         ForEditor::Ask { number, question } => ask(number, question, cx),
+        ForEditor::Phone { number, call } => crate::phone::call(number, call, cx),
+        ForEditor::PhoneSays { number, says } => crate::phone::says(number, says, cx),
     }
 }
 
@@ -161,6 +153,22 @@ fn ask(number: u64, question: Question, cx: &mut App) {
                     None => Vec::new(),
                 };
                 let answer = EditorAnswer::ChangedFiles(files);
+                cx.update(|cx| crate::chats::reply(number, answer, cx));
+            })
+            .detach();
+        }
+        Question::Tool {
+            caller,
+            tool,
+            arguments,
+        } => {
+            let answer = host.map(|host| (host.call_tool)(caller, tool, arguments, cx));
+            cx.spawn(async move |cx| {
+                let answer = match answer {
+                    Some(answer) => answer.await,
+                    None => Err(String::from("CresoEdit is still starting. Try again.")),
+                };
+                let answer = EditorAnswer::Tool(answer);
                 cx.update(|cx| crate::chats::reply(number, answer, cx));
             })
             .detach();

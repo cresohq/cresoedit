@@ -241,7 +241,9 @@ class ComputerSession(
 
     private fun showChats(id: String, loaded: WorkspaceChats) {
         chats[id] = loaded
-        loaded.pilot?.let { pilot[id] = it }
+        val runs = loaded.pilot
+        // None without an open editor, which runs Creso Pilot.
+        if (runs == null) pilot.remove(id) else pilot[id] = runs
     }
 
     private fun showRoutines(id: String, list: List<Routine>?) {

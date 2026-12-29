@@ -16,7 +16,7 @@ A routine is a prompt an agent runs on a schedule, for example "Every weekday at
 - The first time you save a routine, CresoEdit warns that agents run without asking; confirm with **I understand**.
 - Each routine shows its schedule, next run, and last result. **Run now** runs it by hand, **Pause** and **Resume** stop and continue the schedule, **Open last chat** shows the chat of the last run, and **Stop** ends a running run.
 - When the routine's agent hits a usage limit, the run falls back to the Creso Pilot providers of the project.
-- Routines run while CresoEdit is open. You can also create, edit, run, pause, and delete them from your phone (see the `remote-companion` topic); they still run on the computer. If a routine is changed or deleted elsewhere while you edit it, saving tells you first and keeps what you typed; save again to use your version.
+- Routines start while CresoEdit is open. When you quit during a run on macOS or Linux, its agent [finishes in its chat](agents.md#agents-go-on-while-cresoedit-is-closed), and the run is listed as stopped. No new run of the routine starts while that agent works. You can also create, edit, run, pause, and delete them from your phone (see the `remote-companion` topic); they still run on the computer. If a routine is changed or deleted elsewhere while you edit it, saving tells you first and keeps what you typed; save again to use your version.
 
 ## Tasks
 

@@ -32,20 +32,46 @@ pub(super) enum Notice {
     Copy(String),
 }
 
-/// What is wrong with the chat manager, and whether trying again can help. `None` while it runs or
-/// starts, which only takes a moment.
-fn manager_text(state: &ManagerState) -> Option<(String, bool)> {
+/// What helps when there is something with the chat manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Remedy {
+    TryAgain,
+    /// Do not wait for the agents that work.
+    ChangeNow,
+}
+
+/// What there is to know about the chat manager, and what helps. `None` while it runs or starts,
+/// which only takes a moment.
+fn manager_text(state: &ManagerState) -> Option<(String, Remedy)> {
     Some(match state {
         ManagerState::Starting | ManagerState::Running => return None,
+        ManagerState::Updating(chats) => {
+            let titles: Vec<&str> = chats.iter().map(|chat| chat.title.as_str()).collect();
+            let titles = titles.join(", ");
+            let text = if chats.iter().all(|chat| chat.asks) {
+                tr_n!("agents.manager.updating_asks", chats.len(), titles)
+            } else {
+                tr_n!("agents.manager.updating", chats.len(), titles)
+            };
+            (text, Remedy::ChangeNow)
+        }
         ManagerState::Waiting(report) => {
             let titles: Vec<&str> = report.work.iter().map(|work| work.title.as_str()).collect();
             let titles = titles.join(", ");
-            (tr_n!("agents.manager.waiting", report.total, titles), false)
+            (
+                tr_n!("agents.manager.waiting", report.total, titles),
+                Remedy::ChangeNow,
+            )
         }
-        ManagerState::Crashes => (String::from(tr!("agents.manager.crashes")), true),
+        ManagerState::Crashes => (
+            String::from(tr!("agents.manager.crashes")),
+            Remedy::TryAgain,
+        ),
         ManagerState::Failed(end) => (
             match end {
-                LineEnd::Lost => String::from(tr!("agents.manager.not_running")),
+                LineEnd::Lost | LineEnd::HandedOver => {
+                    String::from(tr!("agents.manager.not_running"))
+                }
                 LineEnd::UpdateThisProgram(version) => {
                     tr!("agents.manager.update_needed", version)
                 }
@@ -54,7 +80,7 @@ fn manager_text(state: &ManagerState) -> Option<(String, bool)> {
                 LineEnd::NotAnswering => String::from(tr!("agents.manager.not_answering")),
                 LineEnd::Failed(reason) => tr!("agents.manager.failed", reason),
             },
-            true,
+            Remedy::TryAgain,
         ),
     })
 }
@@ -130,12 +156,15 @@ impl AgentPanelView {
     /// What is wrong with the chats of the shown project, if anything is.
     pub(super) fn render_project_notices(&self, cx: &Context<'_, Self>) -> Option<Stateful<Div>> {
         let mut notices = Vec::new();
-        if let Some((text, helps)) = chats::manager_state(cx).and_then(manager_text) {
-            let again = helps.then(|| {
-                button("chat-manager-retry", tr!("agents.manager.try_again"))
-                    .on_click(|_, _, cx| chats::try_again(cx))
-            });
-            notices.push(notice(text, again, None, cx));
+        if let Some((text, remedy)) = chats::manager_state(cx).and_then(manager_text) {
+            let remedy = match remedy {
+                Remedy::TryAgain => button("chat-manager-retry", tr!("agents.manager.try_again"))
+                    .on_click(|_, _, cx| chats::try_again(cx)),
+                Remedy::ChangeNow => button("chat-manager-now", tr!("agents.manager.change_now"))
+                    .tooltip(tr!("agents.manager.change_now_tooltip"))
+                    .on_click(|_, _, cx| chats::change_now(cx)),
+            };
+            notices.push(notice(text, Some(remedy), None, cx));
         }
         if let Some(project) = self.runtime(cx) {
             self.add_store_notices(project, &mut notices, cx);

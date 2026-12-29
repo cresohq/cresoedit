@@ -4,6 +4,7 @@ use crate::words::{ChatError, ChatText};
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
+use crate::tools::Tools;
 use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, ChatProfile,
@@ -128,7 +129,7 @@ impl AgentRegistry {
             return Ok(false);
         };
         if reconnected {
-            cx.revoke_chat(&canonical, &chat_id);
+            Tools::revoke_chat(&canonical, &chat_id, cx);
         }
         Ok(true)
     }
@@ -208,7 +209,7 @@ impl AgentRegistry {
                     s.run_state = AgentRunState::Error;
                 }
                 if let Some(chat_id) = failed_chat_id {
-                    cx.revoke_chat(canonical_cwd, &chat_id);
+                    Tools::revoke_chat(canonical_cwd, &chat_id, cx);
                 }
                 local_id
             }

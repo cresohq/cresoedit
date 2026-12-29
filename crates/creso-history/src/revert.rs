@@ -85,8 +85,11 @@ impl HistoryStore {
         turn: &TurnRef,
         protected: &BTreeSet<PathBuf>,
     ) -> Result<RevertPlan, HistoryError> {
+        let missed;
         let snapshot: Vec<(String, Vec<Version>, BTreeMap<TurnRef, TurnInfo>)> = {
             let state = self.lock()?;
+            let info = state.turns.get(turn);
+            missed = info.map_or_else(BTreeSet::new, |info| info.missed.clone());
             let keys = state
                 .turns
                 .get(turn)
@@ -118,6 +121,15 @@ impl HistoryStore {
                 .iter()
                 .filter(|owner| matches!(owner, Owner::Shared(all) if all.contains(turn)))
                 .count();
+            if missed.contains(&key) {
+                plan.conflicts.push(RevertConflict {
+                    path: PathBuf::from(&key),
+                    reason: String::from(
+                        "The agent changed it while CresoEdit was closing or starting, so not every change was recorded",
+                    ),
+                });
+                continue;
+            }
             match self.plan_file(&key, &versions, &owners, turn, protected) {
                 Ok(Some(file)) => plan.files.push(file),
                 Ok(None) => {}

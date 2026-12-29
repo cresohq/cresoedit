@@ -14,7 +14,7 @@ const MAX_ID_LEN: usize = 128;
 
 /// Recent prompt request IDs per chat.
 #[derive(Debug, Default)]
-pub(super) struct SentPrompts {
+pub(crate) struct SentPrompts {
     entries: Mutex<VecDeque<(Instant, String)>>,
 }
 
@@ -34,7 +34,7 @@ impl SentPrompts {
 
     /// Records `key` and returns `true` the first time, `false` for a repeat within
     /// [`KEEP_FOR`].
-    pub(super) fn first_time(&self, key: &str, now: Instant) -> bool {
+    pub(crate) fn first_time(&self, key: &str, now: Instant) -> bool {
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         while entries
             .front()
@@ -50,6 +50,12 @@ impl SentPrompts {
         }
         entries.push_back((now, key.to_owned()));
         true
+    }
+
+    /// Everything remembered, oldest first.
+    pub(crate) fn all(&self) -> Vec<String> {
+        let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.iter().map(|(_, key)| key.clone()).collect()
     }
 
     /// Forgets `key` after the prompt was not delivered, so a retry is sent again.

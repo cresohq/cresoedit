@@ -52,3 +52,9 @@ pub fn prevent_app_nap(reason: &str) -> gpui::ActivityGuard {
         }
     }
 }
+
+/// Posts a notification of an app bundle from a program without a running application (macOS).
+/// A click starts the application, which hears it like the click on a notification of its own.
+/// Blocks, also while the system asks whether the app may show notifications.
+#[cfg(target_os = "macos")]
+pub use gpui_platform_macos::{post_system_notification, withdraw_system_notification};

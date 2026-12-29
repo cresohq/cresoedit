@@ -33,6 +33,40 @@ impl AgentRegistry {
         }
     }
 
+    /// Keeps a prompt for the next manager, which sends it: this one is about to end.
+    ///
+    /// # Errors
+    /// When the chat is gone, or has paused messages, which would have to go out before it.
+    pub fn keep_remote_prompt(
+        workspace_id: &str,
+        chat_id: &str,
+        prompt: &str,
+        images: Vec<AttachedImage>,
+        cx: &mut Cx<'_>,
+    ) -> Result<(), SendPromptError> {
+        let registry = cx.try_global::<Self>();
+        let project = registry.and_then(|registry| registry.workspace_path_by_id(workspace_id));
+        let project = project.ok_or(SendPromptError::Missing)?;
+        let id = Self::find_local_id_by_chat_id(&project, chat_id, cx);
+        let id = id.ok_or(SendPromptError::Missing)?;
+        let attachments = image_attachments(images);
+        let kept = Self::change_queue(&project, id, cx, |chat| {
+            let waits = chat.run_state.is_busy() || chat.prompt_queue.is_empty();
+            if chat.queue_paused || !waits {
+                return false;
+            }
+            queue_remote_prompt(chat, prompt.trim().to_owned(), attachments);
+            true
+        });
+        if kept == Some(false) {
+            let reason = ChatError::NotConnected.text();
+            return Err(SendPromptError::Failed(reason));
+        }
+        // It is marked to go out by itself, which an idle chat with messages is not.
+        Self::holds_for_change(&project, id, cx);
+        kept.map(drop).ok_or(SendPromptError::Missing)
+    }
+
     fn send_remote_prompt(
         cwd: &Path,
         chat_id: &str,

@@ -1,6 +1,12 @@
 [app_state]
 open_project_folder_in_new_cresoedit = "在新的 CresoEdit 窗口中打开项目文件夹"
 
+[agent_asks]
+body = "{project} 中的“{title}”"
+not_opened = "无法打开通知对应的对话。"
+open = "打开对话"
+title = "智能体需要你回答"
+
 [bug_report]
 add_diagnostics = "添加诊断信息"
 bug_report = "问题报告"

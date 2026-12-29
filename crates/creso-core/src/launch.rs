@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::file_uri::{file_uri_path, percent_decode};
 use crate::paths::normalize;
 
+mod chat_link;
 #[cfg(unix)]
 pub mod instance;
 #[cfg(windows)]
@@ -13,6 +14,8 @@ pub mod instance;
 pub mod instance;
 #[cfg(unix)]
 pub mod shell_command;
+
+pub use chat_link::{CHAT_ARG_PREFIX, ChatLink};
 
 /// The bundle identifier of the macOS app. The `cresoedit` command finds the app by it.
 pub const MACOS_BUNDLE_ID: &str = "dev.cresoedit.app";
@@ -26,6 +29,8 @@ pub const COMMAND_URL_PREFIX: &str = "cresoedit://open?";
 pub struct LaunchRequest {
     /// Absolute paths, in the order given, without duplicates.
     pub paths: Vec<PathBuf>,
+    /// A chat to show, with its project.
+    pub chat: Option<ChatLink>,
     /// What lets the instance that opens the paths bring its window to the front.
     pub activation: LaunchActivation,
 }
@@ -77,10 +82,11 @@ impl LaunchRequest {
     /// Every argument is a file or folder: an absolute path, a path relative to `cwd`, or a local
     /// `file://` URI. `.` and `..` are resolved by name, without following links. Arguments that
     /// start with `-` are options and are skipped (the binary reads them before the launch); after
-    /// `--` everything is a path.
+    /// `--` everything is a path. [`CHAT_ARG_PREFIX`] names a chat.
     #[must_use]
     pub fn from_args(args: impl IntoIterator<Item = OsString>, cwd: &Path) -> Self {
         let mut paths: Vec<PathBuf> = Vec::new();
+        let mut chat = None;
         let mut options_ended = false;
         for arg in args {
             let arg = if cfg!(windows) {
@@ -97,6 +103,8 @@ impl LaunchRequest {
                 continue;
             }
             if !options_ended && text.is_some_and(|text| text.starts_with('-')) {
+                let link = text.and_then(|text| text.strip_prefix(CHAT_ARG_PREFIX));
+                chat = chat.or_else(|| ChatLink::parse(link?));
                 continue;
             }
             let Some(path) = text
@@ -112,6 +120,7 @@ impl LaunchRequest {
         }
         Self {
             paths,
+            chat,
             activation: LaunchActivation::default(),
         }
     }
@@ -135,6 +144,7 @@ impl LaunchRequest {
         }
         Self {
             paths,
+            chat: None,
             activation: LaunchActivation::default(),
         }
     }

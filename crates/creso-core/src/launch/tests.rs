@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{LaunchActivation, LaunchRequest};
+use super::{ChatLink, LaunchActivation, LaunchRequest};
 
 fn request(args: &[&str]) -> Vec<PathBuf> {
     LaunchRequest::from_args(args.iter().map(OsString::from), Path::new("/work/dir")).paths
@@ -15,6 +15,20 @@ fn paths(list: &[&str]) -> Vec<PathBuf> {
 fn a_plain_start_asks_for_nothing() {
     assert_eq!(request(&[]), paths(&[]));
     assert_eq!(request(&["", "--"]), paths(&[]));
+}
+
+#[test]
+fn an_argument_names_a_chat() {
+    let link = ChatLink {
+        project: "ssh://dev/srv/app".into(),
+        chat_id: String::from("chat-1"),
+    };
+    let named = |args: &[&str]| {
+        LaunchRequest::from_args(args.iter().map(OsString::from), Path::new("/")).chat
+    };
+    assert_eq!(named(&["/a", &link.argument()]), Some(link.clone()));
+    assert_eq!(named(&["--", &link.argument()]), None, "a path");
+    assert_eq!(named(&["--chat=nonsense", "--other"]), None);
 }
 
 #[test]

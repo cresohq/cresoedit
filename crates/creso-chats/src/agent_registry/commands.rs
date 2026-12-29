@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::context::{Cx, ReadCx};
+use crate::tools::Tools;
 use creso_agents::{
     ApprovalMode, ChatProfile, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
     clamp_chat_title,
@@ -145,7 +146,7 @@ impl AgentRegistry {
             })
         });
         if created.is_err() {
-            cx.revoke_chat(&canonical_cwd, &chat_id);
+            Tools::revoke_chat(&canonical_cwd, &chat_id, cx);
         }
         let created = created?;
 
@@ -216,7 +217,7 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         chat_id: &str,
         targeted: bool,
-        cx: &mut Cx<'_>,
+        cx: &Cx<'_>,
     ) -> creso_chats_client::mcp::SessionMcp {
         if targeted {
             return creso_chats_client::mcp::SessionMcp::default();

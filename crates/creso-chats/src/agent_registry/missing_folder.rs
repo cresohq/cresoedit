@@ -17,7 +17,8 @@ use crate::context::Cx;
 const FOLDER_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
 impl WorkspaceAgentRuntime {
-    /// What to save for `session`. A queue that waits for the folder stays marked as running.
+    /// What to save for `session`. A queue that waits for the folder or for a new
+    /// version stays marked as running.
     pub(super) fn to_stored(&self, session: &AgentSessionState) -> StoredChat {
         let mut stored = session.to_stored_chat(false);
         stored.queue.resume |= self.holds_queue(session);
@@ -25,9 +26,9 @@ impl WorkspaceAgentRuntime {
     }
 
     fn holds_queue(&self, session: &AgentSessionState) -> bool {
-        self.held_queues.contains(&session.local_id)
-            && !session.hub_connected
-            && !session.prompt_queue.is_empty()
+        let held = (self.held_queues.contains(&session.local_id) && !session.hub_connected)
+            || self.held_for_change.contains(&session.local_id);
+        held && !session.prompt_queue.is_empty()
     }
 }
 
@@ -89,5 +90,6 @@ impl AgentRegistry {
         for local_id in queues {
             Self::start_prompt_queue(canonical_cwd, local_id, cx);
         }
+        Self::ensure_timer_running(cx);
     }
 }

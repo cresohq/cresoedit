@@ -287,6 +287,9 @@ impl Connection {
         } else {
             command.args(["-o", "BatchMode=yes"]);
         }
+        // A signal of the terminal that started this program is not meant for it: agents may go
+        // on over it.
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         info!(host, "Connecting over SSH");
         let mut master = command.spawn()?;
         let stderr = spawn_stderr_reader(&mut master);
@@ -502,13 +505,7 @@ impl Connection {
             return;
         }
         if let Some(control_path) = &self.control_path {
-            let _ = control::ssh_command()
-                .args(common_options(Some(control_path)))
-                .args(["-O", "exit", "--", &self.host])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            end_master(control_path, &self.host);
         }
         let master = self
             .master
@@ -532,6 +529,17 @@ impl Connection {
         registry::remove_if_same(&self.host, self);
         info!(host = %self.host, "Disconnected SSH host");
     }
+}
+
+/// Asks the master process at `control_path` to end.
+fn end_master(control_path: &Path, host: &str) {
+    let _ = control::ssh_command()
+        .args(common_options(Some(control_path)))
+        .args(["-O", "exit", "--", host])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 impl Drop for Connection {

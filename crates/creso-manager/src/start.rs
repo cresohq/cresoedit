@@ -13,6 +13,9 @@ use tracing::warn;
 pub const MANAGER_CLI_ARG: &str = "--chat-manager";
 /// Second argument of a manager that a client just started and that is still tied to it.
 const START_ARG: &str = "--start";
+/// Second argument of a manager that an older one started to take its place.
+#[cfg(unix)]
+pub(crate) const SUCCEED_ARG: &str = "--succeed";
 
 /// The program that is started as the manager.
 #[derive(Debug, Clone)]
@@ -114,15 +117,33 @@ pub fn manager_requested() -> bool {
     if args.next().is_none_or(|flag| flag != MANAGER_CLI_ARG) {
         return false;
     }
-    if args.next().is_some_and(|stage| stage == START_ARG) {
+    let stage = args.next().unwrap_or_default();
+    #[cfg(unix)]
+    if stage == SUCCEED_ARG {
+        leave_session();
+    }
+    if stage == START_ARG {
         #[cfg(unix)]
-        if let Err(err) = rustix::process::setsid() {
-            warn!(%err, "The chat manager stays in the session of the program that started it");
-        }
+        leave_session();
         #[cfg(target_os = "linux")]
         become_app_image();
     }
     true
+}
+
+#[cfg(unix)]
+fn leave_session() {
+    if let Err(err) = rustix::process::setsid() {
+        warn!(%err, "The chat manager stays in the session of the program that started it");
+    }
+}
+
+/// Whether an older manager started this process to take its place.
+#[cfg(unix)]
+pub(crate) fn succeeds() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    args.next().is_some_and(|flag| flag == MANAGER_CLI_ARG)
+        && args.next().is_some_and(|stage| stage == SUCCEED_ARG)
 }
 
 /// Continues as the `AppImage` this program was started from. Only comes back when there is none
@@ -131,14 +152,9 @@ pub fn manager_requested() -> bool {
 fn become_app_image() {
     use std::os::unix::process::CommandExt as _;
 
-    let var = |name| std::env::var_os(name).map(PathBuf::from);
-    let (Some(image), Some(mounted)) = (var("APPIMAGE"), var("APPDIR")) else {
+    let Some(image) = crate::program::app_image() else {
         return;
     };
-    // A terminal that is an AppImage passes its own variables on to every program in it.
-    if !std::env::current_exe().is_ok_and(|program| program.starts_with(&mounted)) {
-        return;
-    }
     let mut command = Command::new(&image);
     creso_core::child_env::sanitize(&mut command);
     let err = command.arg(MANAGER_CLI_ARG).exec();

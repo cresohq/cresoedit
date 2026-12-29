@@ -51,6 +51,7 @@ mod git_submodules;
 mod git_worktree;
 mod image_viewer;
 pub(crate) mod input_history;
+pub(crate) mod leaving_agents;
 mod lifecycle;
 mod listener;
 pub(crate) use lifecycle::StartupNotice;

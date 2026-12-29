@@ -385,6 +385,7 @@ fn decode(bytes: &[u8]) -> Option<LaunchRequest> {
     };
     Some(LaunchRequest {
         paths,
+        chat: None,
         activation: LaunchActivation::default(),
     })
 }

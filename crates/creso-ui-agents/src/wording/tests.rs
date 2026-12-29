@@ -71,6 +71,7 @@ fn the_english_words_of_the_core_are_those_of_the_editor() {
         ChatError::RunChatInactive,
         ChatError::RunChatProvider(ProviderId::Codex),
         ChatError::RunChatBusy,
+        ChatError::RunChatQueue,
         ChatError::PromptNotSent,
         ChatError::TargetInsideProject,
         ChatError::TargetInvalid,
@@ -98,6 +99,7 @@ fn the_english_notices_of_the_core_are_those_of_the_editor() {
     let texts = [
         ChatText::StoppedByUser,
         ChatText::AnswerInterrupted,
+        ChatText::StartedWithoutEditor,
         ChatText::ResumeFailed(ProviderId::Codex),
         ChatText::ProviderSwitched {
             from: ProviderId::Claude,

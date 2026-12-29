@@ -84,15 +84,25 @@ pub fn keep_shared(connections: Vec<SharedConnection>) {
 
 /// Closes every live connection, for example when the app quits.
 pub fn close_all() {
-    let all: Vec<Arc<Connection>> = connections()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .drain()
-        .map(|(_, connection)| connection)
-        .collect();
-    for connection in all {
+    for connection in take_all() {
         connection.close();
     }
+}
+
+/// Leaves every connection of this program to the one that got them from [`share_all`], which
+/// ends them. This program uses them no longer.
+pub fn leave_all() {
+    for connection in take_all() {
+        connection.leave();
+    }
+}
+
+fn take_all() -> Vec<Arc<Connection>> {
+    let mut connections = connections().lock().unwrap_or_else(PoisonError::into_inner);
+    connections
+        .drain()
+        .map(|(_, connection)| connection)
+        .collect()
 }
 
 #[cfg(test)]

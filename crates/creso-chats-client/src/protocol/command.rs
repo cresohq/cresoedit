@@ -6,8 +6,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use creso_agents::creso_mcp::delegation::DelegationRequest;
-use creso_agents::creso_mcp::model::AgentSnapshotEntry;
 use creso_agents::{ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId};
 use creso_core::FolderMove;
 use creso_extension_api::targets::Phase;
@@ -15,6 +13,7 @@ use creso_remote::{GitOverviewDto, RemoteCommand};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::PhoneCommand;
 use crate::ephemeral::{EphemeralRequest, EphemeralResult};
 use crate::remote::RemoteChanges;
 use crate::store::StoreError;
@@ -133,6 +132,8 @@ pub enum Command {
     },
     /// Do not go on automatically after any usage limit.
     CancelLimitWaits,
+    /// Stop everything that works in any chat. Planned messages stay planned.
+    StopWork,
     /// Look for the CLIs of the enabled providers, or of `all`, unless they are known.
     DetectClis {
         all: bool,
@@ -185,17 +186,6 @@ pub enum Command {
         project: PathBuf,
         mode: ApprovalMode,
     },
-    /// What agents may know about all chats. Answer: [`Answer::Agents`].
-    Agents,
-    /// A delegation tool an agent called: act on a run, or (`None`) list what it may delegate to.
-    /// Answered when the agent gets the result, with [`Answer::Delegated`].
-    Delegate {
-        project: PathBuf,
-        chat_id: String,
-        /// Where the agent works.
-        cwd: PathBuf,
-        request: Option<DelegationRequest>,
-    },
     /// Stop the idle agents of these projects and forget them, because their folders get other
     /// names. Answered once their chats are saved, with [`Answer::Unloaded`]. Refused while an
     /// agent works in one of them; then none is forgotten.
@@ -217,6 +207,8 @@ pub enum Command {
     /// Take the chats along to the folders that have other names since [`Self::BeginMove`]. Also
     /// when none has.
     FinishMove,
+    /// Do something with the Remote Companion.
+    Phone(PhoneCommand),
     /// Do what a paired phone asks for.
     Remote {
         command: Box<RemoteCommand>,
@@ -552,9 +544,6 @@ pub enum Answer {
     TurnEnded(TurnEnd),
     TaskEnded(creso_agents::BackgroundTaskState),
     Transcripts(Vec<Transcript>),
-    Agents(Vec<AgentSnapshotEntry>),
-    /// The result of a delegation tool, or what to tell the agent instead.
-    Delegated(Result<serde_json::Value, String>),
     /// The projects that were loaded, and whether each was pinned for the Remote Companion.
     Unloaded {
         projects: Vec<(PathBuf, bool)>,

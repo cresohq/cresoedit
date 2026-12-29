@@ -18,13 +18,15 @@ use std::time::Duration;
 use thiserror::Error;
 use tracing::debug;
 
-use super::{LaunchActivation, LaunchRequest};
+use super::{ChatLink, LaunchActivation, LaunchRequest};
 
 const LOCK_NAME: &str = "instance.lock";
 const SOCKET_NAME: &str = "instance.sock";
 /// First line of a request: the activation tokens, then the paths. A version the listener does
 /// not know is ignored without an answer.
 const HEADER: &[u8] = b"cresoedit-launch 2\n";
+/// First line of a request that shows a chat: like [`HEADER`], with the link before the paths.
+const HEADER_CHAT: &[u8] = b"cresoedit-launch 3\n";
 /// First line of the request of CresoEdit before activation tokens were handed over: the paths
 /// only. Still read, and sent to an instance that does not answer [`HEADER`].
 const HEADER_V1: &[u8] = b"cresoedit-launch 1\n";
@@ -130,8 +132,23 @@ impl InstanceListener {
 }
 
 /// Sends `request` to the instance behind `socket` and waits until it took over. An instance of
-/// an older CresoEdit ignores the current version: it gets the paths in the old one.
+/// an older CresoEdit ignores the current version: it gets the paths in the old one. One that
+/// cannot show a chat opens its project.
 fn forward(socket: &Path, request: &LaunchRequest) -> Result<(), InstanceError> {
+    if let Some(chat) = &request.chat {
+        match send(socket, &encode_chat(request, chat)) {
+            Err(InstanceError::NoAnswer) => debug!("The running instance cannot show a chat"),
+            result => return result,
+        }
+        let mut paths = request.paths.clone();
+        paths.extend(chat.project.is_absolute().then(|| chat.project.clone()));
+        let without = LaunchRequest {
+            paths,
+            chat: None,
+            activation: request.activation.clone(),
+        };
+        return forward(socket, &without);
+    }
     match send(socket, &encode(request)) {
         Err(InstanceError::NoAnswer) => {
             debug!("The running instance speaks an older launch version");
@@ -188,7 +205,21 @@ fn receive(stream: &mut UnixStream) -> io::Result<Option<LaunchRequest>> {
 /// followed by a NUL byte), then every path followed by a NUL byte.
 fn encode(request: &LaunchRequest) -> Vec<u8> {
     let mut bytes = HEADER.to_vec();
-    let activation = &request.activation;
+    push_tokens(&mut bytes, &request.activation);
+    push_paths(&mut bytes, &request.paths);
+    bytes
+}
+
+fn encode_chat(request: &LaunchRequest, chat: &ChatLink) -> Vec<u8> {
+    let mut bytes = HEADER_CHAT.to_vec();
+    push_tokens(&mut bytes, &request.activation);
+    bytes.extend_from_slice(chat.to_string().as_bytes());
+    bytes.push(0);
+    push_paths(&mut bytes, &request.paths);
+    bytes
+}
+
+fn push_tokens(bytes: &mut Vec<u8>, activation: &LaunchActivation) {
     for token in [
         &activation.xdg_activation_token,
         &activation.desktop_startup_id,
@@ -199,8 +230,6 @@ fn encode(request: &LaunchRequest) -> Vec<u8> {
         }
         bytes.push(0);
     }
-    push_paths(&mut bytes, &request.paths);
-    bytes
 }
 
 /// The request in the version an older instance reads: the paths only.
@@ -217,20 +246,31 @@ fn push_paths(bytes: &mut Vec<u8>, paths: &[PathBuf]) {
     }
 }
 
-/// The request in `bytes`, in the current or the older version. `None` for another version, a
+/// The request in `bytes`, in the current or an older version. `None` for another version, a
 /// token that is not UTF-8, or a path that is not absolute.
 fn decode(bytes: &[u8]) -> Option<LaunchRequest> {
     if let Some(body) = bytes.strip_prefix(HEADER_V1) {
         return Some(LaunchRequest {
             paths: decode_paths(body)?,
+            chat: None,
             activation: LaunchActivation::default(),
         });
     }
-    let body = bytes.strip_prefix(HEADER)?;
+    let (body, names_chat) = match bytes.strip_prefix(HEADER_CHAT) {
+        Some(body) => (body, true),
+        None => (bytes.strip_prefix(HEADER)?, false),
+    };
     let (xdg_activation_token, body) = split_token(body)?;
     let (desktop_startup_id, body) = split_token(body)?;
+    let (chat, body) = if names_chat {
+        let (link, body) = split_token(body)?;
+        (Some(ChatLink::parse(&link?)?), body)
+    } else {
+        (None, body)
+    };
     Some(LaunchRequest {
         paths: decode_paths(body)?,
+        chat,
         activation: LaunchActivation {
             xdg_activation_token,
             desktop_startup_id,

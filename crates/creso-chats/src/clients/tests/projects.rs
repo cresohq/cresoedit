@@ -1,10 +1,8 @@
-//! Commands about whole projects, and what agents ask about each other.
+//! Commands about whole projects.
 
 use creso_agents::AgentEvent;
 use std::collections::BTreeMap;
 
-use creso_agents::creso_mcp::delegation::DelegationRequest;
-use creso_agents::creso_mcp::model::AgentStatus;
 use creso_chats_client::protocol::{Answer, Command};
 use creso_chats_client::remote::RemoteShadow;
 use creso_core::FolderMove;
@@ -75,46 +73,6 @@ fn a_renamed_folder_takes_its_chats_along() -> TestResult {
     assert_eq!(ask(&stage, &mut client, load(&new))?, Ok(Answer::Nothing));
     stage.exchange(&mut [&mut client])?;
     assert!(client.chat(&new, &chat_id).is_some());
-    Ok(())
-}
-
-#[test]
-fn agents_hear_of_each_other() -> TestResult {
-    let stage = Stage::new()?;
-    let (_, chat_id) = stage.working()?;
-    let mut client = stage.connect()?;
-    let Ok(Answer::Agents(agents)) = ask(&stage, &mut client, Command::Agents)? else {
-        return Err("no list".into());
-    };
-    let [agent] = agents.as_slice() else {
-        return Err(format!("not one agent: {agents:?}").into());
-    };
-    assert_eq!(
-        (&agent.chat_id, agent.status),
-        (&chat_id, AgentStatus::Working)
-    );
-    Ok(())
-}
-
-#[test]
-fn an_agent_hears_why_it_cannot_delegate() -> TestResult {
-    let stage = Stage::new()?;
-    let (_, chat_id) = stage.working()?;
-    let mut client = stage.connect()?;
-    for request in [None, Some(DelegationRequest::Status(1))] {
-        let command = Command::Delegate {
-            project: stage.project.clone(),
-            chat_id: chat_id.clone(),
-            cwd: stage.project.clone(),
-            request: request.clone(),
-        };
-        let answer = ask(&stage, &mut client, command)?;
-        let Ok(Answer::Delegated(result)) = answer else {
-            return Err(format!("{request:?}: {answer:?}").into());
-        };
-        let told = result.map_or_else(|error| error, |run| run.to_string());
-        assert!(told.contains("turned off"), "{request:?}: {told}");
-    }
     Ok(())
 }
 

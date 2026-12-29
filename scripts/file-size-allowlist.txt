@@ -58,7 +58,7 @@ kit/creso-kit-d3d11/src/fast/atlas_pool.rs 1608
 kit/creso-kit-d3d11/src/fast/layers/tests.rs 2043
 kit/creso-kit-d3d11/src/fast/partial.rs 1543
 kit/creso-kit-engine-macros/src/styles.rs 1417
-kit/creso-kit-engine/src/app.rs 3576
+kit/creso-kit-engine/src/app.rs 3562
 kit/creso-kit-engine/src/app/entity_map.rs 1416
 kit/creso-kit-engine/src/app/test_context.rs 1153
 kit/creso-kit-engine/src/color.rs 998
@@ -95,7 +95,7 @@ kit/creso-kit-engine/src/key_dispatch.rs 2088
 kit/creso-kit-engine/src/keymap.rs 1136
 kit/creso-kit-engine/src/keymap/context.rs 871
 kit/creso-kit-engine/src/path_winding.rs 882
-kit/creso-kit-engine/src/platform.rs 3756
+kit/creso-kit-engine/src/platform.rs 3745
 kit/creso-kit-engine/src/profiler.rs 2076
 kit/creso-kit-engine/src/profiler/hang.rs 1902
 kit/creso-kit-engine/src/profiler/journal.rs 3598
@@ -117,7 +117,7 @@ kit/creso-kit-linux/src/linux/x11/client.rs 3159
 kit/creso-kit-linux/src/linux/x11/clipboard.rs 1279
 kit/creso-kit-linux/src/linux/x11/window.rs 1904
 kit/creso-kit-macos/src/keyboard.rs 1505
-kit/creso-kit-macos/src/platform.rs 1441
+kit/creso-kit-macos/src/platform.rs 1428
 kit/creso-kit-macos/src/window.rs 3852
 kit/creso-kit-scheduler/src/test_scheduler.rs 895
 kit/creso-kit-scheduler/src/tests.rs 1167

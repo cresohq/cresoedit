@@ -9,8 +9,8 @@ use creso_agents::ChatMessage;
 use super::{ChatCopy, ChatKey, ChatsCopy, ProjectCopy};
 use crate::chat::ChatInfo;
 use crate::protocol::{
-    Answer, Batch, Change, ChatChange, Command, LimitLift, LimitResetAccount, MessageUpdate,
-    Outcome, ProjectChange, ToLogic,
+    Answer, Batch, Change, ChatChange, Command, HoldsUp, LimitLift, LimitResetAccount,
+    MessageUpdate, Outcome, PhoneStatus, ProjectChange, ToLogic,
 };
 use crate::words::ChatError;
 
@@ -49,6 +49,10 @@ pub struct Touched {
 /// Something that happened, to act on once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
+    /// The chats a newer version of the manager waits for; `None` when none waits.
+    NewVersion(Option<Vec<HoldsUp>>),
+    /// The Remote Companion.
+    Phone(PhoneStatus),
     /// An installation, an update, or a sign-in of a CLI ended.
     Cli { success: bool, message: String },
     /// The usage limit of an account is gone.
@@ -336,6 +340,8 @@ impl ChatsCopy {
                     .insert(profile_id, credits);
                 applied.accounts = true;
             }
+            Change::Phone(status) => applied.news.push(News::Phone(status)),
+            Change::NewVersion(waits) => applied.news.push(News::NewVersion(waits)),
             Change::CliNotice { success, message } => {
                 applied.news.push(News::Cli { success, message });
             }

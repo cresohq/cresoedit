@@ -1,8 +1,6 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use creso_agents::creso_mcp::delegation::DelegationRequest;
-use creso_agents::creso_mcp::model::{AgentSnapshotEntry, AgentStatus};
 use creso_agents::{
     ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
 };
@@ -11,9 +9,9 @@ use super::changes::message;
 use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
-    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, RewindTurns, RewoundPrompt,
-    SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic, Transcript, TurnEnd,
-    UnattendedChat,
+    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, PhoneCommand, RewindTurns,
+    RewoundPrompt, SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic, Transcript,
+    TurnEnd, UnattendedChat,
 };
 use crate::store::StoreError;
 use crate::target::TargetInfo;
@@ -21,7 +19,7 @@ use crate::words::ChatError;
 use creso_agents::chat_store::TargetBinding;
 use creso_core::FolderMove;
 use creso_extension_api::targets::Phase;
-use creso_remote::{GitOverviewDto, RemoteCommand};
+use creso_remote::{EditorSays, GitOverviewDto, RemoteCommand};
 
 const CLAUDE: ProviderId = ProviderId::Claude;
 
@@ -66,10 +64,10 @@ fn commands() -> TestResult {
     let kinds = kinds!(Command:
         OpenProject CloseProject RetryStore ReadChats Transcripts Chat Start ReserveId Archive Restore CancelRestore
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
-        WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
+        WatchTurn UnwatchTurn PilotWaits CancelLimitWaits StopWork DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
-        CodexNetwork ApprovalMode ParkIdle Agents Delegate Unload Load
-        BeginMove FinishMove Remote RemoteState);
+        CodexNetwork ApprovalMode ParkIdle Unload Load
+        BeginMove FinishMove Remote RemoteState Phone);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
     let examples = vec![
         Command::OpenProject {
@@ -81,13 +79,6 @@ fn commands() -> TestResult {
             viewer: 1,
         },
         Command::RetryStore { project: project() },
-        Command::Agents,
-        Command::Delegate {
-            project: project(),
-            chat_id: chat_id(),
-            cwd: project(),
-            request: Some(DelegationRequest::Status(1)),
-        },
         Command::Unload {
             projects: vec![project()],
         },
@@ -111,6 +102,9 @@ fn commands() -> TestResult {
             has_phones: true,
             again: false,
         },
+        Command::Phone(PhoneCommand::Revoke {
+            device_id: "device-1".into(),
+        }),
         Command::ReadChats {
             project: project(),
             chats: vec![chat_id()],
@@ -212,6 +206,7 @@ fn commands() -> TestResult {
             accounts: vec![(ProviderId::Codex, Some("work".into())), (provider, None)],
         },
         Command::CancelLimitWaits,
+        Command::StopWork,
         Command::DetectClis { all: true },
         Command::RecheckClis {
             folder: Some(project()),
@@ -383,8 +378,7 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Agents
-        Delegated Unloaded Remote RemoteState);
+        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState);
     let examples = vec![
         Answer::Nothing,
         Answer::Chat(chat()),
@@ -414,21 +408,6 @@ fn answers() -> TestResult {
             updated_at_secs: Some(1_700_000_000),
             messages: vec![Arc::new(message())],
         }]),
-        Answer::Agents(vec![AgentSnapshotEntry {
-            chat_id: chat(),
-            title: "Greeting".into(),
-            provider: "Claude Code".into(),
-            model: None,
-            status: AgentStatus::Working,
-            project_root: project(),
-            cwd: project(),
-            branch: None,
-            edited_files: vec!["src/main.rs".into()],
-            updated_at_secs: 1_700_000_000,
-            archived: false,
-            ephemeral: false,
-        }]),
-        Answer::Delegated(Err("Delegation is turned off.".into())),
         Answer::Unloaded {
             projects: vec![(project(), true)],
             error: Some(StoreError::DiskFull),
@@ -441,7 +420,7 @@ fn answers() -> TestResult {
 
 #[test]
 fn messages_to_the_logic() -> TestResult {
-    let kinds = kinds!(ToLogic: Request Got Again Editor Answer);
+    let kinds = kinds!(ToLogic: Request Got Again Editor Answer Phone);
     let request = ToLogic::Request {
         number: 1,
         command: Command::RefreshCredits,
@@ -450,10 +429,14 @@ fn messages_to_the_logic() -> TestResult {
         request,
         ToLogic::Got(3),
         ToLogic::Again(3),
-        ToLogic::Editor(vec![EditorChange::Tools(None)]),
+        ToLogic::Editor(vec![EditorChange::Moving(None)]),
         ToLogic::Answer {
             number: 1,
             answer: EditorAnswer::Restored(Ok(())),
+        },
+        ToLogic::Phone {
+            number: 1,
+            says: EditorSays::End,
         },
     ];
     check("to_logic.json", &examples, &names(&kinds))

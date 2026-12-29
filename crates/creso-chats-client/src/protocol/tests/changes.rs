@@ -13,11 +13,12 @@ use crate::clis::Clis;
 use crate::models::ModelFetch;
 use crate::project::{HiddenWork, StatusCounts, StoreLoadState};
 use crate::protocol::{
-    Answer, Batch, Change, ChatChange, CreditsInfo, LimitLift, LimitResetAccount, MessageUpdate,
-    Outcome, ProjectChange, Reply, RestoringChat,
+    Answer, Batch, Change, ChatChange, CreditsInfo, HoldsUp, LimitLift, LimitResetAccount,
+    MessageUpdate, Outcome, PhonePairing, PhoneStatus, ProjectChange, Reply, RestoringChat,
 };
 use crate::store::{StoreError, StoreProblem};
 use crate::words::ChatError;
+use creso_remote::{PairedDeviceInfo, RemoteServerStatus};
 
 pub(super) fn message() -> ChatMessage {
     ChatMessage {
@@ -88,7 +89,7 @@ fn model() -> ModelInfo {
 #[test]
 fn changes() -> TestResult {
     let kinds = kinds!(Change:
-        Project Chat Clis Models KeyStored Credits CliNotice LimitLifted);
+        Project Chat Clis Models KeyStored Credits NewVersion CliNotice LimitLifted Phone);
     let provider = ProviderId::Claude;
     let examples = [
         Change::Project {
@@ -128,6 +129,13 @@ fn changes() -> TestResult {
                 result: Some(Ok(ResetOutcome::Reset)),
             },
         },
+        Change::NewVersion(None),
+        Change::NewVersion(Some(vec![HoldsUp {
+            project: "/work/example".into(),
+            chat_id: "chat-1".into(),
+            title: "Fix the build".into(),
+            asks: true,
+        }])),
         Change::CliNotice {
             success: true,
             message: "Installed".into(),
@@ -139,7 +147,26 @@ fn changes() -> TestResult {
             },
             lift: LimitLift::Early,
         },
+        Change::Phone(PhoneStatus {
+            server: RemoteServerStatus::Running {
+                bound_addr: "0.0.0.0:4789".into(),
+                access_url: "http://192.168.0.2:4789".into(),
+                connected_clients: 1,
+            },
+            devices: vec![PairedDeviceInfo {
+                id: "device-1".into(),
+                label: "Phone".into(),
+                created_at_secs: 1_690_000_000,
+                last_seen_at_secs: 1_700_000_000,
+            }],
+            pairing: Some(PhonePairing {
+                code: "hunter2".into(),
+                expires_at_secs: 1_700_000_300,
+            }),
+        }),
     ];
+    let logged = format!("{examples:?}");
+    assert!(!logged.contains("hunter2"), "{logged}");
     check("changes.json", &examples, &names(&kinds))
 }
 
@@ -185,6 +212,7 @@ fn project_changes() -> TestResult {
                 background: 0,
             },
             wakeups: vec![SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)],
+            goes_on: 1,
         }),
         ProjectChange::Restoring(vec![RestoringChat {
             chat_id: "claude-1690000000-1".into(),

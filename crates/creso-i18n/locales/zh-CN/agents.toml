@@ -260,6 +260,7 @@ delegation_on_for_this_chat_applies = "委派：已对此对话开启（从下�
 
 [events]
 answer_interrupted = "此回答已中断：CresoEdit 或其对话管理器在智能体工作时退出。"
+started_without_editor = "此对话在没有编辑器打开其项目的情况下启动：缺少项目的环境变量和扩展提供的工具。"
 stopped_by_user = "已由用户停止。"
 tasks = "任务"
 the_agent_asked_to_use_a = "智能体请求使用工具，但未提供拒绝选项，因此已停止该请求。"
@@ -330,6 +331,8 @@ set = "保存"
 could_not_find_linked_path = "找不到链接的路径：{path}"
 
 [manager]
+change_now = "停止并立即更新"
+change_now_tooltip = "停止这些智能体。它们的对话会保留，之后你可以立即继续。"
 crashes = "运行智能体的对话管理器连续多次退出。原因请查看日志。"
 did_not_start = "运行智能体的对话管理器未能启动（{status}）。原因请查看日志。"
 failed = "无法连接运行智能体的对话管理器：{reason}"
@@ -340,6 +343,8 @@ not_answering = "运行智能体的对话管理器没有响应。如果重试无
 not_running = "对话管理器未运行。"
 not_understood = "运行智能体的对话管理器属于其他版本。请关闭所有 CresoEdit 窗口后重新启动。"
 try_again = "重试"
+updating = { one = "CresoEdit 已更新。此智能体完成后，你的对话会切换到新版本：{titles}", other = "CresoEdit 已更新。这 {count} 个智能体完成后，你的对话会切换到新版本：{titles}" }
+updating_asks = { one = "CresoEdit 已更新。你在此对话中回答后，你的对话会切换到新版本：{titles}", other = "CresoEdit 已更新。你在这 {count} 个对话中回答后，你的对话会切换到新版本：{titles}" }
 update_needed = "CresoEdit {version} 正在运行您的对话。请更新此 CresoEdit 以在这里使用它们。"
 waiting = { one = "旧版 CresoEdit 仍在运行一个智能体。完成后您的对话会在这里打开：{titles}", other = "旧版 CresoEdit 仍在运行 {count} 个智能体。完成后您的对话会在这里打开：{titles}" }
 
@@ -687,7 +692,8 @@ cli_is_not_installed = "未安装 {provider} CLI。"
 is_disabled_in_settings_providers = "{provider} 已在“设置 → 提供商”中禁用。"
 the_automatic_prompt_is_empty = "自动提示词为空。"
 the_chat_of_the_earlier_run = "先前运行的对话未处于活动状态。"
-the_earlier_chat_is_busy_with = "先前的对话正在等待批准。"
+messages_wait_in_the_earlier_chat = "先前的对话中有等待发送的消息。"
+the_earlier_chat_still_works = "先前对话的智能体仍在工作。"
 the_earlier_chat_runs = "先前的对话使用的是 {chat_provider}。"
 the_prompt_could_not_be_sent = "无法发送提示词。"
 

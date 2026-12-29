@@ -39,44 +39,20 @@ fn set_chat(state: AgentRunState, cx: &mut App) {
 }
 
 #[creso_kit::test]
-fn a_turn_keeps_the_computer_awake_until_it_ends(cx: &TestAppContext) {
-    start(KeepAwakeMode::Agents, cx);
-    assert!(!awake(cx));
-    cx.update(|cx| set_chat(AgentRunState::Working, cx));
-    assert!(awake(cx));
-    cx.update(|cx| set_chat(AgentRunState::Idle, cx));
-    assert!(!awake(cx));
-}
-
-#[creso_kit::test]
-fn turning_the_setting_off_applies_at_once_and_follows_nothing(cx: &TestAppContext) {
-    start(KeepAwakeMode::Agents, cx);
-    cx.update(|cx| set_chat(AgentRunState::Working, cx));
-    assert!(awake(cx));
-    cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::Off, cx));
-    assert!(!awake(cx));
-    assert!(!follows_work(cx));
-    cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::Agents, cx));
-    assert!(awake(cx), "the turn still runs");
-}
-
-#[creso_kit::test]
-fn the_serving_companion_is_a_reason_of_its_own(cx: &TestAppContext) {
+fn the_chat_manager_keeps_it_awake_for_agents_and_phones(cx: &TestAppContext) {
     start(KeepAwakeMode::AgentsAndRemote, cx);
+    cx.update(|cx| {
+        set_chat(AgentRunState::Working, cx);
+        KeepAwake::set_companion_serving(true, cx);
+    });
     assert!(!awake(cx) && follows_work(cx));
-    cx.update(|cx| KeepAwake::set_companion_serving(true, cx));
-    assert!(awake(cx) && !follows_work(cx));
-    cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::Agents, cx));
-    assert!(!awake(cx));
-    cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::AgentsAndRemote, cx));
-    assert!(awake(cx));
-    cx.update(|cx| KeepAwake::set_companion_serving(false, cx));
-    assert!(!awake(cx));
+    cx.update(|cx| KeepAwake::apply_setting(KeepAwakeMode::Off, cx));
+    assert!(!follows_work(cx));
 }
 
 #[creso_kit::test]
 fn a_missed_wakeup_stops_counting_without_an_event(cx: &TestAppContext) {
-    start(KeepAwakeMode::Agents, cx);
+    start_on(true, KeepAwakeMode::Off, cx);
     // The wake-up is overdue: it counts for one more second of real time.
     let at = SystemTime::now() + Duration::from_secs(1) - WAKEUP_GRACE;
     cx.update(|cx| {
@@ -87,11 +63,11 @@ fn a_missed_wakeup_stops_counting_without_an_event(cx: &TestAppContext) {
         let project = Path::new("/nonexistent/creso-keep-awake");
         test_support::set_only_chat(project, AgentRunState::Idle, Some(&wakeup), cx);
     });
-    assert!(awake(cx));
+    assert!(held_off_nap(cx));
     std::thread::sleep(Duration::from_millis(1_100));
     cx.executor().advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
-    assert!(!awake(cx));
+    assert!(!held_off_nap(cx));
 }
 
 #[creso_kit::test]

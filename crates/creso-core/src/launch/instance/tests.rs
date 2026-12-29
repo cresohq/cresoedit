@@ -8,8 +8,8 @@ use std::time::Duration;
 use proptest::prelude::*;
 
 use super::{
-    ACK, Claim, HEADER, HEADER_V1, LaunchActivation, LaunchRequest, claim, decode, encode,
-    encode_v1, forward,
+    ACK, ChatLink, Claim, HEADER, HEADER_V1, LaunchActivation, LaunchRequest, claim, decode,
+    encode, encode_chat, encode_v1, forward,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -17,7 +17,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 fn request(paths: &[&str]) -> LaunchRequest {
     LaunchRequest {
         paths: paths.iter().map(PathBuf::from).collect(),
-        activation: LaunchActivation::default(),
+        ..LaunchRequest::default()
     }
 }
 
@@ -184,8 +184,51 @@ proptest! {
             .collect();
         let request = LaunchRequest {
             paths,
+            chat: None,
             activation: LaunchActivation { xdg_activation_token: xdg, desktop_startup_id: startup_id },
         };
         prop_assert_eq!(decode(&encode(&request)), Some(request));
     }
+}
+
+/// The chat survives the way to the running instance, and an older one still opens its project.
+#[test]
+fn a_chat_is_handed_over() -> TestResult {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixListener;
+
+    let link = ChatLink {
+        project: "/home/u/app".into(),
+        chat_id: "chat-1".into(),
+    };
+    let asked = LaunchRequest {
+        chat: Some(link.clone()),
+        activation: activation(Some("token"), None),
+        paths: Vec::new(),
+    };
+    assert_eq!(decode(&encode_chat(&asked, &link)), Some(asked.clone()));
+
+    let dir = tempfile::tempdir()?;
+    let socket = dir.path().join("instance.sock");
+    let older = UnixListener::bind(&socket)?;
+    let heard = std::thread::spawn(move || -> std::io::Result<Option<LaunchRequest>> {
+        for stream in older.incoming() {
+            let (mut stream, mut bytes) = (stream?, Vec::new());
+            stream.read_to_end(&mut bytes)?;
+            if bytes.starts_with(HEADER) {
+                stream.write_all(ACK)?;
+                return Ok(decode(&bytes));
+            }
+        }
+        Ok(None)
+    });
+    forward(&socket, &asked)?;
+    let heard = heard.join().map_err(|_| "the older instance failed")??;
+    let expected = LaunchRequest {
+        chat: None,
+        paths: vec![link.project],
+        ..asked
+    };
+    assert_eq!(heard, Some(expected));
+    Ok(())
 }

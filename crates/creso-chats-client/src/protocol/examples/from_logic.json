@@ -9,9 +9,9 @@
   "editor": [
     {
       "editor": {
-        "revoke_tools": {
-          "chat_id": "claude_1",
-          "project": "/code/app"
+        "phone_says": {
+          "number": 1,
+          "says": "end"
         }
       }
     }

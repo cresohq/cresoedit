@@ -14,6 +14,8 @@ A restore writes the file like a normal save and keeps its attributes, owner, an
 
 Every agent message that changed files has **Undo changes**. It reverts the file edits of that one reply with a three-way merge: changes made afterwards by you or by other agents are kept. When someone else changed the same lines afterwards, CresoEdit lists those files instead of overwriting them, each with **Open Local History** so you can resolve them by hand.
 
+This also works for answers an agent gave while CresoEdit was closed: the chat manager then records the files of the project. A change made by something else while nobody recorded the project is never undone; CresoEdit lists the file instead.
+
 The **Changed files** bar of a chat and the list of changed files a new agent session gets (`handoff_changed_files`) also come from Local History; changes no agent claimed show as "unknown source".
 
 ## Settings

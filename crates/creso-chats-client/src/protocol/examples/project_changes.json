@@ -53,6 +53,7 @@
           "background": 0,
           "working": 1
         },
+        "goes_on": 1,
         "wakeups": [
           {
             "nanos_since_epoch": 0,

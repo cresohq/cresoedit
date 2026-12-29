@@ -47,9 +47,15 @@ impl RemoteBindMode {
 /// User preferences controlling the optional mobile Remote Companion server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent settings, one flag each"
+)]
 pub struct RemoteAccessConfig {
     /// Whether the remote companion HTTP/WebSocket server is active (default: `false`).
     pub enabled: bool,
+    /// Whether phones reach the chats while no `CresoEdit` is open: the chat manager keeps running.
+    pub stay_reachable: bool,
     /// Interface binding mode (`lan` = `0.0.0.0`, `localhost` = `127.0.0.1`).
     pub bind_mode: RemoteBindMode,
     /// TCP port to listen on (default: `4789`).
@@ -72,6 +78,7 @@ impl Default for RemoteAccessConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            stay_reachable: false,
             bind_mode: RemoteBindMode::Lan,
             port: DEFAULT_REMOTE_PORT,
             public_url: String::new(),

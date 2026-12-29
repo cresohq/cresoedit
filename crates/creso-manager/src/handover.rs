@@ -5,8 +5,11 @@
 
 use std::fs::File;
 use std::io;
+use std::pin::pin;
+use std::sync::Arc;
 
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
+use tracing::debug;
 
 use crate::client::{self, Client, Line};
 use crate::connect::{ConnectError, Connector, on_own_thread};
@@ -29,13 +32,16 @@ pub enum HandoverEvent {
 #[derive(Debug)]
 pub struct Handover {
     events: mpsc::Receiver<HandoverEvent>,
+    now: Arc<Notify>,
 }
 
 impl Handover {
     pub(crate) fn start(connector: Connector) -> io::Result<Self> {
         let (sender, events) = mpsc::channel(MAX_EVENTS);
+        let now = Arc::<Notify>::default();
+        let stop = Arc::clone(&now);
         on_own_thread(async move {
-            let line = match take_over(&connector, &sender).await {
+            let line = match take_over(&connector, &sender, &stop).await {
                 Ok(Some((client, line))) => (Ok(client), Some(line)),
                 Ok(None) => return,
                 Err(err) => (Err(err), None),
@@ -48,7 +54,12 @@ impl Handover {
                 line.run().await;
             }
         })?;
-        Ok(Self { events })
+        Ok(Self { events, now })
+    }
+
+    /// Does not wait any longer: the old manager stops what works.
+    pub fn now(&self) {
+        self.now.notify_one();
     }
 
     /// Waits for the next event, on any executor. `None` after [`HandoverEvent::Done`].
@@ -67,9 +78,10 @@ impl Handover {
 async fn take_over(
     connector: &Connector,
     events: &mpsc::Sender<HandoverEvent>,
+    now: &Notify,
 ) -> Result<Option<(Client, Line)>, ConnectError> {
     loop {
-        let Some(starting) = end_older(connector, events).await? else {
+        let Some(starting) = end_older(connector, events, now).await? else {
             return Ok(None);
         };
         // If the old one crashed, an old client may have started another old one meanwhile.
@@ -89,21 +101,33 @@ async fn take_over(
 async fn end_older(
     connector: &Connector,
     events: &mpsc::Sender<HandoverEvent>,
+    now: &Notify,
 ) -> Result<Option<Option<File>>, ConnectError> {
-    let Some((mut stream, manager)) = connector.manager().await? else {
+    let Some((stream, manager)) = connector.manager().await? else {
         return Ok(Some(None));
     };
     if !connector.greeting.is_newer_than(&manager) {
         return Err(ConnectError::NotNewer(manager));
     }
+    let (mut reader, mut writer) = tokio::io::split(stream);
     let mut starting = None;
-    let mut asked = write(&mut stream, &Frame::HandOver).await;
+    let mut asked = write(&mut writer, &Frame::HandOver).await;
     while asked.is_ok() {
-        let heard = tokio::select! {
-            // First: whoever dropped the handover must not get one anymore.
-            biased;
-            () = events.closed() => return Ok(None),
-            heard = wire::read(&mut stream) => heard,
+        // A frame that arrived in part must not be lost.
+        let mut heard = pin!(wire::read(&mut reader));
+        let heard = loop {
+            tokio::select! {
+                // First: whoever dropped the handover must not get one anymore.
+                biased;
+                () = events.closed() => return Ok(None),
+                () = now.notified() => {
+                    if let Err(err) = write(&mut writer, &Frame::StopWork).await {
+                        // Reading tells that it is gone.
+                        debug!(%err, "Could not ask the chat manager to stop its work");
+                    }
+                }
+                heard = &mut heard => break heard,
+            }
         };
         match heard {
             Ok(Some(Frame::Waiting(report))) if report.total > 0 => {
@@ -120,7 +144,7 @@ async fn end_older(
                     return Ok(None);
                 }
                 // Refused if something works again: the next report says so.
-                asked = write(&mut stream, &Frame::TakeOver).await;
+                asked = write(&mut writer, &Frame::TakeOver).await;
             }
             Ok(Some(Frame::Bye {
                 reason: Bye::NotNewer,

@@ -311,7 +311,7 @@ fn run(runner: &Entity<RoutineProject>, id: &str, request_id: String, cx: &mut A
     if state.recent.has_run(id, &request_id) {
         return Ok(RoutineAnswer::Done);
     }
-    if routine.is_running() {
+    if routine.is_running() || state.agent_went_on(id, cx) {
         return Err(RoutineError::Running);
     }
     // Without a window, nothing has looked for the agents yet: the run would find none.

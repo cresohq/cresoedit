@@ -117,7 +117,8 @@ fn preview_state_exposes_clean_and_conflicted_files_and_blocks_double_apply()
         chat_id: String::from("chat-1"),
         prompt_id: 7,
     };
-    let t1 = SystemTime::now();
+    // The clock of the files is a little behind: they are clearly older than the turn.
+    let t1 = SystemTime::now() + std::time::Duration::from_secs(1);
     store.record_claim(
         &turn,
         "Claude · Refactor",

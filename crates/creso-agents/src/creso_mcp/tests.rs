@@ -167,13 +167,6 @@ fn token_store_verifies_revokes_disables_and_redacts() -> Result<(), Box<dyn Err
     assert_eq!(token.len(), 64);
     assert_eq!(store.verify(&token), TokenCheck::Valid(caller.clone()));
     assert_eq!(store.verify("wrong-token"), TokenCheck::Invalid);
-    std::thread::scope(|scope| {
-        let early = scope.spawn(|| store.verify_soon("told-later"));
-        let mut other = caller.clone();
-        other.chat_id = String::from("told");
-        store.allow(String::from("told-later"), other.clone());
-        assert_eq!(early.join().ok(), Some(TokenCheck::Valid(other)));
-    });
     assert_eq!(store.verify(""), TokenCheck::Invalid);
 
     // Re-registering the same chat replaces the prior token so reconnects never leak tokens.

@@ -19,7 +19,7 @@ use super::unsaved::plan::{
     LeaveReason, SaveProgress, needs_save_decision, save_decision_buttons, save_decision_text,
     save_progress,
 };
-use super::{CresoWorkspace, StatusLevel, StatusNotice};
+use super::{CresoWorkspace, StatusLevel, StatusNotice, leaving_agents};
 use crate::actions::CloseWindow;
 use crate::app_state;
 use crate::git_panel::SidebarTab;
@@ -533,20 +533,35 @@ impl CresoWorkspace {
 
     /// The window is asked to close (File → Close Window, the title bar, the system's close
     /// button). `true`: it may close now and is ready to. `false`: a dialog asks first about
-    /// tabs no backup covers, and the window closes itself after Save or Discard.
+    /// tabs no backup covers, and before the app ends about agents that go on. The window closes
+    /// itself after the answers.
     pub(crate) fn request_window_close(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let ids = self.tabs_needing_save_decision(cx);
-        if ids.is_empty() || crate::app_state::quit_in_progress(cx) {
+        let leaves_agents = app_state::closing_leaves_agents(cx);
+        if (ids.is_empty() && !leaves_agents) || app_state::quit_in_progress(cx) {
             self.prepare_for_window_close(window, cx);
             return true;
         }
         let decision = self.confirm_leaving_unsaved(LeaveReason::CloseWindow, ids, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if decision.await {
+            let mut closes = decision.await;
+            if closes {
+                // An agent may have begun or ended while the other dialog was open.
+                let agents = this.update_in(cx, |ws, window, cx| {
+                    let asks = app_state::closing_leaves_agents(cx);
+                    asks.then(|| leaving_agents::confirm(ws, window, cx))
+                });
+                closes = match agents {
+                    Ok(Some(agents)) => agents.await,
+                    Ok(None) => true,
+                    Err(_) => return,
+                };
+            }
+            if closes {
                 let _ = this.update_in(cx, |ws, window, cx| {
                     ws.prepare_for_window_close(window, cx);
                     window.remove_window();

@@ -39,7 +39,7 @@ pub(super) async fn handle_me(
         host_theme: state.bridge.host_theme(),
         account_usage: true,
         manage_routines: true,
-        live: true,
+        live: state.bridge.is_editor_open(),
         read_aloud: state.bridge.read_aloud_enabled(),
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),

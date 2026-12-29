@@ -58,6 +58,7 @@ use crate::{
 mod async_context;
 mod context;
 mod entity_map;
+mod from_outside;
 #[cfg(any(test, feature = "test-support"))]
 mod headless_app_context;
 #[cfg(any(test, feature = "test-support"))]
@@ -255,21 +256,6 @@ impl Application {
         F: 'static + FnMut(Vec<String>),
     {
         self.0.borrow().platform.on_open_urls(Box::new(callback));
-        self
-    }
-
-    /// Invokes a handler when an already-running application is launched.
-    /// On macOS, this can occur when the application icon is double-clicked or the app is launched via the dock.
-    pub fn on_reopen<F>(&self, mut callback: F) -> &Self
-    where
-        F: 'static + FnMut(&mut App),
-    {
-        let this = Rc::downgrade(&self.0);
-        self.0.borrow_mut().platform.on_reopen(Box::new(move || {
-            if let Some(app) = this.upgrade() {
-                callback(&mut app.borrow_mut());
-            }
-        }));
         self
     }
 }

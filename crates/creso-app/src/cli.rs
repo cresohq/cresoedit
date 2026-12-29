@@ -7,6 +7,8 @@
 use std::ffi::OsString;
 use std::fmt;
 
+use creso_core::launch::CHAT_ARG_PREFIX;
+
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -72,6 +74,8 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Command {
             "-h" | "--help" => return Command::Help,
             "-V" | "--version" => return Command::Version,
             _ if text.starts_with("-psn_") => {}
+            // From the notification of an agent that asks.
+            _ if text.starts_with(CHAT_ARG_PREFIX) => {}
             _ if is_macos_default(text) => {
                 args.next();
             }

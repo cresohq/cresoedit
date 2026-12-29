@@ -33,7 +33,9 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::editor::AgentHost;
 use crate::link::{Link, send_soon};
-pub use crate::link::{ManagerState, about_changed, connect, state as manager_state, try_again};
+pub use crate::link::{
+    ManagerState, about_changed, change_now, connect, state as manager_state, try_again,
+};
 use crate::shown::Shown;
 
 /// What the logic answers.
@@ -484,7 +486,7 @@ pub fn close_project(project: PathBuf, window: WindowId, cx: &mut App) {
 pub fn is_wanted(path: &Path, cx: &App) -> bool {
     shown_paths(cx).contains(path)
         || AgentHost::get(cx).is_some_and(|host| {
-            let pinned = (host.state)(cx).settings.pinned;
+            let pinned = (host.state)(cx).settings.remote.pinned_projects;
             pinned.iter().any(|pinned| pinned == path)
         })
 }
@@ -593,6 +595,12 @@ fn react(mut applied: Applied, cx: &mut App) {
         (host.chats_applied)(&applied, cx);
     }
     for news in &applied.news {
+        if let News::NewVersion(waits) = news {
+            crate::link::new_version(waits.clone(), cx);
+        }
+        if let News::Phone(status) = news {
+            crate::phone::Phones::take(status, cx);
+        }
         if matches!(news, News::Cli { success: true, .. }) {
             crate::link::environment_changed(cx);
         }

@@ -286,6 +286,34 @@ Agents and chats run in a second process since then. Measured before and after o
 
 What the user waits for did not get slower. The second process costs about 11 to 12 MiB, and 15 to 18 MiB with long chats, because the editor keeps the chats it showed last as well. Every piece of an answer now crosses a connection, which costs about a fifth more CPU time while a chat streams. An earlier series of the same day had 68.5 before and 80.2 after for one chat, and 75.3 and 88.8 for three, so expect that for several chats too.
 
+### Agents without the editor (#770)
+
+The phone server runs in the chat manager since then, and the manager goes on without an editor while something works or waits. Measured before and after on a Core Ultra 9 285K (5 alternating runs, medians with the smallest and largest value; memory is that of the editor and the manager together):
+
+| | Before | After |
+| --- | ---: | ---: |
+| Start to the first window, this repository, ms | 69 (66–76) | 70 (66–74) |
+| End of a click on the close button to the end of the editor, ms | 32 (16–32) | 32 (16–33) |
+| CPU time per second without any input, this repository, ms | 3.22 (3.04–3.41) | 3.08 (2.96–3.18) |
+| CPU time per typed key while a chat streams, ms | 4.58 (3.95–4.62) | 4.37 (4.29–5.12) |
+| CPU time per second of answer, one chat, ms | 70.4 (66.1–74.3) | 70.9 (64.5–78.7) |
+| CPU time per second of answers, three chats, ms | 72.4 (68.2–80.8) | 71.6 (62.1–77.4) |
+| Memory without a project (PSS), MiB | 86.3 (85.0–88.6) | 90.5 (85.3–91.9) |
+| Memory with this repository (PSS), MiB | 110.1 (108.8–111.1) | 111.4 (107.3–113.3) |
+| Memory with three chats of 300 messages (PSS), MiB | 106.9 (104.9–109.5) | 108.8 (103.2–110.0) |
+
+No difference is outside the range of the runs. The window closes one or two frames after the click in both builds.
+
+The manager alone, 15 s after the editor closed, with **Stay reachable while CresoEdit is closed** on. It used at most one tick (10 ms) of CPU time in 15 s, and none in 13 of 15 runs:
+
+| Chats of 300 long messages | Memory (PSS), MiB | Anonymous memory, MiB |
+| --- | ---: | ---: |
+| None | 25.6 (25.2–26.1) | 4.5 (4.5–4.5) |
+| One | 28.6 (28.3–29.0) | 6.9 (6.8–7.0) |
+| Three | 32.9 (31.2–33.3) | 10.8 (8.7–10.9) |
+
+Opening the editor while its manager runs takes 58 ms (54–65) to the first window.
+
 ## Graphics memory, start, and frames on Linux
 
 Measured on an Intel graphics chip with Mesa, this repository open in a window of 1920×1080 (`scripts/bench-app.py`, 7 alternating runs, medians): graphics buffers 131 → 85 MiB, start 110 → 67 ms. One key press in the editor drew 3.8 frames and now draws 1.05.

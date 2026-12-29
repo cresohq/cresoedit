@@ -18,6 +18,8 @@ macro_rules! render_span {
 }
 
 mod actions;
+mod agent_asks;
+pub use agent_asks::tell_agent_asks;
 mod agent_setup;
 mod app_icons;
 mod app_state;
@@ -61,6 +63,7 @@ mod language_tools;
 mod launch;
 mod live_call;
 mod local_history;
+pub use app_icons::bytes as app_icon_bytes;
 mod memory;
 pub use memory::release_unused as release_unused_memory;
 mod menu;
@@ -138,6 +141,8 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
     app.on_reopen(|cx| {
         app_state::handle_reopen(cx);
     });
+    // Quitting from the Dock asks the same as Quit in the menu.
+    app.on_quit_request(app_state::quit_from_system);
     if cfg!(target_os = "macos") {
         // Finder, the Dock, `open`, and the `cresoedit` command hand their paths over as URLs.
         app.on_open_urls(launch.open_urls_handler());
@@ -151,6 +156,8 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
         let ready = app_state::bootstrap(metadata, config, launch.has_paths(), cx);
         #[cfg(unix)]
         app_state::quit_on_termination_signals(cx);
+        #[cfg(target_os = "macos")]
+        agent_asks::hear_clicks(launch.open_chat_handler(), cx);
         if cfg!(target_os = "macos") {
             shell_command::register(cx);
         }

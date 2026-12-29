@@ -228,6 +228,8 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
 | `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
 | `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
+| `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no CresoEdit is open (macOS and Linux). A click opens the chat. |
+| `confirm_quit_with_agents` | `true` | **Ask before quitting while agents work**: agents [go on after you quit](agents.md#agents-go-on-while-cresoedit-is-closed) (macOS and Linux); the question lets you stop them instead. |
 | `agent_lower_priority` | `true` | **Run agents with lower priority**: agents, and the builds and tests they run, start with a slightly lower CPU priority than CresoEdit, so the window and the Remote Companion keep responding when the processor is busy. Applies to agents started from then on, not to agents on an SSH host. |
 | `routines_enabled` | `true` | **Routines**: prompts an agent runs on a schedule. Off stops running routines too. |
 
@@ -313,6 +315,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
 | `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
+| `remote.stay_reachable` | `false` | **Stay reachable while CresoEdit is closed** (macOS and Linux): a small background program keeps serving paired devices after you quit CresoEdit. |
 | `remote.live_project_changes` | `false` | **Let paired devices add projects**: in a [Live call](remote-companion.md#talk-to-your-agents-live), the user can make a saved project available to paired devices or create a new one. |
 | `remote.live_projects_folder` | `""` | **Folder for new projects**: the folder in which Live creates them. Without one, Live creates none. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
@@ -333,9 +336,9 @@ The page also has **Report a Bug…**, **Terminal Command** (installs or removes
 
 With the default, the computer does not go to sleep on its own while there is something to do:
 
-- An agent works in any project, with or without an open window: a turn runs or waits for your approval, background tasks run, or the agent waits for a wake-up it scheduled. A chat that is only open does not count.
+- An agent works in any project, with or without an open window or editor: a turn runs or waits for your approval, background tasks run, or the agent waits for a wake-up it scheduled. A chat that is only open does not count.
 - A routine runs, or Creso Pilot is on, also while it waits, for example for a usage limit to reset. A paused Pilot counts only until its running issues are finished.
-- The Remote Companion is on. The computer then stays awake as long as CresoEdit runs, so you can reach it from your phone at any time. When several CresoEdit processes have it on, the one that serves it does this.
+- The Remote Companion is on. The computer then stays awake as long as the Companion is reachable, so you can use it from your phone at any time. With **Stay reachable while CresoEdit is closed**, that includes the time after you quit.
 
 It needs external power: on battery the computer sleeps as usual, and CresoEdit notices within half a minute when you plug in or unplug. The display still turns off and locks as usual, and you can always put the computer to sleep yourself. A closed laptop without an external display still sleeps; no app can reliably prevent that.
 

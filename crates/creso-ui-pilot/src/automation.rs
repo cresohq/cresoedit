@@ -51,6 +51,8 @@ pub trait AutomationHost: Sync {
     /// Sends the next prompt to an existing unattended chat. `sent` hears when the chat is not
     /// there or cannot accept the prompt.
     fn continue_chat(&self, project: &Path, next: NextPrompt, sent: Done<()>, cx: &mut App);
+    /// Whether the agent of a chat works, also when it went on while the editor was closed.
+    fn is_working_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn is_open_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn newest_chat(&self, project: &Path, cwd: &Path, title: &str, cx: &App) -> Option<String>;
@@ -61,6 +63,9 @@ pub trait AutomationHost: Sync {
     fn unwatch_turn(&self, project: &Path, chat_id: &str, cx: &mut App);
     fn stop_chat(&self, project: &Path, chat_id: &str, cx: &mut App);
 }
+
+#[cfg(test)]
+pub(crate) mod fake;
 
 struct Host(&'static dyn AutomationHost);
 

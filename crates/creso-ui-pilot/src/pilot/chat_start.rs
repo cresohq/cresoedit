@@ -131,7 +131,9 @@ impl PilotProject {
     pub(super) fn send_resume(&mut self, resume: Resume, cx: &mut Context<'_, Self>) {
         self.agent_asked(resume.issue, resume.index);
         self.send_next(resume, cx, |pilot, resume, sent, cx| match sent {
-            Ok(()) => pilot.resumed(resume, cx),
+            // Busy: its agent went on while the editor was closed. A second one must not work
+            // next to it, so the run takes this turn over.
+            Ok(()) | Err(ChatError::RunChatBusy) => pilot.resumed(resume, cx),
             Err(_)
                 if automation::host(cx).is_some_and(|host| {
                     host.is_archived_chat(&pilot.project, &resume.chat_id, cx)
@@ -277,3 +279,6 @@ impl PilotProject {
         self.start_agent(resume.issue, resume.index.max(1), conflict, cx);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::context::{Cx, ReadCx};
+use crate::tools::Tools;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, ProviderId, SessionLaunchSpec,
     WAKEUP_GRACE,
@@ -141,7 +142,7 @@ impl AgentRegistry {
             })
         });
         if created.is_err() {
-            cx.revoke_chat(&canonical_cwd, &chat_id);
+            Tools::revoke_chat(&canonical_cwd, &chat_id, cx);
         }
         let created = created?;
         info!(
@@ -192,17 +193,24 @@ impl AgentRegistry {
                         s.provider,
                         s.run_state.is_busy(),
                         s.hub_connected && !s.full_auto,
-                        !s.prompt_queue.is_empty()
-                            || matches!(
+                        (
+                            matches!(
                                 s.run_state,
                                 AgentRunState::Working | AgentRunState::WaitingForApproval
                             ),
+                            !s.prompt_queue.is_empty(),
+                        ),
                         s.last_error.clone(),
                     )
                 })
         };
-        let (chat_provider, _, needs_restart, in_turn, _) =
+        let (chat_provider, _, needs_restart, (in_turn, has_queue), _) =
             session_of(cx).ok_or(ChatError::RunChatInactive)?;
+        // First of all: whoever asks must not start a second agent next to this one. Restarting is
+        // fine while it only connects; a running turn would be lost.
+        if in_turn {
+            return Err(ChatError::RunChatBusy);
+        }
         if chat_provider != provider {
             return Err(ChatError::RunChatProvider(chat_provider));
         }
@@ -212,9 +220,8 @@ impl AgentRegistry {
         if !enabled {
             return Err(ChatError::AutomationProviderDisabled(provider));
         }
-        // Restarting is fine while it only connects; a running turn would be lost.
-        if in_turn {
-            return Err(ChatError::RunChatBusy);
+        if has_queue {
+            return Err(ChatError::RunChatQueue);
         }
         cx.update_global::<Self, _>(|reg, _| {
             let Some(s) = reg.workspaces.get_mut(&canonical_cwd).and_then(|rt| {
@@ -317,6 +324,20 @@ impl AgentRegistry {
             cx.update_global::<TurnWatchers, _>(|watchers, _| {
                 watchers.0.remove(&canonical_cwd, chat_id);
             });
+        }
+    }
+
+    /// Fires the chat's turn callback when the turn was over before somebody asked for its end.
+    pub fn fire_if_over(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+        let project = normalize_workspace_path(project);
+        let chat = cx
+            .try_global::<Self>()
+            .and_then(|registry| registry.workspaces.get(&project))
+            .and_then(|runtime| runtime.session_by_chat_id(chat_id))
+            .filter(|chat| chat.prompt_queue.is_empty())
+            .map(|chat| (chat.local_id, chat.last_error.clone()));
+        if let Some((id, error)) = chat {
+            Self::fire_turn_watcher(&project, id, error, false, cx);
         }
     }
 

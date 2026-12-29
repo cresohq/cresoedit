@@ -112,22 +112,23 @@ pub(crate) fn once_ended(local_id: LocalSessionId, result: EphemeralResult, cx: 
 pub(super) fn watch_turn(
     asker: Asker,
     project: &Path,
-    chat_id: String,
+    chat_id: &str,
     own_limits: bool,
     cx: &mut Cx<'_>,
 ) {
     // Only the last one that asks hears it.
-    end_watches(project, &chat_id, cx);
+    end_watches(project, chat_id, cx);
     if let Some(client) = client(asker.client, cx) {
-        let chat = (project.to_path_buf(), chat_id.clone());
+        let chat = (project.to_path_buf(), chat_id.to_owned());
         client.late.turns.insert(asker.number, chat);
     }
     let answer = move |end: TurnEnd, cx: &mut Cx<'_>| asker.answer(Ok(Answer::TurnEnded(end)), cx);
     if own_limits {
-        AgentRegistry::watch_pilot_turn_end(project, chat_id, answer, cx);
+        AgentRegistry::watch_pilot_turn_end(project, chat_id.to_owned(), answer, cx);
     } else {
-        AgentRegistry::watch_turn_end(project, chat_id, answer, cx);
+        AgentRegistry::watch_turn_end(project, chat_id.to_owned(), answer, cx);
     }
+    AgentRegistry::fire_if_over(project, chat_id, cx);
 }
 
 /// Nobody waits for the end of the turn any more.

@@ -1,3 +1,4 @@
+use creso_chats_client::protocol::HoldsUp;
 use creso_manager::{Work, WorkReport};
 
 use super::*;
@@ -48,7 +49,7 @@ fn every_problem_says_what_happened_to_which_chat_and_what_to_do() {
 }
 
 #[test]
-fn only_a_manager_that_does_not_run_is_worth_a_notice() {
+fn a_manager_that_waits_or_does_not_run_is_worth_a_notice() {
     assert_eq!(manager_text(&ManagerState::Starting), None);
     assert_eq!(manager_text(&ManagerState::Running), None);
     let report = WorkReport {
@@ -56,7 +57,25 @@ fn only_a_manager_that_does_not_run_is_worth_a_notice() {
         total: 1,
     };
     let waiting = manager_text(&ManagerState::Waiting(report));
-    assert!(waiting.is_some_and(|(text, again)| text.contains("Fix the build") && !again));
+    assert!(
+        waiting.is_some_and(
+            |(text, again)| text.contains("Fix the build") && again == Remedy::ChangeNow
+        )
+    );
+    for (asks, part) in [(false, "is done"), (true, "your answer")] {
+        let updating = manager_text(&ManagerState::Updating(vec![HoldsUp {
+            project: "/work".into(),
+            chat_id: "chat".into(),
+            title: "Fix the build".into(),
+            asks,
+        }]));
+        assert!(updating.is_some_and(|(text, remedy)| {
+            text.contains("Fix the build") && text.contains(part) && remedy == Remedy::ChangeNow
+        }));
+    }
     let failed = ManagerState::Failed(LineEnd::UpdateThisProgram("9.0.0".into()));
-    assert!(manager_text(&failed).is_some_and(|(text, again)| text.contains("9.0.0") && again));
+    assert!(
+        manager_text(&failed)
+            .is_some_and(|(text, again)| text.contains("9.0.0") && again == Remedy::TryAgain)
+    );
 }

@@ -147,6 +147,20 @@ impl ProjectCopy {
                 .any(|chat| chat.run_state.is_busy() || chat.rewinding)
     }
 
+    /// How many hidden sessions go on working when the editor closes.
+    #[must_use]
+    pub fn hidden_going_on(&self, now: SystemTime) -> usize {
+        let wakeups = self.hidden.wakeups.iter().filter(|until| **until > now);
+        self.hidden.goes_on + wakeups.count()
+    }
+
+    /// The open chats something works in, without the hidden sessions.
+    pub fn working_chats(&self, now: SystemTime) -> impl Iterator<Item = &ChatCopy> {
+        self.chats.iter().filter(move |chat| {
+            chat.run_state.is_busy() || chat.rewinding || chat.has_background_work(now)
+        })
+    }
+
     /// Whether letting go of the project would interrupt something, as far as a client can see.
     #[must_use]
     pub fn is_busy(&self, now: SystemTime) -> bool {

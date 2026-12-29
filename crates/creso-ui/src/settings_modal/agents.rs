@@ -1,6 +1,9 @@
 use super::controls::button_group;
 use super::section::SettingsSection;
-use super::{agent_picker, agent_priority, ai_workspace, chat_tips, handoff_files, message_times};
+use super::{
+    agent_picker, agent_priority, agents_alone, ai_workspace, chat_tips, handoff_files,
+    message_times,
+};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use creso_chats_client::protocol::Command;
@@ -89,6 +92,15 @@ impl CresoWorkspace {
         section.row(agent_priority::LABEL, agent_priority::KEYWORDS, |label| {
             agent_priority::render_agent_priority_setting_row(self, label, cx)
         });
+        // On Windows the agents end with the editor.
+        if cfg!(unix) {
+            section.row(agents_alone::QUIT.0, agents_alone::QUIT.1, |label| {
+                agents_alone::render_quit_row(self, label, cx)
+            });
+            section.row(agents_alone::NOTIFY.0, agents_alone::NOTIFY.1, |label| {
+                agents_alone::render_notify_row(self, label, cx)
+            });
+        }
         let automation = section.finish(muted);
         super::section::settings_page([
             chat,

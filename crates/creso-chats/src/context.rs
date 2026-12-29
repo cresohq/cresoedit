@@ -21,8 +21,11 @@ use crate::agent_registry::usage_limit::EarlyResetWatch;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::clients::{ClientId, Clients};
 use crate::editors::{Editors, ReadEditors};
+use crate::history::History;
 use crate::model_catalog::{CatalogWaiters, ModelCatalog};
+use crate::phone::Phone;
 use crate::reset_credits::ResetCreditStore;
+use crate::tools::Tools;
 
 /// The context of code that may change something.
 pub type Cx<'a> = dyn Host + 'a;
@@ -59,8 +62,11 @@ pub trait ReadHost:
     + Reads<Delegations>
     + Reads<EarlyResetWatch>
     + Reads<Editors>
+    + Reads<History>
     + Reads<Knowledge>
     + Reads<ModelCatalog>
+    + Reads<Phone>
+    + Reads<Tools>
     + Reads<ResetCreditStore>
     + Reads<SharedCliState>
     + Reads<StoredApiKeyStatus>
@@ -93,8 +99,11 @@ pub trait Host:
     + Holds<Delegations>
     + Holds<EarlyResetWatch>
     + Holds<Editors>
+    + Holds<History>
     + Holds<Knowledge>
     + Holds<ModelCatalog>
+    + Holds<Phone>
+    + Holds<Tools>
     + Holds<ResetCreditStore>
     + Holds<SharedCliState>
     + Holds<StoredApiKeyStatus>

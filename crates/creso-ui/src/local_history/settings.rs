@@ -131,7 +131,7 @@ pub(crate) fn measure_usage(ws: &mut CresoWorkspace, cx: &Context<'_, CresoWorks
             .spawn(async move {
                 LocalHistoryUsage::Measured {
                     project: store.map(|store| store.disk_usage()),
-                    total: creso_history::total_disk_usage(&LocalHistory::data_root()),
+                    total: creso_history::total_disk_usage(&creso_history::data_root()),
                 }
             })
             .await;
@@ -223,7 +223,7 @@ pub(crate) fn clear(
             .background_executor()
             .spawn(async move {
                 project.map_or_else(
-                    || creso_history::clear_all(&LocalHistory::data_root(), &open),
+                    || creso_history::clear_all(&creso_history::data_root(), &open),
                     |store| store.clear(),
                 )
             })

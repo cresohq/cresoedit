@@ -229,6 +229,7 @@ fn says_when_the_content_before_a_change_is_unknown() -> TestResult {
 
     // After a restart the file may have changed in between, so the next write has no known
     // content before it.
+    p.store.release();
     let store = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
     let path = p.root.join("x.txt");
     fs::write(&path, "1\n2\n3\n4\n")?;

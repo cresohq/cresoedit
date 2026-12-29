@@ -10,6 +10,10 @@ announcement start with these bullets.
 
 ### Features
 
+- **Agents go on working while CresoEdit is closed (macOS and Linux):** quit, update, or restart CresoEdit while an agent works, and the chat shows everything that happened when you are back. Quitting asks once and can stop the agents instead. After an update, the chats change to the new version as soon as no agent works; a notice names the chat it waits for ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#agents-go-on-while-cresoedit-is-closed)).
+- **A notification when an agent needs your answer and CresoEdit is closed:** a click opens the chat. Turn it off under **Settings → Agents → Automation**.
+- **The phone stays connected without the editor:** paired devices reach your chats while an agent works, also after you quit CresoEdit. With **Settings → Remote → Stay reachable while CresoEdit is closed** (off by default), they always do.
+
 - **Joplin** lets you create notes, notebooks and sub-notebooks, rename them, move notes between notebooks, and send notes or empty notebooks to the trash.
 
 - `cresocli` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode). Thanks @triadwoozie for the contribution (#737).
@@ -28,7 +32,7 @@ announcement start with these bullets.
 
 ### Changes
 
-- **Agents and chats now run in a program of their own,** the chat manager. CresoEdit starts and ends it by itself. All windows and all running editors show the same chats, and what you do in one appears in the others. If it ever crashes, CresoEdit starts it again, shows your saved chats, and marks the answer that was interrupted ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#the-chat-manager)).
+- **Agents and chats now run in a program of their own,** the chat manager. CresoEdit starts it by itself. All windows and all running editors show the same chats, and what you do in one appears in the others. If it ever crashes, CresoEdit starts it again, shows your saved chats, and marks the answer that was interrupted ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#the-chat-manager)).
 - **Every chat is saved in a file of its own.** A damaged file no longer affects other chats, and a message only counts as sent once it is saved. Chats of earlier versions are taken over when you open their project. The old folder stays as it is, so 4.6.0 keeps working with it. Messages that were still waiting there are paused until you press **Send them** ([details](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#where-chats-are-saved)).
 - **CresoEdit says what is wrong with saved chats and what to do:** a damaged file, a chat of a newer version, a full disk, or a message that may not have reached the agent.
 - Finished agent replies on the desktop now have a speaker button even when reading aloud is off. Click it to open **Settings → Speech → Voice**.

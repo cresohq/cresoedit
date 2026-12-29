@@ -260,6 +260,7 @@ delegation_on_for_this_chat_applies = "Delegation: On for this chat (applies fro
 
 [events]
 answer_interrupted = "This answer was interrupted: CresoEdit or its chat manager ended while the agent was working."
+started_without_editor = "This chat started without an editor that has its project open: the project's environment and the tools of extensions are missing."
 stopped_by_user = "Stopped by user."
 tasks = "Tasks"
 the_agent_asked_to_use_a = "The agent asked to use a tool without offering a way to decline, so the request was stopped."
@@ -330,6 +331,8 @@ set = "Set"
 could_not_find_linked_path = "Could not find linked path: {path}"
 
 [manager]
+change_now = "Stop and update now"
+change_now_tooltip = "Stops these agents. Their chats stay, and you can go on in them right after."
 crashes = "The chat manager, which runs your agents, ended several times in a row. The log says why."
 did_not_start = "The chat manager, which runs your agents, did not start ({status}). The log says why."
 failed = "The chat manager, which runs your agents, cannot be reached: {reason}"
@@ -340,6 +343,8 @@ not_answering = "The chat manager, which runs your agents, does not answer. End 
 not_running = "The chat manager is not running."
 not_understood = "The chat manager, which runs your agents, belongs to a different version. Close every CresoEdit window and start it again."
 try_again = "Try again"
+updating = { one = "CresoEdit was updated. Your chats change to the new version as soon as this agent is done: {titles}", other = "CresoEdit was updated. Your chats change to the new version as soon as these {count} agents are done: {titles}" }
+updating_asks = { one = "CresoEdit was updated. Your chats change to the new version after your answer in this chat: {titles}", other = "CresoEdit was updated. Your chats change to the new version after your answer in these {count} chats: {titles}" }
 update_needed = "CresoEdit {version} runs your chats already. Update this CresoEdit to use them here."
 waiting = { one = "An older CresoEdit still runs an agent. Your chats open here as soon as it is done: {titles}", other = "An older CresoEdit still runs {count} agents. Your chats open here as soon as they are done: {titles}" }
 
@@ -687,7 +692,8 @@ cli_is_not_installed = "{provider} CLI is not installed."
 is_disabled_in_settings_providers = "{provider} is disabled in Settings → Providers."
 the_automatic_prompt_is_empty = "The automatic prompt is empty."
 the_chat_of_the_earlier_run = "The chat of the earlier run is not active."
-the_earlier_chat_is_busy_with = "The earlier chat is busy with approvals."
+messages_wait_in_the_earlier_chat = "Messages wait in the earlier chat."
+the_earlier_chat_still_works = "The agent of the earlier chat still works."
 the_earlier_chat_runs = "The earlier chat runs {chat_provider}."
 the_prompt_could_not_be_sent = "The prompt could not be sent."
 

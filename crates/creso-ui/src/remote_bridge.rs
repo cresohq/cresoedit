@@ -1,659 +1,266 @@
-//! Process-wide GPUI service managing the optional CresoEdit Remote Companion server and
-//! synchronizing all open and pinned workspace runtimes with connected mobile clients.
+//! This editor's part of the Remote Companion, which the chat manager serves: the settings of it,
+//! and what the phones show of this editor and let it do.
+//!
+//! The looks, Creso Pilot, the routines, and the Git state go to the manager with everything else
+//! it knows about this editor (`chats::about_changed`). They are only looked at while phones are
+//! paired.
 
+mod commands;
 mod host_theme;
-mod lifecycle;
 
-use creso_ui_agents::chats;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use creso_chats_client::protocol::{EditorState, PhoneCommand, PhoneLook, PhonePairing};
 use creso_core::RemoteAccessConfig;
-use creso_kit::{App, BorrowAppContext, Global, Task};
+use creso_kit::{App, BorrowAppContext, Global, Task, WeakEntity};
 use creso_remote::{
-    ActivePairing, GitOverviewDto, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand,
-    RemoteServerConfig, RemoteServerStatus, RoutineError, WorkspaceSnapshot, build_pairing_url,
-    git_overview_from_summary, workspace_id_for_path,
+    GitOverviewDto, PairedDeviceInfo, PilotStatusDto, QrMatrix, RemoteBridge, RemoteServerStatus,
+    RoutineDto, build_pairing_url, git_overview_from_summary,
 };
-use creso_ui_agents::logic;
-use tracing::{info, warn};
+use creso_ui_agents::chats;
+use creso_ui_agents::phone::{self, Phones};
 
 use crate::app_state::{notify_open_windows, open_windows};
 use crate::keep_awake::KeepAwake;
-use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
+use crate::workspace::CresoWorkspace;
 
-/// Snapshot sync cadence while remote server is running and at least one client is connected.
-const ACTIVE_SYNC_INTERVAL: Duration = Duration::from_millis(200);
+pub(crate) use commands::for_phone;
 
-/// Slower snapshot sync cadence while server is running with zero connected clients.
-const IDLE_SYNC_INTERVAL: Duration = Duration::from_secs(5);
+/// Between two looks at what the phones show of this editor while one is connected.
+const PAUSE: Duration = Duration::from_millis(500);
+/// The same while phones are only paired.
+const PAUSE_ALONE: Duration = Duration::from_secs(5);
 
-/// Application-wide service coordinating the background `creso-remote` HTTP/WebSocket server.
+/// The settings of the Remote Companion, and what the phones show of this editor.
+#[derive(Default)]
 pub(crate) struct RemoteService {
-    bridge: RemoteBridge,
-    /// Whether a server instance for the current generation is running and syncing.
-    running: bool,
-    /// Monotonic counter bumped on every start/stop/shutdown so stale background transitions are
-    /// ignored.
-    generation: Arc<AtomicU64>,
-    active_config: RemoteAccessConfig,
-    /// What the Creso Pilot overview last sent per project was built from.
+    config: RemoteAccessConfig,
+    look: PhoneLook,
+    pilots: BTreeMap<PathBuf, Arc<PilotStatusDto>>,
+    /// What the Creso Pilot overview last shown per project was built from.
     pilot_sent: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
-    /// What the routines last sent per project were built from.
+    routines: BTreeMap<PathBuf, Arc<Vec<RoutineDto>>>,
+    /// What the routines last shown per project were built from.
     routines_sent: crate::routines::remote::RoutinesSent,
-    sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
-    lifecycle_tx: Option<async_channel::Sender<ServerLifecycleCmd>>,
-    lifecycle_event_task: Option<Task<()>>,
-    sync_task: Option<Task<()>>,
-    command_task: Option<Task<()>>,
-    retry_task: Option<Task<()>>,
+    git: BTreeMap<PathBuf, Arc<GitOverviewDto>>,
+    /// Looks at all that again and again. Present while phones are paired.
+    follow: Option<Task<()>>,
+    /// Counts down how long a pairing code is good for. Present while there is one.
+    countdown: Option<Task<()>>,
+    /// The chats as a Live call sees them. Made for the first one.
+    live: Option<RemoteBridge>,
+    live_tasks: Vec<Task<()>>,
+    /// Counts the calls that were asked for: each one gets time to start.
+    live_calls: u64,
 }
 
 impl Global for RemoteService {}
 
-fn spawn_remote_snapshot_writer(
-    bridge: RemoteBridge,
-    cx: &App,
-) -> async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>> {
-    let (tx, rx) = async_channel::unbounded::<BTreeMap<String, WorkspaceSnapshot>>();
-    cx.background_executor()
-        .spawn(async move {
-            while let Ok(mut latest) = rx.recv().await {
-                while let Ok(next) = rx.try_recv() {
-                    latest = next;
-                }
-                bridge.sync_workspaces(latest);
-            }
-        })
-        .detach();
-    tx
-}
-
 impl RemoteService {
-    /// Initializes the global [`RemoteService`] during app bootstrap and starts the server if
-    /// `config.enabled` is `true`.
     pub(crate) fn init(config: &RemoteAccessConfig, cx: &mut App) {
-        let bridge = RemoteBridge::with_default_store(config.allow_approvals);
-        let sync_writer = spawn_remote_snapshot_writer(bridge.clone(), cx);
-        cx.set_global(Self {
-            bridge,
-            running: false,
-            generation: Arc::new(AtomicU64::new(0)),
-            active_config: RemoteAccessConfig::default(),
-            pilot_sent: HashMap::new(),
-            routines_sent: HashMap::new(),
-            sync_writer,
-            lifecycle_tx: None,
-            lifecycle_event_task: None,
-            sync_task: None,
-            command_task: None,
-            retry_task: None,
-        });
+        cx.set_global(Self::default());
+        cx.observe_global::<Phones>(Self::status_changed).detach();
         Self::apply_config(config, cx);
     }
 
-    /// Mirrors the Planned messages setting (Settings → Agents) to the companion server.
-    pub(crate) fn set_planned_messages_enabled(enabled: bool, cx: &App) {
-        if let Some(svc) = cx.try_global::<Self>() {
-            svc.bridge.set_planned_messages_enabled(enabled);
-        }
-    }
-
-    /// Mirrors the Read replies aloud setting (Settings → Speech) to the companion server.
-    pub(crate) fn set_read_aloud_enabled(enabled: bool, cx: &App) {
-        if let Some(svc) = cx.try_global::<Self>() {
-            svc.bridge.set_read_aloud_enabled(enabled);
-        }
-    }
-
-    /// Forces a clean stop and restart using the current active configuration.
-    pub(crate) fn restart(cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        let cfg = cx.global::<Self>().active_config.clone();
-        Self::start_or_stop_server(&cfg, true, cx);
-    }
-
-    /// Reconciles the running server and pinned remote projects with `config`.
-    ///
-    /// Changing `pinned_projects` tells the chat logic and broadcasts workspace snapshots
-    /// without restarting the HTTP/WebSocket server or dropping connected mobile clients.
+    /// Applies the settings. The manager hears them with the other ones.
     pub(crate) fn apply_config(config: &RemoteAccessConfig, cx: &mut App) {
         if !cx.has_global::<Self>() {
             return;
         }
-        let mut normalized = config.clone();
-        normalized.sanitize();
+        let mut config = config.clone();
+        config.sanitize();
+        let before = &cx.global::<Self>().config;
+        if *before == config {
+            return;
+        }
+        let turned_on = config.enabled && !before.enabled;
+        let service = cx.global_mut::<Self>();
+        if let Some(live) = &service.live {
+            live.set_allow_approvals(config.allow_approvals);
+        }
+        service.config = config;
+        if turned_on {
+            Self::sync_themes(cx);
+        }
+        notify_open_windows(cx);
+    }
 
-        let (needs_restart, pins_changed, prev_enabled) = cx.update_global::<Self, _>(|svc, _| {
-            svc.bridge.set_allow_approvals(normalized.allow_approvals);
-            let server_changed = svc.active_config.enabled != normalized.enabled
-                || svc.active_config.bind_mode != normalized.bind_mode
-                || svc.active_config.port != normalized.port
-                || svc.active_config.public_url != normalized.public_url;
-            let pins_changed = svc.active_config.pinned_projects != normalized.pinned_projects;
-            let prev_enabled = svc.active_config.enabled;
-            svc.active_config = normalized.clone();
-            (server_changed, pins_changed, prev_enabled)
-        });
+    /// Adds what the manager has to know for the phones.
+    pub(crate) fn fill(state: &mut EditorState, cx: &App) {
+        let Some(service) = cx.try_global::<Self>() else {
+            return;
+        };
+        state.settings.remote = service.config.clone();
+        state.look = service.look.clone();
+        state.pilots.clone_from(&service.pilots);
+        state.routines.clone_from(&service.routines);
+        state.git.clone_from(&service.git);
+    }
 
-        if needs_restart {
-            Self::start_or_stop_server(&normalized, prev_enabled, cx);
-        } else if pins_changed {
-            sync_all_workspaces(cx);
-            notify_open_windows(cx);
+    /// The server, the connected phones, the paired devices, or the pairing changed.
+    fn status_changed(cx: &mut App) {
+        let status = Phones::status(cx);
+        let serving = status.is_serving();
+        let paired = !status.devices.is_empty();
+        let pairing = status.pairing.is_some();
+        KeepAwake::set_companion_paired(paired, cx);
+        KeepAwake::set_companion_serving(serving, cx);
+        let follows = serving && paired;
+        // A phone that connects does not wait for the next look.
+        let follow = follows.then(|| Self::follow(cx));
+        let countdown = pairing.then(|| Self::count_down(cx));
+        let service = cx.global_mut::<Self>();
+        service.follow = follow;
+        service.countdown = countdown;
+        if !follows && service.forget_views() {
+            chats::about_changed(cx);
         }
     }
 
-    fn start_or_stop_server(normalized: &RemoteAccessConfig, prev_enabled: bool, cx: &mut App) {
-        if !normalized.enabled {
-            let _ = Self::stop_server(None, cx);
-            if prev_enabled {
-                info!("Remote companion disabled by user settings");
+    fn forget_views(&mut self) -> bool {
+        self.pilot_sent.clear();
+        self.routines_sent.clear();
+        let had = !(self.pilots.is_empty() && self.routines.is_empty() && self.git.is_empty());
+        self.pilots.clear();
+        self.routines.clear();
+        self.git.clear();
+        had
+    }
+
+    fn follow(cx: &App) -> Task<()> {
+        cx.spawn(async move |cx| {
+            loop {
+                let pause = cx.update(|cx| {
+                    Self::look(cx);
+                    if Phones::status(cx).has_phones() {
+                        PAUSE
+                    } else {
+                        PAUSE_ALONE
+                    }
+                });
+                cx.background_executor().timer(pause).await;
             }
-            notify_open_windows(cx);
+        })
+    }
+
+    /// Tells the manager what changed about Creso Pilot, the routines, and Git.
+    fn look(cx: &mut App) {
+        if Phones::status(cx).has_phones() {
+            crate::pilot::remote::ensure_projects(cx);
+        }
+        let git = shown_git(cx);
+        let service = cx.global::<Self>();
+        let pilots = crate::pilot::remote::needs_sync(&service.pilot_sent, cx);
+        let routines = crate::routines::remote::needs_sync(&service.routines_sent, cx);
+        let git_changed = git.len() != service.git.len()
+            || git
+                .iter()
+                .any(|(path, git)| service.git.get(path).is_none_or(|known| **known != *git));
+        if !(pilots || routines || git_changed) {
             return;
         }
-
-        // Paired clients list the installed providers.
-        chats::detect_clis(false, cx);
-        let generation = Self::begin_transition(cx);
-        let server_cfg = RemoteServerConfig {
-            bind_addr: normalized.bind_mode.bind_addr().to_owned(),
-            port: normalized.port,
-            public_url: normalized.normalized_public_url(),
-        };
-        let tx = Self::ensure_lifecycle_worker(cx);
-        if tx
-            .try_send(ServerLifecycleCmd::Start {
-                generation,
-                config: server_cfg,
-                attempt: 0,
-            })
-            .is_err()
-        {
-            warn!("Remote lifecycle worker stopped");
-        }
-        notify_open_windows(cx);
-    }
-
-    fn ensure_lifecycle_worker(cx: &mut App) -> async_channel::Sender<ServerLifecycleCmd> {
-        if let Some(tx) = cx.global::<Self>().lifecycle_tx.clone() {
-            return tx;
-        }
-        let (bridge, generation) = {
-            let svc = cx.global::<Self>();
-            (svc.bridge.clone(), svc.generation.clone())
-        };
-        let (cmd_tx, event_rx) = spawn_lifecycle_worker(bridge, generation, cx);
-        let event_task = spawn_lifecycle_event_loop(event_rx, cx);
-        cx.update_global::<Self, _>(|svc, _| {
-            svc.lifecycle_tx = Some(cmd_tx.clone());
-            svc.lifecycle_event_task = Some(event_task);
+        cx.update_global::<Self, _>(|service, cx| {
+            if pilots {
+                let shown = &mut service.pilots;
+                crate::pilot::remote::sync_pilots(shown, &mut service.pilot_sent, cx);
+            }
+            if routines {
+                let shown = &mut service.routines;
+                crate::routines::remote::sync(shown, &mut service.routines_sent, cx);
+            }
+            if git_changed {
+                let git = git.into_iter();
+                service.git = git.map(|(path, git)| (path, Arc::new(git))).collect();
+            }
         });
-        cmd_tx
+        chats::about_changed(cx);
     }
 
-    fn handle_server_started(generation: u64, cx: &mut App) {
-        let (is_current, bridge) = {
-            let svc = cx.global::<Self>();
-            (
-                svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled,
-                svc.bridge.clone(),
-            )
-        };
-        if !is_current {
-            return;
-        }
-        let sync_task = spawn_sync_loop(cx);
-        let command_task = spawn_command_loop(&bridge, cx);
-        cx.update_global::<Self, _>(|svc, _| {
-            svc.running = true;
-            svc.pilot_sent.clear();
-            svc.sync_task = Some(sync_task);
-            svc.command_task = Some(command_task);
-            svc.retry_task = None;
-        });
-        KeepAwake::set_companion_paired(bridge.has_paired_devices(), cx);
-        KeepAwake::set_companion_serving(true, cx);
-        sync_all_workspaces(cx);
-        Self::sync_themes(cx);
-        notify_open_windows(cx);
+    fn count_down(cx: &App) -> Task<()> {
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                cx.update(notify_open_windows);
+            }
+        })
     }
 
-    /// Notifies the windows of a standby or failed start and schedules the retry it asks for.
-    fn handle_server_waiting(
-        generation: u64,
-        config: RemoteServerConfig,
-        attempt: usize,
-        retry_after: Option<Duration>,
-        cx: &mut App,
-    ) {
-        if !Self::is_current(generation, cx) {
-            return;
-        }
-        let retry =
-            retry_after.map(|delay| spawn_bind_retry(generation, config, attempt, delay, cx));
-        cx.update_global::<Self, _>(|svc, _| {
-            svc.retry_task = retry;
-        });
-        notify_open_windows(cx);
+    /// Reads the paired devices also while the server never ran, for Settings → Remote.
+    pub(crate) fn show(cx: &mut App) {
+        phone::command(PhoneCommand::Look, cx, |_, _| {});
     }
 
-    /// The process serving the port released it: try to take it over right away.
-    fn handle_server_released(
-        generation: u64,
-        config: RemoteServerConfig,
-        attempt: usize,
-        cx: &App,
-    ) {
-        if Self::is_current(generation, cx) {
-            send_start(generation, config, attempt, cx);
-        }
-    }
-
-    fn is_current(generation: u64, cx: &App) -> bool {
-        let svc = cx.global::<Self>();
-        svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled
-    }
-
-    /// Signals the background server to shut down asynchronously during app quit.
-    ///
-    /// Returns a channel that closes once the server thread has exited, or `None` if no server
-    /// was ever started.
-    pub(crate) fn shutdown(cx: &mut App) -> Option<async_channel::Receiver<()>> {
-        if !cx.has_global::<Self>() {
-            return None;
-        }
-        cx.update_global::<Self, _>(|svc, _| {
-            svc.active_config.enabled = false;
-        });
-        let (done_tx, done_rx) = async_channel::bounded::<()>(1);
-        let sent = Self::stop_server(Some(done_tx), cx);
-        // Drop the foreground event loop now; GPUI forbids spawning UI tasks after `on_app_quit`.
-        let event_task = cx.update_global::<Self, _>(|svc, _| svc.lifecycle_event_task.take());
-        drop(event_task);
-        sent.then_some(done_rx)
+    /// Starts the server again.
+    pub(crate) fn restart(cx: &mut App) {
+        phone::command(PhoneCommand::Restart, cx, |_, _| {});
     }
 
     /// Current runtime status of the remote server.
     pub(crate) fn status(cx: &App) -> RemoteServerStatus {
-        if !cx.has_global::<Self>() {
-            return RemoteServerStatus::Stopped;
-        }
-        cx.global::<Self>().bridge.server_status()
+        Phones::status(cx).server.clone()
     }
 
     /// Lists paired devices for display in Settings.
-    pub(crate) fn list_devices(cx: &App) -> Vec<PairedDeviceInfo> {
-        if !cx.has_global::<Self>() {
-            return Vec::new();
-        }
-        cx.global::<Self>().bridge.list_devices()
+    pub(crate) fn list_devices(cx: &App) -> &[PairedDeviceInfo] {
+        &Phones::status(cx).devices
     }
 
-    /// Starts a new one-time pairing challenge and returns it alongside its QR code payload.
-    pub(crate) fn start_pairing(cx: &mut App) -> Result<(ActivePairing, String, QrMatrix), String> {
-        if !cx.has_global::<Self>() {
-            return Err(String::from(tr!(
-                "remote.remote_bridge.remote_service_unavailable"
-            )));
-        }
-        let (bridge, access_url) = {
-            let svc = cx.global::<Self>();
-            let RemoteServerStatus::Running { access_url, .. } = svc.bridge.server_status() else {
-                return Err(String::from(tr!(
-                    "remote.remote_bridge.enable_remote_companion_before_pairing"
-                )));
-            };
-            (svc.bridge.clone(), access_url)
-        };
-        let pairing = bridge.start_pairing().map_err(|err| err.to_string())?;
-        let pairing_url = build_pairing_url(&access_url, &pairing.code);
-        let qr = QrMatrix::encode(&pairing_url).map_err(|err| err.to_string())?;
-        sync_all_workspaces(cx);
-        notify_open_windows(cx);
-        Ok((pairing, pairing_url, qr))
+    /// Asks for a new one-time code. `workspace` shows why there is none.
+    pub(crate) fn start_pairing(workspace: WeakEntity<CresoWorkspace>, cx: &mut App) {
+        phone::command(PhoneCommand::StartPairing, cx, move |answer, cx| {
+            if let Err(error) = answer {
+                // The window may be closed meanwhile.
+                let _ = workspace.update(cx, |ws, cx| {
+                    ws.set_error(error.text());
+                    cx.notify();
+                });
+            }
+        });
     }
 
-    /// Returns the currently active pairing challenge + QR code if unexpired.
-    pub(crate) fn active_pairing_display(cx: &App) -> Option<(ActivePairing, String, QrMatrix)> {
-        if !cx.has_global::<Self>() {
-            return None;
-        }
-        let svc = cx.global::<Self>();
-        let RemoteServerStatus::Running { access_url, .. } = svc.bridge.server_status() else {
+    /// The code phones can pair with right now, with its address and QR code.
+    pub(crate) fn active_pairing_display(cx: &App) -> Option<(PhonePairing, String, QrMatrix)> {
+        let status = Phones::status(cx);
+        let RemoteServerStatus::Running { access_url, .. } = &status.server else {
             return None;
         };
-        let pairing = svc.bridge.active_pairing()?;
-        let pairing_url = build_pairing_url(&access_url, &pairing.code);
+        let pairing = status.pairing.as_ref()?;
+        if pairing.remaining_secs() == 0 {
+            return None;
+        }
+        let pairing_url = build_pairing_url(access_url, &pairing.code);
         let qr = QrMatrix::encode(&pairing_url).ok()?;
-        Some((pairing, pairing_url, qr))
+        Some((pairing.clone(), pairing_url, qr))
     }
 
     /// Cancels any active pairing challenge.
     pub(crate) fn cancel_pairing(cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        cx.global::<Self>().bridge.cancel_pairing();
-        notify_open_windows(cx);
+        phone::command(PhoneCommand::CancelPairing, cx, |_, _| {});
     }
 
     /// Revokes one paired device by ID.
-    pub(crate) fn revoke_device(device_id: &str, cx: &mut App) {
-        // The serving process keeps its own device list; revoking here would not reach it.
-        if !cx.has_global::<Self>() || Self::status(cx) == RemoteServerStatus::Standby {
-            return;
-        }
-        cx.global::<Self>().bridge.revoke_device(device_id);
-        let paired = cx.global::<Self>().bridge.has_paired_devices();
-        KeepAwake::set_companion_paired(paired, cx);
-        notify_open_windows(cx);
+    pub(crate) fn revoke_device(device_id: String, cx: &mut App) {
+        phone::command(PhoneCommand::Revoke { device_id }, cx, |_, _| {});
     }
 
     /// Revokes all paired devices.
     pub(crate) fn revoke_all_devices(cx: &mut App) {
-        // The serving process keeps its own device list; revoking here would not reach it.
-        if !cx.has_global::<Self>() || Self::status(cx) == RemoteServerStatus::Standby {
-            return;
-        }
-        cx.global::<Self>().bridge.revoke_all_devices();
-        let paired = cx.global::<Self>().bridge.has_paired_devices();
-        KeepAwake::set_companion_paired(paired, cx);
-        notify_open_windows(cx);
-    }
-
-    fn begin_transition(cx: &mut App) -> u64 {
-        let (generation, sync_task, command_task, retry_task) =
-            cx.update_global::<Self, _>(|svc, _| {
-                let generation = svc.generation.fetch_add(1, Ordering::AcqRel) + 1;
-                svc.running = false;
-                svc.bridge.cancel_pairing();
-                svc.bridge.clear_workspaces();
-                svc.bridge.set_server_status(RemoteServerStatus::Stopped);
-                svc.pilot_sent.clear();
-                (
-                    generation,
-                    svc.sync_task.take(),
-                    svc.command_task.take(),
-                    svc.retry_task.take(),
-                )
-            });
-        chats::forget_remote_state(cx);
-        KeepAwake::set_companion_serving(false, cx);
-        creso_ui_chat::live_voice::end_call(cx);
-        drop(retry_task);
-        drop(sync_task);
-        drop(command_task);
-        generation
-    }
-
-    fn stop_server(done_tx: Option<async_channel::Sender<()>>, cx: &mut App) -> bool {
-        let _ = Self::begin_transition(cx);
-        let Some(tx) = cx.global::<Self>().lifecycle_tx.clone() else {
-            return false;
-        };
-        tx.try_send(ServerLifecycleCmd::Stop { done_tx }).is_ok()
+        phone::command(PhoneCommand::RevokeAll, cx, |_, _| {});
     }
 }
 
-fn spawn_lifecycle_event_loop(
-    event_rx: async_channel::Receiver<ServerLifecycleEvent>,
-    cx: &App,
-) -> Task<()> {
-    cx.spawn(async move |cx| {
-        while let Ok(event) = event_rx.recv().await {
-            cx.update(|cx| {
-                if !cx.has_global::<RemoteService>() {
-                    return;
-                }
-                match event {
-                    ServerLifecycleEvent::Started { generation } => {
-                        RemoteService::handle_server_started(generation, cx);
-                    }
-                    ServerLifecycleEvent::Released {
-                        generation,
-                        config,
-                        attempt,
-                    } => {
-                        RemoteService::handle_server_released(generation, config, attempt, cx);
-                    }
-                    ServerLifecycleEvent::Standby {
-                        generation,
-                        config,
-                        attempt,
-                        retry_after,
-                    }
-                    | ServerLifecycleEvent::Failed {
-                        generation,
-                        config,
-                        attempt,
-                        retry_after,
-                    } => {
-                        RemoteService::handle_server_waiting(
-                            generation,
-                            config,
-                            attempt + 1,
-                            retry_after,
-                            cx,
-                        );
-                    }
-                }
-            });
-        }
-    })
-}
-
-/// Starts the server again after `delay` while `generation` is current and not running.
-fn spawn_bind_retry(
-    generation: u64,
-    server_cfg: RemoteServerConfig,
-    next_attempt: usize,
-    delay: Duration,
-    cx: &App,
-) -> Task<()> {
-    cx.spawn(async move |cx| {
-        cx.background_executor().timer(delay).await;
-        cx.update(|cx| {
-            if cx.has_global::<RemoteService>() {
-                send_start(generation, server_cfg, next_attempt, cx);
-            }
-        });
-    })
-}
-
-/// Asks the lifecycle worker to start the server if `generation` is current and not running.
-fn send_start(generation: u64, config: RemoteServerConfig, attempt: usize, cx: &App) {
-    let tx = {
-        let svc = cx.global::<RemoteService>();
-        let still_current = svc.generation.load(Ordering::Acquire) == generation
-            && svc.active_config.enabled
-            && !svc.running;
-        if !still_current {
-            return;
-        }
-        svc.lifecycle_tx.clone()
-    };
-    if let Some(tx) = tx {
-        let _ = tx.try_send(ServerLifecycleCmd::Start {
-            generation,
-            config,
-            attempt,
-        });
-    }
-}
-
-fn spawn_sync_loop(cx: &App) -> Task<()> {
-    cx.spawn(async move |cx| {
-        loop {
-            let delay = cx.update(|cx| {
-                if !cx.has_global::<RemoteService>() {
-                    return None;
-                }
-                let (clients, has_pairing, has_devices) = {
-                    let svc = cx.global::<RemoteService>();
-                    if !svc.running {
-                        return None;
-                    }
-                    (
-                        svc.bridge.connected_clients(),
-                        svc.bridge.active_pairing().is_some(),
-                        svc.bridge.has_paired_devices(),
-                    )
-                };
-                KeepAwake::set_companion_paired(has_devices, cx);
-                if clients == 0 && !has_pairing && !has_devices {
-                    cx.update_global::<RemoteService, _>(|svc, _| {
-                        svc.bridge.clear_workspaces();
-                        svc.pilot_sent.clear();
-                    });
-                    chats::forget_remote_state(cx);
-                    return Some(IDLE_SYNC_INTERVAL);
-                }
-                sync_all_workspaces(cx);
-                if has_pairing {
-                    notify_open_windows(cx);
-                }
-                if clients > 0 || has_pairing {
-                    Some(ACTIVE_SYNC_INTERVAL)
-                } else {
-                    Some(IDLE_SYNC_INTERVAL)
-                }
-            });
-
-            let Some(delay) = delay else {
-                break;
-            };
-            cx.background_executor().timer(delay).await;
-        }
-    })
-}
-
-fn spawn_command_loop(bridge: &RemoteBridge, cx: &App) -> Task<()> {
-    let rx = bridge.command_receiver();
-    cx.spawn(async move |cx| {
-        while let Ok(cmd) = rx.recv().await {
-            cx.update(|cx| {
-                dispatch_remote_command(cmd, cx);
-                sync_all_workspaces(cx);
-            });
-        }
-    })
-}
-
-fn collect_open_window_git(cx: &mut App) -> BTreeMap<PathBuf, GitOverviewDto> {
+/// The Git state of the projects that windows show.
+fn shown_git(cx: &App) -> BTreeMap<PathBuf, GitOverviewDto> {
     let windows = open_windows(cx).into_iter();
     let git = windows.filter_map(|window| {
-        window.update(cx, |ws, _, cx| {
-            let summary = git_overview_from_summary(ws.git.summary.as_ref()?);
-            Some((ws.chat().bound_agent_cwd(cx), summary))
-        })?
+        let window = window.workspace.upgrade()?;
+        let workspace = window.read(cx);
+        let summary = git_overview_from_summary(workspace.git.summary.as_ref()?);
+        Some((workspace.chat().bound_agent_cwd(cx), summary))
     });
     git.collect()
-}
-
-pub(crate) fn sync_all_workspaces(cx: &mut App) {
-    if !cx.has_global::<RemoteService>() || !logic::is_running(cx) {
-        return;
-    }
-
-    let (has_clients, has_pairing, has_devices) = {
-        let svc = cx.global::<RemoteService>();
-        (
-            svc.bridge.connected_clients() > 0,
-            svc.bridge.active_pairing().is_some(),
-            svc.bridge.has_paired_devices(),
-        )
-    };
-
-    if !has_clients && !has_pairing && !has_devices {
-        cx.update_global::<RemoteService, _>(|svc, _| {
-            svc.bridge.clear_workspaces();
-            svc.pilot_sent.clear();
-            svc.routines_sent.clear();
-        });
-        chats::forget_remote_state(cx);
-        return;
-    }
-
-    if has_clients {
-        crate::pilot::remote::ensure_projects(cx);
-    }
-    if crate::pilot::remote::needs_sync(&cx.global::<RemoteService>().pilot_sent, cx) {
-        cx.update_global::<RemoteService, _>(|svc, cx| {
-            let bridge = svc.bridge.clone();
-            crate::pilot::remote::sync_pilots(&bridge, &mut svc.pilot_sent, cx);
-        });
-    }
-    if crate::routines::remote::needs_sync(&cx.global::<RemoteService>().routines_sent, cx) {
-        cx.update_global::<RemoteService, _>(|svc, cx| {
-            let bridge = svc.bridge.clone();
-            crate::routines::remote::sync(&bridge, &mut svc.routines_sent, cx);
-        });
-    }
-
-    let git = collect_open_window_git(cx);
-    chats::remote_state(git, has_clients, cx, |snapshots, cx| {
-        if cx.has_global::<RemoteService>()
-            && cx
-                .global::<RemoteService>()
-                .sync_writer
-                .try_send(snapshots)
-                .is_err()
-        {
-            warn!("Remote snapshot sync worker stopped");
-        }
-    });
-}
-
-/// The path of the project the phones know as `workspace_id`.
-fn project_by_id(workspace_id: &str, cx: &App) -> Option<PathBuf> {
-    let mut projects = chats::copy(cx)?.projects();
-    let (path, _) = projects.find(|(path, _)| workspace_id_for_path(path) == workspace_id)?;
-    Some(path.to_path_buf())
-}
-
-fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
-    match cmd {
-        RemoteCommand::OpenLiveCall(caller) => {
-            let bridge = cx.global::<RemoteService>().bridge.clone();
-            crate::live_call::open(caller, bridge, cx);
-        }
-        RemoteCommand::ReadAloud(caller) => creso_ui_chat::read_aloud::on_phone(caller, cx),
-        RemoteCommand::LiveProject { change, reply } => {
-            crate::live_call::change_project(change, reply, cx);
-        }
-        RemoteCommand::PilotControl {
-            workspace_id,
-            action,
-        } => {
-            if let Some(project) = project_by_id(&workspace_id, cx) {
-                crate::pilot::remote::handle_control(&project, action, cx);
-            }
-        }
-        RemoteCommand::Routine {
-            workspace_id,
-            action,
-            reply,
-        } => match project_by_id(&workspace_id, cx) {
-            Some(project) => {
-                creso_ui_pilot::routines::remote_edit::handle(&project, action, reply, cx);
-            }
-            None => reply.respond(Err(RoutineError::Off)),
-        },
-        RemoteCommand::RefreshGit { workspace_id } => {
-            // Without a window the chat logic reads the state itself.
-            let shown = project_by_id(&workspace_id, cx)
-                .is_some_and(|project| crate::chats::windows::refresh_git(&project, cx));
-            if !shown {
-                chats::remote(RemoteCommand::RefreshGit { workspace_id }, cx);
-            }
-        }
-        cmd => chats::remote(cmd, cx),
-    }
 }

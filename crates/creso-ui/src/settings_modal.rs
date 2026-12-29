@@ -4,6 +4,7 @@ mod agent_picker;
 mod agent_priority;
 mod agent_setup;
 mod agents;
+mod agents_alone;
 mod ai_workspace;
 mod appearance;
 mod application;
@@ -167,6 +168,7 @@ pub(crate) fn page_opened(
             chats::detect_clis(false, cx);
         }
         SettingsCategory::Remote => {
+            crate::remote_bridge::RemoteService::show(cx);
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
         }
@@ -235,6 +237,7 @@ fn prepare_search(
         crate::cli_command::look(false, cx);
     }
     if remote_firewall_section_visible(&query) {
+        crate::remote_bridge::RemoteService::show(cx);
         refresh_remote_firewall(ws, false, cx);
     }
     if saved_projects_section_visible(&query) {

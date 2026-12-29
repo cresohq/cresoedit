@@ -16,7 +16,7 @@ use creso_kit::{App, Context};
 use creso_pilot::routine::run::{
     branch_name, chat_title, exhausted_outcome, provider_order, takeover_prompt,
 };
-use creso_pilot::routine::{RoutineFolder, RunRecord, RunResult};
+use creso_pilot::routine::{Routine, RoutineFolder, RunRecord, RunResult};
 use creso_pilot::{
     FailureKind, PilotProvider, PilotSettings, classify_failure, config_with_thinking,
     resolve_thinking,
@@ -61,13 +61,30 @@ struct Prepared {
 }
 
 impl RoutineProject {
+    /// Whether the agent of an interrupted run still works: it went on while the editor was
+    /// closed. A new run would work next to it, in the same folder.
+    pub(super) fn agent_went_on(&self, id: &str, cx: &App) -> bool {
+        self.routine(id)
+            .and_then(Routine::interrupted_chat)
+            .zip(automation::host(cx))
+            .is_some_and(|(chat_id, host)| host.is_working_chat(&self.project, chat_id, cx))
+    }
+
     /// Starts a run of routine `id` now (`scheduled` = by the schedule, else "Run now").
     pub(crate) fn start_run(&mut self, id: &str, scheduled: bool, cx: &mut Context<'_, Self>) {
         let now = unix_secs_signed();
+        let works_on = self.agent_went_on(id, cx);
         let Some(routine) = self.routine_mut(id) else {
             return;
         };
         if routine.is_running() {
+            return;
+        }
+        if works_on {
+            let detail = String::from(tr!("routines.runner.last_agent_still_works"));
+            routine.push_run(RunRecord::skipped(now, scheduled, detail));
+            self.save(cx);
+            self.changed(cx);
             return;
         }
         routine.push_run(RunRecord::started(now, scheduled));

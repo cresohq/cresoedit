@@ -10,8 +10,12 @@ pub(crate) fn twelve_hour(cx: &App) -> bool {
 }
 
 pub(crate) mod remote {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
     use creso_kit::App;
-    use creso_remote::RemoteBridge;
+    use creso_remote::RoutineDto;
     use creso_ui_pilot::routines::remote;
 
     pub(crate) use remote::RoutinesSent;
@@ -20,7 +24,11 @@ pub(crate) mod remote {
         remote::needs_sync(sent, super::twelve_hour, cx)
     }
 
-    pub(crate) fn sync(bridge: &RemoteBridge, sent: &mut RoutinesSent, cx: &App) {
-        remote::sync(bridge, sent, super::twelve_hour, cx);
+    pub(crate) fn sync(
+        shown: &mut BTreeMap<PathBuf, Arc<Vec<RoutineDto>>>,
+        sent: &mut RoutinesSent,
+        cx: &App,
+    ) {
+        remote::sync(shown, sent, super::twelve_hour, cx);
     }
 }

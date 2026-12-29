@@ -1,7 +1,7 @@
 //! Per-project local history: records every observed file version and which agent turns claimed
 //! which files, so single turns can be undone and earlier versions restored.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -15,8 +15,10 @@ use crate::blobs::BlobStore;
 use crate::compact;
 use crate::error::HistoryError;
 use crate::fsutil::{DiskText, is_untracked_key, read_text, relative_key};
+use crate::in_use::InUse;
 use crate::log::{self, Record};
 use crate::model::{ClaimSpan, TurnInfo, TurnRef, Version, VersionSource, to_ms};
+use crate::takeover::changed_since;
 
 const LOG_FILE: &str = "log.jsonl";
 /// Dirty files beyond this count are not read while seeding (they stay "unknown").
@@ -43,6 +45,22 @@ impl Default for HistoryLimits {
     }
 }
 
+impl From<&creso_core::LocalHistorySettings> for HistoryLimits {
+    fn from(settings: &creso_core::LocalHistorySettings) -> Self {
+        Self {
+            max_age: settings.max_age(),
+            max_total_bytes: settings.max_total_bytes(),
+            ..Self::default()
+        }
+    }
+}
+
+/// The folder that holds the history of every project.
+#[must_use]
+pub fn data_root() -> PathBuf {
+    creso_core::app_data_dir().join("history")
+}
+
 /// Stored content of a path: an object ID, or `None` when the file does not exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Snapshot(pub(crate) Option<String>);
@@ -59,6 +77,14 @@ pub(crate) struct Known {
 pub(crate) struct State {
     loaded: bool,
     seeded: bool,
+    /// Until when changes may have been missed in this session.
+    pub(crate) recording_since: Option<SystemTime>,
+    /// Files that were checked for changes nobody recorded.
+    pub(crate) checked: HashSet<(TurnRef, String)>,
+    /// Claims from before the session knew the files, to check once it does.
+    pub(crate) early: Vec<(TurnRef, SystemTime, Vec<PathBuf>)>,
+    /// Keeps every other program from recording.
+    pub(crate) in_use: Option<InUse>,
     pub(crate) canonical_root: PathBuf,
     next_id: u64,
     pub(crate) files: HashMap<String, Vec<Version>>,
@@ -75,7 +101,7 @@ pub(crate) struct State {
 #[derive(Debug)]
 pub struct HistoryStore {
     pub(crate) root: PathBuf,
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     limits: Mutex<HistoryLimits>,
     pub(crate) blobs: BlobStore,
     state: Mutex<State>,
@@ -135,6 +161,7 @@ impl HistoryStore {
 
     fn load(&self, state: &mut State) -> Result<(), HistoryError> {
         creso_core::private_file::create_private_dir(&self.dir)?;
+        state.in_use = Some(InUse::wait(&self.dir)?);
         let _ = fs::write(
             self.dir.join("root.txt"),
             self.root.to_string_lossy().as_bytes(),
@@ -213,6 +240,13 @@ impl HistoryStore {
         }
         state.baseline = baseline;
         state.seeded = true;
+        state.recording_since = Some(SystemTime::now());
+        state.checked.clear();
+        let early = std::mem::take(&mut state.early);
+        drop(state);
+        for (turn, started, paths) in early {
+            self.check_missed(&turn, started, &paths)?;
+        }
         Ok(())
     }
 
@@ -338,6 +372,10 @@ impl HistoryStore {
         };
         let mut captured = Vec::new();
         for key in capture {
+            // Changed by the turn already: this is not the content before it.
+            if changed_since(&self.root.join(&key), started) {
+                continue;
+            }
             let text = read_text(&self.root.join(&key), self.max_file_bytes());
             if let Some(blob) = self.store_content(&text)? {
                 captured.push((key, blob));
@@ -372,7 +410,8 @@ impl HistoryStore {
             append(&mut state, &record)?;
             apply_record(&mut state, record);
         }
-        Ok(())
+        drop(state);
+        self.check_missed(turn, started, paths)
     }
 
     /// Marks an agent turn as finished.
@@ -445,7 +484,7 @@ pub(crate) fn observe(
     Ok(written)
 }
 
-fn push_version(
+pub(crate) fn push_version(
     state: &mut State,
     key: &str,
     at_ms: u64,
@@ -470,7 +509,7 @@ fn push_version(
 
 /// Appends `record` to the log of a loaded store, reopening the log first when an earlier
 /// failure left it closed. Never drops a record silently.
-fn append(state: &mut State, record: &Record) -> Result<(), HistoryError> {
+pub(crate) fn append(state: &mut State, record: &Record) -> Result<(), HistoryError> {
     if !state.loaded {
         return Ok(());
     }
@@ -522,6 +561,7 @@ pub(crate) fn apply_record(state: &mut State, record: Record) {
                     started_ms: start,
                     ended_ms: None,
                     paths: BTreeMap::new(),
+                    missed: BTreeSet::new(),
                 });
             info.label = label;
             info.started_ms = info.started_ms.min(start);
@@ -531,6 +571,15 @@ pub(crate) fn apply_record(state: &mut State, record: Record) {
             });
             span.first_ms = span.first_ms.min(t);
             span.last_ms = span.last_ms.max(t);
+        }
+        Record::Missed { chat, prompt, p } => {
+            let turn = TurnRef {
+                chat_id: chat,
+                prompt_id: prompt,
+            };
+            if let Some(info) = state.turns.get_mut(&turn) {
+                info.missed.insert(p);
+            }
         }
         Record::End { chat, prompt, t } => {
             let turn = TurnRef {

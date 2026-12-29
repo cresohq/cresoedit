@@ -5,7 +5,6 @@
 //! only the parts that changed. Nothing of it is saved, and what may hold a key is not logged.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,11 +12,14 @@ use creso_agents::creso_mcp::ToolAccess;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::{AgentProfilesConfig, McpServer};
 use creso_core::agent_delegation::AgentDelegationSettings;
+use creso_core::keep_awake::KeepAwakeMode;
+use creso_core::{LocalHistorySettings, RemoteAccessConfig};
 use creso_history::ChatFileChange;
+use creso_remote::{EditorCall, GitOverviewDto, PhoneSays, PilotStatusDto, RoutineDto};
 use creso_ssh::SharedConnection;
 use serde::{Deserialize, Serialize};
 
-use super::{Batch, Env};
+use super::{Batch, Env, PhoneLook};
 use crate::turns::TurnActivity;
 
 /// The settings the logic follows.
@@ -34,10 +36,20 @@ pub struct ChatSettings {
     /// A chat that goes on with another agent brings the list of files it changed.
     pub handoff_files: bool,
     pub delegation: AgentDelegationSettings,
+    /// Whether and how much the local history keeps.
+    pub history: LocalHistorySettings,
     /// Agents get a slightly lower CPU priority.
     pub lower_priority: bool,
-    /// Projects that stay loaded for the Remote Companion.
-    pub pinned: Vec<PathBuf>,
+    /// The tools of CresoEdit agents may use, as far as their chat allows them.
+    pub tools: ToolAccess,
+    /// The Remote Companion, which the logic serves.
+    pub remote: RemoteAccessConfig,
+    /// Phones may have replies read aloud.
+    pub read_aloud: bool,
+    /// When the computer stays awake.
+    pub keep_awake: KeepAwakeMode,
+    /// The system shows when an agent waits for an answer and no program is open.
+    pub notify_questions: bool,
 }
 
 impl Default for ChatSettings {
@@ -48,20 +60,15 @@ impl Default for ChatSettings {
             continue_after_limit: true,
             handoff_files: true,
             delegation: AgentDelegationSettings::default(),
+            history: LocalHistorySettings::default(),
             lower_priority: false,
-            pinned: Vec::new(),
+            tools: ToolAccess::default(),
+            remote: RemoteAccessConfig::default(),
+            read_aloud: false,
+            keep_awake: KeepAwakeMode::default(),
+            notify_questions: true,
         }
     }
-}
-
-/// The MCP server of the editor, for agents that run on the same computer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EditorTools {
-    pub executable: PathBuf,
-    pub socket: PathBuf,
-    /// The groups that are on; what a chat gets of them depends on the chat.
-    pub access: ToolAccess,
-    pub delegate_timeout_secs: u64,
 }
 
 /// An MCP server of the user or of an extension.
@@ -83,6 +90,7 @@ pub struct OfferedServers {
 
 /// Everything an editor tells the logic about itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EditorState {
     pub profiles: Option<Arc<AgentProfilesConfig>>,
     pub settings: ChatSettings,
@@ -90,7 +98,6 @@ pub struct EditorState {
     pub environment: Env,
     /// What the active environments of projects add for agents, by project.
     pub environments: BTreeMap<PathBuf, Env>,
-    pub tools: Option<EditorTools>,
     /// The servers for every project that is not in `project_servers`.
     pub servers: OfferedServers,
     pub project_servers: BTreeMap<PathBuf, OfferedServers>,
@@ -98,6 +105,14 @@ pub struct EditorState {
     pub moving: Option<(PathBuf, PathBuf)>,
     /// Open connections to other computers.
     pub hosts: Vec<SharedConnection>,
+    pub look: PhoneLook,
+    /// What only the editor does, for the phones that show it, by project.
+    pub pilots: BTreeMap<PathBuf, Arc<PilotStatusDto>>,
+    pub routines: BTreeMap<PathBuf, Arc<Vec<RoutineDto>>>,
+    /// The Git state of the projects its windows show.
+    pub git: BTreeMap<PathBuf, Arc<GitOverviewDto>>,
+    /// It runs without a window, as on macOS after the last one was closed.
+    pub windowless: bool,
 }
 
 /// A part of the [`EditorState`] that changed.
@@ -110,11 +125,16 @@ pub enum EditorChange {
     Environment(Env),
     /// The environment of one project; `None` when it has none any more.
     ProjectEnvironment(PathBuf, Option<Env>),
-    Tools(Option<EditorTools>),
     Servers(OfferedServers),
     ProjectServers(PathBuf, Option<OfferedServers>),
     Moving(Option<(PathBuf, PathBuf)>),
     Hosts(Vec<SharedConnection>),
+    Look(PhoneLook),
+    /// `None`: not shown any more.
+    Pilot(PathBuf, Option<Arc<PilotStatusDto>>),
+    Routines(PathBuf, Option<Arc<Vec<RoutineDto>>>),
+    Git(PathBuf, Option<Arc<GitOverviewDto>>),
+    Windowless(bool),
 }
 
 impl EditorState {
@@ -133,9 +153,6 @@ impl EditorState {
         }
         let environments = differences(&self.environments, &newer.environments);
         changes.extend(environments.map(|(path, env)| EditorChange::ProjectEnvironment(path, env)));
-        if self.tools != newer.tools {
-            changes.push(EditorChange::Tools(newer.tools.clone()));
-        }
         if self.servers != newer.servers {
             changes.push(EditorChange::Servers(newer.servers.clone()));
         }
@@ -147,6 +164,18 @@ impl EditorState {
         if self.hosts != newer.hosts {
             changes.push(EditorChange::Hosts(newer.hosts.clone()));
         }
+        if self.look != newer.look {
+            changes.push(EditorChange::Look(newer.look.clone()));
+        }
+        let pilots = differences(&self.pilots, &newer.pilots);
+        changes.extend(pilots.map(|(path, pilot)| EditorChange::Pilot(path, pilot)));
+        let routines = differences(&self.routines, &newer.routines);
+        changes.extend(routines.map(|(path, list)| EditorChange::Routines(path, list)));
+        let git = differences(&self.git, &newer.git);
+        changes.extend(git.map(|(path, git)| EditorChange::Git(path, git)));
+        if self.windowless != newer.windowless {
+            changes.push(EditorChange::Windowless(newer.windowless));
+        }
         changes
     }
 
@@ -157,13 +186,17 @@ impl EditorState {
             EditorChange::Settings(settings) => self.settings = settings,
             EditorChange::Environment(environment) => self.environment = environment,
             EditorChange::ProjectEnvironment(path, env) => put(&mut self.environments, path, env),
-            EditorChange::Tools(tools) => self.tools = tools,
             EditorChange::Servers(servers) => self.servers = servers,
             EditorChange::ProjectServers(path, servers) => {
                 put(&mut self.project_servers, path, servers);
             }
             EditorChange::Moving(moving) => self.moving = moving,
             EditorChange::Hosts(hosts) => self.hosts = hosts,
+            EditorChange::Look(look) => self.look = look,
+            EditorChange::Pilot(path, pilot) => put(&mut self.pilots, path, pilot),
+            EditorChange::Routines(path, list) => put(&mut self.routines, path, list),
+            EditorChange::Git(path, git) => put(&mut self.git, path, git),
+            EditorChange::Windowless(windowless) => self.windowless = windowless,
         }
     }
 }
@@ -187,17 +220,6 @@ fn put<T>(map: &mut BTreeMap<PathBuf, T>, path: PathBuf, value: Option<T>) {
     };
 }
 
-/// The secret an agent shows the MCP server of the editor. Logs do not show it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct McpToken(pub String);
-
-impl fmt::Debug for McpToken {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("McpToken(hidden)")
-    }
-}
-
 /// What the logic says to a client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -218,20 +240,26 @@ pub enum ForEditor {
         based_on: u64,
         profiles: Arc<AgentProfilesConfig>,
     },
-    /// The agent of a chat may use the MCP server with this token.
-    AllowTools {
-        token: McpToken,
-        caller: CallerIdentity,
-    },
-    /// The agent of a chat is gone, and its access with it.
-    RevokeTools { project: PathBuf, chat_id: String },
     /// A turn changed files or ended, for the local history.
     TurnActivity {
         project: PathBuf,
         activity: TurnActivity,
     },
     /// Answer with [`super::ToLogic::Answer`].
-    Ask { number: u64, question: Question },
+    Ask {
+        number: u64,
+        question: Question,
+    },
+    /// Do this for a phone. What it says follows as [`Self::PhoneSays`], and the answers go back
+    /// as [`super::ToLogic::Phone`].
+    Phone {
+        number: u64,
+        call: EditorCall,
+    },
+    PhoneSays {
+        number: u64,
+        says: PhoneSays,
+    },
 }
 
 /// Something the logic asks an editor.
@@ -246,6 +274,12 @@ pub enum Question {
     },
     /// Which files did the turns of a chat change?
     ChangedFiles { project: PathBuf, chat_id: String },
+    /// An agent calls a tool that needs an editor.
+    Tool {
+        caller: CallerIdentity,
+        tool: String,
+        arguments: serde_json::Value,
+    },
 }
 
 /// What an editor answers.
@@ -255,4 +289,6 @@ pub enum EditorAnswer {
     /// Whether the folder is there again, or why not.
     Restored(Result<(), String>),
     ChangedFiles(Vec<ChatFileChange>),
+    /// What the agent reads, or why its call failed.
+    Tool(Result<String, String>),
 }

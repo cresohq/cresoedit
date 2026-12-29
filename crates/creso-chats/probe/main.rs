@@ -10,6 +10,7 @@ use std::io::{self, BufRead as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use creso_chats::manager::Parts;
 use creso_manager::{Greeting, Place, manager_requested};
 use serde_json::{Value, json};
 
@@ -34,7 +35,12 @@ fn manager() -> Result<(), Box<dyn Error>> {
     if let Ok(protocol) = std::env::var("PROBE_PROTOCOL") {
         greeting.protocol = protocol.parse()?;
     }
-    creso_chats::manager::run_as(Place::in_folder(&place), greeting, || ())?;
+    let parts = Parts {
+        release: || (),
+        icons: |_| None,
+        asks: |_| None,
+    };
+    creso_chats::manager::run_as(Place::in_folder(&place), greeting, parts)?;
     Ok(())
 }
 
@@ -68,10 +74,36 @@ fn say(session: &Value, text: &str) -> Result<(), Box<dyn Error>> {
     )
 }
 
-/// Answers every prompt at once. A prompt with `ask` waits for a permission first, and one with
-/// `wait` is never answered.
+#[expect(clippy::disallowed_methods, reason = "a program without an interface")]
+fn pause() {
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+}
+
+/// Changes a file of the project, and says so before and after.
+#[expect(clippy::disallowed_methods, reason = "a program without an interface")]
+fn edit(session: &Value, file: &str) -> Result<(), Box<dyn Error>> {
+    let path = std::env::current_dir()?.join(file);
+    let announce = |update: &str, status: &str| {
+        send(
+            json!({ "method": "session/update", "params": { "sessionId": session, "update": {
+            "sessionUpdate": update, "toolCallId": file, "title": "Edit", "kind": "edit",
+            "status": status, "locations": [{ "path": path }] }}}),
+        )
+    };
+    announce("tool_call", "in_progress")?;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    std::fs::write(&path, "agent\n")?;
+    announce("tool_call_update", "completed")
+}
+
+/// Answers every prompt at once, or after a moment when it has `slow` in it. One with `edit`
+/// changes two files first, with a moment in between. A prompt with `ask`
+/// waits for a permission first, and one with `wait` is never answered.
 fn agent() -> Result<(), Box<dyn Error>> {
     note(&format!("agent {}", std::process::id()))?;
+    if let Ok(key) = std::env::var("PROBE_KEY") {
+        note(&format!("key {key}"))?;
+    }
     let mut asked = HashMap::new();
     let mut number = 1000;
     for line in io::stdin().lock().lines() {
@@ -89,6 +121,14 @@ fn agent() -> Result<(), Box<dyn Error>> {
                     .collect();
                 let text = text.lines().last().unwrap_or_default().to_owned();
                 note(&format!("prompt {text}"))?;
+                if text.contains("edit") {
+                    edit(&session, "a.txt")?;
+                    pause();
+                    edit(&session, "b.txt")?;
+                }
+                if text.contains("slow") {
+                    pause();
+                }
                 if text.contains("ask") {
                     number += 1;
                     asked.insert(number, (id, session.clone()));

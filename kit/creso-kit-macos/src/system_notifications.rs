@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! System notifications through the `UNUserNotificationCenter` API.
 //!
 //! Everything here runs lazily: nothing touches the notification center (and
@@ -12,6 +13,7 @@
 use gpui_util::collections::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use block2::RcBlock;
 use futures::StreamExt as _;
@@ -280,6 +282,76 @@ impl NotificationCenter {
         self.center
             .removeDeliveredNotificationsWithIdentifiers(&identifiers);
     }
+}
+
+/// How long the user may take to allow notifications before the first one.
+const LONGEST_QUESTION: Duration = Duration::from_secs(120);
+/// How long the notification service may take.
+const SERVICE_WAIT: Duration = Duration::from_secs(5);
+
+/// Posts a notification from a program of the app bundle that has no running application. A click
+/// starts the application, whose callback for responses hears it. Blocks while the system asks
+/// whether the app may show notifications.
+pub fn post_system_notification(notification: &SystemNotification) -> Result<(), String> {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        return Err("not running from an app bundle".into());
+    }
+    autoreleasepool(|_| {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        let (allowed, answer) = std::sync::mpsc::channel();
+        let completion = RcBlock::new(move |granted: Bool, error: *mut NSError| {
+            // SAFETY: when non-null, `error` is a valid `NSError` for the duration of the
+            // callback.
+            let error = unsafe { error.as_ref() };
+            let error = error.map(|error| error.localizedDescription().to_string());
+            _ = allowed.send(match error {
+                Some(error) => Err(error),
+                None if granted.as_bool() => Ok(()),
+                None => Err("the user does not allow notifications".to_owned()),
+            });
+        });
+        center.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &completion,
+        );
+        answer
+            .recv_timeout(LONGEST_QUESTION)
+            .map_err(|error| error.to_string())??;
+
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(&notification.title));
+        content.setBody(&NSString::from_str(&notification.body));
+        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
+            &NSString::from_str(&notification.tag),
+            &content,
+            None,
+        );
+        let (posted, answer) = std::sync::mpsc::channel();
+        let completion = RcBlock::new(move |error: *mut NSError| {
+            // SAFETY: when non-null, `error` is a valid `NSError` for the duration of the
+            // callback.
+            let error = unsafe { error.as_ref() };
+            _ = posted.send(error.map(|error| error.localizedDescription().to_string()));
+        });
+        center.addNotificationRequest_withCompletionHandler(&request, Some(&completion));
+        match answer.recv_timeout(SERVICE_WAIT) {
+            Ok(None) => Ok(()),
+            Ok(Some(error)) => Err(error),
+            Err(error) => Err(error.to_string()),
+        }
+    })
+}
+
+/// Takes back what [`post_system_notification`] posted under `tag`.
+pub fn withdraw_system_notification(tag: &str) {
+    if NSBundle::mainBundle().bundleIdentifier().is_none() {
+        return;
+    }
+    autoreleasepool(|_| {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        let tags = NSArray::from_retained_slice(&[NSString::from_str(tag)]);
+        center.removeDeliveredNotificationsWithIdentifiers(&tags);
+    });
 }
 
 struct DelegateIvars {

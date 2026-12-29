@@ -17,7 +17,7 @@ mod proposal;
 mod read;
 mod validate;
 
-pub(crate) use bridge::answer;
+pub(crate) use bridge::{open_settings, propose, settings};
 pub(crate) use context::DiskState;
 
 #[cfg(test)]

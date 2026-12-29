@@ -9,9 +9,39 @@
       ]
     }
   ],
+  "git": [
+    {
+      "git": [
+        "/code/app",
+        {
+          "ahead": 0,
+          "behind": 0,
+          "branch": "",
+          "conflicted": [],
+          "detached": false,
+          "in_merge": false,
+          "in_rebase": false,
+          "is_repo": false,
+          "staged": [],
+          "unstaged": [],
+          "untracked": [],
+          "upstream": null
+        }
+      ]
+    }
+  ],
   "hosts": [
     {
       "hosts": []
+    }
+  ],
+  "look": [
+    {
+      "look": {
+        "icon": "app-icon/default.png",
+        "theme": null,
+        "themes": []
+      }
     }
   ],
   "moving": [
@@ -19,6 +49,14 @@
       "moving": [
         "/code/app",
         "/code/shop"
+      ]
+    }
+  ],
+  "pilot": [
+    {
+      "pilot": [
+        "/code/app",
+        null
       ]
     }
   ],
@@ -167,6 +205,14 @@
       ]
     }
   ],
+  "routines": [
+    {
+      "routines": [
+        "/code/app",
+        []
+      ]
+    }
+  ],
   "servers": [
     {
       "servers": {
@@ -210,26 +256,40 @@
           "wake_on_finish": true
         },
         "handoff_files": true,
+        "history": {
+          "enabled": true,
+          "keep_days": 14,
+          "max_size_mb": 512
+        },
+        "keep_awake": "agents_and_remote",
         "lower_priority": false,
-        "pinned": [],
-        "planned_messages": true
-      }
-    }
-  ],
-  "tools": [
-    {
-      "tools": {
-        "access": {
+        "notify_questions": true,
+        "planned_messages": true,
+        "read_aloud": false,
+        "remote": {
+          "allow_approvals": true,
+          "bind_mode": "lan",
+          "enabled": false,
+          "live_project_changes": false,
+          "live_projects_folder": "",
+          "pinned_projects": [],
+          "port": 4789,
+          "public_url": "",
+          "stay_reachable": false
+        },
+        "tools": {
           "delegate": false,
-          "inspect": true,
+          "inspect": false,
           "live": false,
           "propose": false,
           "propose_mcp": false
-        },
-        "delegate_timeout_secs": 3600,
-        "executable": "/usr/bin/cresoedit",
-        "socket": "/run/user/1000/mcp.sock"
+        }
       }
+    }
+  ],
+  "windowless": [
+    {
+      "windowless": true
     }
   ]
 }

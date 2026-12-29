@@ -100,8 +100,9 @@ impl Place {
         self.folder.join(PIPE)
     }
 
-    #[cfg(windows)]
-    pub(crate) fn folder(&self) -> &Path {
+    /// The folder itself.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
         &self.folder
     }
 }

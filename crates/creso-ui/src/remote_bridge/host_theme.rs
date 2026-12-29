@@ -1,10 +1,13 @@
 //! Sends the desktop's theme colors to the Remote Companion, so the phone can match them.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
+use creso_chats_client::protocol::PhoneLook;
 use creso_kit::component::{ActiveTheme as _, Colorize as _, Theme, ThemeColor, ThemeConfig};
 use creso_kit::{App, Hsla};
 use creso_remote::HostThemeDto;
+use creso_ui_agents::chats;
 
 use super::RemoteService;
 
@@ -78,44 +81,64 @@ fn text_on(background: Hsla) -> &'static str {
 }
 
 impl RemoteService {
-    pub(crate) fn sync_host_icon(path: &'static str, cx: &App) {
-        if let Some(svc) = cx.try_global::<Self>() {
-            svc.bridge.set_host_icon(path, crate::app_icons::bytes);
+    /// Changes how the phones look, when that differs.
+    fn change_look(cx: &mut App, change: impl FnOnce(&mut PhoneLook)) {
+        let Some(service) = cx.try_global::<Self>() else {
+            return;
+        };
+        let mut look = service.look.clone();
+        change(&mut look);
+        if look != service.look {
+            cx.global_mut::<Self>().look = look;
+            chats::about_changed(cx);
         }
     }
 
-    /// Sends the theme that was just applied to the companion. Clients only hear about it when
-    /// the colors changed.
-    pub(crate) fn sync_host_theme(theme_id: &str, cx: &App) {
-        let Some(svc) = cx.try_global::<Self>() else {
-            return;
-        };
+    pub(crate) fn sync_host_icon(path: &str, cx: &mut App) {
+        Self::change_look(cx, |look| {
+            if look.icon != path {
+                path.clone_into(&mut look.icon);
+            }
+        });
+    }
+
+    /// Takes over the theme that was just applied.
+    pub(crate) fn sync_host_theme(theme_id: &str, cx: &mut App) {
         let accent = crate::app_state::themes(cx).accent(theme_id);
         let theme = cx.theme();
-        svc.bridge.set_host_theme(host_theme_from_colors(
+        let theme = host_theme_from_colors(
             theme_id,
             theme.theme_name(),
             theme.is_dark(),
             &theme.colors,
             accent,
-        ));
+        );
+        Self::change_look(cx, |look| {
+            if look.theme.as_deref() != Some(&theme) {
+                look.theme = Some(Arc::new(theme));
+            }
+        });
     }
 
-    /// Sends every installed theme to the companion, so one can be chosen on the phone. Does
-    /// nothing while the server is off.
-    pub(crate) fn sync_themes(cx: &App) {
-        let Some(svc) = cx.try_global::<Self>() else {
-            return;
-        };
-        if !svc.running {
+    /// Takes over every installed theme, so one can be chosen on the phone. Does nothing while
+    /// the Companion is off.
+    pub(crate) fn sync_themes(cx: &mut App) {
+        if cx
+            .try_global::<Self>()
+            .is_none_or(|service| !service.config.enabled)
+        {
             return;
         }
-        let themes = crate::app_state::themes(cx)
+        let themes: Vec<_> = crate::app_state::themes(cx)
             .matching("")
             .into_iter()
             .map(|(id, scheme)| host_theme_from_config(id, &scheme.config, scheme.accent))
             .collect();
-        svc.bridge.set_themes(themes);
+        Self::change_look(cx, |look| {
+            if *look.themes != themes {
+                look.themes = Arc::new(themes);
+            }
+        });
     }
 }
 

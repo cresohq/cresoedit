@@ -232,6 +232,10 @@ impl AgentSessionState {
     pub fn set_mcp(&mut self, mcp: creso_chats_client::mcp::SessionMcp) {
         self.delegation.guidance_sent =
             mcp.delegation_tools == creso_chats_client::mcp::DelegationTools::Guided;
+        if mcp.without_editor && !self.mcp.without_editor {
+            let notice = ChatText::StartedWithoutEditor.text();
+            self.push_message(ChatMessageRole::System, notice, Vec::new(), false);
+        }
         self.mcp = mcp;
         self.mcp_changed = false;
     }

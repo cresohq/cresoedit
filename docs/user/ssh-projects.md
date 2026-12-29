@@ -28,7 +28,7 @@ OpenSSH for Windows cannot share one login between commands, so every file opera
 
 ## Connection status
 
-The status bar shows **SSH: user@host** while a remote project is open. When the connection drops, it turns red: open tabs keep their unsaved changes, saving reports the error, and a click on it reconnects. A save that is cut off leaves the file on the host as it was. On Windows, CresoEdit notices the drop with the next operation on the host.
+The status bar shows **SSH: user@host** while a remote project is open. The login ends when you quit CresoEdit. On macOS and Linux it stays open as long as an [agent goes on working](agents.md#agents-go-on-while-cresoedit-is-closed) on that host. If the connection drops while CresoEdit is closed, a login that needs a password or an unknown host key waits until you open CresoEdit again. When the connection drops, it turns red: open tabs keep their unsaved changes, saving reports the error, and a click on it reconnects. A save that is cut off leaves the file on the host as it was. On Windows, CresoEdit notices the drop with the next operation on the host.
 
 ## Watching for outside changes
 

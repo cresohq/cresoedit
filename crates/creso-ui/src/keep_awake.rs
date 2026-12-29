@@ -1,13 +1,13 @@
-//! Keeps the computer awake while there is a reason to (Settings → Application → Keep computer
-//! awake), and on macOS CresoEdit itself out of App Nap, which slows down programs without a
-//! visible window.
+//! Keeps the computer awake while Creso Pilot or a routine works (Settings → Application → Keep
+//! computer awake), and on macOS CresoEdit itself out of App Nap, which slows down programs
+//! without a visible window. For agents and the Remote Companion the chat manager keeps it awake.
 //!
 //! App Nap is held off while agents work or a paired phone may ask for updates, whatever the
 //! setting says and also on battery.
 //!
-//! Follows changes that are announced anyway: the chats, the Pilot and routine runners,
-//! and the Companion's start, stop, and devices. Work is only followed while it decides about one
-//! of the two.
+//! Follows changes that are announced anyway: the chats, the Pilot and routine runners, and the
+//! Companion's start, stop, and devices. Work is only followed while it decides about one of the
+//! two, and the chats only for App Nap.
 
 use std::time::{Duration, SystemTime};
 
@@ -28,7 +28,7 @@ const MAX_WAIT: Duration = Duration::from_mins(10);
 pub(crate) struct KeepAwake {
     mode: KeepAwakeMode,
     companion: Companion,
-    /// Present while there is a reason to stay awake.
+    /// Present while Creso Pilot or a routine is a reason to stay awake.
     blocker: Option<SleepBlocker>,
     /// Whether the system slows down programs without a visible window (App Nap).
     can_nap: bool,
@@ -38,10 +38,10 @@ pub(crate) struct KeepAwake {
     work: Option<WorkFollower>,
 }
 
-/// What the Remote Companion of this process does.
+/// What the Remote Companion does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Companion {
-    /// Whether this process serves it (not one that stands by for another).
+    /// Whether the chat manager of this editor serves it.
     serving: bool,
     /// Whether at least one device is paired.
     paired: bool,
@@ -57,6 +57,8 @@ impl Companion {
 impl Global for KeepAwake {}
 
 struct WorkFollower {
+    /// Whether the chats are followed as well.
+    chats: bool,
     _subscriptions: Vec<Subscription>,
     /// Looks again when the last wake-up an agent waits for has passed.
     wakeup_end: Option<(SystemTime, Task<()>)>,
@@ -88,7 +90,7 @@ impl KeepAwake {
         }
     }
 
-    /// Tells whether this process serves the Remote Companion now.
+    /// Tells whether the Remote Companion is served now.
     pub(crate) fn set_companion_serving(serving: bool, cx: &mut App) {
         Self::update_companion(|companion| companion.serving = serving, cx);
     }
@@ -116,30 +118,34 @@ impl KeepAwake {
             return;
         };
         let (mode, companion, can_nap) = (this.mode, this.companion, this.can_nap);
-        let follows =
-            mode.follows_work(companion.serving) || (can_nap && !companion.may_be_asked());
-        if follows != this.work.is_some() {
-            let work = follows.then(|| WorkFollower::new(cx));
+        let chats = can_nap && !companion.may_be_asked();
+        let follows = mode.follows_work(false) || chats;
+        if follows.then_some(chats) != this.work.as_ref().map(|work| work.chats) {
+            let work = follows.then(|| WorkFollower::new(chats, cx));
             cx.update_global::<Self, _>(|this, _| this.work = work);
         }
-        let working = follows && Self::is_working(cx);
-        let awake = mode.keeps_awake(working, companion.serving);
+        let runs = follows && activity::is_working(cx);
+        let awake = mode.keeps_awake(runs, false);
         if awake != cx.global::<Self>().blocker.is_some() {
             let blocker = if awake { start_blocker() } else { None };
             cx.update_global::<Self, _>(|this, _| this.blocker = blocker);
         }
-        let responsive = can_nap && (working || companion.may_be_asked());
+        let responsive = can_nap && (runs || companion.may_be_asked() || Self::agents_work(cx));
         if responsive != cx.global::<Self>().nap_guard.is_some() {
             let guard = responsive.then(|| prevent_app_nap(NAP_REASON));
             cx.update_global::<Self, _>(|this, _| this.nap_guard = guard);
         }
     }
 
-    /// Whether agents, Creso Pilot, or a routine work in any project.
-    fn is_working(cx: &mut App) -> bool {
+    /// Whether agents work in any project, as far as the chats are followed.
+    fn agents_work(cx: &mut App) -> bool {
+        let work = &cx.global::<Self>().work;
+        if !work.as_ref().is_some_and(|work| work.chats) {
+            return false;
+        }
         let agents = chats::work(SystemTime::now(), cx);
         Self::look_again_after(agents, cx);
-        agents != AgentWork::None || activity::is_working(cx)
+        agents != AgentWork::None
     }
 
     /// Arms the timer for the end of a wake-up that is all agents wait for; else drops it.
@@ -202,11 +208,14 @@ impl KeepAwake {
 }
 
 impl WorkFollower {
-    fn new(cx: &mut App) -> Self {
+    fn new(chats: bool, cx: &mut App) -> Self {
         let mut subscriptions =
             activity::observe(cx, KeepAwake::refresh, KeepAwake::runners_changed);
-        subscriptions.push(chats::observe(cx, KeepAwake::refresh));
+        if chats {
+            subscriptions.push(chats::observe(cx, KeepAwake::refresh));
+        }
         Self {
+            chats,
             _subscriptions: subscriptions,
             wakeup_end: None,
         }

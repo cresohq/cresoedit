@@ -46,7 +46,7 @@ pub struct PairedDevice {
 }
 
 /// Public device metadata safe to display in CresoEdit Settings (omits token hash).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairedDeviceInfo {
     /// Stable device identifier.
     pub id: String,

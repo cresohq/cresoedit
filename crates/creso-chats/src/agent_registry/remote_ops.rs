@@ -11,10 +11,10 @@ use creso_remote::{
 };
 use tracing::warn;
 
-use super::AgentRegistry;
 use super::chat_start::ChatStart;
 use super::persistence::workspace_dir_exists;
 use super::runtime::normalize_workspace_path;
+use super::{AgentRegistry, StoreLoadState};
 use crate::account_usage::AccountUsageStore;
 
 impl AgentRegistry {
@@ -59,7 +59,26 @@ impl AgentRegistry {
             return;
         };
 
+        // The phones come back to a new manager before it has read the chats.
+        let registry = cx.global::<Self>();
+        let runtime = registry.workspaces.get(&cwd);
+        if runtime.is_some_and(|runtime| runtime.load_state != StoreLoadState::Loaded) {
+            cx.update_global::<Self, _>(|registry, _| registry.early.push((cwd.clone(), cmd)));
+            Self::load_workspace_store_async(cwd, cx);
+            return;
+        }
         Self::dispatch_remote_command(&cwd, cmd, cx);
+    }
+
+    /// The chats of `project` are read: does what phones asked for before that.
+    pub(super) fn handle_early_commands(project: &Path, cx: &mut Cx<'_>) {
+        let commands: Vec<_> = cx.update_global::<Self, _>(|registry, _| {
+            let of_project = registry.early.extract_if(.., |(path, _)| path == project);
+            of_project.map(|(_, command)| command).collect()
+        });
+        for command in commands {
+            Self::handle_remote_command(command, cx);
+        }
     }
 
     fn dispatch_remote_command(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {

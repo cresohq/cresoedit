@@ -5,44 +5,53 @@
 //! ([`ForEditor`]). Every method here says what happens without an editor.
 
 mod environment;
+mod phones;
+pub(crate) use self::phones::PhoneViews;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_channel::{Receiver, Sender, bounded};
-use creso_agents::creso_mcp::model::CallerIdentity;
-use creso_agents::creso_mcp::transport::generate_token;
-use creso_agents::creso_mcp::{CRESOEDIT_MCP_SERVER_KEY, ToolAccess, build_launch_server};
 use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_chats_client::mcp::{DelegationTools, SessionMcp};
 use creso_chats_client::protocol::{
-    ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, McpToken,
-    OfferedServers, Question,
+    ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServers,
+    Question,
 };
-use creso_chats_client::turns::TurnActivity;
-use creso_history::ChatFileChange;
-use tracing::warn;
+use creso_ssh::SharedConnection;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{ClientId, Clients};
-use crate::context::{Cx, Host, ReadCx, Reads, Task};
+use crate::context::{Cx, Host, ReadCx, Reads};
+use crate::phone::Phone;
+use crate::tools::Tools;
 
 /// The editors and what they told about themselves.
 #[derive(Debug, Default)]
 pub struct Editors {
     /// In the order they came.
     list: BTreeMap<ClientId, EditorState>,
+    /// What the editors that are gone told, the last one first. Without an editor the agents go
+    /// on with it. It holds keys, so it is never written to the disk.
+    last: Option<Box<EditorState>>,
+    /// Every project an editor showed: the environment it has, if any, is known.
+    known: BTreeSet<PathBuf>,
+    /// The projects phones go on seeing although no editor shows them.
+    for_phones: BTreeSet<PathBuf>,
+    /// The logins to other computers of editors that are gone. This program ends them.
+    left_hosts: Vec<SharedConnection>,
     /// All editors of a user share these; the newest ones count, whoever sent them.
     profiles: Option<Arc<AgentProfilesConfig>>,
     /// Who sent the profiles, and their number.
     profiles_from: Option<(ClientId, u64)>,
     /// The number of the last profiles each editor sent.
     profile_numbers: BTreeMap<ClientId, u64>,
-    /// The editor whose tools the agent of a chat uses, by project and chat.
-    serving: HashMap<(PathBuf, String), ClientId>,
     asked: HashMap<u64, (ClientId, Sender<EditorAnswer>)>,
     questions: u64,
 }
@@ -61,6 +70,109 @@ impl Editors {
     fn newest(&self) -> Option<(ClientId, &EditorState)> {
         self.list.last_key_value().map(|(id, state)| (*id, state))
     }
+
+    /// What counts for all projects: from the newest editor, or the last one that left.
+    fn current(&self) -> Option<&EditorState> {
+        let newest = self.newest().map(|(_, state)| state);
+        newest.or(self.last.as_deref())
+    }
+
+    /// Whether the editor `id` runs without a window.
+    pub(crate) fn is_windowless(&self, id: ClientId) -> bool {
+        self.list.get(&id).is_some_and(|state| state.windowless)
+    }
+
+    /// Whether an editor is connected.
+    #[must_use]
+    pub fn any(&self) -> bool {
+        !self.list.is_empty()
+    }
+
+    /// Keeps what an editor said that left. It had the projects `open`.
+    fn remember(&mut self, mut state: EditorState, open: &[PathBuf]) {
+        // What only it could do ends with it.
+        state.moving = None;
+        self.left_hosts.append(&mut state.hosts);
+        state.pilots.clear();
+        state.routines.clear();
+        state.git.clear();
+        if let Some(before) = self.last.take() {
+            // Another editor may have had other projects.
+            for (project, environment) in before.environments {
+                if !open.contains(&project) {
+                    state.environments.entry(project).or_insert(environment);
+                }
+            }
+            for (project, servers) in before.project_servers {
+                if !open.contains(&project) {
+                    state.project_servers.entry(project).or_insert(servers);
+                }
+            }
+        }
+        self.last = Some(Box::new(state));
+    }
+}
+
+/// What the editors told, for the manager after this one. It holds keys.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ForNext {
+    state: EditorState,
+    #[serde(default)]
+    known: BTreeSet<PathBuf>,
+    /// What phones sent last, so that nothing they send again is sent twice.
+    #[serde(default)]
+    pub(crate) sent: Vec<String>,
+    #[serde(default)]
+    for_phones: BTreeSet<PathBuf>,
+    /// Open chats without a message, which are not on the disk.
+    #[serde(default)]
+    empty: Vec<Value>,
+}
+
+impl ForNext {
+    /// Reads what the manager before this one said. `None` when it said nothing. That one was
+    /// another version: what this one does not understand is left out. No message goes to the
+    /// log, because it may name a key.
+    pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let lost = |err: &serde_json::Error| {
+            let why = err.classify();
+            warn!(
+                ?why,
+                "The state of the chat manager before this one is lost"
+            );
+        };
+        let mut said: Value = serde_json::from_slice(bytes).inspect_err(lost).ok()?;
+        match Self::deserialize(&said) {
+            Ok(all) => return Some(all),
+            Err(err) => warn!(why = ?err.classify(), "A part of that state is unknown"),
+        }
+        let state = said.get_mut("state")?;
+        *state = understood(state);
+        Self::deserialize(said).inspect_err(lost).ok()
+    }
+
+    pub(crate) fn write(&self) -> Vec<u8> {
+        serde_json::to_vec(self)
+            .inspect_err(|err| warn!(%err, "The next chat manager starts without the settings"))
+            .unwrap_or_default()
+    }
+}
+
+/// The parts of an [`EditorState`] that this version understands.
+fn understood(state: &Value) -> Value {
+    let mut understood = serde_json::Map::new();
+    for (name, part) in state.as_object().into_iter().flatten() {
+        let alone = serde_json::json!({ name: part });
+        if EditorState::deserialize(alone).is_ok() {
+            understood.insert(name.clone(), part.clone());
+        } else {
+            warn!(name, "The next chat manager does not understand a part");
+        }
+    }
+    Value::Object(understood)
 }
 
 /// What no editor offers.
@@ -70,7 +182,7 @@ static NO_SERVERS: OfferedServers = OfferedServers {
 };
 
 /// What the logic knows from the editors.
-pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
+pub trait ReadEditors: Reads<Editors> + Reads<Clients> + Reads<Tools> {
     fn editors(&self) -> Option<&Editors> {
         Reads::<Editors>::try_state(self)
     }
@@ -78,8 +190,7 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
     /// The settings. Without an editor every feature keeps its default.
     #[must_use]
     fn settings(&self) -> Option<&ChatSettings> {
-        let (_, state) = self.editors()?.newest()?;
-        Some(&state.settings)
+        Some(&self.editors()?.current()?.settings)
     }
 
     /// The accounts and preferences of the agent CLIs. Without them no chat can start.
@@ -102,6 +213,21 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
             .or_else(|| editors.newest())
     }
 
+    /// What the editor of `project` told, or the last one that left.
+    fn told_about(&self, project: &Path) -> Option<&EditorState> {
+        let editor = self.editor_of(project).map(|(_, state)| state);
+        editor.or_else(|| self.editors()?.last.as_deref())
+    }
+
+    /// Whether an agent of `project` starts without what only an editor knows: its environment
+    /// and the servers of extensions.
+    #[must_use]
+    fn lacks_editor(&self, project: &Path) -> bool {
+        // A program without editors has none to miss.
+        self.editors()
+            .is_some_and(|e| e.last.is_some() && !e.any() && !e.known.contains(project))
+    }
+
     /// The environment the editor of `project` runs in, as far as this program runs in another
     /// one. An agent on another computer gets that computer's.
     #[must_use]
@@ -109,8 +235,8 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
         if creso_ssh::is_remote(project) {
             return Vec::new();
         }
-        let editor = self.editor_of(project);
-        editor.map_or_default(|(_, state)| environment::difference(&state.environment.0))
+        let told = self.told_about(project);
+        told.map_or_default(|state| environment::difference(&state.environment.0))
     }
 
     /// The environment of an agent for `project`: the editor's, what the environment of the
@@ -123,8 +249,13 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
     ) -> Vec<(String, String)> {
         let mut variables = self.editor_environment(project);
         let added = self
-            .editor_of(project)
-            .and_then(|(_, state)| state.environments.get(project));
+            .told_about(project)
+            .and_then(|state| state.environments.get(project))
+            .or_else(|| {
+                // It may be open in none of the editors that are connected.
+                let last = self.editors()?.last.as_deref()?;
+                last.environments.get(project)
+            });
         environment::put(&mut variables, added.map_or(&[], |added| &added.0));
         environment::put(&mut variables, own);
         variables
@@ -135,7 +266,7 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
             // The agent runs there, where the programs of the servers do not exist.
             return &NO_SERVERS;
         }
-        self.editor_of(project).map_or(&NO_SERVERS, |(_, state)| {
+        self.told_about(project).map_or(&NO_SERVERS, |state| {
             let own = state.project_servers.get(project);
             own.unwrap_or(&state.servers)
         })
@@ -144,25 +275,13 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
     /// The fingerprint of the MCP servers a session of `project` would start with now.
     #[must_use]
     fn servers_fingerprint(&self, project: &Path) -> u64 {
-        let editor = self.editor_of(project);
-        let tools = editor.and_then(|(_, state)| state.tools.as_ref());
-        let inspects = tools.is_some_and(|tools| tools.access.inspect);
+        let inspects = Tools::inspects(self);
         let (without, with) = self.servers_of(project).fingerprints;
         if inspects && !creso_ssh::is_remote(project) {
             with
         } else {
             without
         }
-    }
-
-    /// Whether the agent of a chat was given the tools of an editor that is gone.
-    #[must_use]
-    fn lost_tools(&self, project: &Path, chat_id: &str) -> bool {
-        self.editors().is_some_and(|editors| {
-            let chat = (project.to_path_buf(), chat_id.to_owned());
-            let serving = editors.serving.get(&chat);
-            serving.is_some_and(|id| !editors.list.contains_key(id))
-        })
     }
 
     /// Whether the folder at `path` is being renamed: nothing may open, load, or save there.
@@ -174,15 +293,14 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
             .any(|(from, to)| path.starts_with(from) || path.starts_with(to))
     }
 
-    /// Whether a local history records what the turns of a chat change. Without an editor: no,
-    /// and a chat that goes on with another agent gets no list of changed files.
+    /// Whether an editor is there that can create folders again.
     #[must_use]
-    fn records_history(&self) -> bool {
-        self.editors().is_some_and(|e| e.newest().is_some())
+    fn has_editor(&self) -> bool {
+        self.editors().is_some_and(Editors::any)
     }
 }
 
-impl<H: Reads<Editors> + Reads<Clients> + ?Sized> ReadEditors for H {}
+impl<H: Reads<Editors> + Reads<Clients> + Reads<Tools> + ?Sized> ReadEditors for H {}
 
 /// How to create the folder of a chat again when it is missing (a removed worktree). Without
 /// an editor it stays missing, and the agent reports it.
@@ -192,7 +310,7 @@ pub(crate) fn restore_cwd(
     title: &str,
     cx: &ReadCx<'_>,
 ) -> Option<CwdRestore> {
-    if folder == project || creso_ssh::is_remote(folder) || !cx.records_history() {
+    if folder == project || creso_ssh::is_remote(folder) || !cx.has_editor() {
         return None;
     }
     let (ask, asked) = bounded::<Sender<EditorAnswer>>(1);
@@ -238,6 +356,7 @@ impl dyn Host + '_ {
         let mut pinned = false;
         let mut priority = false;
         let editors = self.editors_mut();
+        let came = !editors.list.contains_key(&id);
         let state = editors.list.entry(id).or_default();
         for change in changes {
             match &change {
@@ -246,17 +365,22 @@ impl dyn Host + '_ {
                     editors.profiles_from = Some((id, *number));
                     editors.profile_numbers.insert(id, *number);
                 }
-                EditorChange::Tools(_)
-                | EditorChange::Servers(_)
-                | EditorChange::ProjectServers(..) => servers = true,
+                EditorChange::Servers(_) | EditorChange::ProjectServers(..) => servers = true,
                 EditorChange::Hosts(_) => hosts = true,
                 EditorChange::Settings(settings) => {
-                    pinned = state.settings.pinned != settings.pinned;
+                    pinned =
+                        state.settings.remote.pinned_projects != settings.remote.pinned_projects;
+                    servers |= state.settings.tools != settings.tools;
                     priority = true;
                 }
-                EditorChange::Environment(_)
+                EditorChange::Look(_)
+                | EditorChange::Pilot(..)
+                | EditorChange::Routines(..)
+                | EditorChange::Git(..)
+                | EditorChange::Environment(_)
                 | EditorChange::ProjectEnvironment(..)
-                | EditorChange::Moving(_) => {}
+                | EditorChange::Moving(_)
+                | EditorChange::Windowless(_) => {}
             }
             state.apply(change);
         }
@@ -269,9 +393,14 @@ impl dyn Host + '_ {
         if pinned {
             self.pin_projects();
         }
+        Tools::follow_editors(self);
         if servers {
             AgentRegistry::mark_changed_servers(self);
         }
+        if came {
+            phones::editor_came(self);
+        }
+        Phone::follow_editors(self);
     }
 
     /// An editor is gone. What it was asked stays without an answer.
@@ -282,8 +411,15 @@ impl dyn Host + '_ {
         {
             return;
         }
+        let clients = Reads::<Clients>::try_state(self);
+        let (open, at_end) =
+            clients.map_or_default(|clients| (clients.open_in(id), clients.open_at_end(id)));
         let editors = self.editors_mut();
-        editors.list.remove(&id);
+        let mut had_hosts = false;
+        if let Some(state) = editors.list.remove(&id) {
+            had_hosts = !state.hosts.is_empty();
+            editors.remember(state, &open);
+        }
         editors.asked.retain(|_, (asked, _)| *asked != id);
         editors.profile_numbers.remove(&id);
         if editors.profiles_from.is_some_and(|(from, _)| from == id) {
@@ -291,20 +427,136 @@ impl dyn Host + '_ {
             let other = editors.profile_numbers.last_key_value();
             editors.profiles_from = other.map(|(id, number)| (*id, *number));
         }
-        let others = !editors.list.is_empty();
-        self.use_hosts();
+        let others = editors.any();
+        if !others {
+            editors.keep_for_phones(at_end);
+        }
+        self.release_hosts();
+        if had_hosts {
+            self.use_hosts();
+        }
         self.pin_projects();
         if others {
             AgentRegistry::mark_changed_servers(self);
         }
+        Phone::editor_left(id, self);
     }
 
-    /// Uses the connections to other computers that any editor keeps open.
+    /// An editor shows `project`, so its environment is known.
+    pub(crate) fn project_shown(&mut self, project: &Path) {
+        if self.has_global::<Editors>() {
+            self.editors_mut().known.insert(project.to_path_buf());
+        }
+    }
+
+    /// What the next manager needs to go on without an editor.
+    pub(crate) fn editors_for_next(&self) -> Option<ForNext> {
+        let editors = self.try_global::<Editors>()?;
+        let mut state = editors.current()?.clone();
+        state.profiles.clone_from(&editors.profiles);
+        for other in editors.list.values().chain(editors.last.as_deref()) {
+            for (project, environment) in &other.environments {
+                let project = state.environments.entry(project.clone());
+                project.or_insert_with(|| environment.clone());
+            }
+            for (project, servers) in &other.project_servers {
+                let project = state.project_servers.entry(project.clone());
+                project.or_insert_with(|| servers.clone());
+            }
+        }
+        // The connections stay for what waits in their projects.
+        (state.moving, state.hosts) = (None, editors.left_hosts.clone());
+        state.pilots.clear();
+        state.routines.clear();
+        state.git.clear();
+        Some(ForNext {
+            state,
+            known: editors.known.clone(),
+            sent: Vec::new(),
+            for_phones: self.projects_for_next(),
+            empty: self
+                .try_global::<AgentRegistry>()
+                .map_or_default(AgentRegistry::empty_for_next),
+        })
+    }
+
+    /// The projects phones see: the editors that are open come to the next manager later.
+    fn projects_for_next(&self) -> BTreeSet<PathBuf> {
+        let editors = self.try_global::<Editors>();
+        let serves = editors.and_then(Editors::current);
+        if serves.is_none_or(|state| !state.settings.remote.enabled) {
+            return BTreeSet::new();
+        }
+        let open = Reads::<Clients>::try_state(self).map_or_default(Clients::all_open);
+        let kept = editors
+            .into_iter()
+            .flat_map(|e| e.for_phones.iter().cloned());
+        kept.chain(open).collect()
+    }
+
+    /// Goes on with what the manager before this one knew.
+    pub(crate) fn editors_from_before(&mut self, before: ForNext) {
+        let editors = self.editors_mut();
+        editors.profiles.clone_from(&before.state.profiles);
+        editors.known = before.known;
+        editors.for_phones = before.for_phones;
+        let settings = before.state.settings.clone();
+        let mut last = before.state;
+        editors.left_hosts = std::mem::take(&mut last.hosts);
+        editors.last = Some(Box::new(last));
+        creso_agents::cpu_priority::set_lowered(settings.lower_priority);
+        self.use_hosts();
+        self.pin_projects();
+        Tools::follow_editors(self);
+        AgentRegistry::empty_from_before(before.empty, self);
+        Phone::sent_before(before.sent, self);
+        Phone::follow_editors(self);
+    }
+
+    /// Ends the logins that editors left and that no agent needs any more, or all of them.
+    pub(crate) fn release_hosts(&mut self) {
+        let left = self.try_global::<Editors>().map(|e| &e.left_hosts);
+        if left.is_none_or(Vec::is_empty) {
+            return;
+        }
+        let needed = AgentRegistry::needed_hosts(self);
+        let left = &mut self.editors_mut().left_hosts;
+        let ended: Vec<_> = left
+            .extract_if(.., |host| !needed.contains(host.host()) || !host.is_open())
+            .collect();
+        if ended.is_empty() {
+            return;
+        }
+        self.use_hosts();
+        let end = self.background_executor().spawn(async move {
+            for host in ended {
+                info!(
+                    host = host.host(),
+                    "No agent needs this SSH connection any more"
+                );
+                host.end();
+            }
+        });
+        end.detach();
+    }
+
+    /// Ends the logins that editors left, before this program ends. It blocks shortly for each.
+    pub(crate) fn end_all_hosts(&mut self) {
+        if self.has_global::<Editors>() {
+            for host in std::mem::take(&mut self.editors_mut().left_hosts) {
+                host.end();
+            }
+        }
+    }
+
+    /// Uses the connections to other computers that any editor keeps open, and the ones that
+    /// editors left while agents work over them.
     fn use_hosts(&self) {
         let editors = self.try_global::<Editors>();
         let states = editors.into_iter().flat_map(|e| e.list.values());
+        let left = editors.into_iter().flat_map(|e| &e.left_hosts);
         let mut hosts: BTreeMap<_, _> = BTreeMap::new();
-        for host in states.flat_map(|state| &state.hosts) {
+        for host in states.flat_map(|state| &state.hosts).chain(left) {
             hosts.insert(host.host().to_owned(), host.clone());
         }
         creso_ssh::registry::keep_shared(hosts.into_values().collect());
@@ -313,9 +565,17 @@ impl dyn Host + '_ {
     /// Keeps the projects loaded that any editor wants for its Remote Companion.
     pub(crate) fn pin_projects(&mut self) {
         let editors = self.try_global::<Editors>();
-        let states = editors.into_iter().flat_map(|e| e.list.values());
+        let states = editors.into_iter().flat_map(|editors| {
+            let last = editors.last.as_deref().filter(|_| !editors.any());
+            editors.list.values().chain(last)
+        });
         let mut pinned: Vec<PathBuf> = states
-            .flat_map(|state| state.settings.pinned.iter().cloned())
+            .flat_map(|state| state.settings.remote.pinned_projects.iter().cloned())
+            .chain(
+                editors
+                    .into_iter()
+                    .flat_map(|e| e.for_phones.iter().cloned()),
+            )
             .collect();
         pinned.sort_unstable();
         pinned.dedup();
@@ -333,10 +593,14 @@ impl dyn Host + '_ {
     }
 
     /// Asks the editor of a project. The receiver closes without an answer when there is none.
-    fn ask_editor(&mut self, question: Question) -> Receiver<EditorAnswer> {
+    pub(crate) fn ask_editor(&mut self, question: Question) -> Receiver<EditorAnswer> {
         let (reply, answer) = bounded(1);
-        let (Question::RestoreFolder { project, .. } | Question::ChangedFiles { project, .. }) =
-            &question;
+        let project = match &question {
+            Question::RestoreFolder { project, .. } | Question::ChangedFiles { project, .. } => {
+                project
+            }
+            Question::Tool { caller, .. } => &caller.project_root,
+        };
         if let Some((id, _)) = self.editor_of(project) {
             let editors = self.editors_mut();
             editors.questions += 1;
@@ -359,53 +623,10 @@ impl dyn Host + '_ {
         }
     }
 
-    /// A turn started, changed files, or ended, for the local history. Without an editor: lost.
-    pub(crate) fn record_turn_activity(&mut self, activity: TurnActivity, project: &Path) {
-        if let Some((id, _)) = self.editor_of(project) {
-            let project = project.to_path_buf();
-            let activity = ForEditor::TurnActivity { project, activity };
-            self.deliver(id, FromLogic::Editor(activity));
-        }
-    }
-
-    /// Files the turns of a chat changed, read from the local history. Without an editor: none.
-    pub(crate) fn chat_file_changes(
-        &mut self,
-        project: &Path,
-        chat_id: &str,
-    ) -> Task<Vec<ChatFileChange>> {
-        let answer = self.ask_editor(Question::ChangedFiles {
-            project: project.to_path_buf(),
-            chat_id: chat_id.to_owned(),
-        });
-        self.spawn(async move |_| match answer.recv().await {
-            Ok(EditorAnswer::ChangedFiles(files)) => files,
-            _ => Vec::new(),
-        })
-    }
-
-    /// The agent of a chat is gone: its access to the MCP server of the editors ends.
-    pub(crate) fn revoke_chat(&mut self, project: &Path, chat_id: &str) {
-        let chat = (project.to_path_buf(), chat_id.to_owned());
-        self.editors_mut().serving.remove(&chat);
-        let editors = self.try_global::<Editors>();
-        let with_tools = |e: &Editors| {
-            let states = e.list.iter().filter(|(_, state)| state.tools.is_some());
-            states.map(|(id, _)| *id).collect::<Vec<_>>()
-        };
-        for id in editors.map_or_default(with_tools) {
-            let revoke = ForEditor::RevokeTools {
-                project: project.to_path_buf(),
-                chat_id: chat_id.to_owned(),
-            };
-            self.deliver(id, FromLogic::Editor(revoke));
-        }
-    }
-
     /// Adds the MCP servers for the chat `chat_id` to `spec`: the ones of the user and of
     /// extensions, and the editor's own with the tools the chat may use.
     fn attach_mcp(
-        &mut self,
+        &self,
         spec: &mut SessionLaunchSpec,
         project: &Path,
         run_cwd: &Path,
@@ -418,7 +639,7 @@ impl dyn Host + '_ {
             .iter()
             .map(|offered| offered.server.clone())
             .collect();
-        let access = self.attach_tools(spec, project, run_cwd, chat_id, delegates);
+        let access = Tools::attach(spec, project, run_cwd, chat_id, delegates, self);
         let (without, with) = offered.fingerprints;
         SessionMcp {
             // The editor's own server stays silent in the chat header.
@@ -432,6 +653,7 @@ impl dyn Host + '_ {
             // change to report.
             fingerprint: if access.inspect { with } else { without },
             builtin_attached: !access.is_empty(),
+            without_editor: self.lacks_editor(project),
             delegate_wanted: delegates
                 && self
                     .settings()
@@ -443,67 +665,6 @@ impl dyn Host + '_ {
             },
         }
     }
-
-    /// Adds the MCP server of the editor and returns the tools the chat gets.
-    fn attach_tools(
-        &mut self,
-        spec: &mut SessionLaunchSpec,
-        project: &Path,
-        run_cwd: &Path,
-        chat_id: &str,
-        delegates: bool,
-    ) -> ToolAccess {
-        if spec.oneshot_text || creso_ssh::is_remote(project) || creso_ssh::is_remote(run_cwd) {
-            return ToolAccess::default();
-        }
-        let editor = self.editor_of(project);
-        let Some((id, tools)) = editor.and_then(|(id, state)| Some((id, state.tools.clone()?)))
-        else {
-            return ToolAccess::default();
-        };
-        // Unattended runs (Pilot, routines) have nobody watching for a dialog.
-        let propose =
-            tools.access.propose && spec.access == creso_agents::SessionAccess::Interactive;
-        let access = ToolAccess {
-            inspect: tools.access.inspect,
-            delegate: tools.access.delegate && delegates,
-            propose,
-            propose_mcp: propose && tools.access.propose_mcp,
-            live: false,
-        };
-        if access.is_empty() {
-            return access;
-        }
-        let token = match generate_token() {
-            Ok(token) => token,
-            Err(err) => {
-                warn!(%err, "Could not generate a token for the CresoEdit MCP server");
-                return ToolAccess::default();
-            }
-        };
-        spec.mcp_servers
-            .retain(|server| server.key != CRESOEDIT_MCP_SERVER_KEY);
-        spec.mcp_servers.push(build_launch_server(
-            &tools.executable,
-            &tools.socket,
-            &token,
-            access,
-            tools.delegate_timeout_secs,
-        ));
-        let allow = ForEditor::AllowTools {
-            token: McpToken(token),
-            caller: CallerIdentity {
-                chat_id: chat_id.to_owned(),
-                project_root: project.to_path_buf(),
-                cwd: run_cwd.to_path_buf(),
-                access,
-            },
-        };
-        self.deliver(id, FromLogic::Editor(allow));
-        let chat = (project.to_path_buf(), chat_id.to_owned());
-        self.editors_mut().serving.insert(chat, id);
-        access
-    }
 }
 
 /// Adds the MCP servers and the guidance for delegation to `spec`.
@@ -512,7 +673,7 @@ pub(crate) fn attach(
     project: &Path,
     run_cwd: &Path,
     chat_id: &str,
-    cx: &mut Cx<'_>,
+    cx: &Cx<'_>,
 ) -> SessionMcp {
     let delegates = AgentRegistry::chat_delegation_enabled(project, chat_id, cx);
     let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id, delegates);

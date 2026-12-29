@@ -14,7 +14,9 @@ use super::{Asker, ClientId, Clients, actions, client, late, schedule};
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
 use crate::context::{Cx, Holds, Task};
+use crate::history;
 use crate::model_catalog::ModelCatalog;
+use crate::phone::Phone;
 use crate::reset_credits::ResetCreditStore;
 use crate::words::ChatError;
 
@@ -64,6 +66,8 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             if let Some(client) = client(asker.client, cx) {
                 client.open.insert((project.clone(), viewer));
             }
+            cx.project_shown(&project);
+            history::hand_to_editor(asker.client, &project, cx);
             AgentRegistry::attach_window(&project, viewer_id(asker.client, viewer), cx);
         }
         Command::CloseProject { project, viewer } => {
@@ -74,6 +78,9 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
                 // Another window of the client may still show a chat of the project.
                 if !client.open.iter().any(|(open, _)| *open == project) {
                     client.reads.remove(&project);
+                }
+                if client.open.is_empty() {
+                    client.closed_last = Some(project);
                 }
             }
             late::end_closed_once(asker.client, cx);
@@ -164,7 +171,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             if let Err(error) = find(&project, &chat_id, cx) {
                 return Some(Err(error));
             }
-            late::watch_turn(asker, &project, chat_id, own_limits, cx);
+            late::watch_turn(asker, &project, &chat_id, own_limits, cx);
             return None;
         }
         Command::UnwatchTurn { project, chat_id } => {
@@ -177,6 +184,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             });
             AgentRegistry::set_pilot_limit_waits(&project, waits.collect(), cx);
         }
+        Command::StopWork => AgentRegistry::stop_all_work(cx),
         Command::CancelLimitWaits => AgentRegistry::cancel_all_usage_limit_continues(cx),
         command => return start_for_projects(asker, command, cx),
     }
@@ -186,20 +194,6 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
 /// Commands about whole projects, and what agents ask besides their work.
 fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
     match command {
-        Command::Agents => {
-            return Some(Ok(Answer::Agents(AgentRegistry::agents_snapshot(cx))));
-        }
-        Command::Delegate {
-            project,
-            chat_id,
-            cwd,
-            request,
-        } => {
-            AgentRegistry::delegate(&project, chat_id, cwd, request, cx, move |result, cx| {
-                asker.answer(Ok(Answer::Delegated(result)), cx);
-            });
-            return None;
-        }
         Command::Unload { projects } => {
             if !projects
                 .iter()
@@ -251,6 +245,7 @@ fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             answer_once_saved(asker, AgentRegistry::finish_folder_move(cx), cx);
             return None;
         }
+        Command::Phone(command) => return Some(Phone::command(command, cx)),
         Command::Remote { mut command } => {
             let answer = command.answer_there();
             AgentRegistry::handle_remote_command(*command, cx);

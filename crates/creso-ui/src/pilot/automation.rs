@@ -97,6 +97,13 @@ impl AutomationHost for DesktopAutomation {
         chats::ask(command, cx, |answer, cx| sent(answer.map(|_| ()), cx));
     }
 
+    fn is_working_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool {
+        chats::project(&canonicalize_project_path(project), cx).is_some_and(|project| {
+            let mut working = project.working_chats(std::time::SystemTime::now());
+            working.any(|chat| chat.chat_id == chat_id)
+        })
+    }
+
     fn is_open_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool {
         chats::chat_by_id(&canonicalize_project_path(project), chat_id, cx).is_some()
     }

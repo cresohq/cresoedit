@@ -58,7 +58,7 @@ fn handoff_step(
 
 /// Whether the changed-files list is wanted: the setting is on and Local History records.
 fn enabled(cx: &ReadCx<'_>) -> bool {
-    cx.records_history() && cx.settings().is_none_or(|settings| settings.handoff_files)
+    crate::history::is_on(cx) && cx.settings().is_none_or(|settings| settings.handoff_files)
 }
 
 impl AgentRegistry {

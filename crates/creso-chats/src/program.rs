@@ -25,6 +25,8 @@ pub trait Surroundings {
     fn spawn_local(&self, future: LocalFuture) -> Box<dyn JobHandle>;
     /// Tells a client something. It must not call the logic.
     fn deliver(&self, client: ClientId, message: FromLogic);
+    /// The logic did something. It must not call the logic.
+    fn acted(&self) {}
 }
 
 /// The running logic with its state. Clones share it.
@@ -67,6 +69,7 @@ impl World {
         while let Some(action) = inside.deferred.pop_front() {
             action(&mut *inside);
         }
+        inside.around.acted();
         result
     }
 }

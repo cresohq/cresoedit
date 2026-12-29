@@ -58,7 +58,7 @@ fn defaults_match_expected_layout_and_scale_values() {
 fn switches_keep_their_default_and_an_explicit_choice() -> Result<(), Box<dyn Error>> {
     type Field = fn(&mut AppConfig) -> &mut bool;
     // Key in the file, default, whether "Share settings" includes it, field.
-    let switches: [(&str, bool, bool, Field); 13] = [
+    let switches: [(&str, bool, bool, Field); 15] = [
         ("onboarding_completed", false, false, |c| {
             &mut c.onboarding_completed
         }),
@@ -85,6 +85,12 @@ fn switches_keep_their_default_and_an_explicit_choice() -> Result<(), Box<dyn Er
         }),
         ("agent_lower_priority", true, true, |c| {
             &mut c.agent_lower_priority
+        }),
+        ("notify_agent_questions", true, true, |c| {
+            &mut c.notify_agent_questions
+        }),
+        ("confirm_quit_with_agents", true, true, |c| {
+            &mut c.confirm_quit_with_agents
         }),
         ("read_aloud", false, true, |c| &mut c.read_aloud),
         ("agent_message_times", true, true, |c| {

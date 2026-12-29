@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Result;
+use creso_chats::manager::Parts;
 use creso_core::{AppConfig, LogLevel, ensure_logs_dir, write_crash_report};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
@@ -121,7 +122,12 @@ fn run_chat_manager() -> ExitCode {
     let _log_guard = init_logging(config.log_level);
     #[cfg(unix)]
     creso_ssh::place_sockets_with(creso_core::paths::socket_dir);
-    match creso_chats::manager::run(creso_ui::release_unused_memory) {
+    let parts = Parts {
+        release: creso_ui::release_unused_memory,
+        icons: creso_ui::app_icon_bytes,
+        asks: creso_ui::tell_agent_asks,
+    };
+    match creso_chats::manager::run(parts) {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(%err, "The chat manager could not run");

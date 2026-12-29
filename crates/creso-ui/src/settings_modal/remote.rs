@@ -149,7 +149,7 @@ impl CresoWorkspace {
             &["revoke", "disconnect"],
             |_| {
                 render_remote_devices_card(
-                    &devices,
+                    devices,
                     matches!(status, creso_remote::RemoteServerStatus::Standby),
                     cx,
                 )
@@ -250,6 +250,23 @@ impl CresoWorkspace {
                 )
             },
         );
+        // On Windows the chats end with the editor.
+        if cfg!(unix) {
+            network.row(
+                tr_key!("settings.remote.stay_reachable"),
+                &["closed", "quit", "background", "always on"],
+                |label| {
+                    self.render_toggle_row(
+                        label,
+                        tr!("settings.remote.stay_reachable_explained"),
+                        "settings-remote-stay-reachable",
+                        self.config.remote.stay_reachable,
+                        cx,
+                        Self::toggle_remote_stay_reachable,
+                    )
+                },
+            );
+        }
         network.row(
             tr_key!("settings.remote.setup_guide"),
             &["readme", "github", "docs", "nginx", "https", "pwa", "help"],
@@ -372,6 +389,16 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.config.remote.allow_approvals = !self.config.remote.allow_approvals;
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_remote_stay_reachable(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.remote.stay_reachable = !self.config.remote.stay_reachable;
         self.persist_config_async(cx);
         cx.notify();
     }

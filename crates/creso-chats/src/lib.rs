@@ -20,8 +20,10 @@ pub mod agent_registry;
 pub mod clients;
 pub mod context;
 pub mod editors;
+pub mod history;
 pub mod manager;
 pub mod model_catalog;
+pub mod phone;
 pub mod program;
 pub mod reset_credits;
 pub mod revision;
@@ -31,4 +33,5 @@ mod scenario_driver;
 mod scenarios;
 #[cfg(test)]
 mod testing;
+pub mod tools;
 pub use creso_chats_client::words;

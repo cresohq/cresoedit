@@ -1,12 +1,14 @@
-//! Pushes read-only routines to the Remote Companion.
+//! Read-only routines for the Remote Companion.
 //!
-//! The Companion's sync step sends changed projects only and reports when Routines turns off.
+//! The Companion's sync step takes over changed projects only and hides all when Routines turns
+//! off.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_kit::App;
-use creso_remote::{RemoteBridge, routine_dto, workspace_id_for_path};
+use creso_remote::{RoutineDto, routine_dto};
 use jiff::tz::TimeZone;
 
 use super::RoutinesHub;
@@ -27,17 +29,15 @@ pub fn needs_sync(sent: &RoutinesSent, twelve_hour: fn(&App) -> bool, cx: &App) 
     })
 }
 
-/// Sends changed routines; tells the Companion when Routines was turned off.
+/// Updates the routines in `shown`.
 pub fn sync(
-    bridge: &RemoteBridge,
+    shown: &mut BTreeMap<PathBuf, Arc<Vec<RoutineDto>>>,
     sent: &mut RoutinesSent,
     twelve_hour: fn(&App) -> bool,
     cx: &App,
 ) {
     if !RoutinesHub::enabled(cx) {
-        for project in sent.keys() {
-            bridge.sync_routines(&workspace_id_for_path(project), None);
-        }
+        shown.clear();
         sent.clear();
         return;
     }
@@ -63,6 +63,6 @@ pub fn sync(
                 )
             })
             .collect();
-        bridge.sync_routines(&workspace_id_for_path(project), Some(dtos));
+        shown.insert(project.clone(), Arc::new(dtos));
     }
 }

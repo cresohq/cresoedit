@@ -60,5 +60,6 @@ impl RemoteBridge {
         self.inner
             .revocations
             .send_modify(|revision| *revision = revision.wrapping_add(1));
+        self.tell_news();
     }
 }

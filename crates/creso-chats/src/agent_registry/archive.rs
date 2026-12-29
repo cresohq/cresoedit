@@ -4,6 +4,7 @@ use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 
 use crate::context::{Clock, Cx};
+use crate::tools::Tools;
 use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
@@ -90,7 +91,7 @@ impl AgentRegistry {
                 archived.extend(rt.take_archive(local_id, reg.persistence.dir()));
             }
             for chat_id in archived_chat_ids {
-                cx.revoke_chat(&canonical_cwd, &chat_id);
+                Tools::revoke_chat(&canonical_cwd, &chat_id, cx);
             }
             for (chat, settled) in archived {
                 titles.push(chat.title.clone());
@@ -260,7 +261,7 @@ impl AgentRegistry {
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {
-                cx.revoke_chat(cwd, &stored.id);
+                Tools::revoke_chat(cwd, &stored.id, cx);
                 ChatError::ArchiveStartFailed(err.to_string())
             })?;
         let mut session = AgentSessionState::from_saved(local_id, saved);

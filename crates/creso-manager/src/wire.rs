@@ -63,6 +63,8 @@ pub(crate) enum Frame {
     Waiting(WorkReport),
     /// Client: end now, unless something works again.
     TakeOver,
+    /// Client: stop what works, so that I can take over now.
+    StopWork,
     /// Why the connection ends.
     Bye {
         reason: Bye,

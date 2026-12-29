@@ -11,14 +11,17 @@ use creso_chats_client::chat::{ChatInfo, Step};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::models::ModelFetch;
 use creso_chats_client::project::{HiddenWork, StoreLoadState};
-use creso_chats_client::protocol::{Change, ChatChange, CreditsInfo, ProjectChange, RestoringChat};
+use creso_chats_client::protocol::{
+    Change, ChatChange, CreditsInfo, HoldsUp, PhoneStatus, ProjectChange, RestoringChat,
+};
 use creso_chats_client::store::{StoreError, StoreProblem};
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
-use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::agent_registry::{AgentRegistry, SharedCliState, WorkKind, WorkspaceAgentRuntime};
 use crate::context::Cx;
 use crate::model_catalog::ModelCatalog;
+use crate::phone::Phone;
 use crate::reset_credits::ResetCreditStore;
 use crate::revision::Revision;
 pub(super) use transcript::Transcript;
@@ -31,6 +34,8 @@ pub(super) struct Shadow {
     models: HashMap<ProviderId, ModelFetch>,
     key_stored: Option<bool>,
     credits: BTreeMap<String, CreditsInfo>,
+    new_version: Option<Vec<HoldsUp>>,
+    phone: PhoneStatus,
     /// Anything but the projects may have changed.
     pub(super) accounts_changed: bool,
 }
@@ -87,6 +92,11 @@ impl Shadow {
         let Some(registry) = cx.try_global::<AgentRegistry>() else {
             return changes;
         };
+        let new_version = registry.change_waits().then(|| holds_up(registry, cx));
+        if self.new_version != new_version {
+            self.new_version.clone_from(&new_version);
+            changes.push(Change::NewVersion(new_version));
+        }
         let gone = self.projects.keys();
         let gone: Vec<PathBuf> = gone
             .filter(|path| !registry.workspaces.contains_key(*path))
@@ -144,6 +154,12 @@ impl Shadow {
                 });
             }
         }
+        if let Some(phone) = cx.try_global::<Phone>()
+            && self.phone != *phone.status()
+        {
+            self.phone.clone_from(phone.status());
+            changes.push(Change::Phone(self.phone.clone()));
+        }
         let key_stored = StoredApiKeyStatus::get(cx);
         if self.key_stored != key_stored {
             self.key_stored = key_stored;
@@ -163,6 +179,18 @@ impl Shadow {
             }
         }
     }
+}
+
+/// The chats a newer version waits for.
+fn holds_up(registry: &AgentRegistry, cx: &Cx<'_>) -> Vec<HoldsUp> {
+    let working = registry.working_chats(cx.time()).into_iter();
+    let chats = working.map(|((project, chat_id), (kind, title))| HoldsUp {
+        project,
+        chat_id,
+        title,
+        asks: kind == WorkKind::Question,
+    });
+    chats.collect()
 }
 
 impl Project {
@@ -280,6 +308,8 @@ fn hidden_work(runtime: &WorkspaceAgentRuntime) -> HiddenWork {
             AgentRunState::Error => continue,
         };
         *count = count.saturating_add(1);
+        // What a window asked for ends with it.
+        hidden.goes_on += usize::from(session.owner_window_id.is_none());
     }
     hidden
 }

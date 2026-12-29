@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::context::{Cx, ReadCx};
+use crate::tools::Tools;
 use creso_agents::creso_mcp::delegation::{
     DelegationRequest, ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets,
     system_prompt_channel, targets_json,
@@ -250,7 +251,7 @@ impl AgentRegistry {
             Some(chat_id)
         });
         if let Some(chat_id) = chat_id {
-            cx.revoke_chat(canonical, &chat_id);
+            Tools::revoke_chat(canonical, &chat_id, cx);
         }
     }
 }

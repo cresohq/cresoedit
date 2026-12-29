@@ -1,53 +1,77 @@
 //! The thread the chat logic runs on.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 use creso_chats_client::line::{LineError, Outgoing};
 use creso_chats_client::protocol::{FromLogic, ToLogic};
-use creso_manager::{Manager, Peer, Work, WorkGuard};
+use creso_manager::{Manager, MayEnd, Peer, StayGuard};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::{JoinHandle, LocalSet};
 use tracing::warn;
 
+use super::Parts;
 use super::freed::{self, Freed};
+use super::reasons::{WaitingFile, Working};
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::clients::{self, ClientId};
 use crate::context::{Background, Executor, JobHandle, LocalFuture, SendFuture};
+use crate::editors::ForNext;
+use crate::history;
+use crate::phone::Phone;
 use crate::program::{Program, Surroundings};
+use crate::tools::Tools;
 
-/// How soon the manager notices that an agent started or stopped to work.
-const WORK_PAUSE: Duration = Duration::from_millis(500);
+/// How long the end waits for a client that does not take its answers.
+const ANSWER_LIMIT: Duration = Duration::from_secs(2);
+const ANSWER_PAUSE: Duration = Duration::from_millis(2);
 
 /// Something that happened on a connection, by the number of the connection.
 pub(super) enum Event {
-    Joined(Arc<Peer>),
+    /// The manager stays until it was looked at what the client leaves behind.
+    Joined(Arc<Peer>, Option<StayGuard>),
     Said(u64, Box<ToLogic>),
     /// What waits can be sent.
     Room(u64),
     Left(u64),
-    /// Save everything and end.
-    End,
+    /// Whether a new version waits to take over.
+    ChangeWaits(bool),
+    /// A newer program does not want to wait.
+    StopWork,
+    /// The manager wants to end.
+    MayEnd(MayEnd),
+    /// Save everything, say what the next manager should know, and end.
+    End {
+        /// The next manager starts at once.
+        follows: bool,
+        next: mpsc::Sender<Vec<u8>>,
+    },
 }
 
 /// The chat logic with its connections.
 pub(super) struct Logic {
     program: Program,
     around: Rc<Around>,
-    clients: HashMap<u64, ClientId>,
+    clients: HashMap<u64, (ClientId, Option<StayGuard>)>,
     freed: Rc<Freed>,
+    /// What waited when the manager before this one ended goes on.
+    resumed: bool,
+    /// Nothing begins any more: [`Event::End`] follows.
+    ends: Rc<Cell<bool>>,
 }
 
 impl Logic {
     /// Runs the logic on a thread of its own. `finished` closes when it is done.
     pub(super) fn start(
         manager: Manager,
-        release: fn(),
+        (folder, before): (PathBuf, Vec<u8>),
+        parts: Parts,
         mut events: UnboundedReceiver<Event>,
         finished: mpsc::Sender<()>,
     ) -> io::Result<()> {
@@ -60,7 +84,8 @@ impl Logic {
             .spawn(move || {
                 let _crash = EndWithPanic;
                 LocalSet::new().block_on(&runtime, async {
-                    let mut logic = Self::new(manager, release, runtime.handle().clone());
+                    let mut logic =
+                        Self::new(manager, &folder, &before, parts, runtime.handle().clone());
                     while let Some(event) = events.recv().await {
                         if !logic.hear(event) {
                             break;
@@ -74,35 +99,53 @@ impl Logic {
             .map(drop)
     }
 
-    fn new(manager: Manager, release: fn(), handle: Handle) -> Self {
+    fn new(manager: Manager, folder: &Path, before: &[u8], parts: Parts, handle: Handle) -> Self {
         let around = Rc::new(Around {
             handle,
             lines: RefCell::default(),
-            work: Rc::new(Working {
-                manager,
-                program: RefCell::new(None),
-                looks: Cell::new(false),
-                guards: RefCell::default(),
-            }),
+            work: Working::new(manager, WaitingFile::in_folder(folder), parts.asks),
         });
         let program = Program::new(Rc::clone(&around) as Rc<dyn Surroundings>);
-        around.work.program.replace(Some(program.clone()));
         program.update(|cx| {
             SharedCliState::init(cx);
             AgentRegistry::init(cx);
+            Phone::init(parts.icons, cx);
+            Tools::init(cx);
         });
-        Self {
+        let known = ForNext::read(before).is_some_and(|before| {
+            program.update(|cx| cx.editors_from_before(before));
+            true
+        });
+        around.work.program.replace(Some(program.clone()));
+        let mut logic = Self {
             program,
             around,
             clients: HashMap::new(),
-            freed: Freed::new(release),
+            freed: Freed::new(parts.release),
+            resumed: false,
+            ends: Rc::default(),
+        };
+        if known {
+            logic.resume_waiting();
+        }
+        logic
+    }
+
+    /// Goes on with what waited, once an editor told which accounts there are.
+    fn resume_waiting(&mut self) {
+        if !self.resumed && self.program.update(|cx| cx.profiles().is_some()) {
+            self.resumed = true;
+            let waiting = self.around.work.file.read();
+            self.program
+                .update(|cx| AgentRegistry::resume_waiting(waiting, cx));
+            self.around.work.keeps_waiting.set(false);
         }
     }
 
     /// Returns whether the logic goes on.
     fn hear(&mut self, event: Event) -> bool {
         match event {
-            Event::Joined(peer) => {
+            Event::Joined(peer, stay) => {
                 let number = peer.id();
                 let line = Line {
                     outgoing: Outgoing::new(peer.sender().clone()),
@@ -115,10 +158,13 @@ impl Logic {
                     around.lines.borrow_mut().insert(client, line);
                     client
                 });
-                self.clients.insert(number, client);
+                self.clients.insert(number, (client, stay));
             }
+            // Its editor hears no answer and asks the next manager.
+            Event::Said(..) if self.ends.get() => {}
             Event::Said(number, message) => {
-                if let Some(client) = self.clients.get(&number).copied() {
+                if let Some((client, _)) = self.clients.get(&number) {
+                    let client = *client;
                     if freed::needs_much(&message) {
                         self.freed.release_soon(&self.around.handle);
                     }
@@ -129,22 +175,70 @@ impl Logic {
                     if !connected {
                         self.around.hang_up(client);
                     }
+                    self.resume_waiting();
                 }
             }
             Event::Room(number) => {
-                if let Some(client) = self.clients.get(&number) {
+                if let Some((client, _)) = self.clients.get(&number) {
                     self.around.with_line(*client, Outgoing::flush);
                 }
             }
             Event::Left(number) => {
-                if let Some(client) = self.clients.remove(&number) {
+                if let Some((client, stay)) = self.clients.remove(&number) {
                     self.around.lines.borrow_mut().remove(&client);
                     self.program.update(|cx| clients::disconnect(client, cx));
+                    self.around.work.look();
+                    drop(stay);
                     self.freed.release_soon(&self.around.handle);
                 }
             }
-            Event::End => {
-                self.program.update(AgentRegistry::shutdown_all);
+            Event::ChangeWaits(waits) => {
+                self.program
+                    .update(|cx| AgentRegistry::set_change_waits(waits, cx));
+            }
+            Event::StopWork => self.program.update(AgentRegistry::stop_all_work),
+            Event::MayEnd(ask) => {
+                let (program, work) = (self.program.clone(), Rc::clone(&self.around.work));
+                let ends = Rc::clone(&self.ends);
+                run_here(async move {
+                    // Whoever hears no answer would do it once more.
+                    let limit = Instant::now() + ANSWER_LIMIT;
+                    while program.update(|cx| clients::is_answering(cx)) && Instant::now() < limit {
+                        tokio::time::sleep(ANSWER_PAUSE).await;
+                    }
+                    work.look();
+                    ends.set(ask.decide());
+                    if ends.get() {
+                        program.update(|cx| {
+                            AgentRegistry::hold_everything(cx);
+                            Phone::pause(cx);
+                        });
+                    }
+                });
+            }
+            Event::End { follows, next } => {
+                // First, so that nothing new arrives, and what did is noted.
+                let sent = self.program.update(|cx| {
+                    AgentRegistry::hold_everything(cx);
+                    Phone::finish(cx)
+                });
+                self.around.work.end();
+                let state = self.program.update(|cx| {
+                    Tools::finish(cx);
+                    let mut state = cx.editors_for_next();
+                    if let Some(state) = &mut state {
+                        state.sent = sent;
+                    }
+                    AgentRegistry::shutdown_all(cx);
+                    // The next manager goes on with them.
+                    if !follows {
+                        cx.end_all_hosts();
+                    }
+                    history::finish(cx);
+                    state
+                });
+                // Nobody waits for it when the process ends in a hurry.
+                let _ = next.send(state.map_or_default(|state| state.write()));
                 return false;
             }
         }
@@ -234,50 +328,10 @@ impl Surroundings for Around {
 
     fn deliver(&self, client: ClientId, message: FromLogic) {
         self.with_line(client, |line| line.send(&message));
+    }
+
+    fn acted(&self) {
         self.work.look_soon();
-    }
-}
-
-/// Tells the manager which chats work, so that a newer version waits before it takes over.
-struct Working {
-    manager: Manager,
-    program: RefCell<Option<Program>>,
-    /// A look is on its way.
-    looks: Cell<bool>,
-    guards: RefCell<BTreeMap<String, WorkGuard>>,
-}
-
-impl Working {
-    /// Looks after a change, and not more often than needed.
-    fn look_soon(self: &Rc<Self>) {
-        if self.looks.replace(true) {
-            return;
-        }
-        let working = Rc::clone(self);
-        run_here(async move {
-            tokio::time::sleep(WORK_PAUSE).await;
-            working.looks.set(false);
-            working.look();
-        });
-    }
-
-    fn look(&self) {
-        let Some(program) = self.program.borrow().clone() else {
-            return;
-        };
-        let busy = program.update(|cx| {
-            let registry = cx.try_global::<AgentRegistry>();
-            registry.map_or_default(AgentRegistry::busy_chats)
-        });
-        let mut guards = self.guards.borrow_mut();
-        guards.retain(|chat, _| busy.contains_key(chat));
-        for (chat, title) in busy {
-            if !guards.contains_key(&chat)
-                && let Ok(guard) = self.manager.begin_work(Work::new("answer", &title))
-            {
-                guards.insert(chat, guard);
-            }
-        }
     }
 }
 

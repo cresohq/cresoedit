@@ -19,6 +19,7 @@ mod pilot;
 mod protocol;
 mod qr;
 mod read_aloud;
+mod relay;
 mod reply;
 mod routines;
 mod server;
@@ -72,6 +73,7 @@ pub use protocol::{
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
+pub use relay::{EditorCall, EditorSays, Pcm, PhoneLine, PhoneSays, Reach, Says};
 pub use reply::Reply;
 pub use routines::{
     CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineDto,
@@ -79,7 +81,7 @@ pub use routines::{
     RunRoutineRequest, routine_dto, routine_id_for_request, routine_version,
 };
 pub use server::{RemoteServerConfig, RemoteServerHandle};
-pub use state::RemoteBridge;
+pub use state::{IconLoader, RemoteBridge};
 pub use usage::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
 };

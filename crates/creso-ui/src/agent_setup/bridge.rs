@@ -11,12 +11,13 @@ use creso_kit::{
 };
 use creso_pilot::routine::calendar::CivilDate;
 use creso_ui_shared::actions::{SHORTCUT_SPECS, ShortcutSpec};
+use serde_json::Value;
 
 use super::context::{CatalogEntry, DiskState, InstalledEntry, SetupContext};
 use super::proposal::{Proposal, plan, set_aside_refused, with_refused};
 use super::read::read;
 use crate::app_state::AppState;
-use crate::creso_mcp::setup::{SetupQuery, chat_label};
+use crate::creso_mcp::setup::{ProposalQuery, chat_label};
 use crate::pilot::PilotHub;
 use crate::routines::RoutinesHub;
 use crate::settings_modal::SettingsCategory;
@@ -59,43 +60,32 @@ impl PendingProposals {
     }
 }
 
-/// Runs on the UI thread.
-pub(crate) fn answer(query: SetupQuery, cx: &mut App) {
-    match query {
-        SetupQuery::GetSettings {
-            caller,
-            section,
-            keys,
-            disk,
-            reply,
-        } => {
-            let result = find_target(&caller, cx)
-                .ok_or_else(no_window)
-                .and_then(|target| {
-                    let ctx = context(&target, &caller, disk, cx);
-                    read(section.as_deref(), &keys, &ctx, &available_shortcuts(&ctx))
-                });
-            let _ = reply.try_send(result);
-        }
-        SetupQuery::OpenSettings {
-            caller,
-            section,
-            reply,
-        } => {
-            let _ = reply.try_send(open_settings(&caller, &section, cx));
-        }
-        SetupQuery::Propose {
-            caller,
-            requests,
-            reason,
-            disk,
-            reply,
-        } => {
-            let result = start_proposal(&caller, &requests, reason, disk, reply.clone(), cx);
-            if let Err(error) = result {
-                let _ = reply.try_send(error);
-            }
-        }
+/// The settings an agent asks for.
+pub(crate) fn settings(
+    caller: &CallerIdentity,
+    section: Option<&str>,
+    keys: &[String],
+    disk: DiskState,
+    cx: &App,
+) -> Result<Value, String> {
+    let target = find_target(caller, cx).ok_or_else(no_window)?;
+    let ctx = context(&target, caller, disk, cx);
+    read(section, keys, &ctx, &available_shortcuts(&ctx))
+}
+
+/// Opens the dialog for a proposal. The answer follows once the user decided.
+pub(crate) fn propose(query: ProposalQuery, cx: &mut App) {
+    let ProposalQuery {
+        caller,
+        requests,
+        reason,
+        disk,
+        reply,
+    } = query;
+    let result = start_proposal(&caller, &requests, reason, disk, reply.clone(), cx);
+    if let Err(error) = result {
+        // The agent may be gone meanwhile.
+        let _ = reply.try_send(error);
     }
 }
 
@@ -109,7 +99,7 @@ fn start_proposal(
     requests: &[Result<creso_agents::creso_mcp::setup::ChangeRequest, String>],
     reason: Option<String>,
     disk: DiskState,
-    reply: std::sync::mpsc::SyncSender<Result<Vec<ChangeOutcome>, String>>,
+    reply: async_channel::Sender<Result<Vec<ChangeOutcome>, String>>,
     cx: &mut App,
 ) -> Result<(), Result<Vec<ChangeOutcome>, String>> {
     let allowed = cx
@@ -148,7 +138,12 @@ fn start_proposal(
     Ok(())
 }
 
-fn open_settings(caller: &CallerIdentity, section: &str, cx: &mut App) -> Result<(), String> {
+/// Shows the user a page of the Settings.
+pub(crate) fn open_settings(
+    caller: &CallerIdentity,
+    section: &str,
+    cx: &mut App,
+) -> Result<(), String> {
     let category = category(section).ok_or_else(|| {
         format!("Unknown settings page `{section}`. See the tool description for the pages.")
     })?;

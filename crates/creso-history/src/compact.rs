@@ -102,11 +102,24 @@ pub(crate) fn select(
 ) -> Vec<Record> {
     let max_age = u64::try_from(limits.max_age.as_millis()).unwrap_or(u64::MAX);
     let cutoff = now_ms.saturating_sub(max_age);
+    let claimed: HashSet<(&String, u64)> = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::Claim {
+                chat,
+                prompt,
+                start,
+                ..
+            } if *start >= cutoff => Some((chat, *prompt)),
+            _ => None,
+        })
+        .collect();
     let mut kept: Vec<Record> = records
         .iter()
         .filter(|record| match record {
             Record::Version { t, .. } | Record::End { t, .. } => *t >= cutoff,
             Record::Claim { start, .. } => *start >= cutoff,
+            Record::Missed { chat, prompt, .. } => claimed.contains(&(chat, *prompt)),
         })
         .cloned()
         .collect();

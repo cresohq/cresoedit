@@ -14,8 +14,6 @@ this_agent_is_not_installed_or = "此智能体未安装，或已在“设置 →
 this_version_has_no_voice_for = "此版本的 CresoEdit 没有适用于这台计算机的语音。"
 
 [remote_bridge]
-enable_remote_companion_before_pairing = "配对前请先启用 Remote Companion"
-remote_service_unavailable = "远程服务不可用"
 
 [remote_project]
 connect_the_projects_ssh_host_first = "请先连接项目的 SSH 主机"

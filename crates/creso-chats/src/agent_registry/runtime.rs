@@ -9,8 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use creso_agents::chat_files::SavedChat;
 use creso_agents::{
-    AgentCommand, AgentProfilesConfig, ArchivedChat, LocalSessionId, ProviderId, WAKEUP_GRACE,
+    AgentCommand, AgentProfilesConfig, ArchivedChat, LocalSessionId, ProviderId, StoredChat,
+    WAKEUP_GRACE,
 };
 use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
@@ -41,6 +43,8 @@ pub struct WorkspaceAgentRuntime {
     pub root_dir_exists: bool,
     /// Chats whose queue was running when they were saved and waits for the missing folder.
     pub(super) held_queues: Vec<LocalSessionId>,
+    /// Chats whose queue goes on once a new version took over.
+    pub(super) held_for_change: Vec<LocalSessionId>,
     /// Memoized Remote Companion DTOs for archived chats keyed by a zero-alloc archive fingerprint.
     pub archived_dto_cache: Option<(u64, Arc<Vec<ArchivedChatSnapshot>>)>,
     /// Last slash command list each provider reported here, shown until a chat reports its own.
@@ -80,6 +84,7 @@ impl WorkspaceAgentRuntime {
             git_refreshing: false,
             root_dir_exists: true,
             held_queues: Vec::new(),
+            held_for_change: Vec::new(),
             archived_dto_cache: None,
             known_commands: HashMap::new(),
             eviction_recheck_at: None,
@@ -289,15 +294,22 @@ impl WorkspaceAgentRuntime {
             .find(|s| !s.ephemeral && s.chat_id == chat_id)
     }
 
-    /// Adds the saved chats to the ones that are open already.
+    /// Adds the saved chats and the ones in `empty`, which are not saved, to the open ones.
     pub(super) fn take_loaded(
         &mut self,
         mut loaded: LoadedChats,
+        empty: Vec<StoredChat>,
         mut alloc_dormant_id: impl FnMut() -> LocalSessionId,
     ) -> Restored {
         self.load_state = StoreLoadState::Loaded;
-        let saved = std::mem::take(&mut loaded.chats);
+        let mut saved = std::mem::take(&mut loaded.chats);
         self.saved.take_loaded(&saved, loaded);
+        saved.extend(empty.into_iter().map(|chat| SavedChat {
+            chat,
+            being_sent: Vec::new(),
+            queue_paused: false,
+            copy_of: None,
+        }));
         let mut restored = Restored::default();
         // What happened in the open chats while the others were loaded is not saved yet.
         for session in self.sessions.iter().filter(|session| !session.ephemeral) {

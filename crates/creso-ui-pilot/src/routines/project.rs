@@ -310,6 +310,7 @@ impl RoutineProject {
     }
 
     fn apply_plan(&mut self, id: &str, plan: DuePlan, now: i64, cx: &mut Context<'_, Self>) {
+        let works_on = self.agent_went_on(id, cx);
         let Some(routine) = self.routine_mut(id) else {
             return;
         };
@@ -328,7 +329,10 @@ impl RoutineProject {
                     tracing::info!(id, "Routine still running at its next time; skipped");
                     return;
                 }
-                routine.scheduled_runs = routine.scheduled_runs.saturating_add(1);
+                // A run that only says that an earlier agent still works does not count.
+                if !works_on {
+                    routine.scheduled_runs = routine.scheduled_runs.saturating_add(1);
+                }
                 if missed > 0 {
                     tracing::info!(id, missed, "Routine catches up on missed runs once");
                 }

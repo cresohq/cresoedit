@@ -41,7 +41,7 @@ fn load(runtime: &mut WorkspaceAgentRuntime, chats: Vec<StoredChat>) -> Restored
         ..LoadedChats::default()
     };
     let mut next = 1_000_000;
-    runtime.take_loaded(loaded, || {
+    runtime.take_loaded(loaded, Vec::new(), || {
         next += 1;
         next
     })

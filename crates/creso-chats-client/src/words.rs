@@ -140,8 +140,10 @@ pub enum ChatError {
     RunChatInactive,
     /// The chat of the earlier run uses this other provider.
     RunChatProvider(ProviderId),
-    /// The chat of the earlier run has a turn or a request open.
+    /// The agent of the earlier run works in its chat, or asks something.
     RunChatBusy,
+    /// Messages wait in the chat of the earlier run.
+    RunChatQueue,
     /// The unattended prompt was not sent, and the agent gave no reason.
     PromptNotSent,
     /// The target lies inside the project, or the project inside it.
@@ -312,7 +314,8 @@ impl fmt::Display for ChatError {
                 "The earlier chat runs {chat_provider}.",
                 chat_provider = provider.display_name()
             ),
-            Self::RunChatBusy => formatter.write_str("The earlier chat is busy with approvals."),
+            Self::RunChatBusy => formatter.write_str("The agent of the earlier chat still works."),
+            Self::RunChatQueue => formatter.write_str("Messages wait in the earlier chat."),
             Self::PromptNotSent => formatter.write_str("The prompt could not be sent."),
             Self::TargetInsideProject => {
                 formatter.write_str("Target must be separate from the local project.")
@@ -351,6 +354,8 @@ pub enum ChatText {
     StoppedByUser,
     /// The program ended while the agent was working.
     AnswerInterrupted,
+    /// The agent started while no editor was open that knows its project.
+    StartedWithoutEditor,
     /// The CLI could not continue the earlier session.
     ResumeFailed(ProviderId),
     /// The chat moved to another provider.
@@ -401,6 +406,9 @@ impl fmt::Display for ChatText {
             Self::StoppedByUser => formatter.write_str("Stopped by user."),
             Self::AnswerInterrupted => formatter.write_str(
                 "This answer was interrupted: CresoEdit or its chat manager ended while the agent was working.",
+            ),
+            Self::StartedWithoutEditor => formatter.write_str(
+                "This chat started without an editor that has its project open: the project's environment and the tools of extensions are missing.",
             ),
             Self::ResumeFailed(provider) => write!(
                 formatter,

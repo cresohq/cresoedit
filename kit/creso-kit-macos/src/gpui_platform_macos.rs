@@ -22,6 +22,7 @@ use gpui_platform_apple::metal_renderer as renderer;
 pub use gpui_platform_apple::AppleTextSystem;
 
 pub use gpui_platform_apple::activity::prevent_app_nap;
+pub use system_notifications::{post_system_notification, withdraw_system_notification};
 
 pub mod metal_renderer {
 

@@ -5,7 +5,6 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use creso_agents::creso_mcp::PROPOSAL_WAIT_SECS;
@@ -33,7 +32,7 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(PROPOSAL_WAIT_SECS.saturatin
 
 const LIST_MAX_HEIGHT_PX: f32 = 420.0;
 
-type Reply = SyncSender<Result<Vec<ChangeOutcome>, String>>;
+type Reply = async_channel::Sender<Result<Vec<ChangeOutcome>, String>>;
 
 /// The rows the user applied: which ones are checked, the edits of those, and the note per
 /// row for the agent.

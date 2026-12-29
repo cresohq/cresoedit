@@ -26,6 +26,7 @@ use tracing::{debug, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::context::{Cx, Holds, Host, Reads};
+use crate::phone::{self, Phone};
 use crate::words::{ChatError, ChatText};
 use late::Late;
 pub(crate) use late::once_ended;
@@ -49,12 +50,46 @@ pub struct Clients {
     accounts_changed: bool,
     /// Who renames a project folder: one at a time, as the store notes one rename.
     moving: Option<ClientId>,
+    /// How many answers wait until something is saved.
+    saving: usize,
 }
 
 impl Clients {
     /// Whether another client than `id` renames a project folder.
     fn others_move(&self, id: ClientId) -> bool {
         self.moving.is_some_and(|moving| moving != id)
+    }
+
+    /// The projects the windows of the client show.
+    pub(crate) fn open_in(&self, id: ClientId) -> Vec<PathBuf> {
+        let client = self.list.get(&id);
+        let open = client.into_iter().flat_map(|client| &client.open);
+        open.map(|(project, _)| project.clone()).collect()
+    }
+
+    /// The same for a client that ends: quitting may have closed its last window already.
+    pub(crate) fn open_at_end(&self, id: ClientId) -> Vec<PathBuf> {
+        let open = self.open_in(id);
+        if open.is_empty() {
+            let client = self.list.get(&id);
+            return client
+                .and_then(|client| client.closed_last.clone())
+                .into_iter()
+                .collect();
+        }
+        open
+    }
+
+    /// The projects that any window shows.
+    pub(crate) fn all_open(&self) -> BTreeSet<PathBuf> {
+        let open = self.list.values().flat_map(|client| &client.open);
+        open.map(|(project, _)| project.clone()).collect()
+    }
+
+    /// The client a window of which shows `project`.
+    pub(crate) fn showing(&self, project: &Path) -> Option<ClientId> {
+        let mut newest_first = self.list.keys().rev();
+        newest_first.find(|id| self.shows(**id, project)).copied()
     }
 
     /// Whether a window of the client shows `project`.
@@ -80,6 +115,8 @@ struct Client {
     reads: BTreeMap<PathBuf, Vec<String>>,
     /// The projects its windows show.
     open: BTreeSet<(PathBuf, u64)>,
+    /// The project of its last window, once that is closed.
+    closed_last: Option<PathBuf>,
     waiting: Waiting,
     /// What went out and is not confirmed; it goes out again with a new first state.
     unconfirmed: VecDeque<(u64, Waiting)>,
@@ -175,6 +212,7 @@ impl Client {
 
 /// A state changed: the clients hear about it once everything that runs has finished.
 pub(crate) fn state_changed<T: 'static>(cx: &mut Cx<'_>) {
+    phone::state_changed::<T>(cx);
     let Some(clients) = Reads::<Clients>::try_state(cx) else {
         return;
     };
@@ -223,9 +261,25 @@ pub fn connect(cx: &mut Cx<'_>) -> ClientId {
     id
 }
 
+/// Whether any program shows the chats.
+pub(crate) fn is_any_shown(cx: &Cx<'_>) -> bool {
+    let editors = cx.editors();
+    let shown = |id| !editors.is_some_and(|editors| editors.is_windowless(id));
+    let clients = cx.try_global::<Clients>();
+    clients.is_some_and(|clients| clients.list.keys().any(|id| shown(*id)))
+}
+
 /// Whether the client is connected. One that asks without taking the answers is not any more.
 pub(crate) fn is_connected(id: ClientId, cx: &Cx<'_>) -> bool {
     Reads::<Clients>::try_state(cx).is_some_and(|clients| clients.list.contains_key(&id))
+}
+
+/// Whether a client will hear in a moment that something is done.
+pub(crate) fn is_answering(cx: &Cx<'_>) -> bool {
+    Reads::<Clients>::try_state(cx).is_some_and(|clients| {
+        let mut list = clients.list.values();
+        clients.saving > 0 || list.any(|client| !client.waiting.replies.is_empty())
+    })
 }
 
 /// The client is gone: what it opened closes, and nobody waits for its answers.
@@ -302,6 +356,7 @@ pub fn receive(id: ClientId, message: ToLogic, cx: &mut Cx<'_>) {
         }
         ToLogic::Editor(changes) => cx.editor_changed(id, changes),
         ToLogic::Answer { number, answer } => cx.editor_answered(id, number, answer),
+        ToLogic::Phone { number, says } => Phone::editor_says(id, number, says, cx),
     }
 }
 
@@ -343,11 +398,15 @@ impl Asker {
             });
             schedule(cx);
         }
+        Holds::<Clients>::state_mut(cx).saving += 1;
         cx.spawn(async move |cx| {
             if let Err(error) = saved.await {
                 debug!(%error, "Answered although the chats are not saved");
             }
-            cx.update(|cx| self.answer(Ok(answer), cx));
+            cx.update(|cx| {
+                Holds::<Clients>::state_mut(cx).saving -= 1;
+                self.answer(Ok(answer), cx);
+            });
         })
         .detach();
     }

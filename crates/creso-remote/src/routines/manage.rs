@@ -195,7 +195,8 @@ pub struct RunRoutineRequest {
 }
 
 /// What the phone wants done with a project's routines.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RoutineAction {
     /// Values of the form for a new routine.
     NewForm,
@@ -259,7 +260,8 @@ impl RoutineAction {
 }
 
 /// Answer to a [`RoutineAction`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RoutineAnswer {
     /// Values of the form.
     Form(Box<RoutineFormDto>),
@@ -273,7 +275,8 @@ pub enum RoutineAnswer {
 }
 
 /// Why a [`RoutineAction`] was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RoutineError {
     /// Routines are turned off, or the project is no longer open.
     Off,

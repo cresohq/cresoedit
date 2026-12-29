@@ -114,7 +114,8 @@
           "delegation_tools": "missing",
           "fingerprint": 0,
           "labels": [],
-          "server_labels": []
+          "server_labels": [],
+          "without_editor": false
         },
         "mcp_changed": false,
         "models": [],

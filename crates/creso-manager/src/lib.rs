@@ -19,8 +19,9 @@
 //!
 //! A client that finds nobody takes `start.lock` and starts its own program with
 //! [`MANAGER_CLI_ARG`]. That process leaves the terminal ([`manager_requested`]) and calls
-//! [`serve`], which returns once nobody is connected and nothing is left to do, or once a newer
-//! client took over ([`Connector::hand_over`]). A client that connects in the moment the manager
+//! [`serve`], which returns once nobody is connected and nothing is left to do, once a newer
+//! client took over ([`Connector::hand_over`]), or once the manager continues as a new version of
+//! its program (`change.rs`). A client that connects in the moment the manager
 //! ends has not been greeted yet: it notices and starts over.
 //!
 //! # Messages
@@ -32,6 +33,11 @@
 //!
 //! Nothing here polls while a connection is idle. Short pauses only happen while a manager starts.
 
+#[cfg(unix)]
+mod change;
+#[cfg(windows)]
+#[path = "change/windows.rs"]
+mod change;
 mod children;
 mod client;
 mod connect;
@@ -43,8 +49,14 @@ mod inbox;
 mod jobs;
 mod outbox;
 mod place;
+mod program;
 mod server;
+#[cfg(unix)]
+mod session;
+mod signals;
 mod start;
+#[cfg(unix)]
+mod successor;
 mod wire;
 
 pub use children::{Children, Program, Tied};
@@ -53,9 +65,10 @@ pub use connect::{ConnectError, Connector};
 pub use greeting::{Greeting, PROTOCOL};
 pub use handover::{Handover, HandoverEvent};
 pub use inbox::Message;
-pub use jobs::{Ending, Work, WorkGuard, WorkReport};
+pub use jobs::{Ending, MayEnd, StayGuard, Work, WorkGuard, WorkReport};
 pub use outbox::{SendError, Sender};
 pub use place::Place;
+pub use program::own as own_program;
 pub use server::{Ended, Left, Manager, Options, Peer, ServeError, Service, serve};
 pub use start::{Launch, MANAGER_CLI_ARG, manager_requested};
 pub use wire::{MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_BYTES, WireError};

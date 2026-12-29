@@ -137,6 +137,14 @@ The voice is made on your computer and sent to the phone over the connection the
 
 **Always-Available Projects** (`remote.pinned_projects`): **Add Folder…** or **Add Saved Project** pins a project so paired devices reach it while CresoEdit runs, even with its window closed. Projects with an open window are always reachable. A project with planned messages or running agent work also stays reachable until that work is done.
 
+## While CresoEdit is closed
+
+The Companion runs in the [chat manager](agents.md#the-chat-manager), not in the editor. On macOS and Linux a paired phone therefore stays connected while an agent works, also when you quit or update CresoEdit; after an update it reconnects by itself.
+
+To reach your chats at any time, turn on **Stay reachable while CresoEdit is closed** in **Settings → Remote** (`remote.stay_reachable`, off by default). The chat manager then keeps running after you quit, until you log out, and changes to a new version by itself after an update as soon as no agent works. It does not start with the computer: open CresoEdit once after you log in.
+
+Without an editor the phone shows the projects that were reachable last. **Creso Pilot**, **Routines**, and **Live** are hidden until CresoEdit is open again. Pairing a new device needs the editor, too.
+
 ## Using it away from home
 
 - **Tailscale:** run `tailscale serve --bg http://127.0.0.1:4789`, set **Network access** to **Localhost Only**, and **Public URL** to `https://<your-computer>.<your-tailnet>.ts.net`.
@@ -165,7 +173,7 @@ Many Linux distributions block incoming connections. If the QR code opens a page
 
 ## Several CresoEdit windows
 
-When several CresoEdit processes have the Companion on for the same port, one of them serves it and the others show **Served by another CresoEdit window** in **Settings → Remote**; pair and revoke devices in the one that serves. When it quits, another takes over within about a second and the phone reconnects on its own. When a program other than CresoEdit holds the port, CresoEdit tries again every 5 minutes; **Retry** tries at once.
+All windows and editors of this version share one Companion, so you can pair and revoke devices in any of them. When another copy of CresoEdit, for example an older version, serves the same port, **Settings → Remote** shows **Served by another CresoEdit window**. When that one quits, this one takes over within about a second and the phone reconnects on its own. When a program other than CresoEdit holds the port, CresoEdit tries again every 5 minutes; **Retry** tries at once.
 
 ## Security
 

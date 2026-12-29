@@ -34,6 +34,8 @@ pub struct HiddenWork {
     pub counts: StatusCounts,
     /// Idle sessions that only wait for a wake-up: until when each counts as background work.
     pub wakeups: Vec<SystemTime>,
+    /// How many of `counts` go on when the editor closes. The others are requests of its own.
+    pub goes_on: usize,
 }
 
 /// How long the work of agents lasts, ordered from none to open-ended.

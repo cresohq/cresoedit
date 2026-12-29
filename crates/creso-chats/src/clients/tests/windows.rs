@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use creso_agents::chat_files::ChatFiles;
 use creso_agents::hub::SessionCommand;
-use creso_agents::{AgentEvent, LocalSessionId};
-use creso_chats_client::protocol::{Answer, ChatAction, Command, SendMode};
+use creso_agents::{AgentEvent, LocalSessionId, ProviderId};
+use creso_chats_client::protocol::{Answer, ChatAction, Command, Env, SendMode};
 
 use super::client::{TestClient, TestResult};
 use super::connections::{Stage, message};
@@ -213,5 +213,38 @@ fn what_cannot_be_done_is_not_answered_as_done() -> TestResult {
     };
     let (_, answer) = stage.host.update(|cx| client.ask(watch, cx))?;
     assert_eq!(answer, Some(Err(ChatError::ChatNotOpen)));
+    Ok(())
+}
+
+/// Whoever takes over an agent that went on must not wait for a turn that is over.
+#[test]
+fn a_turn_that_is_over_is_told_at_once() -> TestResult {
+    let stage = Stage::new()?;
+    let (id, chat_id) = stage.working()?;
+    let client = stage.connect()?;
+    let ask = |command| stage.host.update(|cx| client.ask(command, cx));
+    let watch = || Command::WatchTurn {
+        project: stage.project.clone(),
+        chat_id: chat_id.clone(),
+        own_limits: true,
+    };
+    for provider in [ProviderId::Claude, ProviderId::Codex] {
+        let go_on = Command::ContinueUnattended {
+            project: stage.project.clone(),
+            chat_id: chat_id.clone(),
+            provider,
+            prompt: "go on".into(),
+            env: Env::default(),
+        };
+        let (_, answer) = ask(go_on)?;
+        assert_eq!(answer, Some(Err(ChatError::RunChatBusy)), "{provider}");
+    }
+    assert_eq!(ask(watch())?.1, None, "it works");
+    end_turn(&stage, id)?;
+    let (_, answer) = ask(watch())?;
+    assert!(
+        matches!(&answer, Some(Ok(Answer::TurnEnded(end))) if end.ok),
+        "{answer:?}"
+    );
     Ok(())
 }

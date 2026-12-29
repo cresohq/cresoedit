@@ -1,6 +1,7 @@
 //! Quitting without losing work: running saves finish and the unsaved tabs of every window are
 //! backed up before the app exits; they come back on the next start. Only tabs no backup covers
 //! (viewer edits such as a PDF's, extension documents) are asked about, one window at a time.
+//! Then one dialog says that the agents that work go on.
 
 mod phase;
 
@@ -11,6 +12,7 @@ use creso_kit::{App, AppContext as _, AsyncApp, BorrowAppContext, Task};
 use super::{AppState, OpenWindow, open_windows};
 use crate::unsaved_backups::UnsavedBackups;
 use crate::workspace::LeaveReason;
+use crate::workspace::leaving_agents::{self, agents_need_question};
 pub(crate) use phase::QuitPhase;
 use phase::{QuitStart, after_asking, closes_without_asking, quit_start};
 
@@ -37,7 +39,7 @@ pub(super) fn quit_after_saves(ask: bool, cx: &mut App) {
         QuitStart::Ask => {
             cx.update_global::<AppState, _>(|state, _| state.quit_phase = QuitPhase::Asking);
             cx.spawn(async move |cx| {
-                let confirmed = confirm_all_windows(cx).await;
+                let confirmed = confirm_all_windows(cx).await && confirm_agents(cx).await;
                 cx.update(|cx| {
                     let proceed = cx.update_global::<AppState, _>(|state, _| {
                         let (phase, proceed) = after_asking(state.quit_phase, confirmed);
@@ -107,6 +109,38 @@ async fn confirm_all_windows(cx: &AsyncApp) -> bool {
         }
     }
     true
+}
+
+/// Says in the front window that the agents go on, once per quit. `false`: the user cancelled.
+#[expect(
+    clippy::future_not_send,
+    reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
+)]
+async fn confirm_agents(cx: &AsyncApp) -> bool {
+    let decision = cx.update(|cx| {
+        if !agents_need_question(cx) {
+            return None;
+        }
+        let windows = open_windows(cx);
+        let active = cx.active_window().map(|window| window.window_id());
+        let front = |window: &&OpenWindow| Some(window.handle.window_id()) == active;
+        let target = windows.iter().find(front).or_else(|| windows.first())?;
+        target.update(cx, leaving_agents::confirm)
+    });
+    match decision {
+        Some(decision) => decision.await,
+        None => true,
+    }
+}
+
+/// Whether the app quits once the window that is asked to close is gone, while agents work that
+/// the user should hear about.
+pub(crate) fn closing_leaves_agents(cx: &App) -> bool {
+    let is_last = !cfg!(target_os = "macos")
+        && cx
+            .try_global::<AppState>()
+            .is_some_and(|state| state.windows.len() <= 1);
+    is_last && agents_need_question(cx)
 }
 
 /// Opens the dialog in `target` when it has tabs no backup covers, bringing the window forward.

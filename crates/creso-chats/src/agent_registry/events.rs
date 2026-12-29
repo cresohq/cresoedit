@@ -564,6 +564,9 @@ impl AgentRegistry {
         if !cx.has_global::<Self>() {
             return;
         }
+        if Self::holds_for_change(canonical_cwd, local_id, cx) {
+            return;
+        }
         let next_item = cx.update_global::<Self, _>(|reg, _| {
             let rt = reg.workspaces.get_mut(canonical_cwd)?;
             let s = rt.session_mut(local_id)?;

@@ -35,7 +35,7 @@ pub(crate) use open_windows::{
 pub(crate) use placement::capture_window_geometry;
 use placement::resolve_window_options;
 use quit::QuitPhase;
-pub(crate) use quit::quit_in_progress;
+pub(crate) use quit::{closing_leaves_agents, quit_in_progress};
 use session::{handle_app_quit, handle_window_closed, persist_current_session_async};
 pub(crate) use session::{record_window_closing, update_window_snapshot};
 pub(crate) use shared::{
@@ -241,7 +241,6 @@ fn init_app_services(cx: &mut App) {
     creso_ui_chat::speech_models::SpeechModels::init(cx);
     creso_ui_chat::speech_models::SpeechModels::remove_retired_voices(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
-    let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     creso_ui_chat::CliUpdateLater::init(cx);
     crate::chats::install(cx);
     crate::pilot::automation::install(cx);
@@ -254,15 +253,10 @@ fn init_app_services(cx: &mut App) {
     let keep_awake = cx.global::<AppState>().config.keep_awake;
     crate::keep_awake::KeepAwake::init(keep_awake, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
-    crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
-    let read_aloud = cx.global::<AppState>().config.read_aloud;
-    crate::remote_bridge::RemoteService::set_read_aloud_enabled(read_aloud, cx);
     let pilot = cx.global::<AppState>().config.ai_workspace.pilot;
     crate::pilot::PilotHub::apply_setting(pilot, cx);
     let routines = cx.global::<AppState>().config.routines_enabled;
     crate::routines::RoutinesHub::apply_setting(routines, cx);
-    let groups = crate::creso_mcp::groups_from_config(&cx.global::<AppState>().config);
-    crate::creso_mcp::apply_setting(groups, cx);
     crate::updater::register(cx);
     crate::bug_report::register(cx);
     install_app_menus(cx);
@@ -346,6 +340,16 @@ async fn open_fallback_window(cx: &AsyncApp) -> bool {
 /// dispatched there does not reach the app-level handler while the window is being updated.
 pub(crate) fn quit(cx: &mut App) {
     cx.defer(|cx| quit::quit_after_saves(true, cx));
+}
+
+/// The system asks the app to quit, such as from the Dock. Returns whether it quits at once.
+pub(crate) fn quit_from_system(cx: &mut App) -> bool {
+    if crate::updater::is_installing(cx) {
+        // The updater waits for the end of this process.
+        return true;
+    }
+    quit(cx);
+    false
 }
 
 /// Handles macOS Dock icon click (`applicationShouldHandleReopen:`) when no windows are open.
@@ -489,6 +493,7 @@ pub(crate) fn open_editor_window(
             if persist_session {
                 persist_current_session_async(cx);
             }
+            creso_ui_agents::chats::about_changed(cx);
         });
 
         Ok(handle)

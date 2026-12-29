@@ -255,6 +255,11 @@ pub struct AppConfig {
     pub handoff_changed_files: bool,
     /// Whether local agents start with a slightly lower CPU priority than CresoEdit.
     pub agent_lower_priority: bool,
+    /// Whether the system shows a notification when an agent waits for an answer and no `CresoEdit`
+    /// is open.
+    pub notify_agent_questions: bool,
+    /// Whether quitting asks what the agents that still work should do.
+    pub confirm_quit_with_agents: bool,
     /// Whether Routines (prompts an agent runs on a schedule) are on.
     pub routines_enabled: bool,
     /// Whether CresoEdit exposes its built-in read-only MCP server to started agent chats.
@@ -465,6 +470,8 @@ impl Default for AppConfig {
             continue_after_usage_limit: true,
             handoff_changed_files: true,
             agent_lower_priority: true,
+            notify_agent_questions: true,
+            confirm_quit_with_agents: true,
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_setup_changes: false,

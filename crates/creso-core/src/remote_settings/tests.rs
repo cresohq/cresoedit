@@ -39,6 +39,7 @@ fn public_url_normalization_accepts_http_and_https_only() {
 fn round_trips_via_toml() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = RemoteAccessConfig {
         enabled: true,
+        stay_reachable: true,
         bind_mode: RemoteBindMode::Localhost,
         port: 5123,
         public_url: String::from("https://creso.example.com"),

@@ -16,6 +16,10 @@ pub enum HistoryError {
     /// The requested version is not (or no longer) stored.
     #[error("This version is no longer in the local history")]
     MissingVersion,
+    /// Another program records this project right now: the editor that shows it, or the chat
+    /// manager while no editor does.
+    #[error("The local history of this project is in use by another program")]
+    InUse,
     /// The path is outside the project or cannot be tracked safely.
     #[error("{0}")]
     UnsafePath(String),

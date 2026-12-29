@@ -9,7 +9,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 fn request(paths: &[&str]) -> LaunchRequest {
     LaunchRequest {
         paths: paths.iter().map(PathBuf::from).collect(),
-        activation: LaunchActivation::default(),
+        ..LaunchRequest::default()
     }
 }
 
@@ -46,7 +46,7 @@ fn paths_that_are_not_valid_unicode_survive() {
     let name = OsString::from_wide(&[u16::from(b'C'), u16::from(b':'), u16::from(b'\\'), 0xd800]);
     let request = LaunchRequest {
         paths: vec![PathBuf::from(name)],
-        activation: LaunchActivation::default(),
+        ..LaunchRequest::default()
     };
     assert_eq!(decode(&encode(&request)), Some(request));
 }

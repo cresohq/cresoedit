@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 async-channel.workspace = true
 axum.workspace = true
+base64 = "0.22"
 creso-agents.workspace = true
 creso-core.workspace = true
 creso-git.workspace = true

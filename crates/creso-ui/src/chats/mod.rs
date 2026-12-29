@@ -15,8 +15,7 @@ pub(crate) fn install(cx: &mut App) {
     cx.set_global(AgentHost {
         config: |cx| cx.try_global::<AppState>().map(|app| &app.config),
         state,
-        allow_tools: crate::creso_mcp::allow,
-        revoke_tools: crate::creso_mcp::revoke_chat,
+        call_tool: crate::creso_mcp::call,
         restore_cwd: |project, cwd, title, cx| {
             creso_ui_pilot::pilot::chat_cwd_restore(
                 project,
@@ -30,6 +29,7 @@ pub(crate) fn install(cx: &mut App) {
         chat_file_changes: crate::local_history::chat_file_changes,
         chats_applied: windows::chats_applied,
         refused: windows::show_refusal,
+        for_phone: crate::remote_bridge::for_phone,
     });
     cx.observe_global::<EnvironmentRegistry>(chats::about_changed)
         .detach();
@@ -39,14 +39,16 @@ pub(crate) fn install(cx: &mut App) {
 fn state(cx: &App) -> EditorState {
     let (servers, project_servers) = crate::extension_mcp::offered(cx);
     let app = cx.try_global::<AppState>();
-    EditorState {
+    let mut state = EditorState {
         settings: app.map_or_default(|app| settings(&app.config)),
         environments: crate::environments::for_agents(cx),
-        tools: crate::creso_mcp::tools(cx),
         servers,
         project_servers,
+        windowless: app.is_some_and(|app| app.windows.is_empty()),
         ..EditorState::default()
-    }
+    };
+    crate::remote_bridge::RemoteService::fill(&mut state, cx);
+    state
 }
 
 fn settings(config: &AppConfig) -> ChatSettings {
@@ -56,7 +58,12 @@ fn settings(config: &AppConfig) -> ChatSettings {
         continue_after_limit: config.continue_after_usage_limit,
         handoff_files: config.handoff_changed_files && config.local_history.enabled,
         delegation: config.agent_delegation.clone(),
+        history: config.local_history,
         lower_priority: config.agent_lower_priority,
-        pinned: config.remote.pinned_projects.clone(),
+        notify_questions: config.notify_agent_questions,
+        remote: config.remote.clone(),
+        read_aloud: config.read_aloud,
+        keep_awake: config.keep_awake,
+        tools: crate::creso_mcp::groups_from_config(config),
     }
 }

@@ -14,12 +14,12 @@ mod turn_undo_modal;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use creso_core::{LocalHistorySettings, canonicalize_project_path};
 use creso_history::{HistoryLimits, HistoryStore};
-use creso_kit::{App, AsyncApp, Global, Task};
+use creso_kit::{App, AsyncApp, BackgroundExecutor, Global, Task};
 use creso_projects::ChangeFeed;
 use tracing::warn;
 
@@ -58,6 +58,8 @@ pub(crate) const TURNED_OFF_NOTICE: creso_i18n::Key =
 #[derive(Default)]
 pub(crate) struct LocalHistory {
     stores: HashMap<PathBuf, Arc<HistoryStore>>,
+    /// Who records now, by project.
+    recorded: HashMap<PathBuf, Weak<Recording>>,
     /// Limits last handed to the stores.
     limits: Option<HistoryLimits>,
     /// Hands changed limits to the stores after [`LIMITS_DELAY`].
@@ -66,12 +68,18 @@ pub(crate) struct LocalHistory {
 
 impl Global for LocalHistory {}
 
-/// Retention limits of a store, taken from the Local History settings.
-pub(crate) fn limits_from(settings: &LocalHistorySettings) -> HistoryLimits {
-    HistoryLimits {
-        max_age: settings.max_age(),
-        max_total_bytes: settings.max_total_bytes(),
-        ..HistoryLimits::default()
+/// This editor records a project as long as one of its windows shows it. After that the chat
+/// manager may, for agents that go on there.
+struct Recording {
+    store: Arc<HistoryStore>,
+    executor: BackgroundExecutor,
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        let store = Arc::clone(&self.store);
+        let release = async move { store.release() };
+        self.executor.spawn(release).detach();
     }
 }
 
@@ -89,22 +97,41 @@ impl LocalHistory {
         current_settings(cx).enabled
     }
 
-    /// Directory that holds the history of every project.
-    pub(crate) fn data_root() -> PathBuf {
-        creso_core::app_data_dir().join("history")
-    }
-
     /// History of the project at the canonical `root`. Creating a store performs no I/O.
     pub(crate) fn store(root: &Path, cx: &mut App) -> Arc<HistoryStore> {
-        let limits = limits_from(&current_settings(cx));
+        let limits = HistoryLimits::from(&current_settings(cx));
         let registry = cx.default_global::<Self>();
         registry.limits.get_or_insert(limits);
         Arc::clone(
             registry
                 .stores
                 .entry(root.to_path_buf())
-                .or_insert_with(|| Arc::new(HistoryStore::new(root, &Self::data_root(), limits))),
+                .or_insert_with(|| {
+                    Arc::new(HistoryStore::new(root, &creso_history::data_root(), limits))
+                }),
         )
+    }
+
+    /// The one recording of the project of `store`, shared by its windows.
+    fn recording(root: &Path, cx: &mut App) -> Arc<Recording> {
+        let executor = cx.background_executor().clone();
+        let registry = cx.default_global::<Self>();
+        match registry.recorded.remove(root).map(|last| last.upgrade()) {
+            Some(Some(recording)) => {
+                let shared = Arc::downgrade(&recording);
+                registry.recorded.insert(root.to_path_buf(), shared);
+                return recording;
+            }
+            // Its store may just be released: it is not used again.
+            Some(None) => drop(registry.stores.remove(root)),
+            None => {}
+        }
+        let store = Self::store(root, cx);
+        let recording = Arc::new(Recording { store, executor });
+        let shared = Arc::downgrade(&recording);
+        let recorded = &mut cx.global_mut::<Self>().recorded;
+        recorded.insert(root.to_path_buf(), shared);
+        recording
     }
 
     /// Forgets the store of a project whose folder is about to be renamed. It may still be
@@ -138,7 +165,7 @@ impl LocalHistory {
     /// Hands changed limits to the stores of this session, which compact in the background.
     /// Stores created later read the limits from the settings.
     pub(crate) fn apply_settings(settings: &LocalHistorySettings, cx: &mut App) {
-        let limits = limits_from(settings);
+        let limits = HistoryLimits::from(settings);
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
@@ -190,8 +217,12 @@ pub(crate) fn start_recording(
     let listening = Listening(feed);
     cx.spawn(async move |cx| {
         let feed = &listening.0;
-        let store = LocalHistory::store_for(root, cx).await;
         let executor = cx.background_executor().clone();
+        let root = executor
+            .spawn(async move { canonicalize_project_path(&root) })
+            .await;
+        let recording = cx.update(|cx| LocalHistory::recording(&root, cx));
+        let store = Arc::clone(&recording.store);
         let session = Arc::clone(&store);
         let started = executor
             .spawn(async move {
@@ -228,33 +259,4 @@ pub(crate) fn start_recording(
             }
         }
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use creso_core::LocalHistorySettings;
-
-    use super::limits_from;
-
-    #[test]
-    fn limits_come_from_the_settings() {
-        let settings = LocalHistorySettings {
-            enabled: true,
-            keep_days: 30,
-            max_size_mb: 1024,
-        };
-        let limits = limits_from(&settings);
-        assert_eq!(limits.max_age, Duration::from_hours(30 * 24));
-        assert_eq!(limits.max_total_bytes, 1024 * 1024 * 1024);
-        assert_eq!(
-            limits.max_file_bytes,
-            creso_history::HistoryLimits::default().max_file_bytes
-        );
-        assert_eq!(
-            limits_from(&LocalHistorySettings::default()),
-            creso_history::HistoryLimits::default()
-        );
-    }
 }

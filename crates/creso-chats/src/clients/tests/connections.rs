@@ -1,6 +1,7 @@
 //! What happens between the logic and its clients: two of them, a lost change, a slow one.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use creso_agents::hub::{ScriptedAgents, SessionCommand};
 use creso_agents::{
@@ -10,13 +11,14 @@ use creso_agents::{
 use creso_chats_client::clock::Clock;
 use creso_chats_client::copy::{Applied, News};
 use creso_chats_client::protocol::{
-    Answer, BATCHES_AHEAD, Batch, Change, ChatAction, ChatChange, Command, OPEN_REQUESTS, SendMode,
-    StartChat, ToLogic,
+    Answer, BATCHES_AHEAD, Batch, Change, ChatAction, ChatChange, Command, HoldsUp, OPEN_REQUESTS,
+    SendMode, StartChat, ToLogic,
 };
 
 use super::client::{TestClient, TestResult};
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{Clients, commands, disconnect, receive};
+use crate::context::Cx;
 use crate::testing::TestHost;
 use crate::words::ChatError;
 
@@ -657,5 +659,38 @@ fn nothing_is_sent_while_nothing_changes() -> TestResult {
         assert!(commands::find(&stage.project, &chat_id, cx).is_ok());
     });
     assert!(stage.batches(&client).is_empty());
+    Ok(())
+}
+
+#[test]
+fn every_client_hears_what_a_new_version_waits_for() -> TestResult {
+    let stage = Stage::new()?;
+    let (_, chat_id) = stage.working()?;
+    let mut client = stage.connect()?;
+    let heard = |stage: &Stage, client: &mut TestClient| -> TestResult<Vec<_>> {
+        let applied = stage.exchange(&mut [client])?;
+        let news = applied.into_iter().flat_map(|applied| applied.news);
+        let news = news.filter_map(|news| match news {
+            News::NewVersion(waits) => Some(waits),
+            _ => None,
+        });
+        let ids = |chats: Vec<HoldsUp>| chats.into_iter().map(|chat| chat.chat_id).collect();
+        Ok(news
+            .map(|waits| waits.map(ids))
+            .collect::<Vec<Option<Vec<String>>>>())
+    };
+    let waits = |waits| {
+        let set = |cx: &mut Cx<'_>| AgentRegistry::set_change_waits(waits, cx);
+        stage.host.update(set);
+    };
+    waits(true);
+    assert_eq!(heard(&stage, &mut client)?, [Some(vec![chat_id])]);
+
+    // Whoever does not want to wait stops the agent.
+    stage.host.update(|cx| client.ask(Command::StopWork, cx))?;
+    stage.host.advance_clock(Duration::from_secs(6));
+    assert_eq!(heard(&stage, &mut client)?, [Some(Vec::new())]);
+    waits(false);
+    assert_eq!(heard(&stage, &mut client)?, [None]);
     Ok(())
 }

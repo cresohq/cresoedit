@@ -279,6 +279,12 @@ pub(crate) fn dismiss_toast(cx: &mut App) {
     });
 }
 
+/// Whether an update is being installed.
+pub(crate) fn is_installing(cx: &App) -> bool {
+    cx.try_global::<UpdateState>()
+        .is_some_and(|state| state.phase == UpdatePhase::Installing)
+}
+
 /// Downloads and installs the update. macOS relaunches through Sparkle (terminates this
 /// process); Linux replaces the installed package and then offers a restart.
 pub(crate) fn install_and_relaunch(cx: &mut App) {

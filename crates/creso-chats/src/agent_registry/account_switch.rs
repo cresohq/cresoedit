@@ -8,6 +8,7 @@ use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::Cx;
+use crate::tools::Tools;
 use creso_agents::{
     AccountProfile, AgentError, AgentProfilesConfig, CredentialStore, LocalSessionId, ProviderId,
     SessionAccess, SessionLaunchSpec,
@@ -229,7 +230,7 @@ impl AgentRegistry {
                         s.selected_model = start_model;
                     }
                     if let Some(chat_id) = failed_chat_id {
-                        cx.revoke_chat(&canonical, &chat_id);
+                        Tools::revoke_chat(&canonical, &chat_id, cx);
                     }
                     reg.persist_live_session_inner(&canonical, local_id, cx);
                     Err(ChatError::Message(msg))

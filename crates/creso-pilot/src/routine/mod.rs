@@ -218,6 +218,15 @@ impl Routine {
         self.done_until = now;
     }
 
+    /// The newest chat of the kept runs, when its run was stopped or cut off. Its agent may
+    /// have gone on without the editor.
+    pub fn interrupted_chat(&self) -> Option<&str> {
+        let mut runs = self.history.iter().rev();
+        let run = runs.find(|run| !run.chat_ids.is_empty())?;
+        let chat_id = run.chat_ids.last().map(String::as_str);
+        chat_id.filter(|_| run.result == RunResult::Stopped)
+    }
+
     /// Chats of all kept runs, newest first.
     pub fn chat_ids(&self) -> impl Iterator<Item = &str> {
         self.history
@@ -242,7 +251,9 @@ pub fn settle_interrupted(routines: &mut [Routine], now: i64) -> bool {
     let mut changed = false;
     for run in routines.iter_mut().filter_map(Routine::running_mut) {
         run.result = RunResult::Stopped;
-        run.detail = String::from("CresoEdit closed during the run");
+        run.detail = String::from(
+            "CresoEdit closed during the run; its agent may have finished in the chat",
+        );
         run.finished_at = Some(now);
         changed = true;
     }

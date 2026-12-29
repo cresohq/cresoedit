@@ -159,6 +159,7 @@ impl Listener for ClientSide {
             Frame::HandOver
             | Frame::Waiting(_)
             | Frame::TakeOver
+            | Frame::StopWork
             | Frame::Bye { .. }
             | Frame::Unknown => {}
         }

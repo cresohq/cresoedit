@@ -119,6 +119,8 @@ preferences! {
     continue_after_usage_limit => tr_key!("settings.shared.continue_after_usage_limit"),
     handoff_changed_files => tr_key!("settings.shared.tell_the_new_agent_which_files"),
     agent_lower_priority => tr_key!("settings.shared.run_agents_with_lower_priority"),
+    notify_agent_questions => tr_key!("settings.shared.notify_when_an_agent_asks"),
+    confirm_quit_with_agents => tr_key!("settings.shared.ask_before_quitting_with_agents"),
     language => tr_key!("settings.shared.interface_language"),
     keep_awake => tr_key!("settings.shared.keep_computer_awake"),
     auto_check_updates => tr_key!("settings.shared.check_for_updates_automatically"),

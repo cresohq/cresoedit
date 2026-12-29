@@ -2,6 +2,7 @@ use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::Cx;
+use crate::tools::Tools;
 use creso_agents::{LocalSessionId, ProviderId};
 
 use super::{AgentRegistry, SharedCliState};
@@ -56,7 +57,7 @@ impl AgentRegistry {
                 .session_index
                 .insert(new_id, canonical_cwd.to_path_buf());
             registry.persist_live_session_inner(canonical_cwd, new_id, cx);
-            cx.revoke_chat(canonical_cwd, &chat_id);
+            Tools::revoke_chat(canonical_cwd, &chat_id, cx);
             Ok(())
         })?;
 

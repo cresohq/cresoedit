@@ -101,6 +101,7 @@ yesterday = "Yesterday {time}"
 [runner]
 routine = "Routine: {routine}"
 stopped_by_you = "Stopped by you"
+last_agent_still_works = "The agent of an earlier run still works in its chat"
 
 [view]
 could_not_open_the_chat = "Could not open the chat: {err}"

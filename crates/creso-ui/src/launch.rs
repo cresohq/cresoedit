@@ -8,6 +8,7 @@
 //! and `open`, and the URL of the `cresoedit` command (see `creso_core::launch::shell_command`).
 //! Both go through the same plan.
 
+mod chat;
 pub(crate) mod new_files;
 mod plan;
 
@@ -84,9 +85,22 @@ impl Launch {
         }
     }
 
-    /// Whether the command line of this process names files or folders.
+    /// Whether the command line of this process names files, folders, or a chat.
     pub(crate) const fn has_paths(&self) -> bool {
-        !self.request.paths.is_empty()
+        asks_for_window(&self.request)
+    }
+
+    /// Opens the chats of notifications the user clicks.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn open_chat_handler(&self) -> impl Fn(creso_core::launch::ChatLink) + 'static {
+        let sender = self.later.0.clone();
+        move |chat| {
+            let request = LaunchRequest {
+                chat: Some(chat),
+                ..LaunchRequest::default()
+            };
+            let _ = sender.try_send(request);
+        }
     }
 
     /// The handler for the URLs macOS asks the app to open. Requests that arrive before
@@ -121,7 +135,7 @@ impl Launch {
         }
         // Ends at once when nothing holds a sender: no socket or pipe and no URL handler.
         cx.spawn(async move |cx| {
-            if !request.paths.is_empty() {
+            if asks_for_window(&request) {
                 open_request(request, cx).await;
                 // A start without saved windows leaves its window to this launch (see
                 // `FirstWindow::FromLaunch`). Like startup, quit when no window could open.
@@ -138,6 +152,11 @@ impl Launch {
         })
         .detach();
     }
+}
+
+/// Whether `request` opens more than an empty window.
+const fn asks_for_window(request: &LaunchRequest) -> bool {
+    !request.paths.is_empty() || request.chat.is_some()
 }
 
 /// Hands every later launch to `sender`, from now on.
@@ -164,10 +183,21 @@ impl Drop for PendingActivationGuard {
     reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
 )]
 async fn open_request(request: LaunchRequest, cx: &AsyncApp) {
-    let LaunchRequest { paths, activation } = request;
+    let LaunchRequest {
+        paths,
+        chat,
+        activation,
+    } = request;
+    let project = chat.as_ref().map(|chat| chat.project.clone());
     let targets = cx
         .background_executor()
-        .spawn(async move { read_targets(paths) })
+        .spawn(async move {
+            let mut targets = read_targets(paths);
+            // It is known already, and may be on another computer.
+            let project = project.filter(|project| !targets.dirs.contains(project));
+            targets.dirs.extend(project);
+            targets
+        })
         .await;
     // The window that comes to the front, or opens, uses the launch's tokens. A token
     // is used once: when a launch opens a new window and also adds files to an open one,
@@ -175,6 +205,10 @@ async fn open_request(request: LaunchRequest, cx: &AsyncApp) {
     set_pending_activation(activation);
     let _clear_activation = PendingActivationGuard;
     open_targets(&targets, cx).await;
+    if let Some(chat) = chat {
+        // Later launches do not wait for its project to load.
+        cx.update(|cx| chat::show_soon(chat, cx));
+    }
 }
 
 /// Hands the activation tokens of a launch to the platform for the next window activation.

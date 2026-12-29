@@ -47,7 +47,7 @@ A small indicator in the sidebar shows while the Pilot runs or is paused. The Re
 
 ### After a crash
 
-If CresoEdit ends while issues are running (a crash, a kill, or quitting without **Stop**), they keep the label `agent:working` and are not in the queue. After the next start, the Pilot view lists them under **LEFT BEHIND**. **Put back in queue** replaces `agent:working` with the pickup label, and the next **Play** continues in the kept worktree, branch, and chat. Nothing is put back without your click.
+If CresoEdit ends while issues are running (a crash, a kill, or quitting without **Stop**), they keep the label `agent:working` and are not in the queue. After the next start, the Pilot view lists them under **LEFT BEHIND**. **Put back in queue** replaces `agent:working` with the pickup label, and the next **Play** continues in the kept worktree, branch, and chat. Nothing is put back without your click. On macOS and Linux, the agents of these issues [finish their answer](agents.md#agents-go-on-while-cresoedit-is-closed) also without CresoEdit. If one still works when its issue is continued, the Pilot takes this answer over instead of starting a second agent.
 
 Only issues this copy of CresoEdit was working on are listed. If another machine or chat has labeled the issue `agent:working` again since, or the issue is closed or no longer has that label, **Put back in queue** leaves its labels alone and says why.
 

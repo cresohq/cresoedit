@@ -60,8 +60,9 @@ fn sort_rank(id: &str) -> u8 {
     }
 }
 
-/// Encoded bytes of the icon at `path`, for the Dock and the Linux launcher.
-pub(crate) fn bytes(path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
+/// Encoded bytes of the icon at `path`, for the Dock, the Linux launcher, and the phones.
+#[must_use]
+pub fn bytes(path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
     PackAssets::get(path).map(|asset| asset.data)
 }
 

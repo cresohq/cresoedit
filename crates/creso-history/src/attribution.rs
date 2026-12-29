@@ -62,7 +62,7 @@ pub(crate) fn owner(path: &str, version: &Version, turns: &BTreeMap<TurnRef, Tur
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::{GRACE_MS, owner};
     use crate::model::{ClaimSpan, Owner, TurnInfo, TurnRef, Version, VersionSource};
@@ -87,6 +87,7 @@ mod tests {
                         ((*p).to_owned(), span)
                     })
                     .collect(),
+                missed: BTreeSet::new(),
             },
         )
     }

@@ -39,6 +39,12 @@ pub(crate) enum Record {
     },
     /// An agent turn finished.
     End { chat: String, prompt: u64, t: u64 },
+    /// The turn changed the file while nothing was recorded, so it cannot be undone there.
+    Missed {
+        chat: String,
+        prompt: u64,
+        p: String,
+    },
 }
 
 const fn default_true() -> bool {

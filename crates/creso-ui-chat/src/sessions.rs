@@ -29,6 +29,20 @@ impl Chat {
         }
     }
 
+    /// Shows an agent chat, and the chat panel with it when neither that nor the AI workspace is
+    /// open.
+    pub fn reveal_agent_chat(
+        &mut self,
+        chat_id: &str,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
+            self.toggle_agent_dock(window, cx);
+        }
+        self.show_agent_chat(chat_id, window, cx);
+    }
+
     /// Shows an open chat in the fullscreen workspace.
     fn show_session(&self, chat_key: ChatKey, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.panel()

@@ -129,6 +129,14 @@ installing_the_language_pack = "Installing the {name} language pack…"
 the_language_pack_is_not_working = "The {name} language pack is not working"
 try_again = "Try again"
 
+[leaving_agents]
+explained = "Agents go on working after CresoEdit is closed. When you open it again, you see everything they did."
+go_on = "Quit, Agents Go On"
+more = { one = "and {count} more", other = "and {count} more" }
+setting = "Settings → Agents → Automation turns this question off."
+stop = "Stop and Quit"
+title = { one = "An agent is still working", other = "{count} agents are still working" }
+
 [lifecycle]
 answer_the_open_dialog_about_unsaved = "Answer the open dialog about unsaved changes first."
 cresoedit_recovered_from_a_crash = "CresoEdit recovered from a crash."

@@ -15,6 +15,9 @@ pub struct SessionMcp {
     pub builtin_attached: bool,
     /// Whether the chat wanted the delegation tools when its CLI started.
     pub delegate_wanted: bool,
+    /// Whether the agent started while no editor was open that knows its project.
+    #[serde(default)]
+    pub without_editor: bool,
     /// Whether the delegation tools were actually attached, and the guidance with them.
     pub delegation_tools: DelegationTools,
 }

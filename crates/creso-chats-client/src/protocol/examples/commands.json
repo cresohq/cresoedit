@@ -1,7 +1,4 @@
 {
-  "agents": [
-    "agents"
-  ],
   "approval_mode": [
     {
       "approval_mode": {
@@ -98,18 +95,6 @@
       }
     }
   ],
-  "delegate": [
-    {
-      "delegate": {
-        "chat_id": "claude-1700000000-1",
-        "cwd": "/work/example",
-        "project": "/work/example",
-        "request": {
-          "status": 1
-        }
-      }
-    }
-  ],
   "delete_archived": [
     {
       "delete_archived": {
@@ -181,6 +166,15 @@
           "/work/example",
           "claude-1700000000-1"
         ]
+      }
+    }
+  ],
+  "phone": [
+    {
+      "phone": {
+        "revoke": {
+          "device_id": "device-1"
+        }
       }
     }
   ],
@@ -394,6 +388,9 @@
         "project": "/work/example"
       }
     }
+  ],
+  "stop_work": [
+    "stop_work"
   ],
   "transcripts": [
     {

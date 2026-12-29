@@ -1,5 +1,6 @@
 //! Remote Companion pairing card: idle prompt, active one-time QR code, and its actions.
 
+use creso_chats_client::protocol::PhonePairing;
 use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
@@ -81,17 +82,14 @@ fn render_idle_pairing_prompt(cx: &Context<'_, CresoWorkspace>) -> Div {
                 .primary()
                 .small()
                 .label(tr!("settings.pairing.pair_device"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Err(err) = RemoteService::start_pairing(cx) {
-                        this.set_error(err);
-                    }
-                    cx.notify();
+                .on_click(cx.listener(|_, _, _, cx| {
+                    RemoteService::start_pairing(cx.weak_entity(), cx);
                 })),
         )
 }
 
 fn render_active_pairing_qr(
-    pairing: &creso_remote::ActivePairing,
+    pairing: &PhonePairing,
     pairing_url: String,
     qr: &QrMatrix,
     cx: &Context<'_, CresoWorkspace>,

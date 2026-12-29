@@ -5,6 +5,8 @@
 # Written for agents: tool answers, prompts, and the change proposals they send.
 crates/creso-ui/src/agent_setup/*	*
 crates/creso-ui/src/creso_mcp/*	*
+crates/creso-ui-agents/src/about.rs	CresoEdit is still starting. Try again.
+crates/creso-ui/src/agent_asks.rs	Unsupported
 crates/creso-ui/src/creso_mcp.rs	*
 crates/creso-ui/src/inline_edit/prompt.rs	*
 

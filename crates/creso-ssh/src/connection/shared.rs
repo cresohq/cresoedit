@@ -5,6 +5,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,21 @@ impl SharedConnection {
         &self.host
     }
 
+    /// Ends the login whose program left it (`Connection::leave`). It blocks for `ssh`.
+    pub fn end(&self) {
+        if let Some(control_path) = &self.control_path {
+            super::end_master(control_path, &self.host);
+            // A master that was killed leaves its socket.
+            let _ = std::fs::remove_file(control_path);
+        }
+    }
+
+    /// Whether the login still exists.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.control_path.as_ref().is_some_and(|path| path.exists())
+    }
+
     /// Uses the connection in this program until [`keep`] is called without it.
     fn adopt(self) {
         let mut connection = Connection::new(&self.host, self.control_path, None);
@@ -78,6 +94,20 @@ impl Connection {
             control_path: self.control_path.clone(),
             info: self.info(),
             prompts,
+        }
+    }
+
+    /// Leaves the login to the program it is shared with: the master goes on without this one.
+    pub(crate) fn leave(&self) {
+        if self.is_shared() || self.control_path.is_none() {
+            self.close();
+            return;
+        }
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            // Dropping the handle does not end the process.
+            let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(master.take());
+            registry::remove_if_same(&self.host, self);
         }
     }
 

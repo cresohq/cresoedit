@@ -36,9 +36,11 @@ fn version_1_keeps_its_form() -> TestResult {
                 protocol: 1,
                 release: String::from("4.6.0"),
                 can: vec![String::from("chats")],
+                program: None,
             }),
         ),
         (r#"{"type":"hand_over"}"#, Frame::HandOver),
+        (r#"{"type":"stop_work"}"#, Frame::StopWork),
         (
             r#"{"type":"waiting","work":[{"kind":"answer","title":"Fix it"}],"total":1}"#,
             Frame::Waiting(WorkReport {
@@ -95,6 +97,7 @@ fn unknown_additions_are_ignored() -> TestResult {
                 protocol: 2,
                 release: String::from("5.0.0"),
                 can: Vec::new(),
+                program: None,
             }),
         ),
         (

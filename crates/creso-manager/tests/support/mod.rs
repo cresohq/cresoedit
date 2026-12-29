@@ -122,6 +122,7 @@ impl Scene {
             protocol,
             release: release.to_owned(),
             can: Vec::new(),
+            program: None,
         };
         let launch = Launch::program(PROBE)
             .env("PROBE_DIR", self.folder())

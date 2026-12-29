@@ -14,7 +14,7 @@ use creso_agents::ProviderId;
 #[cfg(any(test, feature = "test-support"))]
 use creso_chats::clients::{self, ClientId};
 use creso_chats_client::connection::{self, Connection, LineEnd, LineEvent};
-use creso_chats_client::protocol::{Command, FromLogic, ToLogic};
+use creso_chats_client::protocol::{Command, FromLogic, HoldsUp, ToLogic};
 use creso_chats_client::remote::RemoteShadow;
 use creso_chats_client::words::ChatError;
 use creso_kit::{App, Global};
@@ -24,7 +24,6 @@ use creso_ui_shared::moving_folder;
 
 use crate::about;
 use crate::chats::{self, AccountsCopy, Copy, Waiting};
-use crate::editor::AgentHost;
 #[cfg(any(test, feature = "test-support"))]
 use crate::here::AppChats as _;
 use crate::shown::Shown;
@@ -42,6 +41,8 @@ pub enum ManagerState {
     /// An older version runs and ends when this is done. What the user does waits.
     Waiting(WorkReport),
     Running,
+    /// It runs, and a newer version takes over once these chats are done.
+    Updating(Vec<HoldsUp>),
     /// There is none, and only the user can change that.
     Failed(LineEnd),
     /// It crashed again and again.
@@ -53,6 +54,11 @@ impl Global for ManagerState {}
 impl ManagerState {
     pub(crate) const fn is_down(&self) -> bool {
         matches!(self, Self::Failed(_) | Self::Crashes)
+    }
+
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        matches!(self, Self::Running | Self::Updating(_))
     }
 }
 
@@ -160,6 +166,30 @@ pub fn try_again(cx: &mut App) {
     }
 }
 
+/// Does not wait any longer until a newer version may take over: the agents it waits for stop.
+pub fn change_now(cx: &mut App) {
+    match state(cx) {
+        Some(ManagerState::Updating(_)) => chats::tell(Command::StopWork, cx),
+        Some(ManagerState::Waiting(_)) => {
+            if let Line::Manager(connection, _) = &cx.global::<Link>().line {
+                connection.change_now();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A newer version waits for these chats, or none does any more.
+pub(crate) fn new_version(waits: Option<Vec<HoldsUp>>, cx: &mut App) {
+    if state(cx).is_some_and(ManagerState::is_running) {
+        let running = waits.filter(|chats| !chats.is_empty());
+        set_state(
+            running.map_or(ManagerState::Running, ManagerState::Updating),
+            cx,
+        );
+    }
+}
+
 fn set_state(state: ManagerState, cx: &mut App) {
     if cx.global::<ManagerState>() != &state {
         cx.set_global(state);
@@ -253,16 +283,24 @@ fn ended(end: LineEnd, cx: &mut App) {
     }
     link.line = Line::None;
     link.outgoing.clear();
-    let was_running = *cx.global::<ManagerState>() == ManagerState::Running;
+    crate::phone::lost(cx);
+    let was_running = cx.global::<ManagerState>().is_running();
     if was_running {
-        // The agents are gone: nobody may use what they were allowed, and their places close.
-        revoke_tools(cx);
+        // The agents are gone: their places close.
         drop(crate::targets::close_all(cx));
     }
-    if end != LineEnd::Lost {
-        set_state(ManagerState::Failed(end), cx);
-        chats::lose(&ChatError::ManagerUnavailable, cx);
-        return;
+    match end {
+        LineEnd::Lost => {}
+        LineEnd::HandedOver => {
+            tracing::info!("A newer version of the chat manager takes over");
+            connect_again(cx);
+            return;
+        }
+        end => {
+            set_state(ManagerState::Failed(end), cx);
+            chats::lose(&ChatError::ManagerUnavailable, cx);
+            return;
+        }
     }
     let now = Instant::now();
     let lost = &mut cx.global_mut::<Link>().lost;
@@ -275,21 +313,14 @@ fn ended(end: LineEnd, cx: &mut App) {
         return;
     }
     tracing::warn!("The connection to the chat manager is lost: starting it again");
+    connect_again(cx);
+}
+
+fn connect_again(cx: &mut App) {
     // Whoever hears this may ask again right away, which the new manager gets.
     set_state(ManagerState::Starting, cx);
     chats::lose(&ChatError::ManagerLost, cx);
     start_again(cx);
-}
-
-fn revoke_tools(cx: &App) {
-    let (Some(host), Some(copy)) = (AgentHost::get(cx), chats::copy(cx)) else {
-        return;
-    };
-    for (path, project) in copy.projects() {
-        for chat in &project.chats {
-            (host.revoke_tools)(path, &chat.chat_id, cx);
-        }
-    }
 }
 
 /// Ends the connection after everything was sent. The receiver closes then.
@@ -354,12 +385,13 @@ fn send_later(cx: &mut App) {
     }
 }
 
-/// Whether `message` says nothing that depends on this editor: confirmations, and what a connected
-/// phone asks for several times a second.
+/// Whether `message` says nothing that depends on this editor: confirmations, and what is said to
+/// a phone or asked for several times a second during a call.
 const fn is_routine(message: &ToLogic) -> bool {
     matches!(
         message,
         ToLogic::Got(_)
+            | ToLogic::Phone { .. }
             | ToLogic::Request {
                 command: Command::RemoteState { .. },
                 ..

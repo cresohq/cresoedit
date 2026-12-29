@@ -18,6 +18,7 @@ pub mod commands;
 pub mod delegation;
 mod ephemeral;
 pub mod events;
+pub mod going_on;
 pub mod image_paste;
 mod mark;
 mod missing_folder;
@@ -51,11 +52,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::context::{Cx, ReadCx, Task};
-use creso_agents::{AgentHub, LocalSessionId};
-use creso_remote::{GitOverviewDto, WorkspaceSnapshot};
+use creso_agents::{AgentHub, LocalSessionId, StoredChat};
+use creso_remote::{GitOverviewDto, RemoteCommand, WorkspaceSnapshot};
 
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use background_follow::BackgroundFollows;
+pub(crate) use going_on::OpenQuestion;
+pub use going_on::{Waiting, WorkKind};
 
 pub use chat_start::ChatStart;
 pub use cli_cache::SharedCliState;
@@ -91,6 +94,17 @@ pub struct AgentRegistry {
     usage_limit_timer_task: Option<Task<()>>,
     /// Terminal tabs that follow a background command, waiting for its end.
     background_follows: BackgroundFollows,
+    /// What waited when the manager before this one ended and is not loaded yet.
+    resuming: Waiting,
+    /// Chats without a message that the manager before this one had, until their project is
+    /// loaded, and at the end those for the next one.
+    empty_chats: Vec<(PathBuf, StoredChat)>,
+    /// What phones asked for in projects that are not loaded yet.
+    early: Vec<(PathBuf, RemoteCommand)>,
+    /// A new version waits to take over.
+    change_waits: bool,
+    /// The program is about to end: nothing begins any more.
+    ends: bool,
 }
 
 impl std::fmt::Debug for AgentRegistry {
@@ -154,6 +168,11 @@ impl AgentRegistry {
             timer_task: None,
             usage_limit_timer_task: None,
             background_follows: BackgroundFollows::default(),
+            resuming: Waiting::default(),
+            empty_chats: Vec::new(),
+            early: Vec::new(),
+            change_waits: false,
+            ends: false,
         });
 
         Self::set_pinned_projects(pinned_projects, cx);
@@ -344,7 +363,10 @@ impl AgentRegistry {
                         return Restored::default();
                     };
                     rt.root_dir_exists = folder_exists;
-                    let restored = rt.take_loaded(loaded, || {
+                    let empty = &mut reg.empty_chats;
+                    let empty = empty.extract_if(.., |(project, _)| *project == canonical_cwd);
+                    let empty = empty.map(|(_, chat)| chat).collect();
+                    let restored = rt.take_loaded(loaded, empty, || {
                         let id = next_dormant;
                         next_dormant = next_dormant.saturating_add(1);
                         id
@@ -376,6 +398,7 @@ impl AgentRegistry {
                     // Restored chats show their provider's install state.
                     SharedCliState::ensure_detected(cx);
                 }
+                Self::resume_project(&canonical_cwd, cx);
                 Self::seed_cached_quota_for_sessions(&canonical_cwd, &newly_added_ids, cx);
                 if folder_exists {
                     for local_id in resume_queues {
@@ -386,6 +409,7 @@ impl AgentRegistry {
                 }
                 // Restored planned messages need the registry timer to send on time.
                 Self::ensure_timer_running(cx);
+                Self::handle_early_commands(&canonical_cwd, cx);
                 Self::evict_if_unused(&canonical_cwd, cx);
             });
         })

@@ -29,7 +29,7 @@ pub(super) async fn handle_send_prompt(
     }
     let key = SentPrompts::key(&workspace_id, &chat_id, req.request_id.as_deref());
     if let Some(key) = &key
-        && !state.sent_prompts.first_time(key, Instant::now())
+        && !state.bridge.prompts().first_time(key, Instant::now())
     {
         // A retry of a prompt the host already took: answer like the first time, send nothing.
         return accepted_response();
@@ -38,7 +38,7 @@ pub(super) async fn handle_send_prompt(
     if outcome == Outcome::NotSent
         && let Some(key) = &key
     {
-        state.sent_prompts.forget(key);
+        state.bridge.prompts().forget(key);
     }
     response
 }

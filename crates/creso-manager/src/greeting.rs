@@ -2,7 +2,10 @@
 
 use std::cmp::Ordering;
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 /// Version of the messages. Raise it only when older programs would misunderstand something;
 /// additions they can ignore do not need it.
@@ -18,6 +21,9 @@ pub struct Greeting {
     /// Names of what it can do beyond the protocol version. Unknown ones are ignored.
     #[serde(default)]
     pub can: Vec<String>,
+    /// The program itself, which the manager continues as when it is newer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<PathBuf>,
 }
 
 /// How two programs fit together, seen from one of them.
@@ -38,6 +44,10 @@ impl Greeting {
             protocol: PROTOCOL,
             release: String::from(env!("CARGO_PKG_VERSION")),
             can: can.iter().map(|&name| name.to_owned()).collect(),
+            program: crate::program::own()
+                .inspect_err(|err| warn!(%err, "The program does not know where it is"))
+                .ok()
+                .filter(|program| program.to_str().is_some()),
         }
     }
 
@@ -86,6 +96,7 @@ mod tests {
             protocol,
             release: release.to_owned(),
             can: Vec::new(),
+            program: None,
         }
     }
 

@@ -66,7 +66,7 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 - `Enter` sends, `Shift+Enter` starts a new line. While the agent works, `⌘Enter` steers your message into the running turn; a plain send queues it.
 - `@` opens a menu of project files and folders (`agent_file_mentions`). Paste or attach images.
 - `/` inserts a saved **skill** (reusable prompt text, managed under **Settings → Skills** or `>Skills` in Quick Open) or runs an agent command such as Claude Code's `/compact` or Codex `/review`.
-- **Planned messages:** the clock above the message, right of the approval menu, sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`). While the project's folder is missing, for example on an unplugged drive, they wait until it is back.
+- **Planned messages:** the clock above the message, right of the approval menu, sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent even with the project's window or, on macOS and Linux, all of CresoEdit closed, and survive a restart (`planned_messages_enabled`). While the project's folder is missing, for example on an unplugged drive, they wait until it is back.
 - **Usage limits:** the top left of the message box shows how much of the account's 5-hour limit is used, for example `5h 62%`. Accounts without a 5-hour limit show their first limit, or a fuller one that is at least 70% used. The context window is added from 80%. Click it for every limit with its reset time, the context, the chat's tokens, and the plan. The button next to it reads the limits again; the open list stays open. Chats without limits (such as those on an API key) show the context or tokens instead.
 - **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`). It also continues right away when you redeem a reset for its Codex account, or when Codex lifts the limit early: while a chat waits, CresoEdit checks the account's limits about every 15 minutes (nothing is checked while no chat waits).
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
@@ -174,11 +174,27 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 
 ## The chat manager
 
-Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user, and it ends with the last of them, together with all agents. You do not have to set anything up.
+Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user. You do not have to set anything up. It ends on its own once no editor is open, no agent works or waits for your answer, and no message is planned.
 
 - **If it ends unexpectedly,** CresoEdit starts it again at once and shows your saved chats. An answer that was being written is marked as interrupted; at most its last 15 seconds are missing.
 - **A message that may not have arrived** (CresoEdit or the manager ended while it was being sent) is never sent again by itself. The chat shows it with **Send again** and **It arrived**.
 - **If it does not start** or ends several times in a row, a notice says why and offers **Try again**. The files of your project stay usable meanwhile.
+
+### Agents go on while CresoEdit is closed
+
+On macOS and Linux, an agent goes on working when you quit CresoEdit, when it is updated, or when the terminal it was started from is closed. When you open CresoEdit again, the chat shows everything that happened. On Windows, agents end with the last editor.
+
+- **Quitting while agents work** asks once: **Quit, Agents Go On** or **Stop and Quit**. Turn the question off under **Settings → Agents → Automation** (`confirm_quit_with_agents`); agents then go on.
+- **When an agent needs your answer** and no CresoEdit is open, a system notification says so. A click opens the chat. It waits a few seconds first, so a restart shows nothing. Turn it off with **Notify when an agent asks** (`notify_agent_questions`).
+- **Planned and queued messages** are sent at their time, also without an editor.
+- **Undo changes** works for these answers as well, as long as Local History is on.
+- **What is missing without an editor:** the tools and keys of extensions, and the project's environment, for an agent that starts then. The chat says so. An agent that was started with them keeps them. An agent in a place an extension provides, such as a sandbox, ends with the editor. In SSH projects, the login stays open as long as an agent works there.
+- **Creso Pilot, routines, and Live** need an open editor. They start nothing new without one, but an agent that already works for them finishes its answer.
+- **When you log out, restart, or shut down,** all agents end with your session.
+
+### After an update
+
+A new version of CresoEdit takes the chats over at once when nothing works. While an agent works or waits for your answer, the older chat manager keeps running, and a notice names the chats it waits for. **Stop and update now** stops these agents; their chats stay. A paired phone, unread answers, and queued or planned messages do not hold the change up, and none of them is lost or sent twice. If the new version does not start, the old one goes on.
 
 ### Where chats are saved
 

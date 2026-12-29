@@ -16,6 +16,8 @@ use crate::models::ModelFetch;
 use crate::project::{HiddenWork, StoreLoadState};
 use crate::store::{StoreError, StoreProblem};
 
+use super::PhoneStatus;
+
 /// Something that changed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +45,10 @@ pub enum Change {
         profile_id: String,
         credits: CreditsInfo,
     },
+    /// The chats a newer version of the manager waits for; `None` when none waits.
+    NewVersion(Option<Vec<HoldsUp>>),
+    /// The Remote Companion.
+    Phone(PhoneStatus),
     /// An installation, an update, or a sign-in of a CLI ended.
     CliNotice { success: bool, message: String },
     /// The usage limit of an account is gone.
@@ -50,6 +56,16 @@ pub enum Change {
         account: LimitResetAccount,
         lift: LimitLift,
     },
+}
+
+/// A chat a newer version of the manager waits for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HoldsUp {
+    pub project: PathBuf,
+    pub chat_id: String,
+    pub title: String,
+    /// Its agent waits for an answer of the user.
+    pub asks: bool,
 }
 
 /// Something that changed in a project.

@@ -50,6 +50,9 @@ impl AgentRegistry {
 
     /// Connects a parked chat if needed and starts sending its queued prompts.
     pub(super) fn start_prompt_queue(cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
+        if Self::holds_for_change(cwd, local_id, cx) {
+            return;
+        }
         let needs_connection = cx
             .global::<Self>()
             .workspaces

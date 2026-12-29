@@ -189,6 +189,9 @@ async function loadWorkspaceData(wsId) {
     }
     if (chatsRes.pilot) {
       state.pilotByWs.set(wsId, chatsRes.pilot);
+    } else {
+      // Creso Pilot is off, or no editor is open that could run it.
+      state.pilotByWs.delete(wsId);
     }
     if (routinesRes) setRoutines(wsId, routinesRes.routines);
   } catch (err) {

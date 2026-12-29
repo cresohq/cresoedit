@@ -101,6 +101,46 @@
       }
     }
   ],
+  "new_version": [
+    {
+      "new_version": null
+    },
+    {
+      "new_version": [
+        {
+          "asks": true,
+          "chat_id": "chat-1",
+          "project": "/work/example",
+          "title": "Fix the build"
+        }
+      ]
+    }
+  ],
+  "phone": [
+    {
+      "phone": {
+        "devices": [
+          {
+            "created_at_secs": 1690000000,
+            "id": "device-1",
+            "label": "Phone",
+            "last_seen_at_secs": 1700000000
+          }
+        ],
+        "pairing": {
+          "code": "hunter2",
+          "expires_at_secs": 1700000300
+        },
+        "server": {
+          "running": {
+            "access_url": "http://192.168.0.2:4789",
+            "bound_addr": "0.0.0.0:4789",
+            "connected_clients": 1
+          }
+        }
+      }
+    }
+  ],
   "project": [
     {
       "project": {

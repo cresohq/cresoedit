@@ -14,6 +14,7 @@ fn no_arguments_and_paths_start_the_editor() {
     assert_eq!(run(&["src/main.rs", ".", "/tmp/a b"]), Command::Run);
     assert_eq!(run(&["file:///home/me/notes.md"]), Command::Run);
     assert_eq!(run(&[""]), Command::Run);
+    assert_eq!(run(&["--chat=creso-chat:a:/app"]), Command::Run);
 }
 
 #[test]

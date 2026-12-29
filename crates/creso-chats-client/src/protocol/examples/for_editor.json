@@ -1,23 +1,4 @@
 {
-  "allow_tools": [
-    {
-      "allow_tools": {
-        "caller": {
-          "access": {
-            "delegate": false,
-            "inspect": true,
-            "live": false,
-            "propose": false,
-            "propose_mcp": false
-          },
-          "chat_id": "claude_1",
-          "cwd": "/code/app",
-          "project_root": "/code/app"
-        },
-        "token": "token"
-      }
-    }
-  ],
   "ask": [
     {
       "ask": {
@@ -41,13 +22,52 @@
           }
         }
       }
+    },
+    {
+      "ask": {
+        "number": 3,
+        "question": {
+          "tool": {
+            "arguments": {
+              "file": "src/main.rs"
+            },
+            "caller": {
+              "access": {
+                "delegate": false,
+                "inspect": true,
+                "live": false,
+                "propose": false,
+                "propose_mcp": false
+              },
+              "chat_id": "claude_1",
+              "cwd": "/code/app",
+              "project_root": "/code/app"
+            },
+            "tool": "get_diagnostics"
+          }
+        }
+      }
     }
   ],
-  "revoke_tools": [
+  "phone": [
     {
-      "revoke_tools": {
-        "chat_id": "claude_1",
-        "project": "/code/app"
+      "phone": {
+        "call": {
+          "read_aloud": {
+            "text": "Done."
+          }
+        },
+        "number": 1
+      }
+    }
+  ],
+  "phone_says": [
+    {
+      "phone_says": {
+        "number": 1,
+        "says": {
+          "sound": "AQID"
+        }
       }
     }
   ],

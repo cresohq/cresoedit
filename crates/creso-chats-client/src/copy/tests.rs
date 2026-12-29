@@ -87,6 +87,7 @@ fn a_hidden_session_that_waits_for_a_wake_up_counts_until_then() {
     let hidden = HiddenWork {
         counts: StatusCounts::default(),
         wakeups: vec![ends],
+        goes_on: 0,
     };
     let change = Change::Project {
         project: PROJECT.into(),
