@@ -62,6 +62,7 @@ mod launch;
 mod live_call;
 mod local_history;
 mod memory;
+pub use memory::release_unused as release_unused_memory;
 mod menu;
 mod minimap;
 mod modals;

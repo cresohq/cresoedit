@@ -15,6 +15,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::{JoinHandle, LocalSet};
 use tracing::warn;
 
+use super::freed::{self, Freed};
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::clients::{self, ClientId};
 use crate::context::{Background, Executor, JobHandle, LocalFuture, SendFuture};
@@ -39,12 +40,14 @@ pub(super) struct Logic {
     program: Program,
     around: Rc<Around>,
     clients: HashMap<u64, ClientId>,
+    freed: Rc<Freed>,
 }
 
 impl Logic {
     /// Runs the logic on a thread of its own. `finished` closes when it is done.
     pub(super) fn start(
         manager: Manager,
+        release: fn(),
         mut events: UnboundedReceiver<Event>,
         finished: mpsc::Sender<()>,
     ) -> io::Result<()> {
@@ -57,7 +60,7 @@ impl Logic {
             .spawn(move || {
                 let _crash = EndWithPanic;
                 LocalSet::new().block_on(&runtime, async {
-                    let mut logic = Self::new(manager, runtime.handle().clone());
+                    let mut logic = Self::new(manager, release, runtime.handle().clone());
                     while let Some(event) = events.recv().await {
                         if !logic.hear(event) {
                             break;
@@ -71,7 +74,7 @@ impl Logic {
             .map(drop)
     }
 
-    fn new(manager: Manager, handle: Handle) -> Self {
+    fn new(manager: Manager, release: fn(), handle: Handle) -> Self {
         let around = Rc::new(Around {
             handle,
             lines: RefCell::default(),
@@ -92,6 +95,7 @@ impl Logic {
             program,
             around,
             clients: HashMap::new(),
+            freed: Freed::new(release),
         }
     }
 
@@ -115,6 +119,9 @@ impl Logic {
             }
             Event::Said(number, message) => {
                 if let Some(client) = self.clients.get(&number).copied() {
+                    if freed::needs_much(&message) {
+                        self.freed.release_soon(&self.around.handle);
+                    }
                     let connected = self.program.update(|cx| {
                         clients::receive(client, *message, cx);
                         clients::is_connected(client, cx)
@@ -133,6 +140,7 @@ impl Logic {
                 if let Some(client) = self.clients.remove(&number) {
                     self.around.lines.borrow_mut().remove(&client);
                     self.program.update(|cx| clients::disconnect(client, cx));
+                    self.freed.release_soon(&self.around.handle);
                 }
             }
             Event::End => {
@@ -157,7 +165,7 @@ impl Drop for EndWithPanic {
 }
 
 /// Runs `future` on this thread. The runtime would only drop one that panics.
-fn run_here(future: impl Future<Output = ()> + 'static) -> JoinHandle<()> {
+pub(super) fn run_here(future: impl Future<Output = ()> + 'static) -> JoinHandle<()> {
     tokio::task::spawn_local(async move {
         let _crash = EndWithPanic;
         future.await;

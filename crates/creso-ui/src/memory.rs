@@ -63,13 +63,16 @@ fn release_after_rest(release: fn(), cx: &mut App) {
 }
 
 #[cfg(target_os = "linux")]
-use creso_kit_linux::memory::{CAN_RELEASE, release_unused};
+use creso_kit_linux::memory::CAN_RELEASE;
+#[cfg(target_os = "linux")]
+pub use creso_kit_linux::memory::release_unused;
 
 #[cfg(not(target_os = "linux"))]
 const CAN_RELEASE: bool = false;
 
+/// Only Linux has something to give back.
 #[cfg(not(target_os = "linux"))]
-const fn release_unused() {}
+pub const fn release_unused() {}
 
 #[cfg(test)]
 mod tests {

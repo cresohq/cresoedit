@@ -34,7 +34,7 @@ fn manager() -> Result<(), Box<dyn Error>> {
     if let Ok(protocol) = std::env::var("PROBE_PROTOCOL") {
         greeting.protocol = protocol.parse()?;
     }
-    creso_chats::manager::run_as(Place::in_folder(&place), greeting)?;
+    creso_chats::manager::run_as(Place::in_folder(&place), greeting, || ())?;
     Ok(())
 }
 

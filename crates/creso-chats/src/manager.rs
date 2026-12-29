@@ -3,6 +3,7 @@
 //! The connections are looked after by `creso-manager` on this thread; the chat logic has a
 //! thread of its own (`Logic`) and hears about them through a channel.
 
+mod freed;
 mod thread;
 
 use std::collections::HashMap;
@@ -24,28 +25,29 @@ use self::thread::{Event, Logic};
 /// How long saving and ending the agents may take before the manager ends anyway.
 const END_LIMIT: Duration = Duration::from_secs(20);
 
-/// Runs the manager of this user on this thread until no editor is left.
+/// Runs the manager of this user on this thread until no editor is left. `release` gives freed
+/// memory back to the system; it is called on a background thread after big work.
 ///
 /// Call it only after [`creso_manager::manager_requested`], and end the process then.
 ///
 /// # Errors
 /// When this user already has one, or its folder or socket cannot be used.
-pub fn run() -> Result<Ended, ServeError> {
-    run_as(Place::of_user(), Greeting::own(&[]))
+pub fn run(release: fn()) -> Result<Ended, ServeError> {
+    run_as(Place::of_user(), Greeting::own(&[]), release)
 }
 
 /// Like [`run`], found in `place` and with what it says about itself.
 ///
 /// # Errors
 /// As [`run`].
-pub fn run_as(place: Place, greeting: Greeting) -> Result<Ended, ServeError> {
+pub fn run_as(place: Place, greeting: Greeting, release: fn()) -> Result<Ended, ServeError> {
     let options = Options {
         // Agents end with the last editor.
         goes_on_alone: false,
         ..Options::new(place, greeting)
     };
     info!("The chat manager starts");
-    let ended = creso_manager::serve(options, Chats::start)?;
+    let ended = creso_manager::serve(options, |manager| Chats::start(manager, release))?;
     info!(?ended, "The chat manager ends");
     Ok(ended)
 }
@@ -59,11 +61,11 @@ struct Chats {
 }
 
 impl Chats {
-    fn start(manager: &Manager) -> io::Result<Self> {
+    fn start(manager: &Manager, release: fn()) -> io::Result<Self> {
         kept::end_programs_with(EndsWithManager(manager.children().clone()));
         let (events, heard) = unbounded_channel();
         let (finished, done) = mpsc::channel();
-        Logic::start(manager.clone(), heard, finished)?;
+        Logic::start(manager.clone(), release, heard, finished)?;
         Ok(Self {
             events,
             incoming: Mutex::default(),

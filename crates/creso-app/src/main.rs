@@ -121,7 +121,7 @@ fn run_chat_manager() -> ExitCode {
     let _log_guard = init_logging(config.log_level);
     #[cfg(unix)]
     creso_ssh::place_sockets_with(creso_core::paths::socket_dir);
-    match creso_chats::manager::run() {
+    match creso_chats::manager::run(creso_ui::release_unused_memory) {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(%err, "The chat manager could not run");
