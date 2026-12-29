@@ -10,7 +10,7 @@ use super::super::fixture::{Harness, OpenFile};
 
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
-fn a_chat_handle_reaches_the_workspace_until_it_is_gone(cx: &mut TestAppContext) {
+fn a_chat_handle_reaches_the_workspace_until_it_is_gone(cx: &TestAppContext) {
     let harness = Harness::boot("chat_handle", OpenFile::Main, cx);
     let handle = harness.read_workspace(cx, |ws, _| ws.chat_wiring.state.handle().clone());
     let notified = Rc::new(Cell::new(0));

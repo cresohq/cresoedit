@@ -45,7 +45,7 @@ pub(super) struct RailScroll {
 impl RailScroll {
     /// How far the active chat list is scrolled down, for the render-count scenarios.
     #[cfg(all(feature = "test-support", not(target_os = "linux")))]
-    pub fn offset_for_perf(&self) -> creso_kit::Pixels {
+    pub(super) fn offset_for_perf(&self) -> creso_kit::Pixels {
         -self.scroll.offset().y
     }
 
