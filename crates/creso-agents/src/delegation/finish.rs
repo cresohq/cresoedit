@@ -69,6 +69,8 @@ pub(super) fn titles_of(titles: &BTreeMap<u64, Vec<String>>, run: &RunEntry) -> 
 }
 
 /// Completes one turn. Only successful sessions remain available for follow-ups.
+// Every crate that calls it would get a copy of its own without this.
+#[inline(never)]
 pub(super) fn finish<H: DelegationHost>(
     host: &mut H,
     run_id: u64,

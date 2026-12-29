@@ -210,6 +210,8 @@ impl RequestedLayout {
     }
 }
 
+// `inline(never)` also makes a crate use the copy for `Div` that this crate has, rather than get
+// one of its own.
 impl<E> ElementObject for Drawable<E>
 where
     E: Element,
@@ -223,22 +225,22 @@ where
         self.element.id()
     }
 
-    #[inline]
+    #[inline(never)]
     fn request_layout(&mut self, window: &mut Window, cx: &mut App) -> LayoutId {
         Drawable::request_layout(self, window, cx)
     }
 
-    #[inline]
+    #[inline(never)]
     fn prepaint(&mut self, window: &mut Window, cx: &mut App) {
         Drawable::prepaint(self, window, cx);
     }
 
-    #[inline]
+    #[inline(never)]
     fn paint(&mut self, window: &mut Window, cx: &mut App) {
         Drawable::paint(self, window, cx);
     }
 
-    #[inline]
+    #[inline(never)]
     fn layout_as_root(
         &mut self,
         available_space: Size<AvailableSpace>,

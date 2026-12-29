@@ -642,6 +642,8 @@ fn is_gutter_hit(hit: Option<InputHit>) -> bool {
     )
 }
 
+// Large methods that several crates use are `inline(never)`: only then do these crates share the copy
+// that this one has for each mode, instead of compiling their own.
 impl<M: InputModeKind> InputBaseState<M> {
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
@@ -1160,6 +1162,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// the view is scrolled back to the start, so a long value shows its
     /// beginning instead of its tail (matching HTML `<input>`). Multi-line
     /// inputs reset the selection to `0..0`.
+    #[inline(never)]
     pub fn set_value(
         &mut self,
         value: impl Into<super::InputContent>,
@@ -1473,6 +1476,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Report the change with its own snapshot before the legacy notification.
+    #[inline(never)]
     fn emit_change(&mut self, cx: &mut Context<Self>) {
         if let Some(original) = self.ime_original_text.take() {
             self.last_input_edits = vec![(
@@ -1976,6 +1980,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// The language rules of [`Self::auto_close_target`] for a
     /// collapsed cursor at `offset`, also used for the empty cursors of a
     /// selection wrap.
+    #[inline(never)]
     pub(super) fn auto_close_pair_at(
         &self,
         offset: usize,
@@ -3198,6 +3203,7 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Reveal an offset with independently chosen direction restriction and padding.
     /// Search uses surrounding lines without restricting movement to match order.
+    #[inline(never)]
     pub(crate) fn scroll_to_with_padding(
         &mut self,
         offset: usize,
@@ -4392,7 +4398,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.offset_to_utf16(range.start)..self.offset_to_utf16(range.end)
     }
 
-    #[inline]
+    #[inline(never)]
     pub(super) fn range_from_utf16(&self, range_utf16: &Range<usize>) -> Range<usize> {
         self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
     }
@@ -4734,6 +4740,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// Replace text in range in silent.
     ///
     /// This will not trigger any UI interaction, such as auto-completion.
+    #[inline(never)]
     pub(crate) fn replace_text_in_range_silent(
         &mut self,
         range_utf16: Option<Range<usize>>,
@@ -4775,6 +4782,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// `edits` are `(byte range in the current pre-edit document, replacement)`
     /// pairs.
+    #[inline(never)]
     pub(crate) fn replace_text_in_ranges(
         &mut self,
         edits: &[(Range<usize>, String)],
@@ -5274,6 +5282,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
     ///
     /// - If the new text is invalid, it will not be replaced.
     /// - If `range_utf16` is not provided, the current selected range will be used.
+    #[inline(never)]
     fn replace_text_in_range(
         &mut self,
         range_utf16: Option<Range<usize>>,
