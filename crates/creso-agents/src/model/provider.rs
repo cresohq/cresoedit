@@ -304,7 +304,7 @@ impl InstallMethod {
 }
 
 /// Snapshot of a provider CLI installation detected on this machine.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CliStatus {
     /// Provider this status describes.
     pub provider: ProviderId,

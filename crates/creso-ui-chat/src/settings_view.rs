@@ -106,7 +106,7 @@ impl Chat {
         let updates_pending = self.outdated_updatable_clis(cx).len();
         let detecting = cx
             .chat_state::<SharedCliState>()
-            .is_some_and(SharedCliState::detecting);
+            .is_some_and(|cli| cli.detecting());
         let update_all_label = if updates_pending > 0 {
             tr!("agents.settings_view.update_all", updates_pending)
         } else {

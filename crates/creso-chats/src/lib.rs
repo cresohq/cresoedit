@@ -28,4 +28,4 @@ mod scenario_driver;
 mod scenarios;
 #[cfg(test)]
 mod testing;
-pub mod words;
+pub use creso_chats_client::words;

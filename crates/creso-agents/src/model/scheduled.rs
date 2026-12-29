@@ -21,7 +21,7 @@ pub struct ScheduledPrompt {
 }
 
 /// Scheduled prompts of one chat, ordered by enqueue time (not by `send_at`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ScheduledPromptQueue {
     next_id: u64,
     items: VecDeque<ScheduledPrompt>,

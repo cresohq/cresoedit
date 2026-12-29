@@ -17,7 +17,7 @@ pub struct QueuedPrompt {
 }
 
 /// FIFO queue of pending user prompts waiting for an agent session to become idle.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PromptQueue {
     next_id: u64,
     items: std::collections::VecDeque<QueuedPrompt>,

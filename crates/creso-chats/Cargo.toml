@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 async-channel.workspace = true
 creso-agents.workspace = true
+creso-chats-client.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
 creso-extensions.workspace = true

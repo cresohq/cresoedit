@@ -73,7 +73,7 @@ pub(super) fn send(
             EphemeralRequest {
                 provider,
                 model,
-                title: tr!("app.request.inline_edit"),
+                title: tr!("app.request.inline_edit").to_owned(),
                 prompt,
             },
             cx,

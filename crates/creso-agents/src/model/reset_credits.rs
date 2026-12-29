@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::usage::parse_reset_epoch_secs;
 
 /// Redemption state of one reset credit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ResetCreditStatus {
     /// Can be redeemed.
     Available,
@@ -33,7 +33,7 @@ impl ResetCreditStatus {
 }
 
 /// One usage-limit reset credit of an account.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResetCredit {
     /// Backend id, sent as `creditId` when redeeming.
     pub id: String,
@@ -72,7 +72,7 @@ impl ResetCredit {
 }
 
 /// Reset credits of one account (`RateLimitResetCreditsSummary`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResetCredits {
     /// Count reported by the backend (also sent when details were skipped).
     pub available_count: u32,
@@ -137,7 +137,7 @@ impl ResetCredits {
 }
 
 /// Result of `account/rateLimitResetCredit/consume`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ResetOutcome {
     /// The usage limit was reset.
     Reset,

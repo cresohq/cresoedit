@@ -2,7 +2,6 @@
 
 mod activity;
 mod api_key_choice;
-mod cli_task;
 mod dormant_choice;
 pub mod handoff_files;
 mod model_restart;
@@ -12,7 +11,7 @@ mod session_switch;
 mod steering;
 
 pub use activity::Activity;
-pub use cli_task::CliTaskProgress;
+pub use creso_chats_client::clis::CliTaskProgress;
 pub use dormant_choice::DormantChoice;
 pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;

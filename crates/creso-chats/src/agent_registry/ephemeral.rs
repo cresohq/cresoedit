@@ -4,56 +4,13 @@ use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::Cx;
-use creso_agents::{
-    ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, oneshot_low_effort_config,
-};
+use creso_agents::{ApprovalMode, LocalSessionId, SessionLaunchSpec, oneshot_low_effort_config};
 use tracing::info;
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
 use crate::agent_panel::AgentSessionState;
-
-/// What one hidden oneshot session asks for.
-pub struct EphemeralRequest {
-    pub provider: ProviderId,
-    /// Model to use; `None` picks the provider's small fast model.
-    pub model: Option<String>,
-    /// Session title, for logs and debugging only (the session is never shown).
-    pub title: &'static str,
-    pub prompt: String,
-}
-
-impl std::fmt::Debug for EphemeralRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("EphemeralRequest")
-            .field("provider", &self.provider)
-            .field("model", &self.model)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Why a hidden oneshot session ended without an answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EphemeralFailure {
-    /// The agent reported an error (not signed in, usage limit, failed start, …).
-    Error(ChatError),
-    /// The CLI exited before the turn finished.
-    Exited,
-}
-
-impl EphemeralFailure {
-    /// The reason for a delegating agent: in English, whatever the interface language.
-    pub(super) fn agent_text(&self) -> String {
-        match self {
-            Self::Error(error) => error.to_string(),
-            Self::Exited => String::from("The subagent's CLI exited."),
-        }
-    }
-}
-
-/// The result of a hidden oneshot session: the agent's last reply (raw), or why it failed.
-pub type EphemeralResult = Result<Option<String>, EphemeralFailure>;
+pub use creso_chats_client::ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 
 impl AgentRegistry {
     /// Spawns a dock-hidden agent session for an AI commit message or inline edit.
@@ -118,7 +75,7 @@ impl AgentRegistry {
                 provider,
                 profile.as_ref(),
                 None,
-                String::from(title),
+                title,
             );
             state.turn_started_at = Some(now);
             state.ephemeral = true;

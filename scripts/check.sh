@@ -59,9 +59,9 @@ audit_sources() {
     # UI-thread blocking debt (crates/creso-ui/clippy.toml `disallowed-methods`): existing
     # exceptions carry this reason and may only shrink. Lower the limit after every fix.
     local legacy_ui_io_limit=10 legacy_ui_io
-    legacy_ui_io="$(grep -rho 'legacy UI-thread I/O' crates/creso-ui*/src crates/creso-chats/src | wc -l | tr -d '[:space:]')"
+    legacy_ui_io="$(grep -rho 'legacy UI-thread I/O' crates/creso-ui*/src crates/creso-chats*/src | wc -l | tr -d '[:space:]')"
     if [ "${legacy_ui_io}" -gt "${legacy_ui_io_limit}" ]; then
-        grep -rn 'legacy UI-thread I/O' crates/creso-ui*/src crates/creso-chats/src >&2
+        grep -rn 'legacy UI-thread I/O' crates/creso-ui*/src crates/creso-chats*/src >&2
         echo "ERROR: New 'legacy UI-thread I/O' exception (${legacy_ui_io} > ${legacy_ui_io_limit}). Move the blocking call to the background executor." >&2
         audit_failed=1
     elif [ "${legacy_ui_io}" -lt "${legacy_ui_io_limit}" ]; then
@@ -70,11 +70,11 @@ audit_sources() {
     fi
 
     # Clippy reads only the nearest clippy.toml, so every UI crate repeats these settings.
-    # creso-chats runs on the UI thread of the editor too, but does not know the kit.
+    # The creso-chats crates run on the UI thread of the editor too, but do not know the kit.
     local ui_crate config ignored
-    for ui_crate in crates/creso-ui*/ crates/creso-chats/; do
+    for ui_crate in crates/creso-ui*/ crates/creso-chats*/; do
         config="${ui_crate}clippy.toml"
-        case "${ui_crate}" in crates/creso-chats/) ignored='/creso_kit/d' ;; *) ignored='' ;; esac
+        case "${ui_crate}" in crates/creso-chats*) ignored='/creso_kit/d' ;; *) ignored='' ;; esac
         if [ ! -f "${config}" ]; then
             echo "ERROR: Missing ${config}" >&2
             audit_failed=1

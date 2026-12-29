@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 
 use creso_agents::{ALL_PROVIDERS, AgentProfilesConfig, ProviderId};
+use creso_chats_client::clis::Clis;
 
 /// Providers a detection request covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,22 +108,12 @@ impl CliDetection {
         true
     }
 
-    /// Whether a run is in progress.
-    #[must_use]
-    pub(super) const fn is_running(&self) -> bool {
-        self.running.is_some()
-    }
-
-    /// Whether the UI shows the "detecting" state: a run is in progress or none has finished.
-    #[must_use]
-    pub(super) fn is_detecting(&self) -> bool {
-        self.running.is_some() || self.probed.is_empty()
-    }
-
-    /// Whether `provider` has no status from a finished run yet.
-    #[must_use]
-    pub(super) fn is_pending(&self, provider: ProviderId) -> bool {
-        !self.probed.contains(&provider)
+    /// Puts what the views see of the detection into `clis`.
+    pub(super) fn show(&self, clis: &mut Clis) {
+        clis.probing = self.running.is_some();
+        if clis.probed != self.probed {
+            clis.probed.clone_from(&self.probed);
+        }
     }
 
     /// Neither known nor being probed.

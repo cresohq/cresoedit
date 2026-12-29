@@ -1,4 +1,4 @@
-//! What the core says: errors and the texts it writes into chats, as codes with details.
+//! What the chat logic says: errors and the texts it writes into chats, as codes with details.
 //!
 //! The logic only looks at the codes. [`ChatError::text`] and [`ChatText::text`] give the words for
 //! the reader: the program sets them once with [`set_wording`] (the editor uses the language of its
@@ -8,6 +8,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use creso_agents::{AgentError, ProviderId};
+use serde::{Deserialize, Serialize};
 
 /// How a program words what the core says.
 #[derive(Debug, Clone, Copy)]
@@ -26,7 +27,8 @@ pub fn set_wording(wording: Wording) {
 }
 
 /// Why something with a chat did not work.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ChatError {
     /// The words of the agent or of another part, shown as they are.
     Message(String),
@@ -313,7 +315,8 @@ impl fmt::Display for ChatError {
 }
 
 /// A text the core writes into a chat or hands to a view.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ChatText {
     /// The user stopped the turn.
     StoppedByUser,

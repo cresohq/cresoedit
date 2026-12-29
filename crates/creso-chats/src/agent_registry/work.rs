@@ -5,18 +5,7 @@ use std::time::SystemTime;
 use creso_agents::WAKEUP_GRACE;
 
 use super::{AgentRegistry, WorkspaceAgentRuntime};
-
-/// How long the work of agents lasts, ordered from none to open-ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum AgentWork {
-    /// No turn runs and nothing is pending.
-    None,
-    /// Agents only wait for a wake-up they scheduled. It counts until this time, and no event
-    /// follows when it passes.
-    Until(SystemTime),
-    /// A turn runs or waits for an approval, or background tasks run.
-    Running,
-}
+pub use creso_chats_client::project::AgentWork;
 
 impl WorkspaceAgentRuntime {
     /// The work of this workspace's chats at `now`.

@@ -1,7 +1,7 @@
 //! Slash commands advertised by agent CLIs.
 
 /// A slash command an agent CLI accepts at the start of a prompt (e.g. `/review`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgentCommand {
     /// Command name without the leading slash.
     pub name: String,

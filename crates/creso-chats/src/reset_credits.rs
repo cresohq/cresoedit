@@ -21,6 +21,7 @@ use tracing::{debug, info};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::SharedCliState;
 use crate::agent_registry::usage_limit::account_reset::LimitResetAccount;
+pub use creso_chats_client::credits::RedeemError;
 
 /// How long a read of an account's credits is reused before the Codex card reads it again.
 pub const CREDITS_CACHE_TTL: Duration = Duration::from_mins(10);
@@ -37,36 +38,6 @@ pub struct AccountCredits {
     fetched_at: Option<Instant>,
     loading: bool,
     attempt: Option<RedeemAttempt>,
-}
-
-/// Why a redemption got no answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RedeemError {
-    /// The Codex CLI or the account is missing.
-    CliMissing,
-    /// The account is not signed in with `ChatGPT`.
-    SignInNeeded,
-    /// Anything else, in the words of Codex or the system.
-    Failed(String),
-}
-
-impl RedeemError {
-    fn from_message(message: String) -> Self {
-        let lower = message.to_ascii_lowercase();
-        let mentions = |words: &[&str]| words.iter().any(|word| lower.contains(word));
-        if mentions(&[
-            "authentication required",
-            "not signed in",
-            "not logged in",
-            "requires sign-in",
-        ]) {
-            Self::SignInNeeded
-        } else if mentions(&["not installed"]) {
-            Self::CliMissing
-        } else {
-            Self::Failed(message)
-        }
-    }
 }
 
 /// One redemption attempt: retried with the same idempotency key until it gets an answer.

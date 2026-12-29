@@ -52,7 +52,7 @@ pub enum UsageLimitTurnInput<'a> {
 }
 
 /// Where the quota reset time came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ResetTimeSource {
     /// Provider quota telemetry (`UsageSnapshot::exhausted_until`).
     UsageSnapshot,
@@ -61,7 +61,7 @@ pub enum ResetTimeSource {
 }
 
 /// Scheduled automatic `continue` waiting for a usage limit to reset.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PendingUsageLimitContinue {
     /// Wall-clock instant when `continue` will be sent (reset time plus safety margin).
     pub send_at: SystemTime,

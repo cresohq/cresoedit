@@ -329,7 +329,7 @@ impl CresoWorkspace {
                     let request = EphemeralRequest {
                         provider,
                         model: None,
-                        title: tr!("git.git_profiles.commit_message"),
+                        title: tr!("git.git_profiles.commit_message").to_owned(),
                         prompt,
                     };
                     match ws.with_chat(cx, |chat, cx| {

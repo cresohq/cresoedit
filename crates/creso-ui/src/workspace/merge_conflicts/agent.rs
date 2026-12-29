@@ -145,7 +145,7 @@ fn start(
         EphemeralRequest {
             provider,
             model,
-            title: tr!("git.agent.merge_conflict"),
+            title: tr!("git.agent.merge_conflict").to_owned(),
             prompt,
         },
         &mut ws.chat_cx(cx),

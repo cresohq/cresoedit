@@ -17,26 +17,7 @@ use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
 
 use crate::agent_panel::AgentSessionState;
-
-/// Persistence load lifecycle for a workspace's [`WorkspaceChatStore`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum StoreLoadState {
-    #[default]
-    Unloaded,
-    Loading,
-    Loaded,
-}
-
-/// How many chats of a workspace are in each status the status bar shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct StatusCounts {
-    /// Running a turn or connecting.
-    pub working: usize,
-    /// Waiting for the user's approval.
-    pub approvals: usize,
-    /// Between turns, with background tasks running or a wake-up pending.
-    pub background: usize,
-}
+pub use creso_chats_client::project::{StatusCounts, StoreLoadState};
 
 /// Single source of truth for all agent chats and headless state belonging to one workspace root.
 pub struct WorkspaceAgentRuntime {

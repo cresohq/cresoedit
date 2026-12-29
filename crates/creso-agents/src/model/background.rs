@@ -22,7 +22,7 @@ pub const WAKEUP_GRACE: Duration = Duration::from_secs(600);
 const WAKEUP_EARLY_TOLERANCE: Duration = Duration::from_secs(30);
 
 /// Lifecycle state of a background task, as the agent reports it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BackgroundTaskState {
     /// The task runs.
     Running,
@@ -58,7 +58,7 @@ impl BackgroundTaskState {
 }
 
 /// One piece of background work (a background shell command, a monitor, a subagent).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BackgroundTask {
     /// Agent-assigned task ID, used to stop the task.
     pub id: String,
@@ -114,7 +114,7 @@ impl BackgroundTask {
 }
 
 /// A wake-up the agent scheduled for itself (`ScheduleWakeup`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ScheduledWakeup {
     /// Wall-clock time the agent wakes up.
     pub at: SystemTime,
@@ -198,7 +198,7 @@ impl AutonomousTurnCause {
 const WAKEUP_CANCELLED_NOTE: &str = "(Note from CresoEdit: the user cancelled the wake-up you scheduled with ScheduleWakeup. It will not fire, so do not wait for it.)";
 
 /// A wake-up the user cancelled while the agent still counts on it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct CancelledWakeup {
     /// When it was due.
     at: SystemTime,
@@ -210,7 +210,7 @@ struct CancelledWakeup {
 }
 
 /// Pending work of one live chat. Decides whether its CLI process may be parked.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BackgroundWork {
     tasks: Vec<BackgroundTask>,
     /// Launch call IDs of the agent's own subagents that it reports as working.

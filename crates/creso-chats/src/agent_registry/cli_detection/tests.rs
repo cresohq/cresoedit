@@ -2,21 +2,29 @@ use std::collections::BTreeSet;
 
 use creso_agents::{ALL_PROVIDERS, AgentProfilesConfig, ProviderId};
 
+use creso_chats_client::clis::Clis;
+
 use super::{CliDetection, DetectionScope, wanted_providers};
 
 fn set(providers: &[ProviderId]) -> BTreeSet<ProviderId> {
     providers.iter().copied().collect()
 }
 
+fn shown(detection: &CliDetection) -> Clis {
+    let mut clis = Clis::default();
+    detection.show(&mut clis);
+    clis
+}
+
 #[test]
 fn nothing_is_detected_or_armed_at_init() {
     let mut detection = CliDetection::default();
-    assert!(!detection.is_running());
+    assert!(!shown(&detection).probing);
     assert!(
-        detection.is_detecting(),
+        shown(&detection).detecting(),
         "UI shows detecting before any run"
     );
-    assert!(detection.is_pending(ProviderId::Codex));
+    assert!(shown(&detection).is_pending(ProviderId::Codex));
     assert!(!detection.arm_refresh_timer());
     assert_eq!(detection.refresh_targets(&set(&ALL_PROVIDERS)), None);
 }
@@ -26,12 +34,12 @@ fn first_trigger_starts_exactly_one_run() {
     let mut detection = CliDetection::default();
     let wanted = set(&[ProviderId::Codex, ProviderId::Claude]);
     assert_eq!(detection.ensure(wanted.clone()), Some(wanted.clone()));
-    assert!(detection.is_running());
+    assert!(shown(&detection).probing);
     assert_eq!(detection.ensure(wanted.clone()), None);
     assert_eq!(detection.finish(), None);
-    assert!(!detection.is_running());
-    assert!(!detection.is_detecting());
-    assert!(!detection.is_pending(ProviderId::Codex));
+    assert!(!shown(&detection).probing);
+    assert!(!shown(&detection).detecting());
+    assert!(!shown(&detection).is_pending(ProviderId::Codex));
     assert_eq!(
         detection.ensure(wanted),
         None,
@@ -49,12 +57,12 @@ fn concurrent_triggers_share_the_run_and_queue_only_new_providers() {
         None
     );
     assert_eq!(detection.ensure([ProviderId::Grok]), None, "queued once");
-    assert!(detection.is_pending(ProviderId::Grok));
+    assert!(shown(&detection).is_pending(ProviderId::Grok));
     assert_eq!(detection.finish(), Some(set(&[ProviderId::Grok])));
-    assert!(detection.is_running());
-    assert!(!detection.is_pending(ProviderId::Codex));
+    assert!(shown(&detection).probing);
+    assert!(!shown(&detection).is_pending(ProviderId::Codex));
     assert_eq!(detection.finish(), None);
-    assert!(!detection.is_pending(ProviderId::Grok));
+    assert!(!shown(&detection).is_pending(ProviderId::Grok));
 }
 
 #[test]
@@ -73,7 +81,7 @@ fn disabled_providers_are_only_wanted_for_settings() {
     let started = detection.ensure(enabled.clone());
     assert_eq!(started.as_ref(), Some(&enabled));
     assert_eq!(detection.finish(), None);
-    assert!(detection.is_pending(ProviderId::Cursor));
+    assert!(shown(&detection).is_pending(ProviderId::Cursor));
     assert_eq!(
         detection.ensure(all),
         Some(set(&[ProviderId::Copilot, ProviderId::Cursor])),
@@ -111,11 +119,11 @@ fn refresh_probes_known_providers_again_after_the_current_run() {
         Some(set(&[ProviderId::Codex]))
     );
     assert!(
-        !detection.is_pending(ProviderId::Codex),
+        !shown(&detection).is_pending(ProviderId::Codex),
         "status stays shown"
     );
     assert_eq!(detection.refresh([ProviderId::Codex]), None);
     assert_eq!(detection.finish(), Some(set(&[ProviderId::Codex])));
     assert_eq!(detection.finish(), None);
-    assert!(!detection.is_running());
+    assert!(!shown(&detection).probing);
 }

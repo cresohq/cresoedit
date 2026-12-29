@@ -9,6 +9,7 @@
 
 use crate::words::{ChatError, ChatText};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -22,7 +23,7 @@ use creso_agents::{
 use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
 use super::snapshot::resolve_provider_binary_from_cache;
-use crate::agent_panel::CliTaskProgress;
+use creso_chats_client::clis::Clis;
 
 /// Periodic background CLI re-probe interval so long-running sessions notice updates.
 const CLI_REFRESH_INTERVAL: Duration = Duration::from_hours(4);
@@ -36,10 +37,8 @@ type RunResult = (
 
 /// Process-wide cache of installed agent CLIs and in-progress install/update/login tasks.
 pub struct SharedCliState {
-    pub cli_statuses: BTreeMap<ProviderId, CliStatus>,
-    pub cli_tasks: BTreeMap<ProviderId, CliTaskProgress>,
-    /// Standalone `claude` CLI found on `PATH`, used for auth status/login before the ACP adapter is installed.
-    pub claude_cli_path: Option<PathBuf>,
+    /// What the views see.
+    clis: Clis,
     detection: CliDetection,
     /// Working directory for account-hint probes of the next run (the active project).
     probe_cwd: Option<PathBuf>,
@@ -63,6 +62,20 @@ impl std::fmt::Debug for SharedCliState {
     }
 }
 
+impl Deref for SharedCliState {
+    type Target = Clis;
+
+    fn deref(&self) -> &Clis {
+        &self.clis
+    }
+}
+
+impl DerefMut for SharedCliState {
+    fn deref_mut(&mut self) -> &mut Clis {
+        &mut self.clis
+    }
+}
+
 impl SharedCliState {
     /// Initializes the global CLI state during app bootstrap without probing any CLI.
     pub fn init(cx: &mut Cx<'_>) {
@@ -77,9 +90,7 @@ impl SharedCliState {
         });
 
         cx.set_global(Self {
-            cli_statuses: BTreeMap::new(),
-            cli_tasks: BTreeMap::new(),
-            claude_cli_path: None,
+            clis: Clis::default(),
             detection: CliDetection::default(),
             probe_cwd: None,
             waiters: Vec::new(),
@@ -88,26 +99,6 @@ impl SharedCliState {
             refresh_task: None,
             auto_update_attempts: BTreeSet::new(),
         });
-    }
-
-    /// Whether the UI shows the "detecting" state: a probe runs or none has finished yet.
-    #[must_use]
-    pub fn detecting(&self) -> bool {
-        self.detection.is_detecting()
-    }
-
-    /// Whether `provider`'s status is not known yet, so the UI must not call it "not installed".
-    #[must_use]
-    pub fn is_pending(&self, provider: ProviderId) -> bool {
-        !self.cli_statuses.contains_key(&provider) && self.detection.is_pending(provider)
-    }
-
-    /// Whether every enabled provider has a known status.
-    #[must_use]
-    pub fn enabled_known(&self, profiles: &AgentProfilesConfig) -> bool {
-        profiles
-            .enabled_providers()
-            .all(|provider| !self.is_pending(provider))
     }
 
     /// Starts detection of the enabled providers unless it already ran or runs.
@@ -128,7 +119,7 @@ impl SharedCliState {
         Self::ensure_detected(cx);
         let profiles = cx.profiles()?;
         let state = cx.try_global::<Self>()?;
-        if state.enabled_known(profiles) || !state.detection.is_running() {
+        if state.enabled_known(profiles) || !state.probing {
             return None;
         }
         let (tx, rx) = async_channel::bounded(1);
@@ -145,45 +136,12 @@ impl SharedCliState {
         if !state.detection.needs(&wanted) {
             return;
         }
-        let run = cx.update_global::<Self, _>(|state, _| state.detection.ensure(wanted));
+        let run = cx.update_global::<Self, _>(|state, _| {
+            let run = state.detection.ensure(wanted);
+            state.detection.show(&mut state.clis);
+            run
+        });
         Self::start_run(run, cx);
-    }
-
-    /// Returns whether `provider` is currently detected as installed.
-    #[must_use]
-    pub fn is_installed(&self, provider: ProviderId) -> bool {
-        self.cli_statuses
-            .get(&provider)
-            .is_some_and(CliStatus::is_installed)
-    }
-
-    /// Returns whether at least one enabled provider CLI is installed.
-    #[must_use]
-    pub fn any_enabled_installed(&self, profiles: &AgentProfilesConfig) -> bool {
-        profiles
-            .enabled_providers()
-            .any(|provider| self.is_installed(provider))
-    }
-
-    /// Selects the preferred default provider among enabled providers.
-    #[must_use]
-    pub fn default_chat_provider(&self, profiles: &AgentProfilesConfig) -> Option<ProviderId> {
-        let preferred = profiles.default_provider;
-        profiles.enabled_providers().max_by_key(|&provider| {
-            (
-                self.is_installed(provider),
-                provider == preferred,
-                std::cmp::Reverse(provider),
-            )
-        })
-    }
-
-    /// Enabled providers that are installed, updatable in-app, and have a newer version available.
-    ///
-    /// Providers disabled in Settings → Providers never prompt for updates.
-    #[must_use]
-    pub fn outdated_updatable_clis(&self, profiles: &AgentProfilesConfig) -> Vec<ProviderId> {
-        outdated_enabled_clis(&self.cli_statuses, profiles)
     }
 
     /// Resolves the CLI binary for `provider` using the shared cache with PATH fallback.
@@ -221,7 +179,9 @@ impl SharedCliState {
             if probe_cwd.is_some() {
                 state.probe_cwd = probe_cwd;
             }
-            state.detection.refresh(providers)
+            let run = state.detection.refresh(providers);
+            state.detection.show(&mut state.clis);
+            run
         });
         Self::start_run(run, cx);
     }
@@ -326,6 +286,7 @@ impl SharedCliState {
                 state.cli_statuses.insert(status.provider, status);
             }
             let next = state.detection.finish();
+            state.detection.show(&mut state.clis);
             if next.is_none() {
                 state.waiters.clear();
             }
@@ -365,10 +326,10 @@ impl SharedCliState {
             return;
         };
         let targets = cx.update_global::<Self, _>(|state, _| {
-            let outdated = outdated_enabled_clis(&state.cli_statuses, &profiles);
+            let outdated = state.outdated_updatable_clis(&profiles);
             new_auto_update_targets(
                 outdated,
-                &state.cli_statuses,
+                &state.clis.cli_statuses,
                 &mut state.auto_update_attempts,
             )
         });
@@ -414,7 +375,7 @@ impl SharedCliState {
         };
         let custom = profiles.custom_binaries.get(&provider).cloned();
         let started = cx.update_global::<Self, _>(|state, _| {
-            let entry = state.cli_tasks.entry(provider).or_default();
+            let entry = state.clis.cli_tasks.entry(provider).or_default();
             if entry.running {
                 return false;
             }
@@ -423,7 +384,7 @@ impl SharedCliState {
             entry.logs.clear();
             entry.last_result = None;
             spawn(
-                state.cli_statuses.get(&provider),
+                state.clis.cli_statuses.get(&provider),
                 custom,
                 state.cli_task_tx.clone(),
             );
@@ -461,7 +422,7 @@ impl SharedCliState {
             .cloned();
 
         let result = cx.update_global::<Self, _>(|state, _| {
-            let entry = state.cli_tasks.entry(provider).or_default();
+            let entry = state.clis.cli_tasks.entry(provider).or_default();
             if entry.running {
                 return Ok(None);
             }
@@ -488,7 +449,7 @@ impl SharedCliState {
         match event {
             CliTaskEvent::LogLine { provider, line } => {
                 cx.update_global::<Self, _>(|state, _| {
-                    let entry = state.cli_tasks.entry(provider).or_default();
+                    let entry = state.clis.cli_tasks.entry(provider).or_default();
                     if entry.logs.len() >= 40 {
                         entry.logs.remove(0);
                     }
@@ -502,7 +463,7 @@ impl SharedCliState {
                 message,
             } => {
                 let login_profile_id = cx.update_global::<Self, _>(|state, _| {
-                    let entry = state.cli_tasks.entry(provider).or_default();
+                    let entry = state.clis.cli_tasks.entry(provider).or_default();
                     entry.running = false;
                     let login_profile_id = entry.login_profile_id.take();
                     entry.last_result = Some((success, message.clone()));
@@ -547,29 +508,14 @@ fn new_auto_update_targets(
         .collect()
 }
 
-/// Enabled providers whose installed CLI can be updated in-app and reports a newer version.
-fn outdated_enabled_clis(
-    statuses: &BTreeMap<ProviderId, CliStatus>,
-    profiles: &AgentProfilesConfig,
-) -> Vec<ProviderId> {
-    profiles
-        .enabled_providers()
-        .filter(|p| {
-            statuses
-                .get(p)
-                .is_some_and(|status| status.can_update_in_app() && status.needs_update())
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
-    use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId};
+    use creso_agents::{CliStatus, ProviderId};
 
-    use super::{new_auto_update_targets, outdated_enabled_clis};
+    use super::new_auto_update_targets;
 
     fn outdated(provider: ProviderId) -> CliStatus {
         CliStatus {
@@ -582,25 +528,6 @@ mod tests {
             healthy: true,
             detail: None,
         }
-    }
-
-    #[test]
-    fn disabled_providers_are_not_offered_updates() {
-        let statuses: BTreeMap<_, _> = [ProviderId::Codex, ProviderId::OpenCode]
-            .into_iter()
-            .map(|p| (p, outdated(p)))
-            .collect();
-        let mut profiles = AgentProfilesConfig::default();
-        let mut all = outdated_enabled_clis(&statuses, &profiles);
-        all.sort();
-        let mut expected = vec![ProviderId::Codex, ProviderId::OpenCode];
-        expected.sort();
-        assert_eq!(all, expected);
-        profiles.set_provider_enabled(ProviderId::OpenCode, false);
-        assert_eq!(
-            outdated_enabled_clis(&statuses, &profiles),
-            vec![ProviderId::Codex]
-        );
     }
 
     #[test]

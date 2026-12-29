@@ -69,7 +69,7 @@ impl Chat {
         if self.chat_window().cli_update_toast_dismissed
             || cx
                 .chat_state::<SharedCliState>()
-                .is_some_and(SharedCliState::detecting)
+                .is_some_and(|cli| cli.detecting())
         {
             return None;
         }

@@ -20,7 +20,7 @@ use crate::{
 mod tests;
 
 /// What a provider's CLI reported without a chat.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProbedModels {
     /// Models the provider offers.
     pub models: Vec<ModelInfo>,

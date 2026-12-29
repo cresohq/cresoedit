@@ -49,7 +49,7 @@ pub use routing::{
 pub use start::{DelegationCall, start};
 
 /// Delegation state of one session.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SessionDelegation {
     /// The user let this chat's agent delegate (the per-chat switch, saved with the chat).
     pub enabled: bool,
@@ -79,7 +79,7 @@ impl SessionDelegation {
 }
 
 /// What ties a hidden subagent session to the chat that delegated to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChildLink {
     /// Reject permission requests before considering any auto-approval policy.
     pub read_only: bool,
