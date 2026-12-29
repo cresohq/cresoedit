@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -12,9 +13,9 @@ use serde_json::Value;
 use super::{TestError, TestRecovery, TestSession};
 use crate::editors::transfer::{self, Part, Receiver};
 use crate::editors::{
-    CAPABILITY, Cell, Effect, Input, InputParams, Layout, MAX_CELL, MAX_CLIPBOARD, MAX_ROWS,
-    MAX_TILE_BYTES, OpenParams, Rows, RowsParams, SaveParams, Selection, Tile, TileFormat,
-    TileParams, method, valid_text,
+    CAPABILITY, Cell, Effect, FILE_DEADLINE, Input, InputParams, Layout, MAX_CELL, MAX_CLIPBOARD,
+    MAX_ROWS, MAX_TILE_BYTES, OpenParams, QUICK_DEADLINE, Rows, RowsParams, SaveParams, Selection,
+    Tile, TileFormat, TileParams, method, valid_text,
 };
 use crate::session::{Handle, HostMessage, MAX_LINE};
 use crate::settings::Settings;
@@ -194,7 +195,7 @@ impl TestDocument {
         self.text_buffer
     }
 
-    /// Sends any request about this document.
+    /// Sends any request about this document and waits up to [`FILE_DEADLINE`].
     ///
     /// # Errors
     /// As [`TestSession::call`].
@@ -203,7 +204,17 @@ impl TestDocument {
         method: &str,
         params: &(impl Serialize + ?Sized),
     ) -> Result<T, TestError> {
-        self.session.call(method, Some(self.handle), params)
+        self.request_within(FILE_DEADLINE, method, params)
+    }
+
+    fn request_within<T: DeserializeOwned>(
+        &self,
+        deadline: Duration,
+        method: &str,
+        params: &(impl Serialize + ?Sized),
+    ) -> Result<T, TestError> {
+        let handle = Some(self.handle);
+        self.session.call_within(deadline, method, handle, params)
     }
 
     /// The rows from `start`, at most `count`. Asks again while the extension answers with
@@ -216,7 +227,7 @@ impl TestDocument {
         let mut remaining = count.min(u32::try_from(MAX_ROWS).unwrap_or(u32::MAX));
         while remaining > 0 {
             let params = RowsParams::new(start.saturating_add(rows.len() as u64), remaining);
-            let part: Rows = self.request(method::ROWS, &params)?;
+            let part: Rows = self.request_within(QUICK_DEADLINE, method::ROWS, &params)?;
             part.validate(remaining).map_err(TestError::protocol)?;
             let received = u32::try_from(part.rows.len()).unwrap_or(u32::MAX);
             if received == 0 {
@@ -277,15 +288,22 @@ impl TestDocument {
 
     /// Sends the input, in parts when its JSON is larger than one message.
     fn send_params(&self, params: &InputParams) -> Result<Value, TestError> {
+        let deadline = params.input.deadline();
         let json = serde_json::to_string(params)?;
-        if !matches!(params.input, Input::Submit { .. }) || json.len() <= MAX_LINE - 4096 {
-            return self.request(method::INPUT, params);
+        if self.recovery.is_some() && json.len() > MAX_LINE - 16384 {
+            // One request has to hold it again when the edits are restored.
+            return Err(TestError::protocol("an input too large to be recovered"));
+        }
+        let in_parts = json.len() > MAX_LINE - 4096
+            && matches!(&params.input, Input::Submit { text, .. } if text.len() <= MAX_CELL);
+        if !in_parts {
+            return self.request_within(deadline, method::INPUT, params);
         }
         let mut offset = 0;
         loop {
             let part = transfer::part(&json, offset).map_err(TestError::protocol)?;
             offset += part.chunk.len();
-            let reply: Value = self.request(method::INPUT_PART, &part)?;
+            let reply: Value = self.request_within(deadline, method::INPUT_PART, &part)?;
             if offset == json.len() {
                 return Ok(reply);
             }
@@ -402,7 +420,7 @@ impl TestDocument {
         let folder = tempfile::tempdir()?;
         let path = folder.path().join("0.tile");
         let params = TileParams::new(page, scale, x, y, width, height, path.to_string_lossy());
-        let Tile { format, .. } = self.request(method::TILE, &params)?;
+        let Tile { format, .. } = self.request_within(QUICK_DEADLINE, method::TILE, &params)?;
         let bytes = fs::read(&path)?;
         let expected = u64::from(width) * u64::from(height) * 4;
         let len = bytes.len() as u64;

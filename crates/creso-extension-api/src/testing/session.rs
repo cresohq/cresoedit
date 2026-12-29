@@ -14,10 +14,14 @@ use serde_json::Value;
 
 use super::TestError;
 use crate::dialog::Answer;
-use crate::session::{ExtensionMessage, Handle, HostMessage, MAX_LINE, PURPOSE, VERSION};
+use crate::session::{
+    ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_NOTIFY, PURPOSE, VERSION, reply_limit,
+};
 use crate::settings::Settings;
 
-/// Time allowed for the handshake and for every answer.
+/// Time allowed for the handshake, as in CresoEdit.
+const HANDSHAKE: Duration = Duration::from_secs(10);
+/// Longest wait of [`TestSession::call`] and [`TestSession::wait_for`].
 const DEADLINE: Duration = Duration::from_secs(60);
 /// How long a process may take to exit before it is killed.
 const GRACE: Duration = Duration::from_secs(2);
@@ -32,11 +36,14 @@ pub struct TestSession {
     exchange: Mutex<Exchange>,
 }
 
+/// A message and its size in bytes.
+type Line = (usize, ExtensionMessage);
+
 #[derive(Debug)]
 struct Exchange {
     child: Child,
     stdin: Option<ChildStdin>,
-    lines: Receiver<Result<ExtensionMessage, TestError>>,
+    lines: Receiver<Result<Line, TestError>>,
     last_id: u64,
     last_handle: u64,
     /// Messages that answer no request, in the order they arrived.
@@ -104,19 +111,34 @@ impl TestSession {
         Handle(exchange.last_handle)
     }
 
-    /// Sends a request and waits for its answer.
+    /// Sends a request and waits up to a minute for its answer. CresoEdit waits less for most
+    /// methods: use [`Self::call_within`] to test that.
     ///
     /// # Errors
-    /// Fails when the extension answers with an error, ends, takes longer than a minute, or
-    /// sends something that is not a `T`.
+    /// Fails when the extension answers with an error or too late, when it ends, and when the
+    /// answer is not a `T` or larger than [`reply_limit`].
     pub fn call<T: DeserializeOwned>(
         &self,
         method: &str,
         handle: Option<Handle>,
         params: &(impl Serialize + ?Sized),
     ) -> Result<T, TestError> {
+        self.call_within(DEADLINE, method, handle, params)
+    }
+
+    /// [`Self::call`] with the time the extension has.
+    ///
+    /// # Errors
+    /// As [`Self::call`].
+    pub fn call_within<T: DeserializeOwned>(
+        &self,
+        deadline: Duration,
+        method: &str,
+        handle: Option<Handle>,
+        params: &(impl Serialize + ?Sized),
+    ) -> Result<T, TestError> {
         let params = serde_json::to_value(params)?;
-        let value = self.exchange().call(method, handle, params)?;
+        let value = self.exchange().call(deadline, method, handle, params)?;
         Ok(serde_json::from_value(value)?)
     }
 
@@ -140,7 +162,7 @@ impl TestSession {
     /// and requests to draw a view again.
     pub fn take_unasked(&self) -> Vec<ExtensionMessage> {
         let mut exchange = self.exchange();
-        while let Ok(Ok(message)) = exchange.lines.try_recv() {
+        while let Ok(Ok((_, message))) = exchange.lines.try_recv() {
             exchange.unasked.push(message);
         }
         std::mem::take(&mut exchange.unasked)
@@ -161,7 +183,7 @@ impl TestSession {
         }
         let end = Instant::now() + DEADLINE;
         loop {
-            let message = exchange.receive(end)?;
+            let (_, message) = exchange.receive(end)?;
             if wanted(&message) {
                 return Ok(message);
             }
@@ -201,7 +223,7 @@ impl Exchange {
         let ExtensionMessage::Ready {
             api_version,
             capabilities,
-        } = self.receive(Instant::now() + DEADLINE)?
+        } = self.receive(Instant::now() + HANDSHAKE)?.1
         else {
             return Err(TestError::protocol("the first message is not `ready`"));
         };
@@ -222,21 +244,30 @@ impl Exchange {
 
     fn call(
         &mut self,
+        deadline: Duration,
         method: &str,
         handle: Option<Handle>,
         params: Value,
     ) -> Result<Value, TestError> {
         self.last_id += 1;
         let id = self.last_id;
-        let deadline = u64::try_from(DEADLINE.as_millis()).unwrap_or(u64::MAX);
+        let end = Instant::now() + deadline;
+        let deadline = u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX);
         self.send(&HostMessage::request(id, method, deadline, params).with_resource(handle, None))?;
-        let end = Instant::now() + DEADLINE;
         loop {
-            let message = self.receive(end)?;
+            let (size, message) = self.receive(end)?;
             match (message.id(), message) {
+                // The late answer to a request that ran out of time.
+                (Some(answered), _) if answered < id => {}
                 (Some(answered), _) if answered != id => {
                     return Err(TestError::protocol(format!(
                         "an answer to request {answered}, which is not open"
+                    )));
+                }
+                (_, ExtensionMessage::Result { .. }) if size > reply_limit(method) => {
+                    return Err(TestError::protocol(format!(
+                        "the answer to {method} has {size} bytes, {} are allowed",
+                        reply_limit(method)
                     )));
                 }
                 (_, ExtensionMessage::Result { value, .. }) => return Ok(value),
@@ -263,11 +294,14 @@ impl Exchange {
             .map_err(|_| TestError::Stopped)
     }
 
-    fn receive(&self, end: Instant) -> Result<ExtensionMessage, TestError> {
+    fn receive(&self, end: Instant) -> Result<Line, TestError> {
         match self
             .lines
             .recv_timeout(end.saturating_duration_since(Instant::now()))
         {
+            Ok(Ok((size, ExtensionMessage::Notify { .. }))) if size > MAX_NOTIFY => Err(
+                TestError::protocol("a notification larger than `MAX_NOTIFY`"),
+            ),
             Ok(message) => message,
             Err(RecvTimeoutError::Timeout) => Err(TestError::Timeout),
             Err(RecvTimeoutError::Disconnected) => Err(TestError::Stopped),
@@ -294,9 +328,7 @@ impl Exchange {
 }
 
 /// The next message, or `None` when the process closed its output.
-fn read_message(
-    stdout: &mut BufReader<ChildStdout>,
-) -> Option<Result<ExtensionMessage, TestError>> {
+fn read_message(stdout: &mut BufReader<ChildStdout>) -> Option<Result<Line, TestError>> {
     let mut line = Vec::new();
     let limit = MAX_LINE as u64 + 1;
     match stdout.by_ref().take(limit).read_until(b'\n', &mut line) {
@@ -309,5 +341,6 @@ fn read_message(
     } else if line.len() as u64 == limit {
         return Some(Err(TestError::protocol("a message larger than `MAX_LINE`")));
     }
-    Some(serde_json::from_slice(&line).map_err(TestError::from))
+    let message = serde_json::from_slice(&line).map_err(TestError::from);
+    Some(message.map(|message| (line.len(), message)))
 }

@@ -131,6 +131,10 @@ impl Document {
             }
             return Ok(Effect::new().with_clipboard(text));
         }
+        if params.input == Input::command("huge") {
+            // Not sent in parts: larger than a reply may be, smaller than a line.
+            return Ok(Effect::new().with_clipboard("x".repeat(3 * 1024 * 1024)));
+        }
         let effect = self.edit(&params.input, params.selection)?;
         Ok(if self.revision.is_none() {
             effect.with_recovery(RecoveryAction::Record {
@@ -215,7 +219,11 @@ impl Document {
                 Reply::encode(&Rows::new(rows))
             }
             method::INPUT => {
-                let effect = self.input(&decode(params)?)?;
+                let params: InputParams = decode(params)?;
+                let effect = self.input(&params)?;
+                if params.input == Input::command("huge") {
+                    return Ok(Reply::encode(&effect));
+                }
                 self.long(&effect)?
             }
             method::INPUT_PART => {

@@ -32,8 +32,9 @@
 //! [`TestSession`] is the layer below, for views, language tools and commands: any request
 //! method with any parameters. It panics nowhere; every failure is a [`TestError`].
 //!
-//! The host checks what CresoEdit checks before it accepts an answer. It does not limit memory
-//! or the rate of messages, and it passes the test's whole environment on to the program.
+//! The host checks what CresoEdit checks before it accepts an answer, with the same size limits
+//! and, for editors, the same deadlines. It does not limit memory or the rate of messages, and it
+//! passes the test's whole environment on to the program.
 
 mod editors;
 mod error;

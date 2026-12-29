@@ -344,6 +344,35 @@ fn mirrors_the_hosts_text(host: &impl Host) -> TestResult {
     Ok(())
 }
 
+/// A reply over the limit and an input that recovery could not replay fail. The document works on.
+fn refuses_oversized_messages(host: &impl Host) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("notes.txt");
+    let path = path.to_str().ok_or("path")?;
+    fs::write(path, "one\n")?;
+    let (document, _) = host.open(path)?;
+    assert!(document.input(Input::command("huge"), 0).is_err());
+    let escaped = "\u{b}".repeat(1024 * 1024);
+    assert!(document.input(set(&escaped), 0).is_err());
+    assert_eq!(document.lines()?, ["one"]);
+    document.input(set("two"), 0)?;
+    let recovery = document.recovery()?;
+    host.kill();
+    let (document, _) = host.reopen(path, &recovery)?;
+    assert_eq!(document.lines()?, ["two"]);
+    Ok(())
+}
+
+#[test]
+fn the_app_refuses_oversized_messages() -> TestResult {
+    refuses_oversized_messages(&App::new()?)
+}
+
+#[test]
+fn the_test_host_refuses_oversized_messages() -> TestResult {
+    refuses_oversized_messages(&Sdk::new())
+}
+
 #[test]
 fn the_app_restores_edits_across_a_save() -> TestResult {
     restores_edits_across_a_save(&App::new()?)

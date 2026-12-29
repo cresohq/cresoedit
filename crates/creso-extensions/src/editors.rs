@@ -9,7 +9,9 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use creso_extension_api::editors::{self, InputParams, OpenParams, RowsParams, SaveParams, method};
+use creso_extension_api::editors::{
+    self, FILE_DEADLINE, InputParams, OpenParams, QUICK_DEADLINE, RowsParams, SaveParams, method,
+};
 pub use creso_extension_api::editors::{
     Align, Canvas, CanvasPoint, CanvasUpdate, Cell, CellText, Changed, Column, Effect, Input,
     Layout, Modifiers, Overlay, PageSize, PointerAction, Prompt, Region, Replacement, Row, Rows,
@@ -30,24 +32,6 @@ use crate::ExtensionError;
 use crate::session::{
     CallOptions, ResourceHandle, Session, SessionEnd, SessionKey, SessionProgram, SessionRegistry,
 };
-
-/// Time allowed for opening, reloading and saving a file.
-const FILE_DEADLINE: Duration = Duration::from_secs(60);
-/// Time allowed for rows and input; an editor that needs longer should answer early and
-/// finish later.
-const QUICK_DEADLINE: Duration = Duration::from_secs(10);
-
-/// Clipboard operations can read the entire file, just like a search.
-const fn input_deadline(input: &Input) -> Duration {
-    match input {
-        Input::Copy
-        | Input::Cut
-        | Input::Submit { .. }
-        | Input::Command { .. }
-        | Input::Answer { .. } => FILE_DEADLINE,
-        _ => QUICK_DEADLINE,
-    }
-}
 
 /// Most file extensions per editor.
 const MAX_EXTENSIONS: usize = 64;
@@ -340,7 +324,7 @@ impl OpenDocument {
         view_page: Option<u32>,
     ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        let deadline = input_deadline(&input);
+        let deadline = input.deadline();
         let clipboard = matches!(input, Input::Copy | Input::Cut)
             .then(tempfile::NamedTempFile::new)
             .transpose()
@@ -491,14 +475,6 @@ mod tests {
             .set_len(super::editors::MAX_CLIPBOARD as u64 + 1)?;
         assert!(super::read_clipboard(file).is_err());
         Ok(())
-    }
-
-    #[test]
-    fn copying_and_cutting_get_the_file_deadline() {
-        use super::{FILE_DEADLINE, Input, QUICK_DEADLINE, input_deadline};
-        assert_eq!(input_deadline(&Input::Copy), FILE_DEADLINE);
-        assert_eq!(input_deadline(&Input::Cut), FILE_DEADLINE);
-        assert_eq!(input_deadline(&Input::Select), QUICK_DEADLINE);
     }
 
     fn editor(extensions: &[&str], binary: bool) -> EditorContribution {

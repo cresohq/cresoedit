@@ -47,6 +47,9 @@ pub use serve::{Context, Incoming, Notifier, Reply, Responder, Service, serve, s
 pub const VERSION: u32 = 1;
 /// Largest encoded message in bytes, without the line terminator.
 pub const MAX_LINE: usize = 4 * 1024 * 1024;
+/// Largest encoded [`ExtensionMessage::Result`] in bytes, except for commands (see
+/// [`reply_limit`]). The host fails the request of a larger one with an error.
+pub const MAX_REPLY: usize = 2 * 1024 * 1024;
 /// Largest encoded [`ExtensionMessage::Notify`] in bytes.
 pub const MAX_NOTIFY: usize = 2 * 1024 * 1024;
 /// Most notifications per second. The host drops more.
@@ -299,6 +302,16 @@ impl ExtensionMessage {
             | Self::Notify { .. } => None,
             Self::Result { id, .. } | Self::Error { id, .. } | Self::Cancelled { id } => Some(*id),
         }
+    }
+}
+
+/// Largest answer to `method` in bytes. A command may return a whole document, which JSON makes
+/// longer, so it gets the full line.
+pub fn reply_limit(method: &str) -> usize {
+    if method == crate::extension::EVENT_CAPABILITY {
+        MAX_LINE
+    } else {
+        MAX_REPLY
     }
 }
 
