@@ -108,7 +108,7 @@ Like Live, this needs version 1.1.0 or newer of the phone app.
 
 The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
 
-The voice is made on your computer and sent to the phone over the connection the app already uses. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
+The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
 
 ## Network options
 

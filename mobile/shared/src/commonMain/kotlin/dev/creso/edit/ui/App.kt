@@ -64,7 +64,8 @@ fun CresoApp(app: AppController) {
                         val routineForm = app.session?.routineForm
                         if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
                     }
-                    if (app.calls.isRunning) app.platform.display.StayOn()
+                    // The only place: on the iPhone, leaving one of two would turn it off for the other as well.
+                    if (app.keepsScreenOn) app.platform.display.StayOn()
                     Overlays()
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {

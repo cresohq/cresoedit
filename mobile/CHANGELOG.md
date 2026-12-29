@@ -8,6 +8,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ### Fixes
 
+- **Read replies aloud:** the screen stays on while a reply is read, so a long one is no longer cut off.
 - **Pair a computer:** the keyboard no longer covers **Connect** while you type, and on most phones **Try the Demo** stays visible too.
 
 ## 1.1.0

@@ -49,6 +49,9 @@ class AppController(
     val reading = ReadingAloud(platform.replyAudio, scope, toasts)
     val calls = Calls(platform, scope, onOpen = reading::stop)
 
+    /** Whether the user listens or talks, so that the screen may not turn off by itself. */
+    val keepsScreenOn: Boolean get() = calls.isRunning || reading.current != null
+
     var computers by mutableStateOf(store.load())
         private set
     var selectedId by mutableStateOf(store.selected?.takeIf { id -> computers.any { it.id == id } } ?: computers.firstOrNull()?.id)
