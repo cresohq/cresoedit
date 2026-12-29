@@ -7,7 +7,7 @@
 use std::fmt;
 use std::sync::OnceLock;
 
-use creso_agents::ProviderId;
+use creso_agents::{AgentError, ProviderId};
 
 /// How a program words what the core says.
 #[derive(Debug, Clone, Copy)]
@@ -114,6 +114,8 @@ pub enum ChatError {
     CliExited,
     /// A hidden session asked for a tool and gave no way to refuse it.
     ToolRefused,
+    /// The request is not open any more: somebody answered it, or the agent withdrew it.
+    AlreadyAnswered,
     /// The agent takes no images.
     ImagesUnsupported,
     /// The prompt was not sent, and the agent gave no reason.
@@ -158,6 +160,12 @@ impl ChatError {
 }
 
 impl std::error::Error for ChatError {}
+
+impl From<AgentError> for ChatError {
+    fn from(err: AgentError) -> Self {
+        Self::Message(err.to_string())
+    }
+}
 
 impl fmt::Display for ChatError {
     #[expect(clippy::too_many_lines, reason = "one arm per error")]
@@ -258,6 +266,7 @@ impl fmt::Display for ChatError {
                 "The agent asked to use a tool without offering a way to decline, so the request \
                 was stopped.",
             ),
+            Self::AlreadyAnswered => formatter.write_str("This request was already answered."),
             Self::ImagesUnsupported => {
                 formatter.write_str("This agent does not accept image attachments.")
             }

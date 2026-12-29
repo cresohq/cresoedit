@@ -63,7 +63,7 @@ impl AgentRegistry {
             )
         };
         if has_plan {
-            let _ = Self::respond_plan(cwd, live_id, false, None, cx);
+            let _ = Self::answer_open_plan(cwd, live_id, false, cx);
         }
         if !connected {
             return Err(Self::send_failure(cwd, live_id, cx));

@@ -117,6 +117,9 @@ fn error_text(error: &ChatError) -> String {
         )),
         ChatError::CliExited => String::from(tr!("agents.events.the_agent_cli_exited")),
         ChatError::ToolRefused => String::from(tr!("agents.events.the_agent_asked_to_use_a")),
+        ChatError::AlreadyAnswered => {
+            String::from(tr!("agents.shared.this_request_was_already_answered"))
+        }
         ChatError::ImagesUnsupported => {
             String::from(tr!("agents.shared.this_agent_does_not_accept_image"))
         }

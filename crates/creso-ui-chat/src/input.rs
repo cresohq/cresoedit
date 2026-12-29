@@ -356,7 +356,9 @@ impl Chat {
             .agent_session(local_id, cx)
             .is_some_and(|session| session.pending_plan.is_some())
         {
-            self.respond_agent_plan(local_id, false, cx);
+            let cwd = self.bound_agent_cwd(cx);
+            let result = AgentRegistry::answer_open_plan(&cwd, local_id, false, &mut cx.chats());
+            self.finish_agent_request(result.map_err(|err| err.text()), cx);
         }
 
         let Some((hub_connected, run_state)) = self

@@ -13,12 +13,13 @@ use axum::{Json, Router};
 use serde_json::json;
 
 use super::{AppRouterState, SignedJson, not_found_response, shutting_down_response};
+use crate::Reply;
 use crate::protocol::{
     ChatSwitchReply, RemoteCommand, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
 
-/// How long a request waits for the desktop to apply the switch.
-const SWITCH_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a request waits for the desktop to carry it out.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The account and provider switch routes.
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
@@ -85,20 +86,29 @@ async fn run_switch(
     {
         return not_found_response("Chat not found");
     }
-    let (reply, result) = ChatSwitchReply::new();
+    carry_out(state, command).await
+}
+
+/// Sends the command built by `command` and answers with what the desktop says about it: `409`
+/// with its reason when it refuses.
+pub(super) async fn carry_out(
+    state: &AppRouterState,
+    command: impl FnOnce(Reply<Result<(), String>>) -> RemoteCommand,
+) -> Response {
+    let (reply, result) = Reply::new();
     let (status, error) = match state.bridge.send_command(command(reply)) {
         Ok(()) => {
             tokio::select! {
                 biased;
                 () = state.wait_for_shutdown() => return shutting_down_response(),
-                outcome = tokio::time::timeout(SWITCH_TIMEOUT, result.recv()) => match outcome {
+                outcome = tokio::time::timeout(ANSWER_TIMEOUT, result.recv()) => match outcome {
                     Ok(Ok(Ok(()))) => {
                         return (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response();
                     }
                     Ok(Ok(Err(err))) => (StatusCode::CONFLICT, err),
                     _ => (
                         StatusCode::SERVICE_UNAVAILABLE,
-                        String::from("CresoEdit did not answer the switch in time."),
+                        String::from("CresoEdit did not answer in time."),
                     ),
                 }
             }

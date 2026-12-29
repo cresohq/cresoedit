@@ -355,6 +355,7 @@ pub(crate) fn answer(bridge: &RemoteBridge, asked: &LiveRequest, accepted: bool)
             request_id,
             accepted,
             reason: None,
+            reply: None,
         }
     } else {
         let option_id = if accepted {
@@ -371,6 +372,7 @@ pub(crate) fn answer(bridge: &RemoteBridge, asked: &LiveRequest, accepted: bool)
             chat_id,
             request_id,
             option_id,
+            reply: None,
         }
     };
     bridge.send_command(command).is_ok()

@@ -6,6 +6,10 @@ use creso_agents::{
     PermissionRequest, PlanDecision, ProviderId,
 };
 
+use creso_chats::context::Cx;
+use creso_chats::words::ChatError;
+use creso_remote::{RemoteCommand, Reply};
+
 use super::{AgentRegistry, Stage, TestResult, finished, option, prompts, text};
 
 fn asks(local_id: u64, request_id: &str) -> AgentEvent {
@@ -93,7 +97,9 @@ fn answer(stage: &Stage, id: u64, request_id: &str, option_id: &str) -> TestResu
 
 /// Answers the plan that is open now.
 fn review(stage: &Stage, id: u64, accepted: bool) -> TestResult {
-    stage.run(|cx| AgentRegistry::respond_plan(&stage.project, id, accepted, None, cx))?;
+    let open = stage.chat(id, |chat| chat.pending_plan.clone())?;
+    let plan = open.ok_or("no open plan")?.request_id;
+    stage.run(|cx| AgentRegistry::respond_plan(&stage.project, id, &plan, accepted, None, cx))?;
     Ok(())
 }
 
@@ -199,5 +205,78 @@ fn a_rejected_plan_goes_on_with_the_queue() -> TestResult {
     let commands = stage.agents.commands(id);
     assert_eq!(plan_answers(&commands), [("plan-1", false)]);
     assert_eq!(prompts(&commands), ["something else"]);
+    Ok(())
+}
+
+/// The error an answer to `request_id` gets.
+fn refused(stage: &Stage, id: u64, request_id: &str) -> Option<ChatError> {
+    let answer = |cx: &mut Cx<'_>| {
+        AgentRegistry::respond_permission(&stage.project, id, request_id.into(), "yes".into(), cx)
+    };
+    stage.run(answer).err()
+}
+
+#[test]
+fn an_answer_to_a_closed_permission_request_is_refused() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "build")?;
+    stage.say(asks(id, "a"))?;
+    answer(&stage, id, "a", "no")?;
+    stage.say(asks(id, "b"))?;
+    assert_eq!(answers(&stage, id), [("a".into(), "no".into())]);
+
+    assert_eq!(refused(&stage, id, "a"), Some(ChatError::AlreadyAnswered));
+    assert!(stage.agents.commands(id).is_empty());
+    assert_eq!(shown(&stage, id)?.as_deref(), Some("b"));
+    assert_eq!(stage.state(id)?, AgentRunState::WaitingForApproval);
+
+    // The end of the turn closes the request as well.
+    stage.say(finished(id))?;
+    assert_eq!(refused(&stage, id, "b"), Some(ChatError::AlreadyAnswered));
+    assert_eq!(stage.state(id)?, AgentRunState::Idle);
+    Ok(())
+}
+
+#[test]
+fn an_answer_to_an_older_plan_does_not_count_for_the_open_one() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Cursor, "plan it")?;
+    stage.say(plans(id, "plan-1"))?;
+    review(&stage, id, false)?;
+    stage.say(plans(id, "plan-2"))?;
+    drop(stage.agents.commands(id));
+
+    let (chat_id, workspace_id) = (
+        stage.chat(id, |chat| chat.chat_id.clone())?,
+        stage
+            .registry(|registry| Some(registry.workspace(&stage.project)?.workspace_id.clone()))
+            .ok_or("no project")?,
+    );
+    let from_phone = |request_id: &str| {
+        let (reply, answer) = Reply::new();
+        let command = RemoteCommand::RespondPlan {
+            workspace_id: workspace_id.clone(),
+            chat_id: chat_id.clone(),
+            request_id: request_id.into(),
+            accepted: true,
+            reason: None,
+            reply: Some(reply),
+        };
+        stage.run(|cx| AgentRegistry::handle_remote_command(command, cx));
+        answer.try_recv()
+    };
+    let older = from_phone("plan-1")?;
+    assert!(
+        older.is_err_and(|error| error.contains("already answered")),
+        "the phone is told"
+    );
+    assert!(plan_answers(&stage.agents.commands(id)).is_empty());
+    let open = stage.chat(id, |chat| chat.open_plan().map(ToOwned::to_owned))?;
+    assert_eq!(open.as_deref(), Some("plan-2"));
+
+    assert_eq!(from_phone("plan-2")?, Ok(()));
+    let commands = stage.agents.commands(id);
+    assert_eq!(plan_answers(&commands), [("plan-2", true)]);
+    assert!(from_phone("plan-2")?.is_err(), "answered twice");
     Ok(())
 }

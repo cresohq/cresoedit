@@ -59,6 +59,7 @@ fn the_english_words_of_the_core_are_those_of_the_editor() {
         ChatError::RestoreExited(Some(3)),
         ChatError::CliExited,
         ChatError::ToolRefused,
+        ChatError::AlreadyAnswered,
         ChatError::ImagesUnsupported,
         ChatError::NotConnected,
         ChatError::EmptyPrompt,

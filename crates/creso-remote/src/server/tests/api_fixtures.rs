@@ -208,7 +208,13 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
         RemoteCommand::EditQueuedPrompt { reply, .. }
         | RemoteCommand::RemoveQueuedPrompt { reply, .. } => reply.respond(Ok(())),
         RemoteCommand::SchedulePrompt { reply, .. } => reply.respond(Ok(())),
-        RemoteCommand::SwitchChatAccount { reply, .. }
+        RemoteCommand::RespondPermission {
+            reply: Some(reply), ..
+        }
+        | RemoteCommand::RespondPlan {
+            reply: Some(reply), ..
+        }
+        | RemoteCommand::SwitchChatAccount { reply, .. }
         | RemoteCommand::SwitchChatProvider { reply, .. }
         | RemoteCommand::RestoreArchivedChat {
             reply: Some(reply), ..

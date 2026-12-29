@@ -104,21 +104,24 @@ pub fn answer_permission(session: &mut AgentSessionState, request_id: &str) -> b
     true
 }
 
-/// Records the user's decision on the pending plan and returns its request id to answer.
+/// Records the user's decision on plan `request_id`. Returns whether it was still open.
 pub fn answer_plan(
     session: &mut AgentSessionState,
+    request_id: &str,
     accepted: bool,
     now: Instant,
-) -> Option<String> {
-    let request_id = session.pending_plan.as_ref()?.request_id.clone();
+) -> bool {
+    if session.open_plan() != Some(request_id) {
+        return false;
+    }
     let decision = if accepted {
         PlanDecision::Accepted
     } else {
         PlanDecision::Rejected
     };
-    session.finish_plan_review(&request_id, decision, now);
+    session.finish_plan_review(request_id, decision, now);
     session.run_state = AgentRunState::Connecting;
-    Some(request_id)
+    true
 }
 
 #[cfg(test)]

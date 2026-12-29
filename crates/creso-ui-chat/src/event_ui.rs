@@ -35,19 +35,27 @@ impl Chat {
             option_id,
             &mut cx.chats(),
         );
-        self.finish_agent_request(result, cx);
+        self.finish_agent_request(result.map_err(|err| err.text()), cx);
     }
 
-    /// Accepts or rejects a pending Cursor plan (`cursor/create_plan`).
+    /// Accepts or rejects plan `request_id` (`cursor/create_plan`).
     pub(crate) fn respond_agent_plan(
         &mut self,
         local_id: LocalSessionId,
+        request_id: &str,
         accepted: bool,
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, &mut cx.chats());
-        self.finish_agent_request(result, cx);
+        let result = AgentRegistry::respond_plan(
+            &cwd,
+            local_id,
+            request_id,
+            accepted,
+            None,
+            &mut cx.chats(),
+        );
+        self.finish_agent_request(result.map_err(|err| err.text()), cx);
     }
 
     /// Turns delegation to other agents on or off for one chat.

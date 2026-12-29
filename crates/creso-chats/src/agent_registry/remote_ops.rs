@@ -7,7 +7,8 @@ use crate::context::{Cx, ReadCx};
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
-    RemoteCommand, RoutineError, SchedulePromptError, SendPromptError, git_overview_from_summary,
+    RemoteCommand, RespondReply, RoutineError, SchedulePromptError, SendPromptError,
+    git_overview_from_summary,
 };
 use tracing::warn;
 
@@ -42,6 +43,12 @@ impl AgentRegistry {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
                 RemoteCommand::RestoreArchivedChat {
+                    reply: Some(reply), ..
+                }
+                | RemoteCommand::RespondPermission {
+                    reply: Some(reply), ..
+                }
+                | RemoteCommand::RespondPlan {
                     reply: Some(reply), ..
                 }
                 | RemoteCommand::SwitchChatAccount { reply, .. }
@@ -95,22 +102,21 @@ impl AgentRegistry {
                 chat_id,
                 request_id,
                 option_id,
+                reply,
                 ..
-            } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let _ = Self::respond_permission(cwd, local_id, request_id, option_id, cx);
-                }
-            }
+            } => Self::answer_remote(cwd, &chat_id, reply, cx, |local_id, cx| {
+                Self::respond_permission(cwd, local_id, request_id, option_id, cx)
+            }),
             RemoteCommand::RespondPlan {
                 chat_id,
+                request_id,
                 accepted,
                 reason,
+                reply,
                 ..
-            } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let _ = Self::respond_plan(cwd, local_id, accepted, reason, cx);
-                }
-            }
+            } => Self::answer_remote(cwd, &chat_id, reply, cx, |local_id, cx| {
+                Self::respond_plan(cwd, local_id, &request_id, accepted, reason, cx)
+            }),
             RemoteCommand::SetConfigOption {
                 chat_id,
                 option_id,
@@ -219,6 +225,25 @@ impl AgentRegistry {
                 chat_id, prompt_id, ..
             } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
             other => warn!(?other, "Not a queued prompt command"),
+        }
+    }
+
+    /// Runs `answer` for the chat `chat_id` and tells the phone whether its request was open.
+    fn answer_remote(
+        cwd: &Path,
+        chat_id: &str,
+        reply: Option<RespondReply>,
+        cx: &mut Cx<'_>,
+        answer: impl FnOnce(LocalSessionId, &mut Cx<'_>) -> Result<(), ChatError>,
+    ) {
+        let result = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
+            .ok_or(ChatError::ChatNotOpen)
+            .and_then(|local_id| answer(local_id, cx));
+        if let Err(err) = &result {
+            warn!(%err, chat_id, "Remote answer refused");
+        }
+        if let Some(reply) = reply {
+            reply.respond(result.map_err(|err| err.text()));
         }
     }
 

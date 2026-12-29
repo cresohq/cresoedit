@@ -1,6 +1,7 @@
 //! Stopping a running turn and answering its permission prompts, including prompts a delegated
 //! subagent raised in the chat.
 
+use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::Cx;
@@ -37,16 +38,17 @@ impl AgentRegistry {
     /// Answers a pending permission prompt on `local_id`.
     ///
     /// # Errors
-    /// Returns an error if the agent hub cannot deliver the response.
+    /// [`ChatError::AlreadyAnswered`] when the chat does not wait for this request any more;
+    /// otherwise an error if the agent hub cannot deliver the response.
     pub fn respond_permission(
         cwd: &Path,
         local_id: LocalSessionId,
         request_id: String,
         option_id: String,
         cx: &mut Cx<'_>,
-    ) -> Result<(), creso_agents::AgentError> {
+    ) -> Result<(), ChatError> {
         if !cx.has_global::<Self>() {
-            return Ok(());
+            return Err(ChatError::RegistryUnavailable);
         }
         let canonical_cwd = normalize_workspace_path(cwd);
         if let Some(res) = runs::answer_routed_permission(
@@ -57,19 +59,33 @@ impl AgentRegistry {
             option_id.clone(),
         ) {
             Self::notify_workspace_windows(&canonical_cwd, cx);
-            return res;
+            return if res? {
+                Ok(())
+            } else {
+                Err(ChatError::AlreadyAnswered)
+            };
         }
         let res = cx.update_global::<Self, _>(|reg, _| {
-            if !reg.answer_archive_permission(local_id, &request_id)
-                && let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
-                && let Some(s) = rt.session_mut(local_id)
-            {
-                s.settle_permission(&request_id);
-                if s.pending_permission.is_none() {
-                    s.run_state = AgentRunState::Working;
-                }
+            let open = match reg.answer_archive_permission(local_id, &request_id) {
+                Some(open) => open,
+                None => reg
+                    .workspaces
+                    .get_mut(&canonical_cwd)
+                    .and_then(|rt| rt.session_mut(local_id))
+                    .is_some_and(|session| {
+                        let open = session.settle_permission(&request_id);
+                        if open && session.pending_permission.is_none() {
+                            session.run_state = AgentRunState::Working;
+                        }
+                        open
+                    }),
+            };
+            if !open {
+                return Err(ChatError::AlreadyAnswered);
             }
-            reg.hub.respond_permission(local_id, request_id, option_id)
+            reg.hub
+                .respond_permission(local_id, request_id, option_id)
+                .map_err(ChatError::from)
         });
         runs::surface_prompt_of(&mut RunHost(cx), &canonical_cwd, local_id);
         Self::notify_workspace_windows(&canonical_cwd, cx);

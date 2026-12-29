@@ -48,6 +48,14 @@ impl AgentSessionState {
         before != self.queued_permissions.len()
     }
 
+    /// The request id of the plan the chat waits for, if any.
+    #[must_use]
+    pub fn open_plan(&self) -> Option<&str> {
+        self.pending_plan
+            .as_ref()
+            .map(|plan| plan.request_id.as_str())
+    }
+
     /// Drops the shown and the waiting requests (the turn ended, or the chat starts over).
     pub fn clear_permissions(&mut self) {
         self.pending_permission = None;

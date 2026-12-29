@@ -501,7 +501,7 @@ impl AgentRegistry {
         prompt_id: u64,
         allow_plan_rejection: bool,
         cx: &mut Cx<'_>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), ChatError> {
         let local_id = Self::ensure_session_connected(cwd, local_id, cx);
         let Some(has_plan) = Self::with_session_mut(cwd, local_id, false, cx, |session| {
             let has_plan = session.pending_plan.is_some();
@@ -522,7 +522,7 @@ impl AgentRegistry {
         };
 
         let plan_result = if has_plan {
-            Self::respond_plan(cwd, local_id, false, None, cx)
+            Self::answer_open_plan(cwd, local_id, false, cx)
         } else {
             Ok(())
         };

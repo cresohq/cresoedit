@@ -194,11 +194,14 @@ fn plan_request_is_shown_and_answered() {
         }
     ));
     assert_eq!(restore_prompt(&session), Some(RestorePrompt::Plan(&plan)));
-    assert_eq!(
-        answer_plan(&mut session, false, Instant::now()),
-        Some("plan".into())
-    );
+    assert!(!answer_plan(
+        &mut session,
+        "older plan",
+        true,
+        Instant::now()
+    ));
+    assert!(answer_plan(&mut session, "plan", false, Instant::now()));
     assert_eq!(restore_prompt(&session), None);
     assert_eq!(session.run_state, AgentRunState::Connecting);
-    assert_eq!(answer_plan(&mut session, true, Instant::now()), None);
+    assert!(!answer_plan(&mut session, "plan", true, Instant::now()));
 }

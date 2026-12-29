@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Reply;
+
 /// Request payload for changing a model or config option.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetConfigOptionRequest {
@@ -30,3 +32,6 @@ pub struct RespondPlanRequest {
     /// Optional rejection reason.
     pub reason: Option<String>,
 }
+
+/// Whether an answer reached the agent, or why it was refused.
+pub type RespondReply = Reply<Result<(), String>>;

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::{Clock, Cx};
 use creso_agents::{
-    AgentError, AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
+    AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
     SessionLaunchSpec, StoredChat,
 };
 use creso_core::clock::unix_millis;
@@ -427,37 +427,39 @@ impl AgentRegistry {
         restore_prompt(&connection.session).map(|prompt| (local_id, prompt))
     }
 
-    /// Clears the answered permission request of a restoring chat. Returns false when
-    /// `local_id` is not being restored.
+    /// Clears the answered permission request of a restoring chat. Returns whether the request
+    /// was open, or `None` when `local_id` is not being restored.
     pub(super) fn answer_archive_permission(
         &mut self,
         local_id: LocalSessionId,
         request_id: &str,
-    ) -> bool {
+    ) -> Option<bool> {
         self.archive_connections
             .get_mut(&local_id)
             .map(|connection| answer_permission(&mut connection.session, request_id))
-            .is_some()
     }
 
-    /// Answers the pending plan of the restoring chat `local_id`.
+    /// Answers plan `request_id` of the restoring chat `local_id`.
     pub(super) fn respond_archive_plan(
         cwd: &Path,
         local_id: LocalSessionId,
+        request_id: &str,
         accepted: bool,
         reason: Option<String>,
         cx: &mut Cx<'_>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), ChatError> {
         let now = cx.now();
         let result = cx.update_global::<Self, _>(|reg, _| {
-            let Some(request_id) = reg
+            let open = reg
                 .archive_connections
                 .get_mut(&local_id)
-                .and_then(|connection| answer_plan(&mut connection.session, accepted, now))
-            else {
-                return Ok(());
-            };
-            reg.hub.respond_plan(local_id, request_id, accepted, reason)
+                .is_some_and(|chat| answer_plan(&mut chat.session, request_id, accepted, now));
+            if !open {
+                return Err(ChatError::AlreadyAnswered);
+            }
+            reg.hub
+                .respond_plan(local_id, request_id.to_owned(), accepted, reason)
+                .map_err(ChatError::from)
         });
         Self::notify_workspace_windows(cwd, cx);
         result

@@ -471,7 +471,7 @@ impl AgentRegistry {
             .and_then(|rt| rt.session(local_id))
             .is_some_and(|session| session.full_auto && session.pending_plan.is_some());
         if unattended_plan {
-            let _ = Self::respond_plan(canonical_cwd, local_id, true, None, cx);
+            let _ = Self::answer_open_plan(canonical_cwd, local_id, true, cx);
         }
     }
 

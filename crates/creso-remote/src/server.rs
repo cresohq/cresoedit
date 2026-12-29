@@ -12,6 +12,7 @@ mod prompt;
 mod prompt_dedup;
 mod queue;
 mod read_aloud;
+mod respond;
 mod routines;
 mod schedule;
 mod session;
@@ -43,7 +44,7 @@ use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::protocol::{
     API_VERSION, ChatDetailDto, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
-    RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest,
+    SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
@@ -370,17 +371,10 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_cancel_usage_limit_continue),
         )
         .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/permission",
-            post(handle_respond_permission),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/plan",
-            post(handle_respond_plan),
-        )
-        .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/config",
             post(handle_set_config_option),
         )
+        .merge(respond::routes())
         .merge(chat_detail::list_action_routes())
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
@@ -431,45 +425,6 @@ async fn handle_cancel_turn(
         RemoteCommand::CancelTurn {
             workspace_id,
             chat_id,
-        },
-    )
-}
-
-async fn handle_respond_permission(
-    State(state): State<Arc<AppRouterState>>,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-    SignedJson(req): SignedJson<RespondPermissionRequest>,
-) -> Response {
-    if let Some(resp) = approvals_denied(&state.bridge) {
-        return resp;
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::RespondPermission {
-            workspace_id,
-            chat_id,
-            request_id: req.request_id,
-            option_id: req.option_id,
-        },
-    )
-}
-
-async fn handle_respond_plan(
-    State(state): State<Arc<AppRouterState>>,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-    SignedJson(req): SignedJson<RespondPlanRequest>,
-) -> Response {
-    if let Some(resp) = approvals_denied(&state.bridge) {
-        return resp;
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::RespondPlan {
-            workspace_id,
-            chat_id,
-            request_id: req.request_id,
-            accepted: req.accepted,
-            reason: req.reason,
         },
     )
 }

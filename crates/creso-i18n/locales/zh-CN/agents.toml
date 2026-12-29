@@ -547,6 +547,7 @@ sign_in = "登录"
 this_agent_does_not_accept_image = "此智能体不接受图片附件。"
 this_chat_is_no_longer_open = "此对话已不再打开。"
 update_all = "全部更新"
+this_request_was_already_answered = "此请求已得到答复。"
 wait_until_the_current_turn_finishes = "等待当前轮次完成，然后再次切换。"
 working = "工作中…"
 

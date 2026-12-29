@@ -403,19 +403,42 @@ impl AgentRegistry {
         true
     }
 
-    /// Accepts or rejects a pending Cursor plan (`cursor/create_plan`).
+    /// Accepts or rejects whichever plan `local_id` waits for now, if any: for a program that
+    /// decides by itself. An answer of the user names its plan ([`Self::respond_plan`]).
     ///
     /// # Errors
     /// Returns an error if the plan response cannot be delivered to the agent.
-    pub fn respond_plan(
+    pub fn answer_open_plan(
         cwd: &Path,
         local_id: LocalSessionId,
         accepted: bool,
+        cx: &mut Cx<'_>,
+    ) -> Result<(), ChatError> {
+        let request_id = cx
+            .try_global::<Self>()
+            .and_then(|reg| reg.workspace(&normalize_workspace_path(cwd)))
+            .and_then(|rt| rt.session(local_id)?.open_plan())
+            .map(ToOwned::to_owned);
+        request_id.map_or(Ok(()), |request_id| {
+            Self::respond_plan(cwd, local_id, &request_id, accepted, None, cx)
+        })
+    }
+
+    /// Accepts or rejects plan `request_id` (`cursor/create_plan`).
+    ///
+    /// # Errors
+    /// [`ChatError::AlreadyAnswered`] when the chat does not wait for this plan any more;
+    /// otherwise an error if the plan response cannot be delivered to the agent.
+    pub fn respond_plan(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        request_id: &str,
+        accepted: bool,
         reason: Option<String>,
         cx: &mut Cx<'_>,
-    ) -> Result<(), creso_agents::AgentError> {
+    ) -> Result<(), ChatError> {
         if !cx.has_global::<Self>() {
-            return Ok(());
+            return Err(ChatError::RegistryUnavailable);
         }
         let canonical_cwd = normalize_workspace_path(cwd);
         if cx
@@ -423,18 +446,23 @@ impl AgentRegistry {
             .archive_connections
             .contains_key(&local_id)
         {
-            return Self::respond_archive_plan(&canonical_cwd, local_id, accepted, reason, cx);
+            return Self::respond_archive_plan(
+                &canonical_cwd,
+                local_id,
+                request_id,
+                accepted,
+                reason,
+                cx,
+            );
         }
-        let request_id = cx
+        let open = cx
             .global::<Self>()
             .workspaces
             .get(&canonical_cwd)
-            .and_then(|rt| rt.session(local_id))
-            .and_then(|s| s.pending_plan.as_ref())
-            .map(|p| p.request_id.clone());
-        let Some(request_id) = request_id else {
-            return Ok(());
-        };
+            .and_then(|rt| rt.session(local_id)?.open_plan());
+        if open != Some(request_id) {
+            return Err(ChatError::AlreadyAnswered);
+        }
         let decision = if accepted {
             PlanDecision::Accepted
         } else {
@@ -446,8 +474,10 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))
-                .is_some_and(|s| s.finish_plan_review(&request_id, decision, cx.now()));
-            let send_res = reg.hub.respond_plan(local_id, request_id, accepted, reason);
+                .is_some_and(|s| s.finish_plan_review(request_id, decision, cx.now()));
+            let send_res = reg
+                .hub
+                .respond_plan(local_id, request_id.to_owned(), accepted, reason);
             if accepted {
                 let has_mode = reg
                     .workspaces
@@ -480,7 +510,7 @@ impl AgentRegistry {
             Self::continue_prompt_queue(&canonical_cwd, local_id, None, cx);
         }
         Self::notify_workspace_windows(&canonical_cwd, cx);
-        send_res
+        send_res.map_err(ChatError::from)
     }
 
     /// Sends the synthetic Cursor plan execution prompt if the planning turn already ended.

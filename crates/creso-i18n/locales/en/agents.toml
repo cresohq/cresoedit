@@ -547,6 +547,7 @@ sign_in = "Sign In"
 this_agent_does_not_accept_image = "This agent does not accept image attachments."
 this_chat_is_no_longer_open = "This chat is no longer open."
 update_all = "Update All"
+this_request_was_already_answered = "This request was already answered."
 wait_until_the_current_turn_finishes = "Wait until the current turn finishes, then switch again."
 working = "Working…"
 

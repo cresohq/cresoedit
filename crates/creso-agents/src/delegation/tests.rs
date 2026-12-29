@@ -548,7 +548,9 @@ fn prompts_go_to_the_chat_and_answers_to_the_subagent() -> Result<(), String> {
     assert!(stranger.is_none() && host.answers.is_empty());
 
     let sent = answer_routed_permission(&mut host, project(), 1, &first.request_id, allow.clone());
-    assert!(matches!(sent, Some(Ok(()))));
+    assert!(matches!(sent, Some(Ok(true))));
+    let again = answer_routed_permission(&mut host, project(), 1, &first.request_id, allow.clone());
+    assert!(matches!(again, Some(Ok(false))), "answered already");
     assert_eq!(host.answers, vec![(101, String::from("req"), allow)]);
     let child = host.session(project(), 101).ok_or("child gone")?;
     assert_eq!(child.run_state, AgentRunState::Working);
