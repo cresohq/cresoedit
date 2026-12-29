@@ -16,7 +16,7 @@ pub(super) fn message_time(secs: u64, twelve_hour: bool) -> String {
     )
 }
 
-pub(super) fn format_queue_preview(text: &str, attachment_count: usize) -> String {
+pub(crate) fn format_queue_preview(text: &str, attachment_count: usize) -> String {
     let single_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = single_line.chars();
     let preview: String = chars.by_ref().take(90).collect();

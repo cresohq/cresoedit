@@ -79,6 +79,7 @@ impl AgentPanelView {
         if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));
         }
+        container = container.children(self.render_project_notices(cx));
 
         if self.state.show_archive_drawer {
             return container.child(self.render_archive_drawer(cx));

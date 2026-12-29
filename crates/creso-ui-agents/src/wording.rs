@@ -178,6 +178,7 @@ fn error_text(error: &ChatError) -> String {
 }
 
 /// Why chats could not be read or saved, as a part of a sentence.
+/// Why chats could not be read or saved.
 #[must_use]
 pub fn store_error(error: &StoreError) -> String {
     match error {

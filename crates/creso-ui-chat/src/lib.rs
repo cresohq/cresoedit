@@ -52,6 +52,7 @@ mod input;
 mod labels;
 mod linked_paths;
 pub mod live_voice;
+mod notices;
 mod option_picker;
 #[cfg(feature = "test-support")]
 mod perf_support;

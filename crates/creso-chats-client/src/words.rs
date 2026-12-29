@@ -394,7 +394,7 @@ impl fmt::Display for ChatText {
         match self {
             Self::StoppedByUser => formatter.write_str("Stopped by user."),
             Self::AnswerInterrupted => formatter.write_str(
-                "This answer was interrupted: CresoEdit ended while the agent was working.",
+                "This answer was interrupted: CresoEdit or its chat manager ended while the agent was working.",
             ),
             Self::ResumeFailed(provider) => write!(
                 formatter,

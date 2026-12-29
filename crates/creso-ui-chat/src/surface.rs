@@ -151,6 +151,8 @@ pub struct AgentPanelView {
     pub(super) archive_preview: Option<ArchivePreview>,
     /// Bumped when a preview is requested or closed, so a load that finishes late is dropped.
     pub(super) archive_preview_request: u64,
+    /// The notices the user hid.
+    pub(super) hidden_notices: std::collections::HashSet<super::notices::Notice>,
     _chat_search_events: Subscription,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
@@ -276,6 +278,7 @@ impl AgentPanelView {
             chat_search_marker: cx.new(|_| ElapsedClock),
             archive_preview: None,
             archive_preview_request: 0,
+            hidden_notices: std::collections::HashSet::new(),
             _chat_search_events: chat_search_events,
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,

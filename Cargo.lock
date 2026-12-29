@@ -2547,6 +2547,7 @@ dependencies = [
  "creso-i18n",
  "creso-kit",
  "creso-live",
+ "creso-manager",
  "creso-media",
  "creso-projects",
  "creso-remote",

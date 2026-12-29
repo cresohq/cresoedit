@@ -41,6 +41,7 @@ pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::{Timeline, TimelineView};
 
 use self::formatting::chat_profile_chip_label;
+pub(crate) use self::formatting::format_queue_preview;
 use crate::AgentSessionRef;
 use crate::chat_column::in_column;
 use crate::selectable_markdown::selectable_markdown_view;
@@ -137,6 +138,9 @@ impl AgentPanelView {
                 column,
                 self.render_pending_plan_bar(&Asking::Open(session.state.chat_key), plan, cx),
             ));
+        }
+        if let Some(notices) = self.render_chat_notices(session, cx) {
+            root = root.child(in_column(column, notices));
         }
         if queued_count > 0 {
             root = root.child(in_column(
