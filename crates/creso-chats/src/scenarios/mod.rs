@@ -64,7 +64,9 @@ impl Stage {
 
     fn open(folder: tempfile::TempDir, profiles: AgentProfilesConfig) -> Self {
         let program = Driver::new(profiles);
-        let project = normalize_workspace_path(&folder.path().join("project"));
+        // The app saves the resolved path. The project itself may be missing, so its parent is
+        // resolved: on macOS the temporary folder is behind a symlink.
+        let project = normalize_workspace_path(folder.path()).join("project");
         let (hub, agents) = AgentHub::scripted();
         let stage = Self {
             program,
