@@ -1,7 +1,7 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
 use creso_chats::agent_registry::runtime::StoreLoadState;
-use creso_kit::{App, BorrowAppContext as _, Context, Window};
+use creso_kit::{App, Context, Window};
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_agents::editor::AppChats as _;
 
