@@ -14,8 +14,8 @@ use creso_pilot::{
 };
 
 use super::project::{CurrentRun, PilotProject};
-use crate::automation::{self, TurnEnd};
-use creso_chats::words::ChatError;
+use crate::automation::{self, Env, NextPrompt, TurnEnd};
+use creso_chats_client::words::ChatError;
 
 /// How the Pilot handles the end of the agent's turn. A usage limit keeps the chat, so the
 /// provider continues it once the limit resets.
@@ -47,21 +47,12 @@ pub(super) struct Resume {
     pub(super) provider: ProviderId,
     pub(super) index: usize,
     pub(super) prompt: String,
-    pub(super) env: Vec<(String, String)>,
+    pub(super) env: Env,
+    /// The run resolves a merge conflict.
+    pub(super) conflict: bool,
 }
 
 impl Resume {
-    fn send(&self, project: &std::path::Path, cx: &mut App) -> Result<(), ChatError> {
-        automation::required(cx)?.continue_chat(
-            project,
-            &self.chat_id,
-            self.provider,
-            &self.prompt,
-            self.env.clone(),
-            cx,
-        )
-    }
-
     /// `true` while `run` still waits for this chat to be continued.
     fn awaited_by(&self, run: &CurrentRun) -> bool {
         if run.issue.number != self.issue || run.chat_id.is_some() {
@@ -104,68 +95,99 @@ impl PilotProject {
         with_gate_note(new.prompt(&workflow), settings.checks_one_at_a_time)
     }
 
-    /// Continues the chat a usage limit interrupted at provider entry `index`. Returns `true`
-    /// when the agent was started that way (or the archived chat is being restored for it);
-    /// `false` after the chat was found impossible to continue and dropped. While the run
-    /// resolves a merge conflict (`conflict`), the chat gets the conflict prompt.
-    pub(super) fn continue_limited_chat(
-        &mut self,
+    /// How to continue the chat a usage limit interrupted at the provider entry `start` (issue,
+    /// index, provider). While the run resolves a merge conflict (`conflict`), the chat gets the
+    /// conflict prompt.
+    pub(super) fn limited_chat(
+        &self,
         start: (u64, usize, ProviderId),
         chat_id: String,
         settings: &PilotSettings,
         conflict: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
+    ) -> Option<Resume> {
         let (issue, index, provider) = start;
-        let Some(slot) = self.runs.get(&issue).map(|run| run.slot) else {
-            return false;
-        };
+        let slot = self.runs.get(&issue)?.slot;
         let prompt = if conflict {
             self.with_prompt_context(issue, settings, conflict_prompt)
         } else {
             self.with_prompt_context(issue, settings, limit_resume_prompt)
         };
-        let Some(prompt) = prompt else {
-            return false;
-        };
+        let prompt = prompt?;
         tracing::info!(%chat_id, issue, "Creso Pilot continues the chat a usage limit interrupted");
-        let resume = Resume {
+        Some(Resume {
             of: ResumeOf::UsageLimit,
             issue,
             chat_id,
             provider,
             index,
             prompt,
-            env: self.run_env(settings, slot),
-        };
-        self.send_resume(resume, cx)
+            env: Env(self.run_env(settings, slot)),
+            conflict,
+        })
     }
 
-    /// Sends the resume prompt; restores the chat first when it was archived. Returns `false`
-    /// when it cannot be continued.
-    pub(super) fn send_resume(&mut self, resume: Resume, cx: &mut Context<'_, Self>) -> bool {
-        match resume.send(&self.project, cx) {
-            Ok(()) => {
-                self.resumed(resume, cx);
-                true
-            }
+    /// Sends the resume prompt; restores the chat first when it was archived. When it cannot be
+    /// continued, a new chat starts.
+    pub(super) fn send_resume(&mut self, resume: Resume, cx: &mut Context<'_, Self>) {
+        self.agent_asked(resume.issue, resume.index);
+        self.send_next(resume, cx, |pilot, resume, sent, cx| match sent {
+            Ok(()) => pilot.resumed(resume, cx),
             Err(_)
                 if automation::host(cx).is_some_and(|host| {
-                    host.is_archived_chat(&self.project, &resume.chat_id, cx)
+                    host.is_archived_chat(&pilot.project, &resume.chat_id, cx)
                 }) =>
             {
-                self.restore_and_resume(resume, cx);
-                true
+                pilot.restore_and_resume(resume, cx);
             }
             Err(err) => {
                 tracing::info!(%err, of = ?resume.of, "Creso Pilot cannot continue the earlier chat; starting a new one");
-                // A retry's chat may still be continued by its own provider after a Stop.
-                if resume.of == ResumeOf::UsageLimit {
-                    self.forget_chat(&resume);
+                let (issue, index) = (resume.issue, resume.index);
+                match resume.of {
+                    ResumeOf::UsageLimit => {
+                        pilot.forget_chat(&resume);
+                        pilot.start_entry((issue, index, resume.provider), resume.conflict, cx);
+                    }
+                    // It may still be continued by its own provider after a Stop.
+                    ResumeOf::Retry => pilot.start_new_chat(issue, index, resume.conflict, cx),
                 }
-                false
             }
+        });
+    }
+
+    /// Sends the prompt of `resume` and calls `then` with whether that worked, unless the run
+    /// does not wait for it any more.
+    fn send_next(
+        &self,
+        resume: Resume,
+        cx: &mut Context<'_, Self>,
+        then: impl FnOnce(&mut Self, Resume, Result<(), ChatError>, &mut Context<'_, Self>) + 'static,
+    ) {
+        let next = NextPrompt {
+            chat_id: resume.chat_id.clone(),
+            provider: resume.provider,
+            prompt: resume.prompt.clone(),
+            env: resume.env.clone(),
+        };
+        let pilot = cx.weak_entity();
+        let sent = move |sent, cx: &mut App| {
+            let _ = pilot.update(cx, |pilot, cx| {
+                if pilot.awaits(&resume) {
+                    then(pilot, resume, sent, cx);
+                }
+            });
+        };
+        match automation::host(cx) {
+            Some(host) => host.continue_chat(&self.project, next, Box::new(sent), cx),
+            None => cx.defer(|cx| sent(Err(ChatError::RegistryUnavailable), cx)),
         }
+    }
+
+    /// `true` while the run still waits for the chat of `resume`.
+    fn awaits(&self, resume: &Resume) -> bool {
+        self.runs
+            .get(&resume.issue)
+            .is_some_and(|run| resume.awaited_by(run))
+            && self.fleet.agent_running(resume.issue)
     }
 
     /// The earlier chat runs again: watch it.
@@ -217,11 +239,8 @@ impl PilotProject {
                 &project,
                 &chat_id,
                 Box::new(move |result, cx| {
-                    // The callback may run inside the restore call: update the Pilot afterwards.
-                    cx.defer(move |cx| {
-                        let _ = pilot
-                            .update(cx, |pilot, cx| pilot.on_chat_restored(resume, result, cx));
-                    });
+                    let _ =
+                        pilot.update(cx, |pilot, cx| pilot.on_chat_restored(resume, result, cx));
                 }),
                 cx,
             );
@@ -234,29 +253,27 @@ impl PilotProject {
         result: Result<String, ChatError>,
         cx: &mut Context<'_, Self>,
     ) {
-        let waiting = self
-            .runs
-            .get(&resume.issue)
-            .is_some_and(|run| resume.awaited_by(run))
-            && self
-                .fleet
-                .run(resume.issue)
-                .is_some_and(|run| run.step.agent_running());
-        if !waiting {
+        if !self.awaits(&resume) {
             return;
         }
-        match result.and_then(|_| resume.send(&self.project, cx)) {
-            Ok(()) => self.resumed(resume, cx),
-            Err(err) => {
-                tracing::info!(%err, "Creso Pilot could not continue the restored chat; starting a new one");
-                self.forget_chat(&resume);
-                // Started again within the same round: providers that failed stay skipped.
-                let conflict = self
-                    .fleet
-                    .run(resume.issue)
-                    .is_some_and(|run| run.resolving_conflict);
-                self.start_agent(resume.issue, resume.index.max(1), conflict, cx);
-            }
+        match result {
+            Ok(_) => self.send_next(resume, cx, |pilot, resume, sent, cx| match sent {
+                Ok(()) => pilot.resumed(resume, cx),
+                Err(err) => pilot.not_resumed(&resume, &err, cx),
+            }),
+            Err(err) => self.not_resumed(&resume, &err, cx),
         }
+    }
+
+    /// The restored chat could not be continued: the run starts a new one.
+    fn not_resumed(&mut self, resume: &Resume, err: &ChatError, cx: &mut Context<'_, Self>) {
+        tracing::info!(%err, "Creso Pilot could not continue the restored chat; starting a new one");
+        self.forget_chat(resume);
+        // Started again within the same round: providers that failed stay skipped.
+        let conflict = self
+            .fleet
+            .run(resume.issue)
+            .is_some_and(|run| run.resolving_conflict);
+        self.start_agent(resume.issue, resume.index.max(1), conflict, cx);
     }
 }

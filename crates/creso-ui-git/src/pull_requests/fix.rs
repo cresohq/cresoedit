@@ -342,20 +342,47 @@ impl PullRequestsView {
     ) {
         let target = launch.token.target.clone();
         let number = target.number;
-        let created = self.host.start_chat(
+        let view = cx.weak_entity();
+        let handle = window.window_handle();
+        let FixChatLaunch {
+            token,
+            provider,
+            path,
+            prompt,
+            gh,
+        } = launch;
+        self.host.clone().start_chat(
             PullRequestChat {
                 project: &target.project,
-                worktree: Some(launch.path),
-                provider: launch.provider,
-                prompt: launch.prompt,
+                worktree: Some(path),
+                provider,
+                prompt,
                 title: tr!("git.fix.fix_and_merge_pr", number),
             },
+            Box::new(move |started, cx| {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        view.fix_chat_started((token, provider, gh), started, window, cx);
+                    });
+                });
+            }),
             cx,
         );
-        let created = match created {
-            Ok(created) => created,
+    }
+
+    fn fix_chat_started(
+        &mut self,
+        (token, provider, gh): (ActionToken, ProviderId, GhCli),
+        started: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let target = token.target.clone();
+        let number = target.number;
+        let chat_id = match started {
+            Ok(chat_id) => chat_id,
             Err(err) => {
-                let completion = self.model.finish_action(&launch.token, Err(err));
+                let completion = self.model.finish_action(&token, Err(err));
                 if completion.view_changed {
                     cx.notify();
                 }
@@ -367,20 +394,20 @@ impl PullRequestsView {
         let turn_target = target.clone();
         self.host.watch_turn_end(
             &target.project,
-            created.chat_id,
-            Box::new(move |_, cx| after_fix_turn(launch.gh, turn_target, host.as_ref(), view, cx)),
+            chat_id.clone(),
+            Box::new(move |_, cx| after_fix_turn(gh, turn_target, host.as_ref(), view, cx)),
             cx,
         );
         let completion = self.model.finish_action(
-            &launch.token,
+            &token,
             Ok(tr!(
                 "git.fix.is_fixing_and_merging_follow_it",
-                provider = launch.provider.display_name(),
+                provider = provider.display_name(),
                 number
             )),
         );
         if self.project == target.project {
-            self.host.show_chat(created.local_id, window, cx);
+            self.host.show_chat(&chat_id, window, cx);
         }
         if completion.view_changed {
             cx.notify();

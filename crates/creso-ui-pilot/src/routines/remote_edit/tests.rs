@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use creso_agents::{AgentProfilesConfig, LocalSessionId, ProviderId};
+use creso_agents::{AgentProfilesConfig, ProviderId};
 use creso_kit::{App, AppContext as _, Entity, TestAppContext};
 use creso_pilot::routine::{Routine, RunResult};
 use creso_pilot::{PilotSettings, PilotStore};
@@ -18,7 +18,7 @@ use tempfile::TempDir;
 
 use super::handle;
 use crate::automation::{
-    self, AutomationHost, Readiness, RestoreCallback, TurnCallback, UnattendedChat,
+    self, AutomationHost, Done, NextPrompt, Readiness, TurnCallback, UnattendedChat,
 };
 use crate::pilot::PilotHub;
 use crate::routines::{RoutineProject, RoutinesHub};
@@ -43,26 +43,14 @@ impl AutomationHost for FakeHost {
     fn preferred_config(&self, _: &Path, _: ProviderId, _: &App) -> BTreeMap<String, String> {
         BTreeMap::new()
     }
-    fn start_chat(
-        &self,
-        _: UnattendedChat,
-        _: &mut App,
-    ) -> Result<String, creso_chats::words::ChatError> {
-        Ok(String::from("chat-1"))
+    fn start_chat(&self, _: UnattendedChat, started: Done<String>, cx: &mut App) {
+        cx.defer(|cx| started(Ok(String::from("chat-1")), cx));
     }
-    fn continue_chat(
-        &self,
-        _: &Path,
-        _: &str,
-        _: ProviderId,
-        _: &str,
-        _: Vec<(String, String)>,
-        _: &mut App,
-    ) -> Result<(), creso_chats::words::ChatError> {
-        Ok(())
+    fn continue_chat(&self, _: &Path, _: NextPrompt, sent: Done<()>, cx: &mut App) {
+        cx.defer(|cx| sent(Ok(()), cx));
     }
-    fn active_chat(&self, _: &Path, _: &str, _: &App) -> Option<LocalSessionId> {
-        None
+    fn is_open_chat(&self, _: &Path, _: &str, _: &App) -> bool {
+        false
     }
     fn is_archived_chat(&self, _: &Path, _: &str, _: &App) -> bool {
         false
@@ -70,7 +58,7 @@ impl AutomationHost for FakeHost {
     fn newest_chat(&self, _: &Path, _: &Path, _: &str, _: &App) -> Option<String> {
         None
     }
-    fn restore_chat(&self, _: &Path, _: &str, _: RestoreCallback, _: &mut App) {}
+    fn restore_chat(&self, _: &Path, _: &str, _: Done<String>, _: &mut App) {}
     fn watch_turn(&self, _: &Path, _: String, _: TurnCallback, _: &mut App) {}
     fn unwatch_turn(&self, _: &Path, _: &str, _: &mut App) {}
     fn stop_chat(&self, _: &Path, _: &str, _: &mut App) {}

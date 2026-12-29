@@ -13,6 +13,6 @@ pub use fix::prepare_worktree as prepare_fix_worktree;
 pub use view::PullRequestsView;
 
 pub use host::{
-    PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback, ReviewTurnEnd,
-    StartedChat,
+    ChatStarted, PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback,
+    ReviewTurnEnd,
 };

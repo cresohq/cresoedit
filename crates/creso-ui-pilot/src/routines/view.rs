@@ -270,19 +270,14 @@ impl RoutinesView {
             Box::new(move |result, cx| {
                 if let Err(err) = result {
                     let message = tr!("routines.view.could_not_open_the_chat", err = err.text());
-                    cx.defer(move |cx| {
-                        let _ = view.update(cx, |view, cx| {
-                            view.chat_error = Some(message);
-                            cx.notify();
-                        });
+                    let _ = view.update(cx, |view, cx| {
+                        view.chat_error = Some(message);
+                        cx.notify();
                     });
                     return;
                 }
-                // The callback may run inside the restore call: show the chat afterwards.
-                cx.defer(move |cx| {
-                    let _ = handle.update(cx, |_, window, cx| {
-                        show_chat(&host, &target, &wanted, window, cx);
-                    });
+                let _ = handle.update(cx, |_, window, cx| {
+                    show_chat(&host, &target, &wanted, window, cx);
                 });
             }),
             cx,
@@ -317,11 +312,10 @@ fn show_chat(
     window: &mut Window,
     cx: &mut creso_kit::App,
 ) -> bool {
-    let local_id = automation::host(cx).and_then(|host| host.active_chat(project, chat_id, cx));
-    let Some(local_id) = local_id else {
+    if !automation::host(cx).is_some_and(|host| host.is_open_chat(project, chat_id, cx)) {
         return false;
-    };
-    host.dispatch(WindowAction::ShowChat(local_id), window, cx);
+    }
+    host.dispatch(WindowAction::ShowChat(chat_id.to_owned()), window, cx);
     true
 }
 

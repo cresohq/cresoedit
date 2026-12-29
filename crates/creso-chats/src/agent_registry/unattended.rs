@@ -249,46 +249,6 @@ impl AgentRegistry {
         }
     }
 
-    /// `true` when `chat_id` is one of `project`'s archived chats (restorable).
-    pub fn is_archived_chat(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> bool {
-        let Some(profiles) = cx.profiles() else {
-            return false;
-        };
-        cx.try_global::<Self>()
-            .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
-            .is_some_and(|rt| {
-                rt.visible_archived_chats(profiles)
-                    .any(|chat| chat.id == chat_id)
-            })
-    }
-
-    /// Newest chat of `project` whose CLI runs in `run_cwd`, else the newest archived chat
-    /// titled `title` (archived chats do not keep their folder).
-    pub fn newest_chat_in(
-        project: &Path,
-        run_cwd: &Path,
-        title: &str,
-        cx: &ReadCx<'_>,
-    ) -> Option<String> {
-        let rt = cx
-            .try_global::<Self>()?
-            .workspaces
-            .get(&normalize_workspace_path(project))?;
-        if let Some(active) = rt
-            .sessions
-            .iter()
-            .rev()
-            .find(|s| !s.ephemeral && s.cwd == run_cwd)
-        {
-            return Some(active.chat_id.clone());
-        }
-        let profiles = cx.profiles()?;
-        rt.visible_archived_chats(profiles)
-            .filter(|chat| chat.title == title)
-            .max_by_key(|chat| chat.updated_at_secs)
-            .map(|chat| chat.id.clone())
-    }
-
     /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends (finished, failed,
     /// or CLI exited).
     ///

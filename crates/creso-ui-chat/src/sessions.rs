@@ -23,6 +23,20 @@ impl Chat {
     /// Selects an agent chat and shows it in the AI workspace.
     pub fn show_agent_chat(
         &self,
+        chat_id: &str,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        let mut chats = self.visible_agent_sessions(cx).into_iter();
+        let chat = chats.find(|chat| chat.chat_id == chat_id);
+        if let Some(local_id) = chat.map(|chat| chat.local_id) {
+            self.show_session(local_id, window, cx);
+        }
+    }
+
+    /// Shows an open chat in the fullscreen workspace.
+    fn show_session(
+        &self,
         local_id: LocalSessionId,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
@@ -447,7 +461,7 @@ impl Chat {
             .then(|| self.agent_session(local_id, cx).map(|s| s.chat_id.clone()))
             .flatten();
         let Some(chat_id) = chat_id else {
-            self.show_agent_chat(local_id, window, cx);
+            self.show_session(local_id, window, cx);
             return;
         };
         let mods = event.modifiers();
@@ -467,7 +481,7 @@ impl Chat {
         self.panel().update(cx, |panel, _| {
             panel.state.rail_selection.select_only(&chat_id);
         });
-        self.show_agent_chat(local_id, window, cx);
+        self.show_session(local_id, window, cx);
     }
 
     /// Archive button of a chat row. In the fullscreen rail, a selected row archives every

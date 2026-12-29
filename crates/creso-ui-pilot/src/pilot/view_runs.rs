@@ -21,11 +21,9 @@ impl PilotView {
     /// Opens the run's chat in the fullscreen workspace.
     pub(super) fn open_chat(&self, chat_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let project = self.pilot.read(cx).project.clone();
-        let local_id =
-            automation::host(cx).and_then(|host| host.active_chat(&project, chat_id, cx));
-        if let Some(local_id) = local_id {
-            self.host
-                .dispatch(WindowAction::ShowChat(local_id), window, cx);
+        if automation::host(cx).is_some_and(|host| host.is_open_chat(&project, chat_id, cx)) {
+            let show = WindowAction::ShowChat(chat_id.to_owned());
+            self.host.dispatch(show, window, cx);
         }
     }
 

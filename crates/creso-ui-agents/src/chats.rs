@@ -14,11 +14,9 @@ use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
 use creso_chats::clients::{self, ClientId};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::clock::Clock;
-use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, ProjectCopy};
+use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, ProjectCopy, News};
 use creso_chats_client::models::ModelMenu;
-use creso_chats_client::protocol::{
-    Answer, Batch, ChatAction, Command, CreditsInfo, StartChat, ToLogic,
-};
+use creso_chats_client::protocol::{Answer, Batch, ChatAction, Command, CreditsInfo, StartChat, ToLogic, LimitLift, LimitResetAccount, TurnEnd};
 use creso_chats_client::words::ChatError;
 use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, WindowId};
@@ -58,6 +56,23 @@ struct Link {
 }
 
 impl Global for Link {}
+
+/// Called after the usage limit of an account was lifted, with how it was lifted.
+pub type LimitLiftedHook = fn(&LimitResetAccount, LimitLift, &mut App);
+
+/// Hooks told about lifted limits (Creso Pilot registers one).
+#[derive(Default)]
+struct LimitLiftedHooks(Vec<LimitLiftedHook>);
+
+impl Global for LimitLiftedHooks {}
+
+/// Registers `hook`, called after the usage limit of any account was lifted.
+pub fn on_limit_lifted(hook: LimitLiftedHook, cx: &mut App) {
+    let hooks = &mut cx.default_global::<LimitLiftedHooks>().0;
+    if !hooks.contains(&hook) {
+        hooks.push(hook);
+    }
+}
 
 /// Connects the editor to the chat logic. The copy is filled right after.
 pub fn connect(cx: &mut App) {
@@ -267,6 +282,28 @@ pub fn start(
     wait(started.map(|(_, number)| number), cx, then);
 }
 
+/// Calls `then` once when the turn of a chat ends. With `own_limits` the caller handles usage
+/// limits; otherwise the chat waits for the limit and goes on first.
+pub fn watch_turn(
+    project: &Path,
+    chat_id: String,
+    own_limits: bool,
+    cx: &mut App,
+    then: impl FnOnce(TurnEnd, &mut App) + 'static,
+) {
+    let command = Command::WatchTurn {
+        project: project.to_path_buf(),
+        chat_id,
+        own_limits,
+    };
+    ask(command, cx, |answer, cx| {
+        // Without an end nobody watches the turn any more, or the chat is gone.
+        if let Ok(Answer::TurnEnded(end)) = answer {
+            then(end, cx);
+        }
+    });
+}
+
 /// Shows in the windows of `project` why something was refused.
 pub fn refused(project: &Path, error: &ChatError, cx: &mut App) {
     if let Some(host) = AgentHost::get(cx) {
@@ -330,6 +367,14 @@ pub(crate) fn deliver(client: ClientId, batch: Batch, cx: &mut App) {
     }
     if let Some(host) = AgentHost::get(cx) {
         (host.chats_applied)(&applied, cx);
+    }
+    for news in &applied.news {
+        if let News::LimitLifted { account, lift } = news {
+            let hooks = cx.try_global::<LimitLiftedHooks>();
+            for hook in hooks.map_or_else(Vec::new, |hooks| hooks.0.clone()) {
+                hook(account, *lift, cx);
+            }
+        }
     }
     for (number, answer) in replies {
         if let Some(waiting) = cx.global_mut::<Link>().waiting.remove(&number) {

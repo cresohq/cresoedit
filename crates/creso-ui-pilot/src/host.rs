@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use creso_agents::LocalSessionId;
 use creso_kit::{App, Window};
 
 /// Navigation and commands that act on the enclosing window.
@@ -13,7 +12,7 @@ pub enum WindowAction {
     /// Settings → Creso Pilot.
     OpenPilotSettings,
     OpenFile(PathBuf),
-    ShowChat(LocalSessionId),
+    ShowChat(String),
     InstallGitHubCli,
     SignInToGitHub,
 }

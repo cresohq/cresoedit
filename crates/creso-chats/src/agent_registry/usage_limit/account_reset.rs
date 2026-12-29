@@ -56,7 +56,6 @@ impl AgentRegistry {
                 Self::reschedule_usage_limit_timer(cx);
             }
         }
-        cx.limit_lifted(account, lift);
         cx.tell_limit_lifted(account, lift);
     }
 }

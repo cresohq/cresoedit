@@ -25,9 +25,9 @@ use jiff::ZonedDateTime;
 
 use super::project::RoutineProject;
 use super::worktree::{self, PrepareWorktree};
-use crate::automation::{self, TurnEnd, UnattendedChat};
+use crate::automation::{self, Env, TurnEnd, UnattendedChat};
 use crate::pilot::PilotHub;
-use creso_chats_client::protocol::Env;
+use creso_chats_client::words::ChatError;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -43,6 +43,14 @@ pub(crate) struct ActiveRun {
     title: String,
     /// Chat of the provider working now.
     chat_id: Option<String>,
+}
+
+/// A chat that starts for a run.
+struct Start {
+    id: String,
+    /// The run's provider entry.
+    index: usize,
+    provider: ProviderId,
 }
 
 /// Everything a run needs from the background: the Pilot settings (provider fallback list,
@@ -176,21 +184,56 @@ impl RoutineProject {
                 full_auto: true,
                 env: Env::default(),
             };
-            match automation::required(cx).and_then(|host| host.start_chat(chat, cx)) {
-                Ok(chat_id) => {
-                    self.agent_started(id, chat_id, entry.provider, cx);
-                    return;
-                }
-                Err(err) => {
-                    tracing::warn!(%err, provider = %entry.provider, "Routine provider could not start");
-                    if let Some(run) = self.runs.get_mut(id) {
-                        let kind = automation::start_failure(&err);
-                        run.failures.push((entry.provider, kind));
-                        run.index += 1;
+            let Some(host) = automation::host(cx) else {
+                run.failures.push((entry.provider, FailureKind::Unavailable));
+                run.index += 1;
+                continue;
+            };
+            let start = Start {
+                id: id.to_owned(),
+                index: run.index,
+                provider: entry.provider,
+            };
+            let this = cx.weak_entity();
+            let project = self.project.clone();
+            host.start_chat(
+                chat,
+                Box::new(move |started, cx| {
+                    let chat_id = started.as_ref().ok().cloned();
+                    let taken = this.update(cx, |routines, cx| routines.on_start(start, started, cx));
+                    // The run ended meanwhile: nobody waits for this chat.
+                    if let Some(chat_id) = chat_id.filter(|_| !taken.unwrap_or_default()) {
+                        host.stop_chat(&project, &chat_id, cx);
                     }
-                }
+                }),
+                cx,
+            );
+            return;
+        }
+    }
+
+    /// The chat of a run started, or could not. Returns `false` when the run does not wait for
+    /// it any more.
+    fn on_start(
+        &mut self,
+        start: Start,
+        started: Result<String, ChatError>,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(run) = self.runs.get_mut(&start.id).filter(|run| run.index == start.index) else {
+            return false;
+        };
+        match started {
+            Ok(chat_id) => self.agent_started(&start.id, chat_id, start.provider, cx),
+            Err(err) => {
+                tracing::warn!(%err, provider = %start.provider, "Routine provider could not start");
+                run.failures
+                    .push((start.provider, automation::start_failure(&err)));
+                run.index += 1;
+                self.try_next_provider(&start.id, cx);
             }
         }
+        true
     }
 
     fn agent_started(

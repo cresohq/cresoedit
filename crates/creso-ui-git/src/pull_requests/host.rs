@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{LocalSessionId, ProviderId};
+use creso_agents::ProviderId;
 use creso_kit::{App, Window};
 
 use crate::github_actions::GitHubHost;
@@ -26,12 +26,6 @@ pub struct PullRequestChat<'a> {
 }
 
 #[derive(Debug)]
-pub struct StartedChat {
-    pub local_id: LocalSessionId,
-    pub chat_id: String,
-}
-
-#[derive(Debug)]
 pub struct ReviewTurnEnd {
     pub ok: bool,
     pub cancelled: bool,
@@ -39,6 +33,8 @@ pub struct ReviewTurnEnd {
     pub final_text: String,
 }
 
+/// Gets the id of the started chat, or why it did not start.
+pub type ChatStarted = Box<dyn FnOnce(Result<String, String>, &mut App)>;
 pub type ReviewTurnCallback = Box<dyn FnOnce(ReviewTurnEnd, &mut App)>;
 
 pub trait PullRequestHost: GitHubHost {
@@ -53,14 +49,12 @@ pub trait PullRequestHost: GitHubHost {
     );
     fn review_providers(&self, cx: &App) -> Vec<ProviderId>;
     fn posts_reviews(&self, cx: &App) -> bool;
-    fn show_chat(&self, id: LocalSessionId, window: &mut Window, cx: &mut App);
-    /// Starts a review or a merge-fix chat.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the requested agent chat could not be started.
-    fn start_chat(&self, chat: PullRequestChat<'_>, cx: &mut App) -> Result<StartedChat, String>;
-    fn active_chat(&self, project: &Path, id: &str, cx: &App) -> Option<(LocalSessionId, bool)>;
+    fn show_chat(&self, chat_id: &str, window: &mut Window, cx: &mut App);
+    /// Starts a review or a merge-fix chat and calls `started` afterwards, never inside this
+    /// call.
+    fn start_chat(&self, chat: PullRequestChat<'_>, started: ChatStarted, cx: &mut App);
+    /// Whether the open chat `id` works; `None` when it is not open.
+    fn is_busy(&self, project: &Path, id: &str, cx: &App) -> Option<bool>;
     /// Working directories currently used by running or rewinding agent chats.
     fn active_worktrees(&self, project: &Path, cx: &App) -> HashSet<PathBuf>;
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App);

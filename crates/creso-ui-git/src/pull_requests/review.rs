@@ -43,18 +43,37 @@ impl PullRequestsView {
             return;
         }
         let title = tr!("git.review.review_pr", number = pr.number);
-        let created = self.host.start_chat(
+        let view = cx.weak_entity();
+        let handle = window.window_handle();
+        self.host.clone().start_chat(
             PullRequestChat {
-                project: &self.project,
+                project: &key.project.clone(),
                 worktree: None,
                 provider,
                 prompt,
                 title,
             },
+            Box::new(move |started, cx| {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        view.review_started(key, provider, started, window, cx);
+                    });
+                });
+            }),
             cx,
         );
-        let created = match created {
-            Ok(created) => created,
+    }
+
+    fn review_started(
+        &mut self,
+        key: PrKey,
+        provider: ProviderId,
+        started: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let chat_id = match started {
+            Ok(chat_id) => chat_id,
             Err(err) => {
                 if self.model.set_notice_for(&key, Err(err)) {
                     cx.notify();
@@ -63,8 +82,8 @@ impl PullRequestsView {
             }
         };
         self.review_chats
-            .insert(key.clone(), (provider, created.chat_id.clone()));
-        self.watch_review(key.clone(), provider, created.chat_id.clone(), cx);
+            .insert(key.clone(), (provider, chat_id.clone()));
+        self.watch_review(key.clone(), provider, chat_id.clone(), cx);
         let post = self.host.posts_reviews(cx);
         let _ = self.model.set_notice_for(
             &key,
@@ -72,17 +91,17 @@ impl PullRequestsView {
                 tr!(
                     "git.review.is_reviewing_its_findings_will_be",
                     provider = provider.display_name(),
-                    number = pr.number
+                    number = key.number
                 )
             } else {
                 tr!(
                     "git.review.is_reviewing",
                     provider = provider.display_name(),
-                    number = pr.number
+                    number = key.number
                 )
             }),
         );
-        self.host.show_chat(created.local_id, window, cx);
+        self.host.show_chat(&chat_id, window, cx);
         cx.notify();
     }
 }
@@ -126,8 +145,8 @@ impl PullRequestsView {
         let Some((chat_provider, chat_id)) = self.review_chats.get(key).cloned() else {
             return false;
         };
-        let session = self.host.active_chat(&key.project, &chat_id, cx);
-        let Some((local_id, busy)) = session.filter(|_| chat_provider == provider) else {
+        let busy = self.host.is_busy(&key.project, &chat_id, cx);
+        let Some(busy) = busy.filter(|_| chat_provider == provider) else {
             self.review_chats.remove(key);
             return false;
         };
@@ -152,7 +171,7 @@ impl PullRequestsView {
                 )),
             );
         }
-        self.host.show_chat(local_id, window, cx);
+        self.host.show_chat(&chat_id, window, cx);
         cx.notify();
         true
     }

@@ -130,7 +130,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             return Some(continued.map(|()| Answer::Nothing));
         }
         Command::StopUnattended { project, chat_id } => {
-            late::unwatch_turn(asker.client, &project, &chat_id, cx);
+            late::unwatch_turn(&project, &chat_id, cx);
             AgentRegistry::stop_automation(&project, &chat_id, cx);
         }
         Command::WatchTurn {
@@ -142,7 +142,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             return None;
         }
         Command::UnwatchTurn { project, chat_id } => {
-            late::unwatch_turn(asker.client, &project, &chat_id, cx);
+            late::unwatch_turn(&project, &chat_id, cx);
         }
         Command::PilotWaits { project, accounts } => {
             let waits = accounts.into_iter().map(|(provider, profile_id)| LimitKey {

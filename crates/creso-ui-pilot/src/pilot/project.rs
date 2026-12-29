@@ -136,6 +136,8 @@ pub struct PilotProject {
     pub(crate) left_behind: LeftBehind,
     /// Usage limits any run hit, so no other run starts that account until it resets.
     pub(crate) limits: SharedLimits,
+    /// The accounts the chat logic was told this project waits for.
+    pub(super) published_waits: Vec<(ProviderId, Option<String>)>,
     pub(crate) results: Vec<IssueResult>,
     /// Archived results, read when the Pilot view opens.
     pub(crate) archive: ArchiveState,
@@ -220,6 +222,7 @@ impl PilotProject {
             runs: BTreeMap::new(),
             left_behind,
             limits: SharedLimits::default(),
+            published_waits: Vec::new(),
             results: Vec::new(),
             archive: ArchiveState::NotLoaded,
             archive_ops: VecDeque::new(),

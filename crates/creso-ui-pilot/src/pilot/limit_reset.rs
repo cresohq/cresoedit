@@ -3,22 +3,20 @@
 //! before the reported time (`creso_ui_agents`' early reset check, which reads the accounts
 //! published by [`PilotProject::publish_limit_waits`]).
 
+use creso_chats_client::protocol::{Command, LimitLift, LimitResetAccount};
 use std::collections::BTreeSet;
 
-use creso_chats::agent_registry::AgentRegistry;
-use creso_chats::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use creso_core::clock::unix_secs;
 use creso_kit::{App, Context};
 use creso_pilot::{LimitKey, release_account};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use super::PilotHub;
 use super::project::PilotProject;
 
-/// Tells every project's Pilot that `account`'s limit was lifted (registered with the agent
-/// registry once).
-pub(super) fn on_account_limit_reset(account: &LimitResetAccount, lift: LimitLift, cx: &mut App) {
+/// Tells every project's Pilot that `account`'s limit was lifted (registered once).
+pub(super) fn on_limit_lifted(account: &LimitResetAccount, lift: LimitLift, cx: &mut App) {
     for project in PilotHub::all(cx) {
         project.update(cx, |pilot, cx| pilot.account_limit_reset(account, lift, cx));
     }
@@ -84,16 +82,27 @@ impl PilotProject {
     /// Publishes the accounts whose limit this project's waiting runs wait on (limits the quota
     /// windows showed), so the agent registry checks them for an early reset (nothing while no
     /// run waits).
-    pub(super) fn publish_limit_waits(&self, cx: &mut App) {
+    pub(super) fn publish_limit_waits(&mut self, cx: &mut App) {
         let now = unix_secs();
-        let waits: BTreeSet<LimitKey> = self
+        let waits: Vec<(_, _)> = self
             .runs
             .iter()
             .filter(|(issue, _)| self.retry_due.at(**issue).is_some())
             .flat_map(|(_, run)| run.providers.iter())
             .filter(|entry| self.limits.is_limited_in_windows(entry, now))
             .map(LimitKey::of)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|key| (key.provider, key.profile_id))
             .collect();
-        AgentRegistry::set_pilot_limit_waits(&self.project, waits, &mut cx.chats());
+        if self.published_waits == waits {
+            return;
+        }
+        self.published_waits.clone_from(&waits);
+        let command = Command::PilotWaits {
+            project: self.project.clone(),
+            accounts: waits,
+        };
+        chats::tell(command, cx);
     }
 }

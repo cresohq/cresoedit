@@ -1,21 +1,23 @@
-use creso_ui_agents::chats;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
-use creso_agents::{ALL_PROVIDERS, LocalSessionId, ProviderId};
+use creso_agents::{ALL_PROVIDERS, ProviderId};
+use creso_chats_client::copy::ChatsCopy;
+use creso_chats_client::protocol::{
+    Answer, ChatAction, Command, Env, SendMode, StartChat, UnattendedChat,
+};
+use creso_chats_client::words::ChatError;
+use creso_core::canonicalize_project_path;
 use creso_kit::{App, WeakEntity, Window};
-use creso_ui_agents::editor::{AppChats as _, with_app};
+use creso_ui_agents::chats;
 use creso_ui_git::github_actions::GitHubHost;
 use creso_ui_git::pull_requests::{
-    PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback, ReviewTurnEnd,
-    StartedChat,
+    ChatStarted, PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback,
+    ReviewTurnEnd,
 };
 
-use crate::agent_registry::{AgentRegistry, ChatStart, UnattendedChat};
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::{CresoWorkspace, pull_requests};
-use creso_chats_client::protocol::Env;
 
 pub(crate) struct WorkspaceGitHubHost(pub(crate) WeakEntity<CresoWorkspace>);
 
@@ -87,74 +89,74 @@ impl PullRequestHost for WorkspaceGitHubHost {
             .unwrap_or(true)
     }
 
-    fn show_chat(&self, id: LocalSessionId, window: &mut Window, cx: &mut App) {
+    fn show_chat(&self, chat_id: &str, window: &mut Window, cx: &mut App) {
         let _ = self.0.update(cx, |ws, cx| {
-            ws.with_chat(cx, |chat, cx| chat.show_agent_chat(id, window, cx));
+            ws.with_chat(cx, |chat, cx| chat.show_agent_chat(chat_id, window, cx));
         });
     }
 
-    fn start_chat(&self, chat: PullRequestChat<'_>, cx: &mut App) -> Result<StartedChat, String> {
-        let created = if let Some(run_cwd) = chat.worktree {
-            AgentRegistry::create_unattended_chat(
-                UnattendedChat {
-                    project: chat.project.to_path_buf(),
-                    run_cwd,
-                    provider: chat.provider,
-                    profile_id: None,
-                    model: None,
-                    initial_config: None,
-                    prompt: chat.prompt,
-                    title: chat.title,
-                    full_auto: false,
-                    env: Env::default(),
+    fn start_chat(&self, chat: PullRequestChat<'_>, started: ChatStarted, cx: &mut App) {
+        let project = chat.project.to_path_buf();
+        let command = match chat.worktree {
+            Some(run_cwd) => Command::StartUnattended(UnattendedChat {
+                project,
+                run_cwd,
+                provider: chat.provider,
+                profile_id: None,
+                model: None,
+                initial_config: None,
+                prompt: chat.prompt,
+                title: chat.title,
+                full_auto: false,
+                env: Env::default(),
+            }),
+            None => Command::Start {
+                project,
+                chat: StartChat {
+                    prompt: Some(chat.prompt),
+                    title: Some(chat.title),
+                    ..StartChat::new(chat.provider)
                 },
-                &mut cx.chats(),
-            )
-        } else {
-            AgentRegistry::create_chat(
-                chat.project,
-                chat.provider,
-                None,
-                ChatStart::default(),
-                Some(&chat.prompt),
-                Some(chat.title),
-                &mut cx.chats(),
-            )
-        }
-        .map_err(|err| err.text())?;
-        Ok(StartedChat {
-            local_id: created.local_id,
-            chat_id: created.chat_id,
-        })
+            },
+        };
+        chats::ask(command, cx, |answer, cx| {
+            let chat_id = match answer {
+                Ok(Answer::Chat(chat_id)) => Ok(chat_id),
+                Ok(_) => Err(ChatError::ChatNotOpen.text()),
+                Err(err) => Err(err.text()),
+            };
+            started(chat_id, cx);
+        });
     }
 
-    fn active_chat(&self, project: &Path, id: &str, cx: &App) -> Option<(LocalSessionId, bool)> {
-        cx.chat_state::<AgentRegistry>()
-            .and_then(|registry| registry.workspace(project))
-            .and_then(|runtime| runtime.session_by_chat_id(id))
-            .map(|session| (session.local_id, session.run_state.is_busy()))
+    fn is_busy(&self, project: &Path, id: &str, cx: &App) -> Option<bool> {
+        chats::chat_by_id(&canonicalize_project_path(project), id, cx)
+            .map(|chat| chat.run_state.is_busy())
     }
 
     fn active_worktrees(&self, _project: &Path, cx: &App) -> HashSet<PathBuf> {
-        let now = SystemTime::now();
-        cx.chat_state::<AgentRegistry>()
-            .map_or_else(HashSet::new, |registry| {
-                registry
-                    .workspaces
-                    .values()
-                    .flat_map(|runtime| runtime.sessions.iter())
-                    .filter(|session| {
-                        session.run_state.is_busy()
-                            || session.rewinding
-                            || session.background.keeps_alive(now)
-                    })
-                    .map(|session| session.cwd.clone())
-                    .collect()
+        let now = cx.background_executor().utc_now();
+        let projects = chats::copy(cx).into_iter().flat_map(ChatsCopy::projects);
+        projects
+            .flat_map(|(_, project)| &project.chats)
+            .filter(|chat| {
+                chat.run_state.is_busy() || chat.rewinding || chat.background.keeps_alive(now)
             })
+            .map(|chat| chat.cwd.clone())
+            .collect()
     }
 
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
-        AgentRegistry::handle_remote_send_prompt(project, chat_id, prompt, &mut cx.chats());
+        let project = canonicalize_project_path(project);
+        let chat = chats::chat_by_id(&project, chat_id, cx).map(|chat| chat.chat_key);
+        if let Some(chat) = chat {
+            let send = ChatAction::Send {
+                text: prompt.to_owned(),
+                attachments: Vec::new(),
+                mode: SendMode::Next,
+            };
+            chats::act(chat, send, cx);
+        }
     }
 
     fn watch_turn_end(
@@ -164,23 +166,14 @@ impl PullRequestHost for WorkspaceGitHubHost {
         callback: ReviewTurnCallback,
         cx: &mut App,
     ) {
-        AgentRegistry::watch_turn_end(
-            project,
-            chat_id,
-            move |end, cx| {
-                with_app(cx, |cx| {
-                    callback(
-                        ReviewTurnEnd {
-                            ok: end.ok,
-                            cancelled: end.cancelled,
-                            error: end.error.map(|err| err.text()),
-                            final_text: end.final_text,
-                        },
-                        cx,
-                    );
-                });
-            },
-            &mut cx.chats(),
-        );
+        chats::watch_turn(project, chat_id, false, cx, |end, cx| {
+            let end = ReviewTurnEnd {
+                ok: end.ok,
+                cancelled: end.cancelled,
+                error: end.error.map(|err| err.text()),
+                final_text: end.final_text,
+            };
+            callback(end, cx);
+        });
     }
 }

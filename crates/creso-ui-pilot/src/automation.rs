@@ -3,14 +3,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use creso_agents::{LocalSessionId, ProviderId};
-use creso_chats::words::ChatError;
+use creso_agents::ProviderId;
+pub use creso_chats_client::protocol::{Env, TurnEnd, UnattendedChat};
+use creso_chats_client::words::ChatError;
 use creso_kit::{App, Global};
 use creso_pilot::{FailureKind, classify_failure};
 
-pub use creso_chats::agent_registry::{TurnEnd, UnattendedChat};
-
-pub type RestoreCallback = Box<dyn FnOnce(Result<String, ChatError>, &mut App)>;
+/// Hears whether something could be done, never inside the call that asked for it.
+pub type Done<T> = Box<dyn FnOnce(Result<T, ChatError>, &mut App)>;
 pub type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut App)>;
 
 /// Whether the project is ready for an unattended run.
@@ -21,6 +21,15 @@ pub enum Readiness {
     Loading,
     /// The project is neither open in a window nor pinned for the Remote Companion.
     Closed,
+}
+
+/// The next prompt of an unattended chat.
+#[derive(Debug, Clone)]
+pub struct NextPrompt {
+    pub chat_id: String,
+    pub provider: ProviderId,
+    pub prompt: String,
+    pub env: Env,
 }
 
 /// Application services used by unattended runs and their chat navigation.
@@ -36,30 +45,16 @@ pub trait AutomationHost: Sync {
         provider: ProviderId,
         cx: &App,
     ) -> BTreeMap<String, String>;
-    /// Starts an unattended chat and returns its chat ID.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the chat cannot be created or its provider cannot start.
-    fn start_chat(&self, chat: UnattendedChat, cx: &mut App) -> Result<String, ChatError>;
-    /// Sends the next prompt to an existing unattended chat.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the chat is unavailable or cannot accept the prompt.
-    fn continue_chat(
-        &self,
-        project: &Path,
-        chat_id: &str,
-        provider: ProviderId,
-        prompt: &str,
-        env: Vec<(String, String)>,
-        cx: &mut App,
-    ) -> Result<(), ChatError>;
-    fn active_chat(&self, project: &Path, chat_id: &str, cx: &App) -> Option<LocalSessionId>;
+    /// Starts an unattended chat. `started` gets its chat id, or why the chat cannot be created
+    /// or its provider cannot start.
+    fn start_chat(&self, chat: UnattendedChat, started: Done<String>, cx: &mut App);
+    /// Sends the next prompt to an existing unattended chat. `sent` hears when the chat is not
+    /// there or cannot accept the prompt.
+    fn continue_chat(&self, project: &Path, next: NextPrompt, sent: Done<()>, cx: &mut App);
+    fn is_open_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn newest_chat(&self, project: &Path, cwd: &Path, title: &str, cx: &App) -> Option<String>;
-    fn restore_chat(&self, project: &Path, chat_id: &str, done: RestoreCallback, cx: &mut App);
+    fn restore_chat(&self, project: &Path, chat_id: &str, done: Done<String>, cx: &mut App);
     /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends.
     fn watch_turn(&self, project: &Path, chat_id: String, callback: TurnCallback, cx: &mut App);
     /// Drops the turn callback of `project`'s chat `chat_id`.
@@ -78,10 +73,6 @@ pub fn install(host: &'static dyn AutomationHost, cx: &mut App) {
 
 pub(crate) fn host(cx: &App) -> Option<&'static dyn AutomationHost> {
     cx.try_global::<Host>().map(|host| host.0)
-}
-
-pub(crate) fn required(cx: &App) -> Result<&'static dyn AutomationHost, ChatError> {
-    host(cx).ok_or(ChatError::RegistryUnavailable)
 }
 
 /// Why [`AutomationHost::start_chat`] failed with `err`.

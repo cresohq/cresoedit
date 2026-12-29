@@ -19,7 +19,6 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
 
 use creso_chats::agent_registry::desktop::DesktopUpdateBatch;
-use creso_chats::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use creso_chats::agent_registry::{AgentRegistry, EphemeralResult, TurnActivity};
 use creso_chats::clients::ClientId;
 use creso_chats::context::{
@@ -151,23 +150,6 @@ pub fn detach_window(cwd: &Path, window: WindowId, cx: &mut App) {
         let panels = cx.default_global::<DesktopPanels>();
         panels.0.remove(&window.as_u64());
         AgentRegistry::detach_window(cwd, window.as_u64(), &mut cx.chats());
-    }
-}
-
-/// Called after an account's usage limit was lifted, with how it was lifted.
-pub type LimitResetHook = fn(&LimitResetAccount, LimitLift, &mut App);
-
-/// Hooks told about lifted limits (Creso Pilot registers one).
-#[derive(Default)]
-struct LimitResetHooks(Vec<LimitResetHook>);
-
-impl Global for LimitResetHooks {}
-
-/// Registers `hook`, called after any account's usage limit was lifted.
-pub fn on_account_limit_reset(hook: LimitResetHook, cx: &mut App) {
-    let hooks = &mut cx.default_global::<LimitResetHooks>().0;
-    if !hooks.contains(&hook) {
-        hooks.push(hook);
     }
 }
 
@@ -394,13 +376,6 @@ impl Editor for EditorCx<'_> {
 
     fn pin_timeline(&mut self, project: &Path, chat_id: &str) {
         self.host(|host, cx| (host.pin_timeline)(project, chat_id, cx));
-    }
-
-    fn limit_lifted(&mut self, account: &LimitResetAccount, lift: LimitLift) {
-        let hooks = self.0.try_global::<LimitResetHooks>();
-        for hook in hooks.map_or_else(Vec::new, |hooks| hooks.0.clone()) {
-            hook(account, lift, self.0);
-        }
     }
 
     fn deliver(&mut self, client: ClientId, batch: Batch) {

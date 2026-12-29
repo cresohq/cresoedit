@@ -1,7 +1,7 @@
 //! One project as a client knows it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -73,6 +73,24 @@ impl ProjectCopy {
         self.archive
             .iter()
             .filter(move |chat| profiles.is_provider_enabled(chat.provider))
+    }
+
+    /// The newest open chat whose agent runs in `cwd`, else the newest archived one titled
+    /// `title` (archived chats do not keep their folder).
+    #[must_use]
+    pub fn newest_chat_in(
+        &self,
+        cwd: &Path,
+        title: &str,
+        profiles: &AgentProfilesConfig,
+    ) -> Option<String> {
+        if let Some(open) = self.chats.iter().rev().find(|chat| chat.cwd == cwd) {
+            return Some(open.chat_id.clone()).filter(|chat_id| !chat_id.is_empty());
+        }
+        self.visible_archived_chats(profiles)
+            .filter(|chat| chat.title == title)
+            .max_by_key(|chat| chat.updated_at_secs)
+            .map(|chat| chat.id.clone())
     }
 
     #[must_use]

@@ -53,6 +53,7 @@ use std::path::{Path, PathBuf};
 
 use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 use creso_pilot::FleetEvent;
+use creso_ui_agents::chats;
 
 pub use creso_chats_client::models::ModelChoice;
 pub use creso_ui_agents::live_menu::{known_catalog_menu, live_catalog_menu};
@@ -120,10 +121,7 @@ impl PilotHub {
         let entity = cx.new(|_| PilotProject::new(project.to_path_buf()));
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
-            creso_ui_agents::editor::on_account_limit_reset(
-                limit_reset::on_account_limit_reset,
-                cx,
-            );
+            chats::on_limit_lifted(limit_reset::on_limit_lifted, cx);
         }
         cx.update_global::<Self, _>(|hub, _| {
             hub.projects.insert(project.to_path_buf(), entity.clone());

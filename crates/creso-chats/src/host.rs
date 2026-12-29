@@ -16,7 +16,6 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
 use crate::agent_registry::targets::Target;
-use crate::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use crate::agent_registry::{EphemeralResult, TurnActivity};
 use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
@@ -169,9 +168,6 @@ pub trait Editor: ReadEditor {
 
     /// The windows that show the chat scroll to its end.
     fn pin_timeline(&mut self, _project: &Path, _chat_id: &str) {}
-
-    /// The usage limit of `account` was lifted: what else waits for it (Creso Pilot) goes on.
-    fn limit_lifted(&mut self, _account: &LimitResetAccount, _lift: LimitLift) {}
 
     /// What changed for a client that is part of this program.
     fn deliver(&mut self, _client: ClientId, _batch: Batch) {}

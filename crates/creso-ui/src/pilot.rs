@@ -27,8 +27,8 @@ pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowAct
                 ws.agent_fullscreen_open = false;
                 cx.notify();
             }
-            WindowAction::ShowChat(local_id) => {
-                ws.with_chat(cx, |chat, cx| chat.show_agent_chat(local_id, window, cx));
+            WindowAction::ShowChat(chat_id) => {
+                ws.with_chat(cx, |chat, cx| chat.show_agent_chat(&chat_id, window, cx));
             }
             WindowAction::InstallGitHubCli => pull_requests::install_gh_cli(window, cx),
             WindowAction::SignInToGitHub => pull_requests::run_gh_auth_login(ws, window, cx),

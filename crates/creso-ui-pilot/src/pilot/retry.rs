@@ -19,7 +19,7 @@ use creso_pilot::{
 use super::chat_start::{Resume, ResumeOf};
 use super::ops;
 use super::project::PilotProject;
-use crate::automation;
+use crate::automation::{self, Env};
 
 /// An issue that continues an earlier run when the Pilot takes it next: a failed issue queued
 /// again, or a stopped run. Saved in `resume.json`, so it survives a restart.
@@ -134,54 +134,37 @@ impl PilotProject {
         }));
     }
 
-    /// Continues the failed run's chat when this is the first start of a retry and the chat's
-    /// provider is the one picked. Returns `true` when the agent was started that way.
-    pub(super) fn resume_failed_chat(
-        &mut self,
-        issue: u64,
-        index: usize,
-        provider: ProviderId,
+    /// How to continue the failed run's chat when this is the first start of a retry and the
+    /// chat's provider is the one picked by `start` (issue, index, provider).
+    pub(super) fn failed_chat(
+        &self,
+        start: (u64, usize, ProviderId),
         settings: &PilotSettings,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        let Some(run) = self.runs.get(&issue) else {
-            return false;
-        };
-        let slot = run.slot;
+    ) -> Option<Resume> {
+        let (issue, index, provider) = start;
+        let run = self.runs.get(&issue)?;
         // A provider of this round already failed: the next one starts a new chat.
         if run.chat_id.is_some() || run.last_failure.is_some() {
-            return false;
+            return None;
         }
-        let Some((chat_id, reason)) = run
-            .retry
-            .as_ref()
-            .and_then(|retry| Some((retry.chat_id.clone()?, retry.reason.clone())))
-        else {
-            return false;
-        };
+        let retry = run.retry.as_ref()?;
+        let chat_id = retry.chat_id.clone()?;
         // The chat hit a usage limit in this run: its own provider continues it.
-        if run
-            .limited_chats
-            .iter()
-            .flatten()
-            .any(|limited| *limited == chat_id)
-        {
-            return false;
+        let mut limited = run.limited_chats.iter().flatten();
+        if limited.any(|limited| *limited == chat_id) {
+            return None;
         }
-        let Some(prompt) =
-            self.with_prompt_context(issue, settings, |ctx| resume_prompt(&reason, ctx))
-        else {
-            return false;
-        };
-        let resume = Resume {
+        let prompt =
+            self.with_prompt_context(issue, settings, |ctx| resume_prompt(&retry.reason, ctx))?;
+        Some(Resume {
             of: ResumeOf::Retry,
             issue,
             chat_id,
             provider,
             index,
             prompt,
-            env: self.run_env(settings, slot),
-        };
-        self.send_resume(resume, cx)
+            env: Env(self.run_env(settings, run.slot)),
+            conflict: false,
+        })
     }
 }

@@ -296,7 +296,10 @@ fn send(
     if !AgentRegistry::dispatch_prompt_now(project, id, &text, &attachments, cx) {
         return refused(id, cx);
     }
-    AgentRegistry::clear_attachments(project, id, cx);
+    // A message without any leaves what the user collects for the next one.
+    if !attachments.is_empty() {
+        AgentRegistry::clear_attachments(project, id, cx);
+    }
     Ok(())
 }
 

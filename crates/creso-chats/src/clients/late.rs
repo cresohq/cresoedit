@@ -91,6 +91,8 @@ pub(super) fn watch_turn(
     own_limits: bool,
     cx: &mut Cx<'_>,
 ) {
+    // Only the last one that asks hears it.
+    end_watches(project, &chat_id, cx);
     if let Some(client) = client(asker.client, cx) {
         let chat = (project.to_path_buf(), chat_id.clone());
         client.late.turns.insert(asker.number, chat);
@@ -104,15 +106,24 @@ pub(super) fn watch_turn(
 }
 
 /// Nobody waits for the end of the turn any more.
-pub(super) fn unwatch_turn(id: ClientId, project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+pub(super) fn unwatch_turn(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
     AgentRegistry::unwatch_turn_end(project, chat_id, cx);
-    let waiting = client(id, cx).and_then(|client| {
-        let mut turns = client.late.turns.iter();
-        let watched = turns.find(|(_, chat)| chat.0 == project && chat.1 == chat_id);
-        watched.map(|(number, _)| *number)
-    });
-    if let Some(number) = waiting {
-        let asker = Asker { client: id, number };
+    end_watches(project, chat_id, cx);
+}
+
+/// Answers whoever waits for the end of the turn that they will not hear it.
+fn end_watches(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+    let clients = Reads::<Clients>::try_state(cx);
+    let clients = clients.into_iter().flat_map(|clients| &clients.list);
+    let waiting: Vec<Asker> = clients
+        .flat_map(|(id, client)| client.late.turns.iter().map(move |turn| (*id, turn)))
+        .filter(|(_, (_, chat))| chat.0 == project && chat.1 == chat_id)
+        .map(|(client, (number, _))| Asker {
+            client,
+            number: *number,
+        })
+        .collect();
+    for asker in waiting {
         asker.answer(Err(ChatError::ChatClosed), cx);
     }
 }
