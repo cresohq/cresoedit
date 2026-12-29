@@ -28,6 +28,18 @@ if [ -n "${CRESO_SPARKLE_APP:-}" ]; then
 fi
 """
 
+# Prints what it reads. A copy of /bin/cat does not do: macOS 15 kills Apple's programs when they
+# are signed again.
+ECHO = """#include <unistd.h>
+int main(void) {
+    char text[64];
+    ssize_t size;
+    while ((size = read(0, text, sizeof text)) > 0)
+        if (write(1, text, size) != size) return 1;
+    return size != 0;
+}
+"""
+
 
 @unittest.skipUnless(sys.platform == "darwin", "installs a macOS app")
 class InstallMacosTests(unittest.TestCase):
@@ -84,8 +96,7 @@ class InstallMacosTests(unittest.TestCase):
     def test_replaces_the_app_while_it_runs(self):
         self.install_fixture()
         program = self.app / "Contents/program"
-        shutil.copy("/bin/cat", program)
-        subprocess.run(["codesign", "--force", "--sign", "-", str(program)], check=True, capture_output=True)
+        subprocess.run(["cc", "-x", "c", "-", "-o", str(program)], input=ECHO, text=True, check=True)
         with subprocess.Popen([str(program)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as running:
             # macOS kills a program whose file is gone before it has started completely.
             running.stdin.write("up")
