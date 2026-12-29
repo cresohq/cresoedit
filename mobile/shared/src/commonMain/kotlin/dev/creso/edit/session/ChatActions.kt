@@ -13,9 +13,11 @@ import dev.creso.edit.api.SetOptionRequest
 import dev.creso.edit.api.SwitchAccountRequest
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.AttachedImage
+import dev.creso.edit.logic.ImageLimits
 import dev.creso.edit.logic.SendGuard
 import dev.creso.edit.logic.SentMessage
 import dev.creso.edit.logic.sendBlockedReason
+import dev.creso.edit.platform.PickedImages
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.io.encoding.Base64
@@ -28,6 +30,16 @@ class ChatActions(private val session: ComputerSession) {
 
     // Sending
 
+    /** Attaches the pictures that [read] returns to the message field of [chat], or tells why it cannot. */
+    suspend fun attach(chat: OpenChat, read: suspend () -> PickedImages) {
+        if (!acceptsImages(chat)) return toasts.error(ImageLimits.UNSUPPORTED)
+        val picked = read()
+        val refused = chat.composer.attach(picked.images)
+        (picked.problem ?: refused)?.let(toasts::error)
+    }
+
+    private fun acceptsImages(chat: OpenChat): Boolean = chat.detail?.head?.supportsImages != false
+
     /**
      * Sends or plans what is in the message field of [chat]. Asks through [confirmRepeat] first
      * when the same message went out a moment ago.
@@ -37,8 +49,7 @@ class ChatActions(private val session: ComputerSession) {
         if (composer.isEmpty) return
         val plan = session.planTime(composer)
         val planAt = plan?.let(env.times::nextOccurrence)
-        val supported = chat.detail?.head?.supportsImages != false
-        sendBlockedReason(plan != null, planAt != null, composer.images.size, supported)?.let {
+        sendBlockedReason(plan != null, planAt != null, composer.images.size, acceptsImages(chat))?.let {
             toasts.error(it)
             return
         }

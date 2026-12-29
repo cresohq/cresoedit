@@ -66,6 +66,9 @@ internal class FakeComputer(val name: String) {
     /** How long each answer takes. */
     var answerMillis = 0L
     var chatText = "Hel"
+
+    /** More fields of every opened chat, such as `, "supports_images": false`. */
+    var chatDetails = ""
     var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
     /** Connections of Live calls. */
     val calls = mutableListOf<FakeCallConnection>()
@@ -137,7 +140,7 @@ internal class FakeComputer(val name: String) {
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""
-        path.endsWith("?live=1") -> chat()
+        path.endsWith("?live=1") -> chat(more = chatDetails)
         else -> "{}"
     }
 

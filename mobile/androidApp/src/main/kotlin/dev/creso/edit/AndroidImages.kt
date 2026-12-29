@@ -1,6 +1,9 @@
 package dev.creso.edit
 
 import android.Manifest
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,7 +12,10 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.view.inputmethod.InputContentInfo
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
@@ -18,6 +24,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import dev.creso.edit.logic.AttachedImage
+import dev.creso.edit.logic.ClipboardContent
 import dev.creso.edit.logic.ImageLimits
 import dev.creso.edit.platform.Images
 import dev.creso.edit.platform.PickedImages
@@ -28,7 +35,10 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
-/** Photos from the system's picker and camera app; neither needs a permission for the library. */
+/**
+ * Pictures from the system's picker, the camera app, the clipboard, and the keyboard. None of them needs a
+ * permission for the library.
+ */
 class AndroidImages(private val context: Context, private val requests: ActivityRequests) : Images {
     override suspend fun pick(limit: Int): PickedImages = prepare(requests.pickImages(limit))
 
@@ -49,9 +59,45 @@ class AndroidImages(private val context: Context, private val requests: Activity
         }
     }
 
+    override fun clipboard(): ClipboardContent {
+        // Android 12 and newer tell the user when an app reads the content; the description is free.
+        val held = clipboardManager.primaryClipDescription
+        val types = List(held?.mimeTypeCount ?: 0) { held?.getMimeType(it).orEmpty() }
+        // Next to an image, a list of addresses is only where the image is, and nothing to paste as text.
+        val hasText = types.any { it.startsWith("text/") && it != ClipDescription.MIMETYPE_TEXT_URILIST }
+        return ClipboardContent(hasText, types.any { it.startsWith("image/") })
+    }
+
+    override suspend fun paste(): PickedImages {
+        val clip = clipboardManager.primaryClip
+        val uris = (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri }
+        val images = withContext(Dispatchers.IO) { uris.filter(::isImage) }
+        // One more than fits is enough to tell that there are too many.
+        return if (images.isEmpty()) PickedImages(emptyList(), ImageLimits.UNREADABLE) else prepare(images.take(ImageLimits.MAX_IMAGES + 1))
+    }
+
+    @Composable
+    override fun PasteTarget(onImages: (read: suspend () -> PickedImages) -> Unit, field: @Composable (Modifier) -> Unit) =
+        ImagePasteTarget(this, onImages, field)
+
+    /** Reads what the keyboard sent. Its permission ends with [content], so nothing may use it afterwards. */
+    suspend fun read(content: InputContentInfo): PickedImages = try {
+        prepare(listOf(content.contentUri))
+    } finally {
+        content.releasePermission()
+    }
+
+    private val clipboardManager get() = context.getSystemService(ClipboardManager::class.java)
+
+    /** Whether an item of the clipboard is a picture. Its type can be unknown until it is read. */
+    private fun isImage(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        return context.contentResolver.getType(uri)?.startsWith("image/") != false
+    }
+
     private suspend fun prepare(uris: List<Uri>): PickedImages = withContext(Dispatchers.IO) {
         val images = uris.map { readForUpload(it) }
-        PickedImages(images.filterNotNull(), "An image could not be read.".takeIf { null in images })
+        PickedImages(images.filterNotNull(), ImageLimits.UNREADABLE.takeIf { null in images })
     }
 
     private fun readForUpload(uri: Uri): AttachedImage? {
@@ -59,11 +105,17 @@ class AndroidImages(private val context: Context, private val requests: Activity
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         } catch (_: IOException) {
             null
+        } catch (_: RuntimeException) {
+            // The app that offers the picture passes on its own errors, such as a permission that ended.
+            null
         } ?: return null
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
         val mimeType = size.outMimeType ?: return null
-        if (!ImageLimits.needsReencode(mimeType, bytes.size, size.outWidth, size.outHeight)) return AttachedImage(mimeType, bytes)
+        // Writing the picture anew leaves out where it was taken. The system's picker removes that, other apps may not.
+        if (!tellsPlace(bytes) && !ImageLimits.needsReencode(mimeType, bytes.size, size.outWidth, size.outHeight)) {
+            return AttachedImage(mimeType, bytes)
+        }
         val decoded = decodeBitmap(bytes, ImageLimits.MAX_EDGE) ?: return null
         val out = ByteArrayOutputStream()
         // PNG keeps the transparency of screenshots and drawings.
@@ -71,6 +123,13 @@ class AndroidImages(private val context: Context, private val requests: Activity
         val bitmap = if (png || !decoded.hasAlpha()) decoded else onWhite(decoded)
         bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, ImageLimits.JPEG_QUALITY, out)
         return AttachedImage(if (png) "image/png" else "image/jpeg", out.toByteArray())
+    }
+
+    private fun tellsPlace(bytes: ByteArray): Boolean = try {
+        ExifInterface(bytes.inputStream()).hasAttribute(ExifInterface.TAG_GPS_LATITUDE)
+    } catch (_: IOException) {
+        // Without readable details about the picture there is no place in them either.
+        false
     }
 
     /** JPEG has no transparency and would show it black. */

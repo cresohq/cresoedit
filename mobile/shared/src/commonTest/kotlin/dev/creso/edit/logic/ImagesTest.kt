@@ -41,6 +41,15 @@ class ImagesTest {
     }
 
     @Test
+    fun pasteMeansTheImageOnlyWithoutText() {
+        val pastes = { text: Boolean, image: Boolean -> ClipboardContent(text, image).pastesImage }
+        assertTrue(pastes(false, true), "only an image")
+        assertFalse(pastes(true, true), "text goes first")
+        assertFalse(pastes(true, false), "only text")
+        assertFalse(pastes(false, false), "nothing")
+    }
+
+    @Test
     fun onlyImageChipsAreShown() {
         assertTrue(InlineImage("image/png", "iVBO").isShowable())
         assertFalse(InlineImage("text/plain", "aGk=").isShowable())

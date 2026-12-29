@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
 
-/** The message field with photos, "Plan for later", Stop, and Send. [tight] leaves out what can wait. */
+/** The message field with pictures, "Plan for later", Stop, and Send. [tight] leaves out what can wait. */
 @Composable
 fun MessageField(
     session: ComputerSession,
@@ -74,10 +74,15 @@ fun MessageField(
 ) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
     val composer = chat.composer
     val canPlan = session.canPlan
     val planTime = session.planTime(composer)
     var focused by remember { mutableStateOf(false) }
+
+    fun attach(read: suspend () -> PickedImages) {
+        scope.launch { actions.attach(chat, read) }
+    }
 
     fun send() {
         if (planTime == null) follow.following = true
@@ -100,21 +105,23 @@ fun MessageField(
             PlanButton(composer)
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (head.supportsImages != false) AttachButton(composer)
-            OutlinedTextField(
-                composer.text,
-                { composer.edit(it, app.times.now()) },
-                Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
-                    // Enter on a real keyboard sends; the on-screen one starts a new line.
-                    val sends = event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed
-                    if (sends) send()
-                    sends
-                },
-                placeholder = { Text("Message agent…") },
-                maxLines = 6,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-            )
+            if (head.supportsImages != false) AttachButton(composer, ::attach)
+            app.platform.images.PasteTarget(::attach) { modifier ->
+                OutlinedTextField(
+                    composer.text,
+                    { composer.edit(it, app.times.now()) },
+                    modifier.weight(1f).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+                        // Enter on a real keyboard sends; the on-screen one starts a new line.
+                        val sends = event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed
+                        if (sends) send()
+                        sends
+                    },
+                    placeholder = { Text("Message agent…") },
+                    maxLines = 6,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+                )
+            }
             if (head.summary.runState.isBusy || head.summary.usageLimitContinueAtSecs != null) {
                 RoundButton(Icons.Stop, "Stop", Creso.colors.danger) { actions.cancelTurn(chat.ref) }
             }
@@ -158,33 +165,37 @@ private fun RoundButton(
 }
 
 @Composable
-private fun AttachButton(composer: Composer) {
-    val app = LocalApp.current
-    val scope = rememberCoroutineScope()
+private fun AttachButton(composer: Composer, attach: (read: suspend () -> PickedImages) -> Unit) {
+    val images = LocalApp.current.platform.images
     var open by remember { mutableStateOf(false) }
+    var canPaste by remember { mutableStateOf(false) }
 
-    fun add(source: suspend () -> PickedImages) {
+    fun add(read: suspend () -> PickedImages) {
         open = false
-        scope.launch {
-            val picked = source()
-            val refused = composer.attach(picked.images)
-            val problem = picked.problem ?: refused
-            if (problem != null) app.toasts.error(problem)
-        }
+        attach(read)
     }
 
     Box {
-        IconAction(Icons.Plus, "Add images", { open = true }, Modifier.padding(bottom = 4.dp))
+        IconAction(Icons.Plus, "Add images", {
+            canPaste = images.clipboard().hasImage
+            open = true
+        }, Modifier.padding(bottom = 4.dp))
         DropdownMenu(open, { open = false }, containerColor = Creso.colors.elevated) {
             DropdownMenuItem(
                 { Text("Photo Library") },
-                { add { app.platform.images.pick(ImageLimits.MAX_IMAGES - composer.images.size) } },
+                { add { images.pick(ImageLimits.MAX_IMAGES - composer.images.size) } },
                 leadingIcon = { Icon(Icons.Photo, null) }, enabled = composer.images.size < ImageLimits.MAX_IMAGES,
             )
             DropdownMenuItem(
-                { Text("Camera") }, { add(app.platform.images::takePhoto) },
+                { Text("Camera") }, { add(images::takePhoto) },
                 leadingIcon = { Icon(Icons.Camera, null) }, enabled = composer.images.size < ImageLimits.MAX_IMAGES,
             )
+            if (canPaste) {
+                DropdownMenuItem(
+                    { Text("Paste Image") }, { add(images::paste) },
+                    leadingIcon = { Icon(Icons.Paste, null) }, enabled = composer.images.size < ImageLimits.MAX_IMAGES,
+                )
+            }
         }
     }
 }

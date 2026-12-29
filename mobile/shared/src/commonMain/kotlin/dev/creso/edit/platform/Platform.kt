@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.creso.edit.logic.AttachedImage
+import dev.creso.edit.logic.ClipboardContent
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -104,13 +105,27 @@ interface Display {
     fun StayOn()
 }
 
-/** Photos to attach, already scaled down to what may be sent (`ImageLimits`). */
+/** Pictures to attach, already scaled down to what may be sent (`ImageLimits`). */
 interface Images {
     /** Lets the user pick up to [limit] pictures; empty when nothing was picked. */
     suspend fun pick(limit: Int): PickedImages
 
     /** Takes a photo; empty when the user cancelled. */
     suspend fun takePhoto(): PickedImages
+
+    /** What is in the clipboard. This does not read it, so the system shows no notice. */
+    fun clipboard(): ClipboardContent
+
+    /** Reads the pictures in the clipboard. The system may tell the user or ask first. */
+    suspend fun paste(): PickedImages
+
+    /**
+     * Shows a text field that also takes pictures: those the on-screen keyboard offers, where it can,
+     * and those in the clipboard through **Paste** in its menu. [field] has to use the modifier it
+     * gets. [onImages] gets a function that reads the pictures.
+     */
+    @Composable
+    fun PasteTarget(onImages: (read: suspend () -> PickedImages) -> Unit, field: @Composable (Modifier) -> Unit)
 
     /** Decodes a picture with at most [maxEdge] pixels on its longer side, or returns `null`. */
     suspend fun decode(bytes: ByteArray, maxEdge: Int): ImageBitmap?

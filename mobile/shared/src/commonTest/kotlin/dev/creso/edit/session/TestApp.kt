@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import dev.creso.edit.call.FakeCallAudio
 import dev.creso.edit.demo.DemoTransport
 import dev.creso.edit.logic.BERLIN
+import dev.creso.edit.logic.ClipboardContent
 import dev.creso.edit.logic.TestClock
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.Clipboard
@@ -65,6 +66,11 @@ internal class TestNetworkAccess(override var isGranted: Boolean = true) : Local
 private object NoImages : Images {
     override suspend fun pick(limit: Int) = PickedImages(emptyList())
     override suspend fun takePhoto() = PickedImages(emptyList())
+    override fun clipboard() = ClipboardContent(hasText = false, hasImage = false)
+    override suspend fun paste() = PickedImages(emptyList())
+
+    @Composable
+    override fun PasteTarget(onImages: (read: suspend () -> PickedImages) -> Unit, field: @Composable (Modifier) -> Unit) = Unit
     override suspend fun decode(bytes: ByteArray, maxEdge: Int): ImageBitmap? = null
 }
 

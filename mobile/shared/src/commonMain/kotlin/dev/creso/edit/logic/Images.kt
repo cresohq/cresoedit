@@ -5,6 +5,12 @@ import dev.creso.edit.api.InlineImage
 /** An image attached to a message that is not sent yet. */
 class AttachedImage(val mimeType: String, val bytes: ByteArray)
 
+/** What the clipboard holds, as far as the system tells without reading it. */
+data class ClipboardContent(val hasText: Boolean, val hasImage: Boolean) {
+    /** Whether **Paste** in the message field means the image: text goes first, as in every text field. */
+    val pastesImage: Boolean get() = hasImage && !hasText
+}
+
 /** Limits of attached images, the same as on the computer (`src/protocol/prompt.rs`). */
 object ImageLimits {
     const val MAX_IMAGES = 6
@@ -19,6 +25,7 @@ object ImageLimits {
     const val JPEG_QUALITY = 85
 
     const val UNSUPPORTED = "This agent does not accept images."
+    const val UNREADABLE = "An image could not be read."
 
     /** Whether a picked file must be decoded and saved again before the upload. */
     fun needsReencode(mimeType: String, bytes: Int, width: Int, height: Int): Boolean =

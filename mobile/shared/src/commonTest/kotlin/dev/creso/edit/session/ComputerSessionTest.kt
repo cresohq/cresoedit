@@ -4,6 +4,7 @@ import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.live.json
 import dev.creso.edit.logic.AttachedImage
+import dev.creso.edit.platform.PickedImages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -191,6 +192,26 @@ class ComputerSessionTest {
         assertEquals(1, bodies.map { it["request_id"] }.toSet().size)
         assertEquals("\"Hello\"", bodies.first()["prompt"].toString())
         assertEquals(emptyList(), desk.phone.toasts())
+    }
+
+    @Test
+    fun picturesAreAttachedOrRefusedWithAReason() = test { desk ->
+        open(desk)
+        val photo = AttachedImage("image/png", byteArrayOf(1))
+        desk.actions.attach(desk.chat) { PickedImages(listOf(photo), "An image could not be read.") }
+        assertEquals(listOf(photo), desk.chat.composer.images.toList())
+        desk.actions.attach(desk.chat) { PickedImages(List(6) { photo }) }
+        assertEquals(1, desk.chat.composer.images.size)
+        assertEquals(listOf("An image could not be read.", "Attach at most 6 images to one message."), desk.phone.toasts())
+    }
+
+    @Test
+    fun picturesAreNotEvenReadForAnAgentThatTakesNone() = test { desk ->
+        desk.computer.chatDetails = """, "supports_images": false"""
+        open(desk)
+        desk.actions.attach(desk.chat) { error("read") }
+        assertEquals(emptyList(), desk.chat.composer.images.toList())
+        assertEquals(listOf("This agent does not accept images."), desk.phone.toasts())
     }
 
     @Test
