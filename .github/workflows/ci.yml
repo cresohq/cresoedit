@@ -70,7 +70,11 @@ jobs:
       - name: Run workspace tests
         env:
           CRESO_REQUIRE_NODE: '1'
-        run: ./scripts/check.sh test
+          # The terminal tests start zsh: without the settings of whoever owns the machine.
+          ZDOTDIR: ${{ runner.temp }}/zsh
+        run: |
+          mkdir -p "$ZDOTDIR"
+          ./scripts/check.sh test
 
   linux:
     runs-on: ubuntu-latest
