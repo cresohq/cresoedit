@@ -59,7 +59,11 @@ fn detected_url_at_capped(
 /// Resolves an external definition at a byte offset in the editor buffer.
 #[must_use]
 pub(crate) fn url_definition_at(text: &Rope, offset: usize) -> Option<LocationLink> {
-    let detected = detected_url_at(text, offset)?;
+    url_link(text, &detected_url_at(text, offset)?)
+}
+
+/// The link a click on `detected` opens, or `None` when its address is not a valid URL.
+fn url_link(text: &Rope, detected: &DetectedUrl) -> Option<LocationLink> {
     let Ok(target_uri) = detected.open_url.parse() else {
         debug!(url = %detected.open_url, "skipping unparseable editor URL");
         return None;
@@ -87,10 +91,8 @@ fn url_hover(range: LspRange, shortcut: &str) -> Hover {
 #[must_use]
 pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover> {
     let detected = detected_url_at(text, offset)?;
-    Some(url_hover(
-        lsp_range_for_bytes(text, &detected.range),
-        open_link_shortcut_label(cx),
-    ))
+    // The tip must not promise a click that does nothing.
+    url_definition_hover(&url_link(text, &detected)?, open_link_shortcut_label(cx))
 }
 
 /// Returns the URL hover at `offset` for the editor to show without its mouse delay.
@@ -100,10 +102,8 @@ pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover
 #[must_use]
 pub(crate) fn immediate_url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover> {
     let detected = detected_url_at_capped(text, offset, MAX_IMMEDIATE_URL_LINE_BYTES)?;
-    Some(url_hover(
-        lsp_range_for_bytes(text, &detected.range),
-        open_link_shortcut_label(cx),
-    ))
+    // The tip must not promise a click that does nothing.
+    url_definition_hover(&url_link(text, &detected)?, open_link_shortcut_label(cx))
 }
 
 /// Builds the compact hint from a resolved web link during Cmd/Ctrl-hover.

@@ -54,6 +54,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **More links open with ⌘Click / Ctrl+Click:** web addresses in Jira tables and Jira links (`|https://…|`), with umlauts, or with characters such as `[]` and `{}` showed the tooltip, but clicking them did nothing. They now open.
 - **Display problems no longer crash CresoEdit:** it goes on when the graphics driver restarts, a monitor goes away, the scale changes, a window has no size, a font or picture is damaged, or the clipboard holds something unusable. On Linux, a program that is slow to take a large copied text no longer freezes the windows. If no graphics device can draw the windows, or the connection to the display ends, your unsaved text is backed up at once, a desktop notification says so, and CresoEdit keeps trying or closes in an orderly way. After closing, the next start brings your text back and says what happened ([what to expect](https://github.com/cresohq/cresoedit/blob/main/docs/user/getting-started.md#when-the-display-fails)).
 - **Settings in a small window with a large interface zoom:** the search field moves to a row of its own instead of shrinking to a few pixels, and page names on the left stay on one line, shortened with `…` when they do not fit.
 - **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.

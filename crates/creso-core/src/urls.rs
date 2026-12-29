@@ -202,9 +202,47 @@ fn normalize_open_url(raw: &str) -> Option<String> {
         return None;
     }
     match bare_url_prefix(trimmed)? {
-        BareUrlKind::Http => Some(trimmed.to_owned()),
-        BareUrlKind::Www => Some(format!("https://{trimmed}")),
+        BareUrlKind::Http => Some(encode_url(trimmed)),
+        BareUrlKind::Www => Some(encode_url(&format!("https://{trimmed}"))),
     }
+}
+
+/// Percent-encodes what a strict URL parser rejects but people write (`/wiki/Österreich`,
+/// `?a[]=1`, `/{id}`), as browsers do. Escapes that are already valid stay as they are.
+fn encode_url(url: &str) -> String {
+    let host_start = url.find("://").map_or(0, |scheme_end| scheme_end + 3);
+    let host_end = url
+        .get(host_start..)
+        .and_then(|rest| rest.find(['/', '?', '#']))
+        .map_or(url.len(), |len| host_start + len);
+    let mut encoded = String::with_capacity(url.len());
+    let mut in_fragment = false;
+    for (index, ch) in url.char_indices() {
+        let keep = match ch {
+            '%' => url
+                .as_bytes()
+                .get(index + 1..index + 3)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit)),
+            // Only an IPv6 host may contain brackets.
+            '[' | ']' => index < host_end,
+            '#' => !std::mem::replace(&mut in_fragment, true),
+            _ => ch.is_ascii_alphanumeric() || "-._~:/?@!$&'()*+,;=".contains(ch),
+        };
+        if keep {
+            encoded.push(ch);
+        } else {
+            for byte in ch.encode_utf8(&mut [0; 4]).bytes() {
+                encoded.push('%');
+                encoded.extend(
+                    [byte >> 4, byte & 0xF]
+                        .into_iter()
+                        .filter_map(|digit| char::from_digit(digit.into(), 16))
+                        .map(|digit| digit.to_ascii_uppercase()),
+                );
+            }
+        }
+    }
+    encoded
 }
 
 /// Prefix of a bare URL, used to choose its Markdown representation.
@@ -245,8 +283,9 @@ pub fn scan_bare_url(rest: &str) -> Option<(BareUrlKind, &str)> {
 }
 
 fn scan_url_end(rest: &str) -> usize {
+    // `|` separates table cells and the parts of a Jira link, `\` starts an escape in a string.
     let mut end = rest
-        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`'))
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`' | '|' | '\\'))
         .unwrap_or(rest.len());
     // A closing `**` ends the URL even when text follows, as in `**https://a.test**/b`.
     if let Some(bold_end) = rest.get(..end).and_then(|url| url.find("**")) {

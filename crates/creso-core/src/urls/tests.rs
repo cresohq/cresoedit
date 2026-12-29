@@ -104,3 +104,50 @@ fn local_line_window_finds_url_on_very_long_utf8_line() -> Result<(), Box<dyn Er
     assert_eq!(hit.open_url, "https://long.example/path");
     Ok(())
 }
+
+#[test]
+fn urls_end_at_table_cells_jira_links_and_string_escapes() {
+    let url = "https://staging.example.test/region/kitz/";
+    for text in [
+        format!("|{url}|{url}|"),
+        format!("||Name||{url}||"),
+        format!("| Kitz | {url} |"),
+        format!("[{url}|Kitz]"),
+        format!("[Kitz|{url}]"),
+        format!("|[PL|{url}]|Videos|Filmy z ośrodków|(x) Abweichung|"),
+        format!("\"{url}\\n\""),
+    ] {
+        let found = find_urls(&text);
+        assert!(!found.is_empty(), "{text}");
+        for hit in found {
+            assert_eq!(hit.open_url, url, "{text}");
+            assert_eq!(text.get(hit.range), Some(url), "{text}");
+        }
+    }
+}
+
+#[test]
+fn open_url_encodes_what_strict_parsers_reject() {
+    for (text, expected) in [
+        (
+            "https://a.test/Österreich",
+            "https://a.test/%C3%96sterreich",
+        ),
+        (
+            "https://a.test/%C3%96?q=a%20b",
+            "https://a.test/%C3%96?q=a%20b",
+        ),
+        ("https://a.test/%s/x", "https://a.test/%25s/x"),
+        ("https://a.test/?a[]=1", "https://a.test/?a%5B%5D=1"),
+        ("https://a.test/{id}", "https://a.test/%7Bid%7D"),
+        ("https://a.test/#a#b", "https://a.test/#a%23b"),
+        ("http://[::1]:3000/x", "http://[::1]:3000/x"),
+        ("www.a.test/ä", "https://www.a.test/%C3%A4"),
+    ] {
+        let opened: Vec<_> = find_urls(text)
+            .into_iter()
+            .map(|url| url.open_url)
+            .collect();
+        assert_eq!(opened, [expected], "{text}");
+    }
+}
