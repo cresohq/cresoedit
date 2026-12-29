@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::policy::{codex_approval_policy, codex_sandbox_policy};
 use super::*;
 use crate::ProviderId;
 use crate::test_fixtures::launch_spec;
@@ -222,4 +223,77 @@ fn developer_instructions_keep_the_users_own_and_add_ours() {
         policy::developer_instructions(&Value::Null, SessionAccess::Interactive, None),
         None
     );
+}
+
+#[test]
+fn interactive_sessions_name_the_user_as_reviewer_in_every_request() {
+    let cwd = Path::new("/tmp/project");
+    for (access, oneshot, reviewer) in [
+        (SessionAccess::Interactive, false, Some("user")),
+        (SessionAccess::Unattended, false, None),
+        (SessionAccess::ReadOnly, false, None),
+        (SessionAccess::ReadOnly, true, None),
+    ] {
+        let start = codex_thread_start_params(cwd, oneshot, access, &[]);
+        let resume = policy::codex_thread_resume_params(&start, "thr-1");
+        let turn = policy::codex_turn_start_params("thr-1", &[], cwd, false, access, "", "");
+        assert_eq!(resume.get("threadId"), Some(&json!("thr-1")));
+        for (method, params) in [
+            ("thread/start", &start),
+            ("thread/resume", &resume),
+            ("turn/start", &turn),
+        ] {
+            assert_eq!(
+                params.get("approvalsReviewer").and_then(Value::as_str),
+                reviewer,
+                "{method} with {access:?}, oneshot: {oneshot}"
+            );
+            assert_eq!(
+                params.get("approvalPolicy").and_then(Value::as_str),
+                Some(codex_approval_policy(access)),
+                "{method} with {access:?}, oneshot: {oneshot}"
+            );
+        }
+    }
+}
+
+#[test]
+fn turns_name_the_model_and_effort_only_when_chosen() {
+    let cwd = Path::new("/tmp/project");
+    let access = SessionAccess::Interactive;
+    let input = [json!({ "type": "text", "text": "Hi" })];
+    let turn = |model, effort| {
+        policy::codex_turn_start_params("thr-1", &input, cwd, true, access, model, effort)
+    };
+    let chosen = turn("gpt", "high");
+    assert_eq!(chosen.get("threadId"), Some(&json!("thr-1")));
+    assert_eq!(chosen.get("input"), Some(&json!(input)));
+    assert_eq!(chosen.get("model"), Some(&json!("gpt")));
+    assert_eq!(chosen.get("effort"), Some(&json!("high")));
+    assert_eq!(
+        chosen.get("sandboxPolicy"),
+        Some(&codex_sandbox_policy(cwd, true, access))
+    );
+    let unset = turn("", "");
+    assert!(unset.get("model").is_none() && unset.get("effort").is_none());
+}
+
+#[test]
+fn only_a_named_other_reviewer_of_an_interactive_thread_is_refused() {
+    use SessionAccess::{Interactive, ReadOnly, Unattended};
+    for (access, reviewer, refused) in [
+        (Interactive, json!("user"), false),
+        (Interactive, Value::Null, false),
+        (Interactive, json!("auto_review"), true),
+        (Interactive, json!("guardian_subagent"), true),
+        (ReadOnly, json!("auto_review"), false),
+        (Unattended, json!("auto_review"), false),
+    ] {
+        let thread = json!({ "approvalsReviewer": reviewer });
+        assert_eq!(
+            policy::ask_refusal(access, &thread).is_some(),
+            refused,
+            "{access:?} with {reviewer}"
+        );
+    }
 }

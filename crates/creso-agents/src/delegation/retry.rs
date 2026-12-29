@@ -85,7 +85,7 @@ fn retry_on_next_target<H: DelegationHost>(host: &mut H, run_id: u64) -> Result<
     let old_child = run.child;
     let mut tried = run.fallback.tried.clone();
     let original = run.fallback.request.clone();
-    let problems = target_problems(host.knowledge(), host.now());
+    let problems = target_problems(host.knowledge(), (host.now(), host.time()));
     let problem = problems
         .limit(&failed)
         .unwrap_or_else(|| String::from("usage limit"));

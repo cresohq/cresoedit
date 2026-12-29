@@ -119,11 +119,11 @@ impl DelegationSession for FakeSession {
     fn has_pending_plan(&self) -> bool {
         false
     }
-    fn keeps_alive(&self) -> bool {
+    fn keeps_alive(&self, _: std::time::SystemTime) -> bool {
         false
     }
-    fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
+    fn last_error(&self) -> Option<String> {
+        self.last_error.clone()
     }
     fn usage(&self) -> &UsageSnapshot {
         &self.usage

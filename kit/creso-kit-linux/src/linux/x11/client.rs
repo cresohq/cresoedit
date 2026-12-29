@@ -81,8 +81,6 @@ pub(crate) const XINPUT_ALL_DEVICES: xinput::DeviceId = 0;
 /// terminology is both archaic and unclear.
 pub(crate) const XINPUT_ALL_DEVICE_GROUPS: xinput::DeviceId = 1;
 
-const GPUI_X11_SCALE_FACTOR_ENV: &str = "GPUI_X11_SCALE_FACTOR";
-
 pub(crate) struct WindowRef {
     window: X11WindowStatePtr,
     refresh_state: Option<RefreshState>,
@@ -252,6 +250,10 @@ pub(crate) struct X11ClientStatePtr(pub(super) Weak<RefCell<X11ClientState>>);
 impl X11ClientStatePtr {
     pub(super) fn get_client(&self) -> Option<X11Client> {
         self.0.upgrade().map(X11Client)
+    }
+
+    pub(super) fn common(&self) -> Option<Rc<RefCell<LinuxCommon>>> {
+        Some(self.get_client()?.0.borrow().common.clone())
     }
 
     pub(super) fn drop_window(&self, x_window: u32) {
@@ -729,7 +731,11 @@ impl X11Client {
                     Ok(None) => {
                         break;
                     }
-                    Err(err @ ConnectionError::IoError(..)) => {
+                    Err(
+                        err @ (ConnectionError::IoError(..)
+                        | ConnectionError::FdPassingFailed
+                        | ConnectionError::InsufficientMemory),
+                    ) => {
                         return Err(EventHandlerError::from(err));
                     }
                     Err(err) => {
@@ -2194,7 +2200,7 @@ pub(crate) fn mode_refresh_rate(mode: &randr::ModeInfo) -> Duration {
     }
 
     let millihertz = mode.dot_clock as u64 * 1_000 / (mode.htotal as u64 * mode.vtotal as u64);
-    let micros = 1_000_000_000 / millihertz;
+    let micros = 1_000_000_000 / millihertz.clamp(1_000, 1_000_000);
     log::info!("Refreshing every {}ms", micros / 1_000);
     Duration::from_micros(micros)
 }
@@ -2576,56 +2582,22 @@ fn create_invisible_cursor(
     Ok(cursor)
 }
 
-enum DpiMode {
-    Randr,
-    Scale(f32),
-    NotSet,
-}
-
 fn get_scale_factor(
     connection: &XCBConnection,
     resource_database: &Database,
     screen_index: usize,
 ) -> f32 {
-    let env_dpi = std::env::var(GPUI_X11_SCALE_FACTOR_ENV)
-        .ok()
-        .map(|var| {
-            if var.to_lowercase() == "randr" {
-                DpiMode::Randr
-            } else if let Ok(scale) = var.parse::<f32>() {
-                if valid_scale_factor(scale) {
-                    DpiMode::Scale(scale)
-                } else {
-                    panic!(
-                        "`{}` must be a positive normal number or `randr`. Got `{}`",
-                        GPUI_X11_SCALE_FACTOR_ENV, var
-                    );
-                }
-            } else if var.is_empty() {
-                DpiMode::NotSet
-            } else {
-                panic!(
-                    "`{}` must be a positive number or `randr`. Got `{}`",
-                    GPUI_X11_SCALE_FACTOR_ENV, var
-                );
-            }
-        })
-        .unwrap_or(DpiMode::NotSet);
-
-    match env_dpi {
+    use crate::fast::x11_scale::{DpiMode, SCALE_FACTOR_ENV};
+    match crate::fast::x11_scale::dpi_mode() {
         DpiMode::Scale(scale) => {
-            log::info!(
-                "Using scale factor from {}: {}",
-                GPUI_X11_SCALE_FACTOR_ENV,
-                scale
-            );
+            log::info!("Using scale factor from {}: {}", SCALE_FACTOR_ENV, scale);
             return scale;
         }
         DpiMode::Randr => {
             if let Some(scale) = get_randr_scale_factor(connection, screen_index) {
                 log::info!(
                     "Using RandR scale factor from {}=randr: {}",
-                    GPUI_X11_SCALE_FACTOR_ENV,
+                    SCALE_FACTOR_ENV,
                     scale
                 );
                 return scale;
@@ -2829,7 +2801,7 @@ fn get_dpi_factor((width_px, height_px): (u32, u32), (width_mm, height_mm): (u64
 }
 
 #[inline]
-fn valid_scale_factor(scale_factor: f32) -> bool {
+pub(crate) fn valid_scale_factor(scale_factor: f32) -> bool {
     scale_factor.is_sign_positive() && scale_factor.is_normal()
 }
 

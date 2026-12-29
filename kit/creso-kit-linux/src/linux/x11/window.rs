@@ -269,6 +269,8 @@ pub(crate) struct X11WindowState {
     visibility: WindowVisibility,
     hovered: bool,
     force_render_after_recovery: bool,
+    /// The last frame could not be drawn, so the same one is tried again.
+    retry_presentation: bool,
     fullscreen: bool,
     client_side_decorations_supported: bool,
     decorations: WindowDecorations,
@@ -402,24 +404,9 @@ fn set_wm_hints_urgency(xcb: &XCBConnection, x_window: xproto::Window, urgent: b
     xcb_flush(xcb);
 }
 
-/// Convert X11 connection errors to `anyhow::Error` and panic for unrecoverable errors.
+/// Convert X11 connection errors to `anyhow::Error`.
 pub(crate) fn handle_connection_error(err: ConnectionError) -> anyhow::Error {
-    match err {
-        ConnectionError::UnknownError => anyhow!("X11 connection: Unknown error"),
-        ConnectionError::UnsupportedExtension => anyhow!("X11 connection: Unsupported extension"),
-        ConnectionError::MaximumRequestLengthExceeded => {
-            anyhow!("X11 connection: Maximum request length exceeded")
-        }
-        ConnectionError::FdPassingFailed => {
-            panic!("X11 connection: File descriptor passing failed")
-        }
-        ConnectionError::ParseError(parse_error) => {
-            anyhow!(parse_error).context("Parse error in X11 response")
-        }
-        ConnectionError::InsufficientMemory => panic!("X11 connection: Insufficient memory"),
-        ConnectionError::IoError(err) => anyhow!(err).context("X11 connection: IOError"),
-        _ => anyhow!(err),
-    }
+    anyhow!(err).context("X11 connection")
 }
 
 impl X11WindowState {
@@ -731,6 +718,7 @@ impl X11WindowState {
                 visibility: WindowVisibility::Hidden,
                 hovered: false,
                 force_render_after_recovery: false,
+                retry_presentation: false,
                 fullscreen: false,
                 maximized_vertical: false,
                 maximized_horizontal: false,
@@ -1062,8 +1050,12 @@ impl X11WindowStatePtr {
         if let Some(mut fun) = callback {
             // Expose events can present a frame before the refresh timer runs,
             // so every frame request must rebuild stale atlas references after recovery.
+            let mut state = self.state.borrow_mut();
             request_frame_options.force_render |=
-                std::mem::take(&mut self.state.borrow_mut().force_render_after_recovery);
+                std::mem::take(&mut state.force_render_after_recovery);
+            request_frame_options.require_presentation |=
+                std::mem::take(&mut state.retry_presentation);
+            drop(state);
             fun(request_frame_options);
             self.callbacks.borrow_mut().request_frame = Some(fun);
         }
@@ -1607,17 +1599,23 @@ impl PlatformWindow for X11Window {
                 self.0.x_window,
                 inner.visual_id,
             );
-            if !crate::fast::composition::x11::restore(renderer, &raw_window) {
-                inner.force_render_after_recovery = true;
-                return;
+            use crate::fast::composition::x11::{Restored, restore};
+            match restore(renderer, &raw_window) {
+                Restored::Surface => inner.retry_presentation = !renderer.draw(scene),
+                Restored::Device => inner.force_render_after_recovery = true,
+                Restored::Nothing => inner.retry_presentation = true,
             }
+        } else {
+            inner.retry_presentation = !renderer.draw(scene);
         }
 
-        renderer.draw(scene);
-
-        if renderer.needs_redraw() {
-            inner.force_render_after_recovery = true;
-        }
+        inner.force_render_after_recovery |= renderer.needs_redraw();
+        let client = inner.client.clone();
+        crate::fast::display_failure::tell_drawing_failure(
+            Some(renderer),
+            &inner.executor,
+            move || client.common(),
+        );
     }
 
     fn release_scroll_layers(&self) {

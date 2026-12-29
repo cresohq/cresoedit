@@ -34,6 +34,7 @@ fn locale_mapping() {
     assert_eq!(SpeechLanguage::German.whisper_code(), Some("de"));
     assert_eq!(SpeechLanguage::English.whisper_code(), Some("en"));
     assert_eq!(SpeechLanguage::Auto.whisper_code(), None);
+    assert_eq!(SpeechLanguage::Code("fr").whisper_code(), Some("fr"));
 }
 
 #[test]

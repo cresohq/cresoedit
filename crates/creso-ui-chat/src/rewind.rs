@@ -1,5 +1,6 @@
 //! Message actions for restoring a Codex conversation and its attributable file edits.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -15,7 +16,7 @@ use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,
@@ -186,9 +187,7 @@ impl Chat {
             return;
         };
         let bound_cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&bound_cwd, local_id, true, cx, |s| {
-            s.rewinding = true;
-        });
+        AgentRegistry::begin_rewind(&bound_cwd, local_id, &mut cx.chats());
         let protected = self.unsaved_paths();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -258,7 +257,7 @@ impl Chat {
                     local_id,
                     &prompt.text,
                     &prompt.context_chips,
-                    cx,
+                    &mut cx.chats(),
                 )
             {
                 return;
@@ -300,9 +299,7 @@ impl Chat {
                         &mut agents.inline_attachment_seq,
                     )
                 });
-            AgentRegistry::with_session_mut(cwd, local_id, true, cx, |s| {
-                s.attachments = header_attachments;
-            });
+            AgentRegistry::set_attachments(cwd, local_id, header_attachments, &mut cx.chats());
             self.update_agent_state(cx, |agents| agents.inline_attachments = inline_attachments);
             self.agent_state(cx)
                 .prompt_input
@@ -315,7 +312,7 @@ impl Chat {
                 local_id,
                 &prompt.text,
                 prompt.context_chips,
-                cx,
+                &mut cx.chats(),
             );
         }
     }
@@ -342,9 +339,9 @@ fn end_rewind(
 ) {
     let rewound_from = matches!(end.outcome, Ok(Some(_))).then_some(end.prompt.id);
     let (remaining, chat_id) = AsyncApp::update(cx, |cx| {
-        let remaining = AgentRegistry::finish_rewind(cwd, local_id, rewound_from, cx);
+        let remaining = AgentRegistry::finish_rewind(cwd, local_id, rewound_from, &mut cx.chats());
         let chat_id = cx
-            .try_global::<AgentRegistry>()
+            .chat_state::<AgentRegistry>()
             .and_then(|reg| reg.workspace(cwd)?.session(local_id))
             .map(|session| session.chat_id.clone());
         (remaining, chat_id)
@@ -380,7 +377,7 @@ fn end_rewind(
         if remaining.is_some() {
             finish_detached_rewind(cwd, local_id, &end, cx);
         }
-        AgentRegistry::evict_if_unused(cwd, cx);
+        AgentRegistry::evict_if_unused(cwd, &mut cx.chats());
     });
 }
 
@@ -403,7 +400,7 @@ fn finish_detached_rewind(cwd: &Path, local_id: LocalSessionId, end: &RewindEnd,
             &end.prompt.text,
             &end.prompt.context_chips,
             result.late_conflicts.is_empty(),
-            cx,
+            &mut cx.chats(),
         );
     }
 }
@@ -508,7 +505,7 @@ async fn confirm_and_rewind(
             continue;
         }
         let Ok(request) = this.update_in(cx, |_, _, cx| {
-            AgentRegistry::rewind_session(local_id, plan, cx)
+            AgentRegistry::rewind_session(local_id, plan, &cx.chats_ref())
         }) else {
             return Ok(None);
         };

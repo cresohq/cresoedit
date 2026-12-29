@@ -2,7 +2,7 @@
 
 Open Settings with `⌘,` (`Ctrl+,` on Linux), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
 
-- **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back.
+- **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back. In a small window or with a large interface zoom, the search field has a row of its own, and long page names in the left column are shortened with `…`.
 - **Modified** lists the common preferences you changed, next to their defaults, with a reset button for each.
 - Changes apply at once and are saved to `config.toml`. Every open window picks them up; window layout (sidebar, agent dock, terminal height, zoom) stays per window.
 

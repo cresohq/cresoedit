@@ -204,6 +204,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Changes from outside | Edit, rename, and delete an open file in a terminal, with and without unsaved changes. | |
 | Local History | List, comparison, and restore of an earlier version; undo the changes of one agent message; delete what is stored. | [Restoring](../user/local-history.md#restoring-an-earlier-version) [Undoing an agent message](../user/local-history.md#undoing-an-agent-message) [Settings](../user/local-history.md#settings) [Local History](../user/settings.md#local-history) `command:files_show_local_history` `setting:local_history.enabled` `setting:local_history.keep_days` `setting:local_history.max_size_mb` |
 | Folders of the app | Settings, themes, and logs are where the table says. | [Where files are kept](../user/getting-started.md#where-cresoedit-keeps-its-files) |
+| Display trouble | End the compositor (or the X server) of a test session with unsaved text: CresoEdit closes, and the next start brings the text back and says why in the status bar. Unplug and plug a monitor, change the scale, suspend and resume: the window goes on. | [When the display fails](../user/getting-started.md#when-the-display-fails) |
 
 ## Window
 
@@ -489,7 +490,7 @@ the sources; do not edit it by hand.
 | `component::button` | `ButtonVariants::link` | creso-ui/formatter_install, creso-ui/workspace |
 | `component::button` | `ButtonVariants::primary` | creso-ui-chat/archive_preview, creso-ui-chat/conversation, creso-ui-extensions/extension_dialogs, creso-ui-extensions/extension_panel, creso-ui-extensions/form, creso-ui-git/gh_setup, creso-ui-git/git_panel, creso-ui-git/github_actions, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui-shared/confirm_dialog, creso-ui/agent_setup, creso-ui/bug_report, creso-ui/color_preview, creso-ui/environments, creso-ui/extension_settings, creso-ui/formatter_install, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/local_history, creso-ui/modals, creso-ui/onboarding, creso-ui/project_rename, creso-ui/settings_modal, creso-ui/ssh_remote, creso-ui/tasks, creso-ui/updater, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::button` | `ButtonVariants::secondary` | creso-ui-chat/api_key, creso-ui-chat/targets, creso-ui-git/git_panel, creso-ui/local_history, creso-ui/modals, creso-ui/workspace |
-| `component::button` | `ButtonVariants::text` | creso-ui-chat/api_key, creso-ui-chat/conversation, creso-ui-chat/dock, creso-ui-pilot/pilot, creso-ui/color_preview, creso-ui/file_find, creso-ui/local_history, creso-ui/settings_modal, creso-ui/ssh_remote, creso-ui/workspace |
+| `component::button` | `ButtonVariants::text` | creso-ui-chat/api_key, creso-ui-chat/conversation, creso-ui-chat/dock, creso-ui-chat/targets, creso-ui-pilot/pilot, creso-ui/color_preview, creso-ui/file_find, creso-ui/local_history, creso-ui/settings_modal, creso-ui/ssh_remote, creso-ui/workspace |
 | `component::checkbox` | `Checkbox` | creso-ui-extensions/form, creso-ui/agent_setup, creso-ui/formatter_install, creso-ui/onboarding |
 | `component::dialog` | `Dialog` | creso-ui-shared/confirm_dialog |
 | `component::dialog` | `DialogFooter` | creso-ui-chat/archive_clear, creso-ui-shared/confirm_dialog, creso-ui/updater, creso-ui/workspace |
@@ -581,8 +582,8 @@ the sources; do not edit it by hand.
 | `component::menu` | `DropdownMenu` | creso-ui-chat/conversation, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::menu` | `DropdownMenu::dropdown_menu` | creso-ui-chat/conversation, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::menu` | `DropdownMenu::dropdown_menu_with_anchor` | creso-ui-git/git_panel, creso-ui/workspace |
-| `component::menu` | `PopupMenu` | creso-ui-agents/model_catalog, creso-ui-chat/api_key_choice, creso-ui-git/git_panel, creso-ui-pilot/pilot, creso-ui/settings_modal |
-| `component::menu` | `PopupMenuItem` | creso-ui-agents/model_catalog, creso-ui-chat/api_key_choice, creso-ui-chat/conversation, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
+| `component::menu` | `PopupMenu` | creso-ui-agents/live_menu, creso-ui-chat/api_key_choice, creso-ui-git/git_panel, creso-ui-pilot/pilot, creso-ui/settings_modal |
+| `component::menu` | `PopupMenuItem` | creso-ui-agents/live_menu, creso-ui-chat/api_key_choice, creso-ui-chat/conversation, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::native_menu` | `NativeMenu` | creso-ui-chat/sessions, creso-ui-terminal/terminal_panel, creso-ui/environments, creso-ui/language_tools, creso-ui/menu, creso-ui/workspace |
 | `component::popover` | `Popover` | creso-ui-chat/conversation, creso-ui-pilot/pilot |
 | `component::scroll` | `ScrollableElement` | creso-ui/workspace |

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Tiles bigger than the atlas can ever hold.
 //!
 //! Upstream's `WgpuAtlasTextures::allocate` makes a new texture when no existing
@@ -10,7 +11,7 @@
 //! RGBA texture (1 GiB) on every frame until the process runs out of memory.
 //! `allocate` asks [`fits`] first and fails without making a texture.
 
-use gpui::{DevicePixels, Size};
+use gpui::{AtlasTextureKind, DevicePixels, Size};
 
 /// Maximum 2D texture dimension supported by `device`, used to keep the atlas
 /// allocation cap in sync when a window recovers on a different device or
@@ -26,10 +27,32 @@ pub(crate) fn fits(size: Size<DevicePixels>, max_texture_size: u32) -> bool {
     i64::from(size.width.0) <= max && i64::from(size.height.0) <= max
 }
 
+/// Checks that `bytes` holds the pixels of a tile of `size`. The device rejects others, and with
+/// them the frame.
+pub(crate) fn check_length(
+    size: Size<DevicePixels>,
+    kind: AtlasTextureKind,
+    bytes: &[u8],
+) -> anyhow::Result<()> {
+    let pixel = match kind {
+        AtlasTextureKind::Monochrome => 1,
+        AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => 4,
+    };
+    let length = i64::from(size.width.0) * i64::from(size.height.0) * pixel;
+    anyhow::ensure!(
+        i64::try_from(bytes.len()) == Ok(length),
+        "an image of {} x {} pixels has {} bytes instead of {length}",
+        size.width.0,
+        size.height.0,
+        bytes.len()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::fits;
-    use gpui::{DevicePixels, Size};
+    use super::{check_length, fits};
+    use gpui::{AtlasTextureKind, DevicePixels, Size};
 
     fn tile(width: i32, height: i32) -> Size<DevicePixels> {
         gpui::size(DevicePixels(width), DevicePixels(height))
@@ -40,6 +63,21 @@ mod tests {
         assert!(!fits(tile(32768, 16384), 16384));
         assert!(!fits(tile(16385, 1), 16384));
         assert!(!fits(tile(1, 8193), 8192));
+    }
+
+    #[test]
+    fn a_tile_needs_all_its_pixels() {
+        let (mono, color) = (AtlasTextureKind::Monochrome, AtlasTextureKind::Polychrome);
+        for (kind, length, fits) in [
+            (mono, 6, true),
+            (mono, 5, false),
+            (color, 24, true),
+            (color, 6, false),
+            (color, 25, false),
+        ] {
+            let checked = check_length(tile(2, 3), kind, &vec![0; length]);
+            assert_eq!(checked.is_ok(), fits, "{kind:?} {length}");
+        }
     }
 
     #[test]

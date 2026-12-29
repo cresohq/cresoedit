@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use creso_core::keep_awake::{KeepAwakeMode, SleepBlocker};
 use creso_kit::{App, BorrowAppContext, Global, Subscription, Task};
+use creso_ui_agents::editor::{AppChats as _, Shared};
 use creso_ui_pilot::activity;
 use tracing::warn;
 
@@ -92,7 +93,7 @@ impl KeepAwake {
     /// Whether agents, Creso Pilot, or a routine work in any project.
     fn is_working(cx: &mut App) -> bool {
         let agents = cx
-            .try_global::<AgentRegistry>()
+            .chat_state::<AgentRegistry>()
             .map_or(AgentWork::None, |registry| registry.work(SystemTime::now()));
         Self::look_again_after(agents, cx);
         agents != AgentWork::None || activity::is_working(cx)
@@ -161,7 +162,7 @@ impl WorkFollower {
     fn new(cx: &mut App) -> Self {
         let mut subscriptions =
             activity::observe(cx, KeepAwake::refresh, KeepAwake::runners_changed);
-        subscriptions.push(cx.observe_global::<AgentRegistry>(KeepAwake::refresh));
+        subscriptions.push(cx.observe_global::<Shared<AgentRegistry>>(KeepAwake::refresh));
         Self {
             _subscriptions: subscriptions,
             wakeup_end: None,

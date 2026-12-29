@@ -3,6 +3,7 @@
 //! It has no threads and no clock. What happens goes in as method calls with the current time,
 //! and what has to be done comes out as [`Action`]s.
 
+mod announcement;
 mod requests;
 mod talk;
 #[cfg(test)]
@@ -198,7 +199,7 @@ impl Call {
             owed: Owed::default(),
             hearing: None,
             understanding: None,
-            talk: Talk::new(now),
+            talk: Talk::new(language, now),
             requests: Requests::default(),
             transcript: Transcript::new(earlier),
             shown: LiveState::Connecting,
@@ -330,7 +331,7 @@ impl Call {
         }
         self.turn = self.turn.wrapping_add(1);
         self.actions.push(Action::BeginTurn(self.turn));
-        self.talk = Talk::new(now);
+        self.talk = Talk::new(self.language, now);
         self.owed.reminded = false;
         if self.agent == AgentState::Working {
             self.stop_agent(now);
@@ -390,7 +391,7 @@ impl Call {
             self.owed.telling = None;
         } else if std::mem::replace(&mut self.owed.reminded, true) {
             self.give_up_answer();
-            self.host_says(&[self.language.no_answer()]);
+            self.host_says(&[self.language.phrases().no_answer]);
         } else {
             self.prompts.insert(0, NO_ANSWER.to_owned());
         }
@@ -410,7 +411,7 @@ impl Call {
         self.finish_reply();
         self.give_up_answer();
         self.add_line(LiveSpeaker::Host, message.trim().to_owned());
-        self.say(self.language.agent_failed());
+        self.say(self.language.phrases().agent_failed);
         self.agent = AgentState::Stopping {
             until: now + ERROR_LIMIT,
         };
@@ -427,9 +428,9 @@ impl Call {
     fn greet(&mut self) {
         if self.voice_ready && self.agent == AgentState::Idle {
             if self.transcript.lines.is_empty() {
-                self.host_says(&[self.language.greeting()]);
+                self.host_says(&[self.language.phrases().greeting]);
             } else {
-                self.say(self.language.greeting());
+                self.say(self.language.phrases().greeting);
             }
         }
     }
@@ -494,7 +495,7 @@ impl Call {
             if self.talk.has_no_sign_for(ANSWER_LIMIT, now) {
                 self.finish_reply();
                 self.give_up_answer();
-                self.host_says(&[self.language.no_answer()]);
+                self.host_says(&[self.language.phrases().no_answer]);
                 self.stop_agent(now);
             } else if self.hearing.is_none() && self.online {
                 self.fill_silence(now);

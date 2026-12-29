@@ -4,6 +4,7 @@
 //! The archived transcript is read on the background executor when the result is opened and
 //! is dropped when the preview closes.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::path::Path;
 
 use creso_agents::{AgentError, ArchivedChat, LocalSessionId, StoredChat};
@@ -20,7 +21,7 @@ use super::conversation::TimelineView;
 use super::state::ARCHIVE_PREVIEW_ID;
 use super::{AgentPanelView, AgentSessionState};
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {
@@ -122,7 +123,7 @@ impl AgentPanelView {
         let chat_id = entry.id.clone();
         let stoppable = restoring
             && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
-                cx.try_global::<AgentRegistry>()
+                cx.chat_state::<AgentRegistry>()
                     .is_some_and(|reg| reg.is_archive_connecting(cwd, &entry.id))
             });
         div()

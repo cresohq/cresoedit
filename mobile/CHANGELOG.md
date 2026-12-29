@@ -6,6 +6,10 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+### Features
+
+- **Live in more languages:** talk to your agents in French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, too. Live uses the language of your phone; choose another one in the **Live Options**. In these languages, permissions and plans need a tap instead of a spoken yes. Needs a CresoEdit newer than 4.6.0 on your computer; an older one answers in English.
+
 ### Fixes
 
 - **Read replies aloud:** the screen stays on while a reply is read, so a long one is no longer cut off.

@@ -11,6 +11,7 @@ use super::passage::Passage;
 use super::pauses::{Next, Pauses};
 use super::tempo::{SharedTempo, Stretch, Tempo};
 use crate::phrases::Language;
+use crate::script::spoken_length;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest wait for more sound of one sentence.
@@ -21,8 +22,8 @@ const BYTES_PER_SEC: u64 = 48_000;
 
 /// Sound frames of the model per second.
 const MODEL_FRAMES: usize = 12;
-/// Slow speech in characters per second, to limit how long a sentence may get.
-const SLOW_CHARS: usize = 7;
+/// Slow speech as [`spoken_length`] per second, to limit how long a sentence may get.
+const SLOW_LENGTH: usize = 7;
 /// Added for every sentence.
 const SPARE_SECS: usize = 3;
 /// Every passage is made on its own. The same start and little chance keep the intonation alike.
@@ -147,7 +148,7 @@ impl VoiceClient {
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let started = Instant::now();
-        let longest = (text.chars().count() / SLOW_CHARS + SPARE_SECS * sentences) * MODEL_FRAMES;
+        let longest = (spoken_length(text) / SLOW_LENGTH + SPARE_SECS * sentences) * MODEL_FRAMES;
         let mut request = json!({
             "input": text,
             "voice": voice,

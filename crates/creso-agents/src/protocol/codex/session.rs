@@ -24,6 +24,7 @@ use super::models::{build_codex_config_options, initial_codex_model};
 use super::rate_limits::CodexUsage;
 use super::subagents::CodexSubagents;
 use super::transport::{initialize_codex_client, spawn_chat};
+use crate::ApprovalMode;
 use crate::custom_server::codex_server_error;
 use crate::hub::{SessionAccess, SessionCommand, SessionLaunchSpec};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
@@ -33,10 +34,7 @@ use crate::server_chat::ServerChat;
 use crate::{AgentError, AgentEvent, LocalSessionId, ModelInfo};
 use account::refresh_codex_account;
 pub(crate) use account::{probe_codex_account_once, probe_codex_sign_in};
-use policy::{
-    codex_approval_policy, codex_config_read_params, codex_sandbox_policy,
-    codex_thread_start_params,
-};
+use policy::{codex_config_read_params, codex_thread_start_params};
 
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
 struct CodexSessionState {
@@ -46,6 +44,9 @@ struct CodexSessionState {
     selected_effort: String,
     network_access: bool,
     access: SessionAccess,
+    approval_mode: ApprovalMode,
+    /// Why the chat may not work in Ask: Codex reviews its requests itself.
+    ask_refusal: Option<String>,
     cwd: PathBuf,
     usage: CodexUsage,
     pending_approvals: HashMap<String, PendingApproval>,
@@ -60,6 +61,15 @@ struct CodexSessionState {
     processes: ProcessOwner,
     /// The model server the chat runs on: there is no `OpenAI` account or rate limits to read.
     server: Option<ServerChat>,
+}
+
+impl CodexSessionState {
+    /// Why the chat may not start a turn in its current approval mode.
+    fn refused_in_ask(&self) -> Option<String> {
+        self.ask_refusal
+            .clone()
+            .filter(|_| self.approval_mode == ApprovalMode::Ask)
+    }
 }
 
 /// Runs a complete Codex App-Server session lifecycle on a dedicated background thread.
@@ -304,6 +314,13 @@ fn initialize_codex_session(
         Ok(access) => access,
         Err(message) => return report_setup_error(local_id, rpc, message, event_tx),
     };
+    let ask_refusal = policy::ask_refusal(access, &thread_val);
+    if let Some(message) = ask_refusal
+        .clone()
+        .filter(|_| spec.approval_mode == ApprovalMode::Ask)
+    {
+        return report_setup_error(local_id, rpc, message, event_tx);
+    }
 
     let thread_id = thread_val
         .get("thread")
@@ -340,6 +357,8 @@ fn initialize_codex_session(
         selected_effort,
         network_access: spec.codex_network_access,
         access,
+        approval_mode: spec.approval_mode,
+        ask_refusal,
         cwd: spec.cwd.clone(),
         usage,
         pending_approvals: HashMap::new(),
@@ -413,13 +432,7 @@ fn open_or_resume_codex_thread(
             (res, None)
         },
         |existing_id| {
-            let mut resume_params = start_params.clone();
-            if let Some(obj) = resume_params.as_object_mut() {
-                obj.insert(
-                    String::from("threadId"),
-                    Value::String(existing_id.to_owned()),
-                );
-            }
+            let resume_params = policy::codex_thread_resume_params(&start_params, existing_id);
             match rpc.call("thread/resume", &resume_params, CODEX_INIT_TIMEOUT) {
                 Ok(val) => (Ok(val), Some(existing_id.to_owned())),
                 Err(err) => {
@@ -496,7 +509,16 @@ fn handle_codex_command(
                 }
             }
         }
-        SessionCommand::RespondPlan { .. } | SessionCommand::SetApprovalMode(_) => {}
+        SessionCommand::RespondPlan { .. } => {}
+        SessionCommand::SetApprovalMode(mode) => {
+            state.approval_mode = mode;
+            if let Some(message) = state.refused_in_ask() {
+                if state.active_turn_id.is_some() {
+                    interrupt_turn(local_id, rpc, state);
+                }
+                let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+            }
+        }
         SessionCommand::StopBackgroundTask { task_id } => {
             let (thread_id, open) = (&state.thread_id, &mut state.terminals);
             terminals::stop(local_id, rpc, thread_id, &task_id, open, event_tx);
@@ -505,14 +527,7 @@ fn handle_codex_command(
             state.network_access = enabled;
         }
         SessionCommand::CancelTurn => {
-            let mut params = json!({ "threadId": state.thread_id });
-            if let (Some(obj), Some(turn_id)) = (params.as_object_mut(), &state.active_turn_id) {
-                obj.insert(String::from("turnId"), Value::String(turn_id.clone()));
-            }
-            if let Err(err) = rpc.call("turn/interrupt", &params, Duration::from_secs(5)) {
-                // Also when the turn ended by itself a moment ago.
-                warn!(local_id, %err, "Codex did not stop the turn");
-            }
+            interrupt_turn(local_id, rpc, state);
         }
         SessionCommand::Rewind { plan, result } => {
             let _ = result.try_send(rewind::rewind(rpc, state, plan));
@@ -530,6 +545,17 @@ fn handle_codex_command(
         }
     }
     false
+}
+
+fn interrupt_turn(local_id: LocalSessionId, rpc: &JsonRpcProcess, state: &CodexSessionState) {
+    let mut params = json!({ "threadId": state.thread_id });
+    if let (Some(obj), Some(turn_id)) = (params.as_object_mut(), &state.active_turn_id) {
+        obj.insert(String::from("turnId"), Value::String(turn_id.clone()));
+    }
+    if let Err(err) = rpc.call("turn/interrupt", &params, Duration::from_secs(5)) {
+        // Also when the turn ended by itself a moment ago.
+        warn!(local_id, %err, "Codex did not stop the turn");
+    }
 }
 
 fn handle_codex_notification(

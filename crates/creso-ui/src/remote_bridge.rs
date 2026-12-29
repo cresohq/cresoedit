@@ -16,6 +16,7 @@ use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
     RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
+use creso_ui_agents::editor::{AppChats as _, Shared};
 use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
@@ -141,7 +142,7 @@ impl RemoteService {
             (server_changed, pins_changed, prev_enabled)
         });
 
-        AgentRegistry::set_pinned_projects(&normalized.pinned_projects, cx);
+        AgentRegistry::set_pinned_projects(&normalized.pinned_projects, &mut cx.chats());
 
         if needs_restart {
             Self::start_or_stop_server(&normalized, prev_enabled, cx);
@@ -162,7 +163,7 @@ impl RemoteService {
         }
 
         // Paired clients list the installed providers.
-        crate::agent_registry::SharedCliState::ensure_detected(cx);
+        crate::agent_registry::SharedCliState::ensure_detected(&mut cx.chats());
         let generation = Self::begin_transition(cx);
         let server_cfg = RemoteServerConfig {
             bind_addr: normalized.bind_mode.bind_addr().to_owned(),
@@ -560,7 +561,7 @@ fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, Arc<creso_git::Repo
 }
 
 pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
-    if !cx.has_global::<RemoteService>() || !cx.has_global::<AgentRegistry>() {
+    if !cx.has_global::<RemoteService>() || !cx.has_global::<Shared<AgentRegistry>>() {
         return;
     }
 
@@ -601,12 +602,14 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
     }
 
     let open_window_git = collect_open_window_git(cx);
-    let next_fp = AgentRegistry::remote_sync_fingerprint(&open_window_git, has_clients, cx);
+    let next_fp =
+        AgentRegistry::remote_sync_fingerprint(&open_window_git, has_clients, &cx.chats_ref());
     if !force && prev_fp == Some(next_fp) {
         return;
     }
 
-    let snapshots = AgentRegistry::build_remote_snapshots(&open_window_git, has_clients, cx);
+    let snapshots =
+        AgentRegistry::build_remote_snapshots(&open_window_git, has_clients, &mut cx.chats());
 
     cx.update_global::<RemoteService, _>(|svc, _| {
         svc.last_sync_fingerprint = Some(next_fp);
@@ -626,6 +629,6 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
         RemoteCommand::LiveProject { change, reply } => {
             crate::live_call::change_project(change, reply, cx);
         }
-        cmd => AgentRegistry::handle_remote_command(cmd, cx),
+        cmd => AgentRegistry::handle_remote_command(cmd, &mut cx.chats()),
     }
 }

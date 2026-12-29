@@ -1,15 +1,22 @@
 //! Removes from one sentence what only makes sense on a screen.
 
+use crate::script::{has_syllables, is_syllable};
+
 /// Longest hexadecimal word still read out; longer ones are commit hashes and IDs.
 const LONGEST_HEX: usize = 10;
 
-/// The sentence without Markdown, or `None` when nothing is left to say.
-pub(super) fn clean(sentence: &str) -> Option<String> {
+/// The sentence without Markdown and with `link` instead of addresses, or `None` when nothing is
+/// left to say.
+pub(super) fn clean(sentence: &str, link: &str) -> Option<String> {
     let text = strip_line_marker(sentence.trim());
     let text = replace_links(text);
     let mut words = Vec::new();
     for word in text.split_whitespace() {
-        let word = clean_word(word);
+        let word = if has_syllables(word) && !is_only_path(word) {
+            clean_run_on(word, link)
+        } else {
+            clean_word(word, link)
+        };
         if !word.is_empty() {
             words.push(word);
         }
@@ -35,7 +42,9 @@ fn strip_line_marker(line: &str) -> &str {
     if (1..=2).contains(&digits)
         && let Some(item) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") "))
         && bullet.is_none()
-        && item.starts_with(|ch: char| ch.is_uppercase() || matches!(ch, '*' | '`' | '['))
+        && item.starts_with(|ch: char| {
+            ch.is_uppercase() || is_syllable(ch) || matches!(ch, '*' | '`' | '[')
+        })
     {
         return item;
     }
@@ -66,7 +75,39 @@ fn replace_links(text: &str) -> String {
     out
 }
 
-fn clean_word(word: &str) -> String {
+/// Whether all of `word` is a path in which some folders have Chinese, Japanese, or Korean names, and
+/// not a sentence around one.
+fn is_only_path(word: &str) -> bool {
+    let core = word.trim_matches(['<', '>', '(', ')', '`', '*', '"']);
+    let folder_inside = core
+        .rsplit('/')
+        .skip(1)
+        .any(|folder| !folder.is_empty() && !folder.contains(|ch: char| ch.is_ascii()));
+    let begins = core.starts_with(['/', '~', '.'])
+        || (core.starts_with(|ch: char| ch.is_ascii_alphanumeric()) && core.contains('.'));
+    folder_inside && begins && is_path(core)
+}
+
+/// Cleans words written without spaces between them, in which a path or an address can stand
+/// anywhere: "请看src/main.rs中的代码".
+fn clean_run_on(text: &str, link: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for run in text
+        .chars()
+        .collect::<Vec<_>>()
+        .chunk_by(|a, b| a.is_ascii() == b.is_ascii())
+    {
+        let run: String = run.iter().collect();
+        if run.contains(|ch: char| ch.is_ascii_alphanumeric()) {
+            out.push_str(&clean_word(&run, link));
+        } else {
+            out.push_str(&without_symbols(&run));
+        }
+    }
+    out
+}
+
+fn clean_word(word: &str, link: &str) -> String {
     let bare = word.trim_matches(['<', '>', '(', ')', '`', '*', '"']);
     if bare.starts_with("https://") || bare.starts_with("http://") {
         let end = word.trim_end_matches(['>', ')', '`', '*', '"']);
@@ -74,7 +115,7 @@ fn clean_word(word: &str) -> String {
             .chars()
             .next_back()
             .filter(|ch| matches!(ch, '.' | ',' | '!' | '?'));
-        return mark.map_or_else(|| String::from("Link"), |mark| format!("Link{mark}"));
+        return mark.map_or_else(|| link.to_owned(), |mark| format!("{link}{mark}"));
     }
     let core = bare.trim_end_matches(['.', ',', ':', ';', '!', '?']);
     if core.len() > LONGEST_HEX
@@ -93,6 +134,10 @@ fn clean_word(word: &str) -> String {
     } else {
         word.to_owned()
     };
+    without_symbols(&word)
+}
+
+fn without_symbols(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     for ch in word.chars() {
         match ch {

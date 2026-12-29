@@ -42,6 +42,7 @@ impl WgpuRenderer {
             self.atlas.clone(),
         )?;
         renderer.set_subpixel_layout(self.is_bgr);
+        renderer.trouble.shares_atlas = true;
         Ok(renderer)
     }
 
@@ -98,18 +99,23 @@ impl WgpuRenderer {
         self.release_scroll_layers();
     }
 
-    /// Whether [`Self::release_hidden`] took the surface.
+    /// Whether the window has no surface: [`Self::release_hidden`] took it, or the driver
+    /// rejected its configuration.
     pub fn is_hidden(&self) -> bool {
         matches!(self.state, RendererState::Unconfigured { .. })
     }
 
     /// Makes the surface of `window` again as it was before [`Self::release_hidden`], at the
-    /// size it has now.
-    pub fn restore_hidden<W>(&mut self, window: &W) -> anyhow::Result<()>
+    /// size it has now. Returns whether that worked; if not, the next frame tries again.
+    pub fn restore_hidden<W>(&mut self, window: &W) -> bool
     where
         W: HasWindowHandle + HasDisplayHandle,
     {
-        self.replace_surface_sharing_context(window, self.current_config())
+        let restored = self.replace_surface_sharing_context(window, self.current_config());
+        if let Err(error) = &restored {
+            self.frame_failed(&format!("the surface could not be made: {error:#}"));
+        }
+        restored.is_ok()
     }
 
     /// The configuration of the surface, to make another one like it.

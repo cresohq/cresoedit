@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use creso_core::{AppSession, WindowSession};
 use creso_kit::{AnyWindowHandle, App, BorrowAppContext, Task, WeakEntity, WindowId};
+use creso_ui_agents::editor::AppChats as _;
 use tracing::{info, warn};
 
 use super::placement::capture_window_geometry;
@@ -96,8 +97,8 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         });
     let remote_stopped = crate::remote_bridge::RemoteService::shutdown(cx);
     let mcp_stopped = crate::creso_mcp::shutdown(cx);
-    let targets = crate::agent_registry::AgentRegistry::target_shutdown(cx);
-    crate::agent_registry::AgentRegistry::shutdown_all(cx);
+    let targets = crate::agent_registry::AgentRegistry::target_shutdown(&cx.chats_ref());
+    crate::agent_registry::AgentRegistry::shutdown_all(&mut cx.chats());
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
         Vec::with_capacity(tracked_handles.len());

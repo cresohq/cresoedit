@@ -11,11 +11,12 @@ use creso_kit::component::{
     button::{Button, ButtonVariants},
 };
 use creso_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
+use creso_ui_agents::editor::AppChats as _;
 use jiff::tz::TimeZone;
 
 use crate::session_tab::one_line_capped;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 use creso_ui_terminal::FollowedTask;
 
 impl AgentPanelView {
@@ -52,7 +53,7 @@ impl AgentPanelView {
                 .accessibility_label(tr!("agents.background.cancel_wake_up"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     let cwd = this.bound_agent_cwd(cx);
-                    AgentRegistry::cancel_wakeup(&cwd, local_id, cx);
+                    AgentRegistry::cancel_wakeup(&cwd, local_id, &mut cx.chats());
                 }));
             strip = strip.child(background_row(
                 LucideIcon::Clock,
@@ -84,7 +85,12 @@ impl AgentPanelView {
                 .accessibility_label(tr!("agents.background.stop_background_task"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     let cwd = this.bound_agent_cwd(cx);
-                    AgentRegistry::stop_background_task(&cwd, local_id, task_id.clone(), cx);
+                    AgentRegistry::stop_background_task(
+                        &cwd,
+                        local_id,
+                        task_id.clone(),
+                        &mut cx.chats(),
+                    );
                 }))
         });
         let open = FollowedTask::from_task(session.state.local_id, task).map(|followed| {
@@ -98,7 +104,7 @@ impl AgentPanelView {
                     let ended = AgentRegistry::follow_background_task(
                         followed.key.local_id,
                         &followed.key.task_id,
-                        cx,
+                        &mut cx.chats(),
                     );
                     this.open_background_output(followed.clone(), ended, window, cx);
                 }))

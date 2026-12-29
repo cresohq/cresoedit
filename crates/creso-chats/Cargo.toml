@@ -1,0 +1,30 @@
+[package]
+name = "creso-chats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-channel.workspace = true
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-extension-api.workspace = true
+creso-extensions.workspace = true
+creso-git.workspace = true
+creso-history.workspace = true
+creso-pilot.workspace = true
+creso-remote.workspace = true
+creso-ssh.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+creso-agents = { workspace = true, features = ["test-support"] }
+creso-extensions = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

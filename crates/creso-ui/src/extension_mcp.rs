@@ -24,6 +24,7 @@ use creso_extensions::addons::NativeExtension;
 use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
 use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues};
 use creso_kit::{App, BorrowAppContext as _, Global};
+use creso_ui_agents::editor::AppChats as _;
 
 use self::model::{
     Offered, PreparedServer, Secrets, enabled_servers, fingerprint_with_builtin, launches,
@@ -56,7 +57,7 @@ struct Input {
     projects: BTreeMap<String, StoredValues>,
 }
 
-pub(crate) use creso_ui_agents::host::SessionMcp;
+pub(crate) use creso_chats::host::SessionMcp;
 
 /// Adds the enabled extension and user servers and (when active) the built-in `cresoedit` MCP server to
 /// `spec`, returning what the chat shows. Reads memory only.
@@ -84,9 +85,9 @@ pub(crate) fn attach(
         builtin_attached: !access.is_empty(),
         delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
         delegation_tools: if access.delegate {
-            creso_ui_agents::host::DelegationTools::Attached
+            creso_chats::host::DelegationTools::Attached
         } else {
-            creso_ui_agents::host::DelegationTools::Missing
+            creso_chats::host::DelegationTools::Missing
         },
     }
 }
@@ -288,7 +289,7 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
 /// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
 pub(crate) fn mark_changed_sessions(cx: &mut App) {
     let builtin_active = crate::creso_mcp::is_active(cx);
-    let Some(registry) = cx.try_global::<AgentRegistry>() else {
+    let Some(registry) = cx.chat_state::<AgentRegistry>() else {
         return;
     };
     let changes: Vec<(PathBuf, Vec<(creso_agents::LocalSessionId, bool)>)> = registry
@@ -315,19 +316,7 @@ pub(crate) fn mark_changed_sessions(cx: &mut App) {
     if changes.is_empty() {
         return;
     }
-    cx.update_global::<AgentRegistry, _>(|registry, _| {
-        for (cwd, sessions) in &changes {
-            let Some(runtime) = registry.workspaces.get_mut(cwd) else {
-                continue;
-            };
-            for (local_id, changed) in sessions {
-                if let Some(session) = runtime.session_mut(*local_id) {
-                    session.mcp_changed = *changed;
-                }
-            }
-        }
-    });
-    for (cwd, _) in changes {
-        AgentRegistry::notify_workspace_windows(&cwd, cx);
+    for (cwd, sessions) in &changes {
+        AgentRegistry::set_mcp_changed(cwd, sessions, &mut cx.chats());
     }
 }

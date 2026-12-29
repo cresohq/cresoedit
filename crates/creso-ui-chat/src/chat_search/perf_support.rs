@@ -1,13 +1,14 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
-use creso_kit::{App, BorrowAppContext as _, Context, Window};
-use creso_ui_agents::agent_registry::runtime::StoreLoadState;
-use creso_ui_agents::host::AgentHost;
+use creso_chats::agent_registry::runtime::StoreLoadState;
+use creso_kit::{App, Context, Window};
+use creso_ui_agents::editor::AgentHost;
+use creso_ui_agents::editor::AppChats as _;
 
 use super::ChatSearchTarget;
 use crate::archive_preview::open_chat_search_hit;
 use crate::{AgentPanelView, AgentSessionState, Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Takes this project's chats out and marks its store as still loading, as right after
@@ -19,7 +20,7 @@ impl AgentPanelView {
         let Some(cwd) = self.state.attached_cwd.clone() else {
             return Vec::new();
         };
-        cx.update_global::<AgentRegistry, _>(|registry, _| {
+        cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
             let runtime = registry.ensure_workspace_mut(&cwd, false);
             runtime.load_state = StoreLoadState::Loading;
             std::mem::take(&mut runtime.sessions)
@@ -36,7 +37,7 @@ impl AgentPanelView {
         let (Some(cwd), Some(host)) = (self.state.attached_cwd.clone(), AgentHost::get(cx)) else {
             return false;
         };
-        let (attached, visible) = cx.update_global::<AgentRegistry, _>(|registry, _| {
+        let (attached, visible) = cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
             let runtime = registry.ensure_workspace_mut(&cwd, false);
             runtime.sessions = sessions;
             runtime.load_state = StoreLoadState::Loaded;
@@ -61,7 +62,7 @@ impl AgentPanelView {
         let Some(cwd) = self.state.attached_cwd.clone() else {
             return false;
         };
-        let restored = cx.update_global::<AgentRegistry, _>(|registry, _| {
+        let restored = cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
             let runtime = registry.ensure_workspace_mut(&cwd, false);
             let entry = runtime.chat_store.archived_chat(chat_id).cloned()?;
             let stored = entry.load_for_workspace(&cwd).ok()?;
@@ -80,7 +81,7 @@ impl AgentPanelView {
         if restored.is_none() {
             return false;
         }
-        AgentRegistry::notify_archive_changed(&cwd, cx);
+        AgentRegistry::notify_archive_changed(&cwd, &mut cx.chats());
         true
     }
 

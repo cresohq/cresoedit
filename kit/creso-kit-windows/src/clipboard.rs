@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::sync::LazyLock;
 
 use anyhow::Result;
@@ -49,10 +50,12 @@ static IMAGE_FORMATS_MAP: LazyLock<FxHashMap<u32, ImageFormat>> = LazyLock::new(
 fn register_clipboard_format(format: PCWSTR) -> u32 {
     let ret = unsafe { RegisterClipboardFormatW(format) };
     if ret == 0 {
-        panic!(
+        // Zero is no format, so the clipboard never has it.
+        log::error!(
             "Error when registering clipboard format: {}",
             std::io::Error::last_os_error()
         );
+        return 0;
     }
     log::debug!(
         "Registered clipboard format {} as {}",
@@ -292,15 +295,16 @@ fn convert_dib_to_bmp(dib: &[u8]) -> Option<Vec<u8>> {
             1u32 << bit_count
         } else {
             colors_used
-        }) * 4
+        })
+        .checked_mul(4)?
     } else if compression == 3 {
         12 // BI_BITFIELDS
     } else {
         0
     };
 
-    let pixel_offset = 14 + header_size + color_table_size;
-    let file_size = 14 + dib.len() as u32;
+    let pixel_offset = header_size.checked_add(color_table_size)?.checked_add(14)?;
+    let file_size = u32::try_from(dib.len()).ok()?.checked_add(14)?;
 
     let mut bmp = Vec::with_capacity(file_size as usize);
     bmp.extend_from_slice(b"BM");
@@ -399,4 +403,23 @@ impl Drop for LockedGlobal {
 pub(crate) fn read_raw_clipboard_text() -> Option<String> {
     let _clip = ClipboardGuard::open()?;
     get_clipboard_string(CF_UNICODETEXT.0 as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::convert_dib_to_bmp;
+
+    #[test]
+    fn a_damaged_bitmap_is_not_pasted() {
+        let mut dib = [0; 40];
+        assert!(convert_dib_to_bmp(&dib[..39]).is_none(), "too short");
+        dib[0] = 40;
+        dib[14] = 8;
+        assert!(convert_dib_to_bmp(&dib).is_some());
+        dib[32..36].fill(0xff);
+        assert!(convert_dib_to_bmp(&dib).is_none(), "too many colors");
+        dib[0..4].fill(0xff);
+        dib[14] = 24;
+        assert!(convert_dib_to_bmp(&dib).is_none(), "too long a header");
+    }
 }

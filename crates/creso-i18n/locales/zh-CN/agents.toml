@@ -429,7 +429,6 @@ the_agent_is_not_connected_open = "智能体未连接。在 CresoEdit 中打开�
 
 [reset_credits]
 codex_answered_check_the_accounts = "Codex 返回了“{outcome}”。查看账号的用量，确认上限是否已重置。"
-codex_cli_not_installed = "未安装 Codex CLI"
 could_not_redeem_the_reset_check = "无法使用重置机会：{err}。检查网络连接后重试。"
 expires = "{date} 到期"
 expires_on = "到期时间：{date}"
@@ -548,6 +547,7 @@ sign_in = "登录"
 this_agent_does_not_accept_image = "此智能体不接受图片附件。"
 this_chat_is_no_longer_open = "此对话已不再打开。"
 update_all = "全部更新"
+this_request_was_already_answered = "此请求已得到答复。"
 wait_until_the_current_turn_finishes = "等待当前轮次完成，然后再次切换。"
 working = "工作中…"
 

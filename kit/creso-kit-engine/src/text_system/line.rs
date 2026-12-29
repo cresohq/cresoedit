@@ -701,12 +701,12 @@ fn paint_line(
                 ) {
                     let vertical_offset = point(px(0.0), glyph.position.y);
                     if glyph.is_emoji {
-                        window.paint_emoji(
+                        crate::fast::misc::log_once::log_once(window.paint_emoji(
                             glyph_origin + baseline_offset + vertical_offset,
                             run.font_id,
                             glyph.id,
                             layout.font_size,
-                        )?;
+                        ));
                     } else {
                         crate::fast::glyphs::LineGlyphPainter::paint_glyph(
                             &mut glyph_painter,

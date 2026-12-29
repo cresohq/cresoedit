@@ -8,12 +8,12 @@ use std::{
     time::Duration,
 };
 
+use crate::fast::misc::log_once::log_once;
 use crate::{
     App, Asset, Bounds, Element, GlobalElementId, Hitbox, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Pixels, Point, Radians, SharedString, Size, SpriteAnimation,
     StyleRefinement, Styled, TransformationMatrix, Window, point, px, radians, size,
 };
-use gpui_util::ResultExt;
 
 /// An SVG element.
 pub struct Svg {
@@ -170,51 +170,43 @@ impl Element for Svg {
 
                 if let Some((data, path)) = self.data.as_ref().zip(self.data_path.as_ref()) {
                     if let Some(color) = style.text.color {
-                        window
-                            .paint_animated_svg(
-                                bounds,
-                                path.clone(),
-                                Some(&**data),
-                                transformation,
-                                animation,
-                                color.opacity(alpha),
-                                cx,
-                            )
-                            .log_err();
+                        log_once(window.paint_animated_svg(
+                            bounds,
+                            path.clone(),
+                            Some(&**data),
+                            transformation,
+                            animation,
+                            color.opacity(alpha),
+                            cx,
+                        ));
                     }
                 } else if let Some((path, color)) =
                     self.external_path.as_ref().zip(style.text.color)
                 {
-                    let Some(bytes) = window
-                        .use_asset::<SvgAsset>(path, cx)
-                        .and_then(|asset| asset.log_err())
+                    let Some(bytes) = window.use_asset::<SvgAsset>(path, cx).and_then(log_once)
                     else {
                         return;
                     };
 
-                    window
-                        .paint_animated_svg(
-                            bounds,
-                            path.clone(),
-                            Some(&bytes),
-                            transformation,
-                            animation,
-                            color.opacity(alpha),
-                            cx,
-                        )
-                        .log_err();
+                    log_once(window.paint_animated_svg(
+                        bounds,
+                        path.clone(),
+                        Some(&bytes),
+                        transformation,
+                        animation,
+                        color.opacity(alpha),
+                        cx,
+                    ));
                 } else if let Some((path, color)) = self.path.as_ref().zip(style.text.color) {
-                    window
-                        .paint_animated_svg(
-                            bounds,
-                            path.clone(),
-                            None,
-                            transformation,
-                            animation,
-                            color.opacity(alpha),
-                            cx,
-                        )
-                        .log_err();
+                    log_once(window.paint_animated_svg(
+                        bounds,
+                        path.clone(),
+                        None,
+                        transformation,
+                        animation,
+                        color.opacity(alpha),
+                        cx,
+                    ));
                 }
             },
         )

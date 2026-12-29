@@ -249,7 +249,7 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
         on_click: F,
-    ) -> impl IntoElement
+    ) -> impl IntoElement + Styled
     where
         F: Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     {

@@ -8,7 +8,8 @@ mod parse;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 
 use super::UsageSnapshot;
 
@@ -272,6 +273,14 @@ pub fn decide_usage_limit_continue(
         send_at: UNIX_EPOCH + Duration::from_secs(send_secs),
         source,
     })
+}
+
+/// `time` on the clock and in the time zone of this computer.
+#[must_use]
+pub fn local_time(time: SystemTime) -> ZonedDateTime {
+    Timestamp::try_from(time)
+        .unwrap_or_default()
+        .to_zoned_datetime(TimeZone::system())
 }
 
 pub(super) fn now_unix_secs(now: &ZonedDateTime) -> Option<u64> {

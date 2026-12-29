@@ -21,8 +21,11 @@ announcement start with these bullets.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
 - **Reading replies aloud in the first-run setup:** a new optional step after dictation turns on the speaker button on replies and downloads its voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
+- **Live and reading aloud in eight more languages:** French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, besides German and English. Live uses the language of your phone or the one you choose in the phone app; replies are recognized by their text. In the new languages, permissions and plans need a tap instead of a spoken yes ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
+
 ### Changes
 
+- **A spoken yes or no in Live counts only in the language of the call:** a German call no longer takes a phrase such as "do it" for a yes, nor an English one "mach das".
 - **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
 - **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.
 - The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
@@ -43,11 +46,14 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Display problems no longer crash CresoEdit:** it goes on when the graphics driver restarts, a monitor goes away, the scale changes, a window has no size, a font or picture is damaged, or the clipboard holds something unusable. On Linux, a program that is slow to take a large copied text no longer freezes the windows. If no graphics device can draw the windows, or the connection to the display ends, your unsaved text is backed up at once, a desktop notification says so, and CresoEdit keeps trying or closes in an orderly way. After closing, the next start brings your text back and says what happened ([what to expect](https://github.com/cresohq/cresoedit/blob/main/docs/user/getting-started.md#when-the-display-fails)).
+- **Settings in a small window with a large interface zoom:** the search field moves to a row of its own instead of shrinking to a few pixels, and page names on the left stay on one line, shortened with `…` when they do not fit.
 - **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.
 - **No crash when an agent's models are unknown:** clicking **Model** in a chat that is not connected ended CresoEdit when the models could not be fetched, for example because the agent's CLI is not installed. The list now says that there are no models.
 - **Dictating while a reply is read aloud:** the voice now stops as soon as you start a dictation, in whatever chat or window it reads, instead of talking over you. A reply that is read on your phone goes on.
 - **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
 - **Search hits and jumps open folded code:** when Find in File, a line number or symbol in Quick Open, Go to Definition, Find References, Problems, Project Search, the outline, or Go Back leads into a fold, CresoEdit opens it and shows the place. Other folds stay closed.
+- **Codex always asks you in Ask mode:** with some accounts or Codex settings, Codex's own reviewer decided about commands that leave its sandbox, and they ran without a question. Now you are asked before such a command runs, in the app and in `cresocli`, in **Ask** and in **Auto**. **Full Auto** still allows everything.
 - **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.
 - **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
@@ -61,6 +67,8 @@ announcement start with these bullets.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
 - **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
 - **The voice of Live no longer stays in memory on a Mac:** when CresoEdit was ended by name, for example with `killall cresoedit`, its voice program kept running with its model loaded. It now ends too.
+- **Answers from the phone reach the right plan:** an answer to a plan that was already answered on another device no longer counts for the plan that is open now. The same goes for permission requests. CresoEdit refuses it and says that the request was already answered.
+- **A missing project folder never costs you chats:** when a project's folder was missing while CresoEdit loaded it, for example on an unplugged drive, new messages could replace its saved chats with an empty list. Its chats now stay, and queued and planned messages wait until the folder is back.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0

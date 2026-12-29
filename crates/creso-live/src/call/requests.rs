@@ -4,6 +4,7 @@ use creso_remote::{LiveAnswer, LiveRequest, LiveServerMessage};
 
 use super::{Action, Call};
 use crate::answer::{Answer, parse_answer};
+use crate::phrases::SpokenAnswers;
 
 /// The requests that wait, and the one the user is being asked about.
 #[derive(Debug, Default)]
@@ -49,7 +50,11 @@ impl Requests {
 
 impl Call {
     /// An agent waits for the user.
-    pub(crate) fn add_request(&mut self, request: LiveRequest) {
+    pub(crate) fn add_request(&mut self, mut request: LiveRequest) {
+        if request.answer == LiveAnswer::Voice && self.language.spoken_answers().is_none() {
+            // Nobody can tell a yes from a no for sure.
+            request.answer = LiveAnswer::Tap;
+        }
         let known = self
             .requests
             .waiting
@@ -141,7 +146,7 @@ impl Call {
                 },
             ));
         };
-        let accepted = match parse_answer(text) {
+        let accepted = match parse_answer(text, self.language) {
             Answer::Yes => true,
             Answer::No => false,
             Answer::Unclear if was_again => {
@@ -157,7 +162,7 @@ impl Call {
                     again: true,
                 });
                 self.send(LiveServerMessage::Asking { id: request.id });
-                self.host_says(&[self.language.yes_or_no()]);
+                self.host_says_about_answers(|answers| answers.yes_or_no);
                 return None;
             }
         };
@@ -170,12 +175,25 @@ impl Call {
 
     /// The answer to a request was passed on.
     pub(crate) fn request_answered(&mut self, accepted: bool) {
-        self.host_says(&[self.language.answered(accepted)]);
+        self.host_says_about_answers(|answers| {
+            if accepted {
+                answers.allowed
+            } else {
+                answers.rejected
+            }
+        });
     }
 
     /// The answer could not be passed on, because the request changed or may no longer be
     /// answered from the phone.
     pub(crate) fn request_not_answered(&mut self) {
-        self.host_says(&[self.language.not_answered()]);
+        self.host_says_about_answers(|answers| answers.too_late);
+    }
+
+    /// Says something that only comes up where requests are answered by voice.
+    fn host_says_about_answers(&mut self, phrase: impl Fn(&SpokenAnswers) -> &'static str) {
+        if let Some(answers) = self.language.spoken_answers() {
+            self.host_says(&[phrase(answers)]);
+        }
     }
 }

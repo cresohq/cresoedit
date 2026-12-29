@@ -8,6 +8,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use creso_agents::creso_mcp::MAX_SELECTION_BYTES;
 use creso_agents::creso_mcp::model::{
@@ -18,6 +19,7 @@ use creso_agents::{AgentRunState, collect_chat_edited_files};
 use creso_extension_api::language::Severity;
 use creso_kit::component::input::RopeExt as _;
 use creso_kit::{App, BorrowAppContext as _};
+use creso_ui_agents::editor::AppChats as _;
 
 use super::CresoMcpService;
 use crate::agent_registry::AgentRegistry;
@@ -39,7 +41,9 @@ fn agent_registry_revision(reg: &AgentRegistry) -> u64 {
             session.provider.hash(&mut hasher);
             session.selected_model.hash(&mut hasher);
             std::mem::discriminant(&session.run_state).hash(&mut hasher);
-            session.has_background_work().hash(&mut hasher);
+            session
+                .has_background_work(SystemTime::now())
+                .hash(&mut hasher);
             session.cwd.hash(&mut hasher);
             session.ephemeral.hash(&mut hasher);
             session.opened_at_ms.hash(&mut hasher);
@@ -79,7 +83,7 @@ fn agent_registry_revision(reg: &AgentRegistry) -> u64 {
 
 /// Returns the revision-cached `Arc` snapshot of all workspace chats, rebuilding only on change.
 pub(super) fn cached_agents_snapshot(cx: &mut App) -> Arc<[AgentSnapshotEntry]> {
-    let Some(reg) = cx.try_global::<AgentRegistry>() else {
+    let Some(reg) = cx.chat_state::<AgentRegistry>() else {
         return Arc::from([]);
     };
     let revision = agent_registry_revision(reg);
@@ -108,7 +112,10 @@ fn build_agents_snapshot(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
         for session in &rt.sessions {
             seen.insert(session.chat_id.as_str());
             let stored = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id);
-            let status = map_run_state(session.run_state, session.has_background_work());
+            let status = map_run_state(
+                session.run_state,
+                session.has_background_work(SystemTime::now()),
+            );
             let stored_updated = stored.map_or(0, |chat| chat.updated_at_secs);
             let opened_secs = session.opened_at_ms / 1000;
             // Do not bake `now_secs` into the cached snapshot; `filter_and_format_agents` applies

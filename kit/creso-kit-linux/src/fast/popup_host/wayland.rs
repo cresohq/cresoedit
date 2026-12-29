@@ -424,6 +424,17 @@ fn redraw(
     {
         lost.destroy();
     }
+    let window_lost = |window: &WaylandWindow| {
+        let state = window.borrow();
+        state
+            .renderer
+            .as_ref()
+            .is_some_and(WgpuRenderer::device_lost)
+    };
+    if window_lost(window) {
+        // The window gets a new device and is then drawn again with its popups.
+        return Ok(());
+    }
     let renderer = match popup.renderer.take() {
         Some(mut renderer) => {
             renderer.update_drawable_size(device);
@@ -472,7 +483,10 @@ fn redraw(
     // With every buffer: a compositor may drop the geometry the first,
     // buffer-less commit carried, which lies outside an empty surface.
     set_geometry(&popup.xdg_surface, &popup.asked);
-    present_changes::draw(renderer, &popup.surface, WindowVisibility::Visible, scene);
+    // Nothing asks for the popup's frame again, so a failed one is tried once more at once.
+    let mut draw =
+        || present_changes::draw(renderer, &popup.surface, WindowVisibility::Visible, scene);
+    let _ = draw() || draw();
     Ok(())
 }
 
@@ -601,6 +615,8 @@ pub(crate) fn activated(window: &WaylandWindowStatePtr, active: bool) {
 
 /// Forwarded to by `fast::composition::wayland` as a window closes: its
 /// popups go with it.
+/// Call it before the window's own surface is destroyed and without the client or the window
+/// borrowed.
 pub(crate) fn window_closed(window: &WaylandWindowStatePtr) {
     let key = HOSTS.with_borrow(|hosts| {
         hosts

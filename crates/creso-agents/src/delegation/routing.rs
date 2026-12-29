@@ -163,7 +163,7 @@ pub fn finish_child_turn<H: DelegationHost>(
     };
     let error = host.session(project, local_id).and_then(|child| {
         if child.run_state() == AgentRunState::Error {
-            return child.last_error().map(str::to_owned);
+            return child.last_error();
         }
         // Some CLIs end the turn normally with a usage-limit notice as the answer.
         last_non_empty_assistant_text(child.messages())

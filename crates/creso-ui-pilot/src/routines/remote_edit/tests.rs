@@ -43,7 +43,11 @@ impl AutomationHost for FakeHost {
     fn preferred_config(&self, _: &Path, _: ProviderId, _: &App) -> BTreeMap<String, String> {
         BTreeMap::new()
     }
-    fn start_chat(&self, _: UnattendedChat<'_>, _: &mut App) -> Result<String, String> {
+    fn start_chat(
+        &self,
+        _: UnattendedChat<'_>,
+        _: &mut App,
+    ) -> Result<String, creso_chats::words::ChatError> {
         Ok(String::from("chat-1"))
     }
     fn continue_chat(
@@ -54,7 +58,7 @@ impl AutomationHost for FakeHost {
         _: &str,
         _: Vec<(String, String)>,
         _: &mut App,
-    ) -> Result<(), String> {
+    ) -> Result<(), creso_chats::words::ChatError> {
         Ok(())
     }
     fn active_chat(&self, _: &Path, _: &str, _: &App) -> Option<LocalSessionId> {

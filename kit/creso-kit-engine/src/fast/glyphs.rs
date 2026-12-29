@@ -1,6 +1,8 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Glyph painting that works out a run's rendering once, not once a glyph.
 
+use crate::fast::misc::log_once::log_once;
 use crate::{
     AtlasTile, Bounds, ContentMask, DecorationRun, DevicePixels, FontId, GlyphId, Hsla, IsZero,
     MonochromeSprite, Pixels, Point, RenderGlyphParams, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y,
@@ -153,6 +155,12 @@ impl Window {
         }
     }
 
+    /// Draws nothing for a glyph that cannot be drawn, for example because its font is damaged,
+    /// rather than leaving out the rest of its line and trying again with every frame.
+    fn skip_glyph(&mut self, params: &RenderGlyphParams) {
+        self.fast_glyph_bounds.insert(params, Bounds::default());
+    }
+
     /// [`Window::paint_glyph`], for a glyph in a run whose rendering and
     /// snapped content mask the caller has already worked out.
     #[allow(clippy::too_many_arguments)]
@@ -191,7 +199,11 @@ impl Window {
         let (raster_bounds, tile, sprite_size) = match self.fast_glyph_bounds.lookup(&params) {
             Some(kept) => kept,
             None => {
-                let raster_bounds = self.text_system().raster_bounds(&params)?;
+                let Some(raster_bounds) = log_once(self.text_system().raster_bounds(&params))
+                else {
+                    self.skip_glyph(&params);
+                    return Ok(());
+                };
                 self.fast_glyph_bounds.insert(&params, raster_bounds);
                 (raster_bounds, None, None)
             }
@@ -213,15 +225,23 @@ impl Window {
                     return Ok(());
                 }
                 None => {
-                    let tile = self
-                        .sprite_atlas
-                        .get_or_insert_with(params.clone().into(), &mut || {
-                            let (size, bytes) = self
-                                .text_system()
-                                .rasterize_glyph_with_bounds(&params, raster_bounds)?;
-                            Ok(Some((size, Cow::Owned(bytes))))
-                        })?
-                        .expect("Callback above only errors or returns Some");
+                    let mut rasterized = false;
+                    let made =
+                        self.sprite_atlas
+                            .get_or_insert_with(params.clone().into(), &mut || {
+                                let (size, bytes) = self
+                                    .text_system()
+                                    .rasterize_glyph_with_bounds(&params, raster_bounds)?;
+                                rasterized = true;
+                                Ok(Some((size, Cow::Owned(bytes))))
+                            });
+                    let Some(tile) = log_once(made).flatten() else {
+                        // An atlas without room, for example of a lost device, may have some later.
+                        if !rasterized {
+                            self.skip_glyph(&params);
+                        }
+                        return Ok(());
+                    };
                     self.fast_glyph_bounds.insert_tile(&params, tile);
                     tile
                 }

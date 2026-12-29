@@ -160,18 +160,22 @@ pub(super) fn render_settings_category_nav(
         .overflow_y_scroll();
     let filtering = searching && !settings.show_modified;
     if filtering {
-        nav = nav.child(CresoWorkspace::render_step_button(
-            "settings-all-results",
-            tr!("settings.navigation.all_results"),
-            cx,
-            |ws, _, cx| {
-                if let Some(state) = ws.modal.settings_mut() {
-                    state.search_scope = None;
-                    state.recording_shortcut = None;
-                    cx.notify();
-                }
-            },
-        ));
+        nav = nav.child(
+            CresoWorkspace::render_step_button(
+                "settings-all-results",
+                tr!("settings.navigation.all_results"),
+                cx,
+                |ws, _, cx| {
+                    if let Some(state) = ws.modal.settings_mut() {
+                        state.search_scope = None;
+                        state.recording_shortcut = None;
+                        cx.notify();
+                    }
+                },
+            )
+            .flex_shrink_0()
+            .truncate(),
+        );
     }
     let mut last_group = "";
     for &(category, label, id) in SETTINGS_CATEGORIES {
@@ -189,6 +193,7 @@ pub(super) fn render_settings_category_nav(
                     .text_xs()
                     .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
+                    .truncate()
                     .child(group),
             );
             last_group = group;
@@ -216,7 +221,7 @@ pub(super) fn render_settings_category_nav(
                 })
                 .when(!active, |row| row.hover(move |s| s.bg(hover)))
                 .child(Icon::new(icon).xsmall())
-                .child(div().min_w(px(0.)).child(label.text()))
+                .child(div().min_w(px(0.)).truncate().child(label.text()))
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if filtering {
                         if let Some(state) = ws.modal.settings_mut() {

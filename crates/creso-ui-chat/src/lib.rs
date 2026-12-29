@@ -3,8 +3,8 @@
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 //!
 //! Domain state (`AgentHub`, `WorkspaceChatStore`, live `AgentSessionState`s, and CLI cache)
-//! lives in the global [`creso_ui_agents::agent_registry::AgentRegistry`] and
-//! [`creso_ui_agents::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
+//! lives in the global [`creso_chats::agent_registry::AgentRegistry`] and
+//! [`creso_chats::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 #![cfg_attr(
     test,
@@ -43,13 +43,13 @@ mod dictation_waveform;
 mod dock;
 mod dock_row;
 mod event_ui;
-mod events;
 mod file_mention;
 mod file_picker;
 mod fullscreen_rail;
 mod host;
 mod inline_attachments;
 mod input;
+mod labels;
 mod linked_paths;
 pub mod live_voice;
 mod option_picker;
@@ -77,6 +77,7 @@ mod text_handoff;
 mod view;
 pub mod whisper_recognizer;
 
+use creso_ui_agents::editor::{self, AppChats as _};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -87,12 +88,10 @@ use creso_agents::{
 use creso_kit::component::input::{InputState, TextareaState};
 use creso_kit::component::speech::SpeechState;
 use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
-use creso_ui_agents::host::AgentHost;
+use creso_ui_agents::editor::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
-use creso_ui_agents::agent_registry::{
-    AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path,
-};
+use creso_chats::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub use account_login::AccountCodeForm;
@@ -100,7 +99,6 @@ pub use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings};
 pub use cli_toast::CliUpdateLater;
 pub use context::{ChatContext, ChatHandle, ChatRenderContext};
 pub use conversation::ChatDiffOpenMode;
-pub(crate) use events::mark_exited;
 pub use host::{Chat, ChatHost, ChatSettingsPage, TargetDiff};
 use input::CapturedEditorCopy;
 pub use provider_icon::provider_icon;
@@ -278,7 +276,7 @@ impl Chat {
     /// pinned remote workspaces or other windows' active turns.
     pub fn detach_workspace_agents(&self, cx: &mut App) {
         if let Some(cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
-            AgentRegistry::detach_window(&cwd, self.window_id(), cx);
+            editor::detach_window(&cwd, self.window_id(), cx);
         }
     }
 
@@ -293,7 +291,7 @@ impl Chat {
     /// Read-only handle to this window's workspace runtime inside [`AgentRegistry`].
     pub fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
         let cwd = self.bound_agent_cwd(cx);
-        cx.try_global::<AgentRegistry>()?.workspace(&cwd)
+        cx.chat_state::<AgentRegistry>()?.workspace(&cwd)
     }
 
     /// All non-ephemeral sessions for enabled providers in this window's workspace.

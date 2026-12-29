@@ -78,25 +78,12 @@ fn pseudo_language_marks_texts_and_keeps_placeholders() {
 }
 
 #[test]
-fn a_saved_text_matches_its_key_in_every_language() {
+fn a_shown_text_matches_its_key_in_every_language() {
     let key = Key::plain("common.cancel");
     for language in Language::all() {
         assert!(key.matches(language.text(key, None)), "{}", language.code());
     }
     assert!(!key.matches("Something else"));
-}
-
-#[test]
-fn a_formatted_text_matches_its_key_in_every_language() {
-    let key = Key::with_values("agents.unattended.cli_is_not_installed", &["provider"]);
-    for language in Language::all() {
-        let text = language.text(key, None).replace("{provider}", "Codex");
-        assert!(key.matches_with(&text, &[("provider", &"Codex")]), "{text}");
-        assert!(
-            !key.matches_with(&text, &[("provider", &"Claude")]),
-            "{text}"
-        );
-    }
 }
 
 #[test]

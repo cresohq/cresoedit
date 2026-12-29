@@ -22,8 +22,10 @@ pub(crate) fn draw(
             surface.commit();
             return true;
         }
-        let restored = raw_window(surface).and_then(|raw| renderer.restore_hidden(&raw));
-        if restored.log_err().is_none() {
+        let Some(raw) = raw_window(surface).log_err() else {
+            return false;
+        };
+        if !renderer.restore_hidden(&raw) {
             return false;
         }
     }

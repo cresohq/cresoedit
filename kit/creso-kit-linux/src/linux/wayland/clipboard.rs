@@ -3,6 +3,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Write},
     os::fd::{AsRawFd, BorrowedFd, OwnedFd},
+    rc::Rc,
 };
 
 use calloop::{LoopHandle, PostAction};
@@ -12,6 +13,7 @@ use wayland_client::{Connection, protocol::wl_data_offer::WlDataOffer};
 
 use crate::linux::platform::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
 use gpui::{ClipboardEntry, ClipboardItem, Image, ImageFormat, hash};
+use gpui_util::ResultExt as _;
 
 /// Text mime types that we'll offer to other programs.
 pub(crate) const TEXT_MIME_TYPES: [&str; 3] =
@@ -68,14 +70,14 @@ impl<T: ReceiveData> DataOffer<T> {
     }
 
     fn read_bytes(&self, connection: &Connection, mime_type: &str) -> Option<Vec<u8>> {
-        let pipe = Pipe::new().unwrap();
+        let pipe = Pipe::new().log_err()?;
         self.inner.receive_data(mime_type.to_string(), unsafe {
             BorrowedFd::borrow_raw(pipe.write.as_raw_fd())
         });
         let fd = pipe.read;
         drop(pipe.write);
 
-        connection.flush().unwrap();
+        connection.flush().log_err()?;
 
         match read_fd_with_timeout(fd, PIPE_READ_TIMEOUT) {
             Ok(bytes) => Some(bytes),
@@ -198,14 +200,25 @@ impl Clipboard {
     }
 
     pub(super) fn send_bytes(&self, fd: OwnedFd, bytes: Vec<u8>) {
+        // The other program chose the pipe. If it blocked, a slow reader would stop the windows.
+        let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+        let nonblocking =
+            unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) };
+        if flags < 0 || nonblocking < 0 {
+            let error = std::io::Error::last_os_error();
+            log::error!("could not send the clipboard: {error}");
+            return;
+        }
+        let bytes = Rc::new(bytes);
         let mut written = 0;
-        self.loop_handle
-            .insert_source(
-                calloop::generic::Generic::new(
-                    File::from(fd),
-                    calloop::Interest::WRITE,
-                    calloop::Mode::Level,
-                ),
+        let sent = self.loop_handle.insert_source(
+            calloop::generic::Generic::new(
+                File::from(fd),
+                calloop::Interest::WRITE,
+                calloop::Mode::Level,
+            ),
+            {
+                let bytes = Rc::clone(&bytes);
                 move |_, file, _| {
                     let file = unsafe { file.get_mut() };
                     loop {
@@ -221,8 +234,92 @@ impl Clipboard {
                             Err(_) => break Ok(PostAction::Remove),
                         }
                     }
-                },
-            )
-            .unwrap();
+                }
+            },
+        );
+        if let Err(refused) = sent {
+            // The loop cannot wait for a regular file, which never blocks either.
+            let mut file = refused.inserted.unwrap();
+            if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+                log::error!("could not send the clipboard: {}", refused.error);
+            } else if let Err(error) = file.write_all(&bytes) {
+                log::error!("could not send the clipboard: {error}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::io::{Read as _, Seek as _};
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A clipboard whose connection nobody answers, and the other end of it.
+    fn clipboard() -> anyhow::Result<(calloop::EventLoop<'static, ()>, Clipboard, UnixStream)> {
+        let (ours, compositor) = UnixStream::pair()?;
+        let event_loop = calloop::EventLoop::try_new()?;
+        let clipboard = Clipboard::new(Connection::from_socket(ours)?, event_loop.handle());
+        Ok((event_loop, clipboard, compositor))
+    }
+
+    #[test]
+    fn a_program_may_take_the_clipboard_into_a_file() -> anyhow::Result<()> {
+        let (_event_loop, clipboard, _compositor) = clipboard()?;
+        let path = std::env::temp_dir().join(format!("clipboard-{}", std::process::id()));
+        let mut file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        std::fs::remove_file(&path)?;
+        clipboard.send_bytes(file.try_clone()?.into(), b"copied".to_vec());
+        file.rewind()?;
+        let mut taken = String::new();
+        file.read_to_string(&mut taken)?;
+        assert_eq!(taken, "copied");
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_that_stops_reading_the_clipboard_is_forgotten() -> anyhow::Result<()> {
+        let (mut event_loop, clipboard, _compositor) = clipboard()?;
+        let (reader, writer) = UnixStream::pair()?;
+        clipboard.send_bytes(writer.into(), vec![0; 10_000_000]);
+        event_loop.dispatch(Some(Duration::ZERO), &mut ())?;
+        drop(reader);
+        event_loop.dispatch(Some(Duration::ZERO), &mut ())?;
+        Ok(())
+    }
+
+    #[derive(Default)]
+    struct Offer(Cell<bool>);
+
+    impl ReceiveData for Offer {
+        fn receive_data(&self, _: String, fd: BorrowedFd<'_>) {
+            let garbage = [0xff, 0xfe, 0x00, 0xd8];
+            let written = fd
+                .try_clone_to_owned()
+                .and_then(|fd| File::from(fd).write_all(&garbage));
+            self.0.set(written.is_ok());
+        }
+    }
+
+    #[test]
+    fn garbage_in_the_clipboard_is_no_text_and_does_no_harm_as_an_image() -> anyhow::Result<()> {
+        let (_event_loop, clipboard, _compositor) = clipboard()?;
+        for (mime_type, pasted) in [(TEXT_MIME_TYPES[0], false), ("image/png", true)] {
+            let mut offer = DataOffer::new(Offer::default());
+            offer.add_mime_type(mime_type.to_owned());
+            let text = offer.read_text(&clipboard.connection);
+            let image = offer.read_image(&clipboard.connection);
+            assert!(offer.inner.0.get(), "{mime_type} was not asked for");
+            assert!(text.is_none(), "{mime_type}");
+            assert_eq!(image.is_some(), pasted, "{mime_type}");
+        }
+        Ok(())
     }
 }
