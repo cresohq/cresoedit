@@ -11,6 +11,10 @@
 # The scenarios read and write CresoEdit config files, so they run with a throwaway HOME.
 # `--workspace` keeps the feature set of `cargo test --workspace`, so nothing is rebuilt.
 #
+# No scenario may start an agent CLI of this machine: with the throwaway HOME, the Cursor CLI opens
+# keychain dialogs on macOS. CRESO_DISABLE_CLI_SEARCH=1 hides the installed ones from the app, and
+# stubs in front of the PATH record every start that happens anyway, which fails the check.
+#
 # The extension protocol budgets (crates/creso-ui/perf-budgets.json) are checked at the end;
 # `--update` records the measured ratios with headroom there too.
 #
@@ -94,6 +98,16 @@ if [ "${jobs}" -gt 12 ]; then jobs=12; fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/creso-perf.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT
 
+# The names in ProviderId::binary_names, and the two CLIs that are used through an adapter.
+agent_stubs="${work}/agent-stubs"
+agent_calls="${work}/agent-calls.log"
+mkdir "${agent_stubs}"
+: >"${agent_calls}"
+for name in agent agy claude claude-agent-acp codex copilot cursor-agent grok opencode pi pi-acp qwen; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s"\nexit 1\n' "${name}" "${agent_calls}" >"${agent_stubs}/${name}"
+    chmod +x "${agent_stubs}/${name}"
+done
+
 # Runs every `jobs`-th scenario starting at `shard`, in its own sandbox HOME.
 run_shard() {
     local shard="$1" sandbox="${work}/sandbox-$1" names
@@ -105,6 +119,8 @@ run_shard() {
     chmod 700 "${sandbox}/run"
     # shellcheck disable=SC2086 # one argument per scenario name
     HOME="${sandbox}" CRESO_DEBUG_PROFILE="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
+        CRESO_DISABLE_CLI_SEARCH=1 \
+        PATH="${agent_stubs}:${PATH}" \
         XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
         XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
         XDG_RUNTIME_DIR="${sandbox}/run" \
@@ -127,6 +143,11 @@ done
 passed="$(cat "${work}"/shard-*.log | tr -d '\r' | awk '/^test result:/ { for (i = 2; i <= NF; i++) if ($i == "passed;") n += $(i - 1) } END { print n + 0 }')"
 if [ "${failed}" -ne 0 ]; then
     echo "ERROR: render-count scenarios failed (see above)" >&2
+    exit 1
+fi
+if [ -s "${agent_calls}" ]; then
+    echo "ERROR: the scenarios started agent CLIs:" >&2
+    sort "${agent_calls}" | uniq -c >&2
     exit 1
 fi
 echo "${passed} scenarios passed in ${jobs} processes."
