@@ -12,6 +12,8 @@
 mod chat_mark;
 // How the chat reaches the workspace; checks state, not render counts.
 mod chat_handle;
+// The model picker of a chat whose models are unknown; checks state, not render counts.
+mod chat_model_picker;
 // The memory of a scrolled chat; checks state, not render counts.
 mod chat_memory;
 #[cfg(not(target_os = "linux"))]
