@@ -134,6 +134,29 @@ impl Children {
         Ok(program)
     }
 
+    /// Ends `child` and its group with the manager. For a program whose owner waits for it and
+    /// drops the result afterwards; on Unix it has to lead a group of its own.
+    ///
+    /// # Errors
+    /// When that is not possible, or the manager is ending. The caller ends `child` then.
+    pub fn tie(&self, child: &mut Child) -> io::Result<Tied> {
+        let mut state = self.state();
+        if state.ended {
+            return Err(io::Error::other("the chat manager is ending"));
+        }
+        let id = child.id();
+        let tie = sys::Tie::new(child)?;
+        state.running.insert(id, tie);
+        let State {
+            running, keeper, ..
+        } = &mut *state;
+        keeper.added(id, running);
+        Ok(Tied {
+            id,
+            children: self.clone(),
+        })
+    }
+
     /// Waits until `child` ends and forgets it.
     fn watch(&self, mut child: Child, exit: &Exit) {
         // Its number stays taken until `wait` below, so nothing else can be hit meanwhile.
@@ -177,6 +200,30 @@ impl Children {
             running, keeper, ..
         } = &mut *state;
         keeper.finish(running);
+    }
+}
+
+/// A program that ends with the manager until this is dropped. What it leaves running in its group
+/// goes on then.
+#[derive(Debug)]
+pub struct Tied {
+    id: u32,
+    children: Children,
+}
+
+impl Drop for Tied {
+    fn drop(&mut self) {
+        {
+            let mut state = self.children.state();
+            let State {
+                running, keeper, ..
+            } = &mut *state;
+            if let Some(tie) = running.remove(&self.id) {
+                tie.let_go();
+                keeper.removed(self.id, running);
+            }
+        }
+        self.children.0.one_ended.notify_all();
     }
 }
 

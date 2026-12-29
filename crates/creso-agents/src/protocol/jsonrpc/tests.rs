@@ -257,7 +257,7 @@ fn shutdown_kills_an_agent_that_closed_stdout() -> Result<(), Box<dyn std::error
         .lock()
         .map_err(|_| "child lock poisoned")?
         .as_ref()
-        .map(Child::id)
+        .map(|child| child.id())
         .ok_or("child missing")?;
     let _cleanup = KillOnDrop(pid);
     // Let the stdout reader reach end of file and start waiting for the exit.
@@ -285,10 +285,11 @@ fn shutdown_kills_an_agent_that_closed_stdout() -> Result<(), Box<dyn std::error
 fn kills_an_agent_still_running_after_the_grace_period() -> Result<(), Box<dyn std::error::Error>> {
     use crate::test_support::{KillOnDrop, process_is_running};
 
-    let child = Command::new("/bin/sh")
-        .args(["-c", CLOSES_STDOUT_AND_SLEEPS])
-        .stdout(Stdio::piped())
-        .spawn()?;
+    let child = crate::kept::spawn(
+        Command::new("/bin/sh")
+            .args(["-c", CLOSES_STDOUT_AND_SLEEPS])
+            .stdout(Stdio::piped()),
+    )?;
     let pid = child.id();
     let _cleanup = KillOnDrop(pid);
     let slot = Mutex::new(Some(child));
@@ -307,7 +308,7 @@ fn kills_an_agent_still_running_after_the_grace_period() -> Result<(), Box<dyn s
 #[test]
 fn waiting_for_exit_returns_the_code_and_stops_once_shutdown_took_the_child()
 -> Result<(), Box<dyn std::error::Error>> {
-    let child = Command::new("/bin/sh").args(["-c", "exit 3"]).spawn()?;
+    let child = crate::kept::spawn(Command::new("/bin/sh").args(["-c", "exit 3"]))?;
     let slot = Mutex::new(Some(child));
     assert_eq!(wait_child_exit(&slot, Duration::from_secs(5)), Some(3));
     assert!(slot.lock().is_ok_and(|child| child.is_none()));

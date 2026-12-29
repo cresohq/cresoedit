@@ -14,6 +14,7 @@ creso-agents.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
 creso-history.workspace = true
+creso-manager.workspace = true
 creso-remote.workspace = true
 creso-ssh.workspace = true
 serde = { workspace = true, features = ["rc"] }

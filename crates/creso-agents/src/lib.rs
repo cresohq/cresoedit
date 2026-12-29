@@ -17,6 +17,7 @@ pub mod events;
 mod global_instructions;
 pub mod hub;
 mod image_attachment;
+pub mod kept;
 mod lossy_lines;
 mod mcp;
 pub mod model;

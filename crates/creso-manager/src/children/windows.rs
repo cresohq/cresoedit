@@ -34,6 +34,15 @@ impl Tie {
     pub(super) fn kill(&mut self) {
         self.0.take();
     }
+
+    /// What still runs in the job goes on.
+    pub(super) fn let_go(self) {
+        if let Some(job) = &self.0
+            && let Err(err) = job.set_extended_limit_info(&ExtendedLimitInfo::new())
+        {
+            warn!(%err, "Could not let go of the helpers of a program");
+        }
+    }
 }
 
 pub(super) fn wait_for_end(child: &mut Child) {

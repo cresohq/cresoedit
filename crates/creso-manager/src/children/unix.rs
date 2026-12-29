@@ -65,6 +65,11 @@ impl Tie {
     }
 }
 
+impl Tie {
+    #[expect(clippy::unused_self, reason = "Windows has to change its job")]
+    pub(super) fn let_go(self) {}
+}
+
 fn end_group(group: Pid) {
     // macOS answers `PERM` when only ended processes are left in the group.
     if let Err(err) = kill_process_group(group, Signal::KILL)

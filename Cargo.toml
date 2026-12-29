@@ -93,6 +93,7 @@ creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
 creso-chats = { path = "crates/creso-chats" }
 creso-chats-client = { path = "crates/creso-chats-client" }
+creso-manager = { path = "crates/creso-manager" }
 creso-ui-agents = { path = "crates/creso-ui-agents" }
 creso-ui-chat = { path = "crates/creso-ui-chat" }
 creso-ui-extensions = { path = "crates/creso-ui-extensions" }

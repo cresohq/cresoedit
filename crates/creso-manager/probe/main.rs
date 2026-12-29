@@ -14,7 +14,7 @@ use std::thread;
 
 use creso_manager::{
     ClientEvent, Connector, Greeting, Launch, Left, Manager, Message, Options, Peer, Place,
-    SendError, Service, Work, WorkGuard, manager_requested, serve,
+    SendError, Service, Tied, Work, WorkGuard, manager_requested, serve,
 };
 use serde_json::{Value, json};
 
@@ -70,6 +70,7 @@ fn run_manager() -> Result<(), Box<dyn Error>> {
             manager: manager.clone(),
             panics: Mutex::default(),
             work: Mutex::default(),
+            tied: Mutex::default(),
         })
     });
     note("ended", &format!("{pid} {served:?}"))
@@ -90,6 +91,7 @@ struct Probe {
     /// The client that made it panic.
     panics: Mutex<Option<u64>>,
     work: Mutex<HashMap<String, WorkGuard>>,
+    tied: Mutex<Vec<Tied>>,
 }
 
 impl Probe {
@@ -105,6 +107,18 @@ impl Probe {
             let mut command = Command::new(words.next().ok_or("no program")?);
             let program = self.manager.children().spawn(command.args(words))?;
             return Ok(Some(json!({ "started": program.id() })));
+        } else if let Some(command) = field(body, "tie").as_array() {
+            let mut words = command.iter().filter_map(Value::as_str);
+            let mut command = Command::new(words.next().ok_or("no program")?);
+            command.args(words);
+            #[cfg(unix)]
+            std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            let mut child = command.spawn()?;
+            let id = child.id();
+            let tied = self.manager.children().tie(&mut child)?;
+            let mut all = self.tied.lock().unwrap_or_else(PoisonError::into_inner);
+            all.push(tied);
+            return Ok(Some(json!({ "started": id })));
         } else if field(body, "panic") == true {
             *self.panics.lock().unwrap_or_else(PoisonError::into_inner) = Some(client.id());
             panic_now();

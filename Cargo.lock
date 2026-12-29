@@ -1555,6 +1555,7 @@ dependencies = [
  "creso-core",
  "creso-extension-api",
  "creso-history",
+ "creso-manager",
  "creso-remote",
  "creso-ssh",
  "serde",

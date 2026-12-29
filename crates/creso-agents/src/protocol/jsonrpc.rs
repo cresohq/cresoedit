@@ -15,6 +15,7 @@ use tracing::{debug, trace, warn};
 
 use crate::AgentError;
 use crate::cpu_priority::CpuPriority;
+use crate::kept::KeptChild;
 use crate::lossy_lines::lossy_lines;
 use creso_core::search_path::enriched_path;
 
@@ -112,7 +113,7 @@ pub(crate) enum StopScope {
 #[derive(Debug, Clone)]
 pub(crate) struct JsonRpcProcess {
     stdin: Arc<Mutex<Option<ChildStdin>>>,
-    child: Arc<Mutex<Option<Child>>>,
+    child: Arc<Mutex<Option<KeptChild>>>,
     pending: PendingMap,
     next_id: Arc<AtomicU64>,
     /// Set by [`Self::abort`]: the session was closed and no longer reports what happens.
@@ -153,7 +154,7 @@ impl JsonRpcProcess {
             }
             None => build_command(binary, args, cwd, env_overrides, priority),
         };
-        let mut child = cmd.spawn()?;
+        let mut child = crate::kept::spawn(&mut cmd)?;
         // Both commands above make the child the leader of a new process group.
         let group = cfg!(unix).then(|| child.id());
         #[cfg(unix)]
@@ -389,7 +390,7 @@ impl JsonRpcProcess {
     /// Process ID of the child while it was neither reaped nor shut down.
     #[cfg(all(test, unix))]
     pub(crate) fn pid(&self) -> Option<u32> {
-        self.child.lock().ok()?.as_ref().map(Child::id)
+        self.child.lock().ok()?.as_ref().map(|child| child.id())
     }
 
     /// The process group the agent was started in; its helpers stay in it after the agent ends.
@@ -573,7 +574,7 @@ const EXIT_POLL_MAX: Duration = Duration::from_millis(100);
 /// Never blocks while holding the child lock, so [`JsonRpcProcess::shutdown`] can always take
 /// the child and kill it. Returns `None` right away once `shutdown` has taken the child. A child
 /// still running after `grace` is killed.
-fn wait_child_exit(child_arc: &Mutex<Option<Child>>, grace: Duration) -> Option<i32> {
+fn wait_child_exit(child_arc: &Mutex<Option<KeptChild>>, grace: Duration) -> Option<i32> {
     let started = Instant::now();
     let mut pause = Duration::from_millis(5);
     loop {

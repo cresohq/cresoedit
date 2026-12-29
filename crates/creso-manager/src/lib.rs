@@ -47,7 +47,7 @@ mod server;
 mod start;
 mod wire;
 
-pub use children::{Children, Program};
+pub use children::{Children, Program, Tied};
 pub use client::{Client, ClientEvent, Closed};
 pub use connect::{ConnectError, Connector};
 pub use greeting::{Greeting, PROTOCOL};

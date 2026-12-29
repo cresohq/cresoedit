@@ -50,8 +50,7 @@ fn run_probe_with_timeout(
 ) -> Result<String, String> {
     let mut cmd = build_cli_command(binary, args, false, env_overrides);
 
-    let mut child = cmd
-        .spawn()
+    let mut child = crate::kept::spawn(&mut cmd)
         .map_err(|err| format!("failed to launch {}: {err}", binary.display()))?;
     let stdout = child.stdout.take().map(PipeDrain::start);
     let stderr = child.stderr.take().map(PipeDrain::start);

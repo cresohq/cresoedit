@@ -279,8 +279,8 @@ fn programs_end_with_the_manager() -> TestResult {
             let mut client = scene.connect()?;
             let manager = manager_of(&mut client)?;
             let mut programs = Vec::new();
-            for _ in 0..3 {
-                let started = ask(&mut client, json!({ "run": long_program() }))?;
+            for how in ["run", "run", "tie"] {
+                let started = ask(&mut client, json!({ how: long_program() }))?;
                 let pid = field(&started, "started").as_u64().ok_or("not started")?;
                 programs.push(u32::try_from(pid)?);
             }

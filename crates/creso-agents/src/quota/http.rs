@@ -109,7 +109,7 @@ pub(crate) fn run_stdout_with_timeout(cmd: &mut Command, timeout: Duration) -> O
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = cmd.spawn().ok()?;
+    let mut child = crate::kept::spawn(cmd).ok()?;
     let stdout = child.stdout.take()?;
     let deadline = Instant::now() + timeout;
 

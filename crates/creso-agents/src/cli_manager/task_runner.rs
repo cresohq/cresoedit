@@ -198,7 +198,7 @@ fn run_streaming(
     input: Option<&Receiver<String>>,
     tx: &Sender<CliTaskEvent>,
 ) -> io::Result<ExitStatus> {
-    let mut child = cmd.spawn()?;
+    let mut child = crate::kept::spawn(&mut cmd)?;
     let stdout = child
         .stdout
         .take()

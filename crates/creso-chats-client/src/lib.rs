@@ -16,6 +16,7 @@ pub mod copy;
 pub mod credits;
 pub mod ephemeral;
 mod instant;
+pub mod line;
 pub mod mcp;
 pub mod models;
 pub mod project;
