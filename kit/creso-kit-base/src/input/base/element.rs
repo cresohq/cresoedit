@@ -2816,15 +2816,15 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             .map(|&row| {
                 let line_start = state.text.line_start_offset(row);
                 let text: String = state.text.slice_line(row).into();
-                let ranges = if state.is_single_line() {
+                let ranges: SmallVec<[Range<usize>; 1]> = if state.is_single_line() {
                     smallvec::smallvec![0..text.len()]
                 } else {
                     state
                         .display_map
                         .line(row)
                         .expect("prepared line")
-                        .wrapped_lines
-                        .clone()
+                        .rows()
+                        .collect()
                 };
                 let mut lines: SmallVec<[InputLine; 1]> = SmallVec::new();
                 for range in ranges {
@@ -3162,7 +3162,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 .map(|hints| (hints, hints.for_line(line_start, line_text.len())))
                 .filter(|(_, line_hints)| !line_hints.is_empty());
 
-            for (row, range) in line_item.wrapped_lines.iter().enumerate() {
+            for (row, range) in line_item.rows().enumerate() {
                 let near_viewport = row == 0
                     || first_display_row
                         .is_none_or(|first| shaped_display_rows.contains(&(first + row)));
@@ -3171,8 +3171,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     continue;
                 }
 
-                let is_last = row + 1 == line_item.wrapped_lines.len();
-                let shaped_line = shape(range, window);
+                let is_last = row + 1 == line_item.lines_len();
+                let shaped_line = shape(&range, window);
                 // A row with inline hints opens a gap for each while
                 // keeping the single full-row `ShapedLine` (preserving tab stops and shaping).
                 if let Some((hints, line_hints)) = line_hints {
@@ -3251,7 +3251,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             return None;
         }
         let line_item = state.display_map.line(line.buffer_line)?;
-        if line_item.wrapped_lines.len() != 1 {
+        if line_item.lines_len() != 1 {
             return None;
         }
         let cells = state.long_lines.borrow_mut().index(

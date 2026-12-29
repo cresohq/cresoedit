@@ -374,6 +374,7 @@ impl CresoWorkspace {
                         .detach();
                 }
                 ws.flush_pending_symbol_updates(cx);
+                crate::memory::release_soon(cx);
                 cx.notify();
             });
         }));

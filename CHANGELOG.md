@@ -24,6 +24,8 @@ announcement start with these bullets.
 
 ### Performance
 
+- **Much less memory on Linux:** the parts of the program that are in use now lie next to each other, and memory that is no longer needed goes back to the system after the start, after a project was indexed, and after you close a tab or archive a chat. On a PC with an Intel graphics card, CresoEdit needed 66 instead of 110 MiB with its own source code open and 48 instead of 91 MiB without a project. The first part applies to the x86_64 packages.
+- **Less memory for large files:** what the editor stores for each line is about a third smaller. A 10 MB file open on Linux needs 112 instead of 181 MiB, together with the change above.
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
 - **Less graphics memory after scrolling in large windows:** three seconds after the last scroll, a window gives back the memory it used to scroll smoothly. On Linux, that is about 32 MB after scrolling a Markdown preview in a 4K window. Archiving a chat does the same at once.
 - **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
@@ -33,6 +35,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
 - **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
   - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.

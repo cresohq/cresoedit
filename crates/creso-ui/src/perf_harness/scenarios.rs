@@ -23,6 +23,8 @@ mod chat_tabs;
 mod chat_tips;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
 mod autosave;
+// What a closed tab leaves in memory; checks state, not render counts.
+mod closed_editor;
 // The commit box while a commit runs; checks state, not render counts.
 mod commit_box;
 mod config_notice;

@@ -175,7 +175,7 @@ run_extension_bench() {
     fi
     if [ "${SKIP_BUILD}" -eq 0 ]; then
         echo "==> Building release (${BIN_NAME})..."
-        cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}"
+        build_release
     elif [ ! -x "${BIN_PATH}" ]; then
         echo "ERROR: missing ${BIN_PATH} (build first or drop --skip-build)" >&2
         exit 1

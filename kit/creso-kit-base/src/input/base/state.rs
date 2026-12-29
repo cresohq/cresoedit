@@ -1829,7 +1829,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                 .display_map
                 .offset_to_wrap_display_point_with_affinity(offset, line_end_affinity);
             if let Some(line) = self.display_map.line(row)
-                && let Some(range) = line.wrapped_lines.get(wrap_point.local_row)
+                && let Some(range) = line.row(wrap_point.local_row)
             {
                 let visual_start = logical_start + range.start;
                 if offset != visual_start {
@@ -1862,7 +1862,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                 .display_map
                 .offset_to_wrap_display_point_with_affinity(offset, line_end_affinity);
             if let Some(line) = self.display_map.line(row)
-                && let Some(range) = line.wrapped_lines.get(wrap_point.local_row)
+                && let Some(range) = line.row(wrap_point.local_row)
             {
                 let visual_end = logical_start + range.end;
                 if offset != visual_end {
@@ -12142,7 +12142,7 @@ mod tests {
         cx.update(|window, cx| input.update(cx, |state, cx| state.focus(window, cx)));
         cx.run_until_parked();
         let (second_row, last_row) = input.read_with(&cx, |state, _| {
-            let rows = &state.display_map.line(0).unwrap().wrapped_lines;
+            let rows: Vec<_> = state.display_map.line(0).unwrap().rows().collect();
             assert!(rows.len() > 2);
             (rows[1].start, rows[rows.len() - 1].start)
         });
@@ -12748,8 +12748,8 @@ mod tests {
                 state.set_value("abcdef ".repeat(30), window, cx);
                 state.display_map.on_layout_changed(Some(px(60.)), cx);
                 let line = state.display_map.line(0).unwrap();
-                assert!(line.wrapped_lines.len() > 1);
-                let boundary = line.wrapped_lines[0].end;
+                assert!(line.lines_len() > 1);
+                let boundary = line.row(0).unwrap().end;
                 state.move_to_with_affinity(boundary, None, true, cx);
                 state.select_to_end_of_line(&SelectToEndOfLine, window, cx);
                 assert_eq!(state.selected_range(), boundary..state.text.len());

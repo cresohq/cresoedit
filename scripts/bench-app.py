@@ -71,7 +71,7 @@ agent_dock_width = 320.0
 """
 
 # Where the generated chats appear in the 320 px wide dock on the left (see `measure_chats`).
-CHAT_ARCHIVE_BUTTONS = ((175, 176), (175, 210), (175, 244))  # by the number of older chats
+CHAT_ARCHIVE_BUTTONS = ((175, 121), (175, 155), (175, 189))  # by the number of older chats
 CHAT_TIMELINE = (0, 330, 310, 480)  # x, y, width, height; without the blinking message box
 
 

@@ -61,6 +61,7 @@ mod language_tools;
 mod launch;
 mod live_call;
 mod local_history;
+mod memory;
 mod menu;
 mod minimap;
 mod modals;
@@ -158,7 +159,10 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
             shell_command::register(cx);
         }
         cx.spawn(async move |cx| {
-            if let Some(after_launch) = ready.await {
+            let after_launch = ready.await;
+            // The start needs far more memory than the open window.
+            cx.update(memory::release_soon);
+            if let Some(after_launch) = after_launch {
                 cx.update(|cx| launch.start(after_launch, cx));
             }
         })

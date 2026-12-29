@@ -2,7 +2,7 @@
 use crate::{
     ActiveTheme, ElementExt,
     dialog::{ANIMATION_DURATION, Dialog, DialogMotion},
-    input::AnyInputState,
+    input::WeakInputState,
     native_menu::FallbackMenuOverlay,
     tooltip::tooltip_renderer,
     touch_selection::WindowTouchSelectionOverlay,
@@ -88,7 +88,7 @@ impl Render for WindowStateHost {
 /// Component-owned window state and presentation; Base owns the actual root.
 pub(crate) struct WindowState {
     pub(crate) active_dialogs: Vec<ActiveDialog>,
-    pub(super) focused_input: Option<AnyInputState>,
+    pub(super) focused_input: Option<WeakInputState>,
     pub(crate) tooltip_overlay: Entity<gpui_base::TooltipOverlay>,
     tooltip_hovered_trigger: Option<GlobalElementId>,
     tooltip_trigger_lifetime: std::rc::Weak<()>,

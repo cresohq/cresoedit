@@ -11,6 +11,8 @@ mod headless;
 mod keyboard;
 // Keyboard shortcuts inhibit.
 pub mod keyboard_shortcuts_inhibit;
+// Freed memory that the C library keeps.
+pub mod memory;
 mod platform;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod power;

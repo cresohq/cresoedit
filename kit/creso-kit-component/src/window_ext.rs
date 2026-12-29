@@ -91,7 +91,10 @@ impl WindowExt for Window {
 
     #[cfg(any(test, feature = "test-support"))]
     fn focused_input(&mut self, cx: &mut App) -> Option<crate::input::AnyInputState> {
-        let state = WindowState::read(self, cx).focused_input.clone()?;
+        let state = WindowState::read(self, cx)
+            .focused_input
+            .as_ref()?
+            .upgrade()?;
         state.focus_handle(cx).is_focused(self).then_some(state)
     }
 }

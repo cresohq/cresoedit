@@ -50,6 +50,7 @@ pub use gpui_base::input::{
 pub use input::*;
 pub use lsp_types::Position;
 pub use state::AnyInputState;
+pub(crate) use state::WeakInputState;
 pub use textarea::Textarea;
 
 pub(crate) fn init(cx: &mut gpui::App) {

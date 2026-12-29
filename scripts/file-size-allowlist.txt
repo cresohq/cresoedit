@@ -17,7 +17,7 @@ kit/creso-kit-base/src/input/base/element.rs 11095
 kit/creso-kit-base/src/input/base/rope_ext.rs 1046
 kit/creso-kit-base/src/input/base/state.rs 15736
 kit/creso-kit-base/src/input/editor/decorations.rs 1210
-kit/creso-kit-base/src/input/editor/display_map/text_wrapper.rs 3612
+kit/creso-kit-base/src/input/editor/display_map/text_wrapper.rs 3424
 kit/creso-kit-base/src/input/editor/display_map/text_wrapper/wrap_width/tests.rs 1086
 kit/creso-kit-base/src/motion.rs 1254
 kit/creso-kit-base/src/positioner.rs 880

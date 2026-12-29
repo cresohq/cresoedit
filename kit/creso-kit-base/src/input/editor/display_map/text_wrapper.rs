@@ -1,11 +1,14 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 use super::inline_line::InputLine;
 mod char_widths;
+mod line_item;
 mod measurements;
 mod monospace;
 mod wrap_width;
 use char_widths::{CharWidths, LineWidths};
 use gpui::Half;
+pub(crate) use line_item::LineItem;
+use line_item::LineSummary;
 use measurements::WidthMeasurements;
 use monospace::{MonospaceWidths, is_printable_ascii};
 use std::borrow::Cow;
@@ -397,129 +400,6 @@ enum Reuse {
     Measurements,
 }
 
-/// Rows of `bytes_per_row` bytes for the `len` bytes of the line at `line_start`, cut at
-/// character boundaries: an estimate for a line not wrapped yet.
-fn estimated_rows(
-    text: &Rope,
-    line_start: usize,
-    len: usize,
-    bytes_per_row: usize,
-) -> SmallVec<[Range<usize>; 1]> {
-    let mut rows = SmallVec::new();
-    let mut start = 0;
-    while len - start > bytes_per_row {
-        let mut end = text.clip_offset(line_start + start + bytes_per_row, Bias::Left) - line_start;
-        if end <= start {
-            // A character longer than a row.
-            end = text.clip_offset(line_start + start + 1, Bias::Right) - line_start;
-        }
-        rows.push(start..end);
-        start = end;
-    }
-    rows.push(start..len);
-    rows
-}
-
-/// A line with soft wrapped lines info.
-#[derive(Debug, Clone)]
-pub(crate) struct LineItem {
-    /// The byte length of the line, without the end `\n`.
-    len: usize,
-    /// Number of leading characters of the line reserved as indentation for continuation wrapped
-    /// lines, when [`WrappingIndent::Same`] is used.
-    ///
-    /// Zero when [`WrappingIndent::None`] is used or the line is not wrapped.
-    pub(crate) indent: u32,
-    /// The soft wrapped lines relative byte range (0..len) of this line (Include first line).
-    ///
-    /// Not contains the line end `\n`.
-    pub(crate) wrapped_lines: SmallVec<[Range<usize>; 1]>,
-    /// Width-only reuse is valid only while every measured fit decision stays unchanged.
-    valid_widths: WidthRange,
-    /// The wrapper's generation when the line was wrapped. A lower one than the wrapper's
-    /// means the line still waits to be wrapped at the current width, and keeps its old rows,
-    /// or rows estimated from its length, until then.
-    generation: u32,
-}
-
-impl LineItem {
-    /// Get the bytes length of this line.
-    #[inline]
-    pub(crate) fn len(&self) -> usize {
-        self.len
-    }
-
-    /// Get number of soft wrapped lines of this line (include the first line).
-    #[inline]
-    pub(crate) fn lines_len(&self) -> usize {
-        self.wrapped_lines.len()
-    }
-}
-
-/// Summary of a subtree of [`LineItem`]s, maintained incrementally by the [`SumTree`].
-#[derive(Debug, Clone)]
-pub(crate) struct LineSummary {
-    /// Number of buffer lines.
-    buffer_rows: usize,
-    /// Number of wrap rows (sum of each line's `lines_len()`).
-    wrap_rows: usize,
-    /// Sum of byte lengths of the buffer lines (without the trailing `\n`).
-    bytes: usize,
-    /// Byte length of the longest line in this subtree.
-    max_line_len: usize,
-    /// Buffer row (relative to this subtree) of the first line achieving `max_line_len`.
-    longest_row: usize,
-    /// Intersection permits a constant-time no-op when every line retains its current breaks.
-    valid_widths: WidthRange,
-    /// Lowest generation of the lines, to find those still waiting to be wrapped.
-    min_generation: u32,
-}
-
-impl sum_tree::Summary for LineSummary {
-    type Context<'a> = &'a ();
-
-    fn zero(_: &()) -> Self {
-        LineSummary {
-            buffer_rows: 0,
-            wrap_rows: 0,
-            bytes: 0,
-            max_line_len: 0,
-            longest_row: 0,
-            valid_widths: WidthRange::all(),
-            min_generation: u32::MAX,
-        }
-    }
-
-    fn add_summary(&mut self, other: &Self, _: &()) {
-        // Keep the leftmost row that achieves a strictly greater length
-        if other.max_line_len > self.max_line_len {
-            self.longest_row = self.buffer_rows + other.longest_row;
-            self.max_line_len = other.max_line_len;
-        }
-        self.buffer_rows += other.buffer_rows;
-        self.wrap_rows += other.wrap_rows;
-        self.bytes += other.bytes;
-        self.valid_widths.intersect(other.valid_widths);
-        self.min_generation = self.min_generation.min(other.min_generation);
-    }
-}
-
-impl sum_tree::Item for LineItem {
-    type Summary = LineSummary;
-
-    fn summary(&self, _: &()) -> LineSummary {
-        LineSummary {
-            buffer_rows: 1,
-            wrap_rows: self.lines_len(),
-            bytes: self.len(),
-            max_line_len: self.len(),
-            longest_row: 0,
-            valid_widths: self.valid_widths,
-            min_generation: self.generation,
-        }
-    }
-}
-
 /// Cursor dimension counting buffer rows.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct BufferRows(pub usize);
@@ -530,7 +410,7 @@ impl<'a> sum_tree::Dimension<'a, LineSummary> for BufferRows {
     }
 
     fn add_summary(&mut self, summary: &'a LineSummary, _: &()) {
-        self.0 += summary.buffer_rows;
+        self.0 += summary.buffer_rows();
     }
 }
 
@@ -544,7 +424,7 @@ impl<'a> sum_tree::Dimension<'a, LineSummary> for WrapRows {
     }
 
     fn add_summary(&mut self, summary: &'a LineSummary, _: &()) {
-        self.0 += summary.wrap_rows;
+        self.0 += summary.wrap_rows();
     }
 }
 
@@ -635,7 +515,7 @@ impl TextWrapper {
     /// Get the total number of lines including wrapped lines.
     #[inline]
     pub(crate) fn len(&self) -> usize {
-        self.lines.summary().wrap_rows
+        self.lines.summary().wrap_rows()
     }
 
     /// A number that changes whenever the lines are wrapped again.
@@ -647,13 +527,13 @@ impl TextWrapper {
     /// Get the total number of buffer lines.
     #[inline]
     pub(crate) fn lines_count(&self) -> usize {
-        self.lines.summary().buffer_rows
+        self.lines.summary().buffer_rows()
     }
 
     /// Get the 0-based row index of the longest line (by byte length).
     #[inline]
     pub(crate) fn longest_row(&self) -> usize {
-        self.lines.summary().longest_row
+        self.lines.summary().longest_row()
     }
 
     /// Get the line item by buffer row index.
@@ -749,15 +629,9 @@ impl TextWrapper {
                 .lines
                 .iter()
                 .map(|line| {
-                    let wrapped_lines =
-                        estimated_rows(&self.text, line_start, line.len, bytes_per_row);
-                    line_start += line.len + 1;
-                    LineItem {
-                        indent: 0,
-                        wrapped_lines,
-                        valid_widths: WidthRange::empty(),
-                        ..line.clone()
-                    }
+                    let start = line_start;
+                    line_start += line.len() + 1;
+                    line.estimated(&self.text, start, bytes_per_row)
                 })
                 .collect::<Vec<_>>();
             self.lines = SumTree::from_iter(lines, &());
@@ -851,10 +725,7 @@ impl TextWrapper {
                     let (line_start, line_str) =
                         lines.next().unwrap_or((text.len(), Cow::Borrowed("")));
                     items.push(if line.valid_widths.contains(wrap_width) {
-                        LineItem {
-                            generation,
-                            ..line.clone()
-                        }
+                        line.with_generation(generation)
                     } else {
                         rewrapped = true;
                         Self::wrap_line_item(
@@ -1459,8 +1330,7 @@ impl TextWrapper {
     where
         F: FnMut(&str, Pixels, usize) -> MeasuredWrap + ?Sized,
     {
-        let mut wrapped_lines = SmallVec::<[Range<usize>; 1]>::new();
-        let mut prev_boundary_ix = 0;
+        let mut breaks = SmallVec::<[usize; 8]>::new();
         let mut indent_chars = 0;
         let mut valid_widths = WidthRange::all();
 
@@ -1473,8 +1343,7 @@ impl TextWrapper {
                     let measured = wrap_line(line_str, wrap_width, line_start);
                     valid_widths.intersect(measured.valid_widths);
                     for boundary in measured.boundaries {
-                        wrapped_lines.push(prev_boundary_ix..boundary.ix);
-                        prev_boundary_ix = boundary.ix;
+                        breaks.push(boundary.ix);
                         indent_chars = boundary.next_indent;
                     }
                 }
@@ -1484,34 +1353,26 @@ impl TextWrapper {
                     let boundaries = wrap_line(line_str, wrap_width, line_start);
                     valid_widths.intersect(boundaries.valid_widths);
                     if let Some(first_ix) = boundaries.boundaries.first().map(|b| b.ix) {
-                        wrapped_lines.push(prev_boundary_ix..first_ix);
-                        prev_boundary_ix = first_ix;
+                        breaks.push(first_ix);
 
                         let continuation =
                             wrap_line(&line_str[first_ix..], wrap_width, line_start + first_ix);
                         valid_widths.intersect(continuation.valid_widths);
                         for boundary in continuation.boundaries {
-                            let ix = first_ix + boundary.ix;
-                            wrapped_lines.push(prev_boundary_ix..ix);
-                            prev_boundary_ix = ix;
+                            breaks.push(first_ix + boundary.ix);
                         }
                     }
                 }
             }
         }
 
-        // Rest of the line
-        if prev_boundary_ix < line_str.len() || prev_boundary_ix == 0 {
-            wrapped_lines.push(prev_boundary_ix..line_str.len());
-        }
-
-        LineItem {
-            len: line_str.len(),
-            indent: indent_chars,
-            wrapped_lines,
+        LineItem::new(
+            line_str.len(),
+            indent_chars,
+            &breaks,
             valid_widths,
             generation,
-        }
+        )
     }
 
     /// Splice several sorted, disjoint `(old_start_row, old_end_row, new_start_row, new_end_row)`
@@ -1625,10 +1486,7 @@ impl TextWrapper {
                 if let Some(previous) = previous.next()
                     && wrap_width.is_some_and(|width| previous.valid_widths.contains(width))
                 {
-                    new_lines.push(LineItem {
-                        generation,
-                        ..previous.clone()
-                    });
+                    new_lines.push(previous.with_generation(generation));
                     continue;
                 }
             }
@@ -1698,7 +1556,7 @@ impl TextWrapper {
         };
 
         let local_offset = offset.saturating_sub(start);
-        for (ix, range) in line.wrapped_lines.iter().enumerate() {
+        for (ix, range) in line.rows().enumerate() {
             // With affinity the boundary offset closes the current row instead of opening the
             // next one, so the range is matched inclusively.
             let matches =
@@ -1713,7 +1571,7 @@ impl TextWrapper {
         }
 
         // Otherwise return the eof of the line.
-        let last_range = line.wrapped_lines.last().unwrap_or(&(0..0));
+        let last_range = line.rows().next_back().unwrap_or(0..0);
         let ix = line.lines_len().saturating_sub(1);
         return WrapDisplayPoint::new(wrapped_row + ix, ix, last_range.len());
     }
@@ -1733,7 +1591,7 @@ impl TextWrapper {
 
         let line_start = self.text.line_start_offset(row);
         let local_row = point.row.saturating_sub(wrapped_row);
-        if let Some(range) = line.wrapped_lines.get(local_row) {
+        if let Some(range) = line.row(local_row) {
             line_start + (range.start + point.column).min(range.end)
         } else {
             // If not found, return the end of the line.
@@ -2333,8 +2191,11 @@ mod tests {
                 } else {
                     vec![0..prefix.len()]
                 };
-                assert_eq!(wrapper.line(0).unwrap().wrapped_lines.as_slice(), expected);
-                for range in &wrapper.line(0).unwrap().wrapped_lines {
+                assert_eq!(
+                    wrapper.line(0).unwrap().rows().collect::<Vec<_>>(),
+                    expected
+                );
+                for range in wrapper.line(0).unwrap().rows() {
                     assert!(shaped_width(&value[range.clone()], &font, font_size, cx) <= width);
                 }
                 assert_eq!(
@@ -2367,10 +2228,10 @@ mod tests {
                 let mut wrapper = TextWrapper::new(font.clone(), font_size, Some(width));
                 wrapper.update(&text, &(0..0), &text, cx);
                 assert_eq!(
-                    wrapper.line(0).unwrap().wrapped_lines.as_slice(),
+                    wrapper.line(0).unwrap().rows().collect::<Vec<_>>(),
                     [0..prefix.len(), prefix.len()..value.len()]
                 );
-                for range in &wrapper.line(0).unwrap().wrapped_lines {
+                for range in wrapper.line(0).unwrap().rows() {
                     assert!(shaped_width(&value[range.clone()], &font, font_size, cx) <= width);
                 }
             }
@@ -2404,7 +2265,10 @@ mod tests {
             } else {
                 vec![0..7]
             };
-            assert_eq!(wrapper.line(0).unwrap().wrapped_lines.as_slice(), expected);
+            assert_eq!(
+                wrapper.line(0).unwrap().rows().collect::<Vec<_>>(),
+                expected
+            );
             let cursor = wrapper.offset_to_display_point(value.len());
             assert_eq!(cursor.row, usize::from(value.ends_with('s')));
             previous = text;
@@ -2486,8 +2350,7 @@ mod tests {
             let mut offset = 0;
             for line in wrapper.iter_lines() {
                 actual_lines.push(
-                    line.wrapped_lines
-                        .iter()
+                    line.rows()
                         .map(|range| text.slice(offset + range.start..offset + range.end))
                         .collect::<Vec<_>>(),
                 );
@@ -2644,7 +2507,7 @@ mod tests {
         wrapper._update(&text, &range, &Rope::from(new_text), &mut fake_wrap_line);
         assert_eq!(text.to_string(), "");
         assert_eq!(wrapper.lines_count(), 1);
-        assert_eq!(wrapper.line(0).unwrap().wrapped_lines.as_slice(), [0..0]);
+        assert_eq!(wrapper.line(0).unwrap().rows().collect::<Vec<_>>(), [0..0]);
 
         // Test update_all
         let range = 0..text.len();
@@ -2729,7 +2592,7 @@ mod tests {
         wrapper._update(&text, &range, &Rope::from(""), &mut |_, _, _| vec![]);
         assert_eq!(wrapper.lines_count(), 1);
         assert_eq!(wrapper.len(), 1);
-        assert_eq!(wrapper.line(0).unwrap().wrapped_lines.as_slice(), [0..0]);
+        assert_eq!(wrapper.line(0).unwrap().rows().collect::<Vec<_>>(), [0..0]);
     }
 
     #[test]
@@ -2738,27 +2601,9 @@ mod tests {
         wrapper.text = Rope::from("aa\nbbbb\nc");
         wrapper.lines = SumTree::from_iter(
             vec![
-                LineItem {
-                    len: 2,
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..2],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
-                LineItem {
-                    len: 4,
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..2, 2..4],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
-                LineItem {
-                    len: 1,
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..1],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(2, 0, &[], WidthRange::empty(), 0),
+                LineItem::new(4, 0, &[2], WidthRange::empty(), 0),
+                LineItem::new(1, 0, &[], WidthRange::empty(), 0),
             ],
             &(),
         );
@@ -2926,20 +2771,8 @@ mod tests {
         wrapper.text = Rope::from("first line\nthis one wraps");
         wrapper.lines = SumTree::from_iter(
             vec![
-                LineItem {
-                    len: Rope::from("first line").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..10],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
-                LineItem {
-                    len: Rope::from("this one wraps").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..9, 9..14],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(10, 0, &[], WidthRange::empty(), 0),
+                LineItem::new(14, 0, &[9], WidthRange::empty(), 0),
             ],
             &(),
         );
@@ -2986,37 +2819,13 @@ mod tests {
         wrapper.lines = SumTree::from_iter(
             vec![
                 // range: 0..15
-                LineItem {
-                    len: Rope::from("Hello, 世界!\r").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..15],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(15, 0, &[], WidthRange::empty(), 0),
                 // range: 16..36
-                LineItem {
-                    len: Rope::from("This is second line.\n").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..10, 10..20],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(20, 0, &[10], WidthRange::empty(), 0),
                 // range: 37..56
-                LineItem {
-                    len: Rope::from("This is third line.\n").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..9, 9..15, 15..20],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(20, 0, &[9, 15], WidthRange::empty(), 0),
                 // range: 57..79
-                LineItem {
-                    len: Rope::from("这里是第 4 行。").len(),
-                    indent: 0,
-                    wrapped_lines: smallvec::smallvec![0..22],
-                    valid_widths: WidthRange::empty(),
-                    generation: 0,
-                },
+                LineItem::new(22, 0, &[], WidthRange::empty(), 0),
             ],
             &(),
         );
@@ -3114,7 +2923,7 @@ mod tests {
 
         let line = wrapper.line(0).unwrap();
         assert_eq!(line.indent, 2);
-        assert_eq!(line.wrapped_lines.as_slice(), [0..5, 5..24]);
+        assert_eq!(line.rows().collect::<Vec<_>>(), [0..5, 5..24]);
     }
 
     #[test]
@@ -3146,7 +2955,10 @@ mod tests {
 
         let line = wrapper.line(0).unwrap();
         assert_eq!(line.indent, 0);
-        assert_eq!(line.wrapped_lines.as_slice(), [0..5, 5..13, 13..21, 21..24]);
+        assert_eq!(
+            line.rows().collect::<Vec<_>>(),
+            [0..5, 5..13, 13..21, 21..24]
+        );
     }
 
     #[test]

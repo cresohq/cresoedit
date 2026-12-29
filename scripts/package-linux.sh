@@ -96,7 +96,7 @@ need() {
         fi
     done
 }
-need cargo python3 tar sha256sum ldd cmake glslc
+need cargo python3 tar sha256sum ldd cmake glslc nm c++filt
 if wants deb; then need ar md5sum; fi
 if wants pacman; then need bsdtar gzip zstd; fi
 if wants appimage; then need curl; fi
@@ -153,9 +153,12 @@ fi
 if [ -z "${BINARY}" ]; then
     echo "==> Building release binary (${BIN_NAME})..."
     messages="${WORK_DIR}/cargo-messages.json"
+    # Rust links with lld on x86-64 only, and the function order needs it (docs/performance.md).
+    if [ "${ARCH}" = x86_64 ]; then export CRESO_REQUIRE_FUNCTION_ORDER=1; fi
     cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
         --package "${APP_PACKAGE}" --bin "${BIN_NAME}" \
-        --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" >"${messages}"
+        --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" \
+        -C linker="${ROOT_DIR}/scripts/link-ordered.py" >"${messages}"
     # Locate the executable and the Whisper build folder from Cargo messages.
     build_info="$(python3 - "${messages}" "${BIN_NAME}" <<'PY'
 import json, sys
