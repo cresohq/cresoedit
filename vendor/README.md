@@ -23,6 +23,7 @@ file. SHA-256 of the archive:
 |---|---|
 | `src/message/field_code.rs`, `src/message/fields.rs`, `src/message/mod.rs` | Backport of the fix for [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) ([#2251](https://github.com/z-galaxy/zbus/pull/2251), in 6.9.0; there is no fixed 5.x release): ignore header fields with unknown codes instead of closing the connection. Test: `unknown_header_fields_and_flags_are_ignored`. |
 | `src/message/header.rs` | Ignore unknown header flags too, as zbus 6 does. |
+| `src/connection/builder.rs`, `src/connection/mod.rs`, `src/proxy/mod.rs` | `build_inner`, `add_match`, and `receive_signals` return a boxed future. Every crate that awaited them compiled the whole connection setup again. Never upstreamed; drop it when it gets in the way of an update. |
 
 Delete the crate once `accesskit_unix`, `atspi`, and `keepawake` use a fixed zbus, and move `creso-core`, `ashpd`,
 and `notify-rust` to that version in the same change.

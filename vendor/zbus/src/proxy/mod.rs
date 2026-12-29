@@ -942,7 +942,17 @@ impl<'a> Proxy<'a> {
         self.receive_signals(Some(signal_name), args).await
     }
 
-    async fn receive_signals<'m>(
+    // CresoEdit: boxed, so it is compiled here once and not in every crate that awaits it.
+    #[inline(never)]
+    fn receive_signals<'f, 'm: 'f>(
+        &'f self,
+        signal_name: Option<MemberName<'m>>,
+        args: &'f [(u8, &'f str)],
+    ) -> Pin<Box<dyn Future<Output = Result<SignalStream<'m>>> + Send + 'f>> {
+        Box::pin(self.receive_signals_unboxed(signal_name, args))
+    }
+
+    async fn receive_signals_unboxed<'m>(
         &self,
         signal_name: Option<MemberName<'m>>,
         args: &[(u8, &str)],

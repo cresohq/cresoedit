@@ -49,6 +49,8 @@ use super::{
     socket::{BoxedSplit, ReadHalf, Split, WriteHalf},
 };
 
+type Built = (Connection, Option<ActiveReceiver<Result<Message>>>);
+
 const DEFAULT_MAX_QUEUED: usize = 64;
 
 #[derive(Debug)]
@@ -565,7 +567,16 @@ impl<'a> Builder<'a> {
         ))
     }
 
-    async fn build_inner(
+    // CresoEdit: boxed, so it is compiled here once and not in every crate that awaits it.
+    #[inline(never)]
+    fn build_inner(
+        self,
+        activate_msg_stream: bool,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Built>> + Send + 'a>> {
+        Box::pin(self.build_unboxed(activate_msg_stream))
+    }
+
+    async fn build_unboxed(
         self,
         activate_msg_stream: bool,
     ) -> Result<(Connection, Option<ActiveReceiver<Result<Message>>>)> {

@@ -972,7 +972,17 @@ impl Connection {
         });
     }
 
-    pub(crate) async fn add_match(
+    // CresoEdit: boxed, so it is compiled here once and not in every crate that awaits it.
+    #[inline(never)]
+    pub(crate) fn add_match(
+        &self,
+        rule: OwnedMatchRule,
+        max_queued: Option<usize>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Receiver<Result<Message>>>> + Send + '_>> {
+        Box::pin(self.add_match_unboxed(rule, max_queued))
+    }
+
+    async fn add_match_unboxed(
         &self,
         rule: OwnedMatchRule,
         max_queued: Option<usize>,
