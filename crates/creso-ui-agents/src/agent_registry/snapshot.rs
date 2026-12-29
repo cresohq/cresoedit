@@ -1,5 +1,6 @@
 //! Pure-Rust Remote Companion snapshot generation from [`WorkspaceAgentRuntime`].
 
+use crate::words::ChatError;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
@@ -506,7 +507,7 @@ fn session_to_chat_detail(
         archived: false,
         message_count: st.messages.len(),
         updated_at_secs,
-        last_error: st.last_error.clone(),
+        last_error: st.last_error.as_ref().map(ChatError::text),
         background_task_count: st.background.running_count(),
         background_wakeup: BackgroundWakeupDto::from_work(&st.background, now),
         usage_limit_continue_at_secs: st

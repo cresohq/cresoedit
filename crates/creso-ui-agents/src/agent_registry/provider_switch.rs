@@ -1,3 +1,4 @@
+use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::Cx;
@@ -15,39 +16,30 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         provider: ProviderId,
         cx: &mut Cx<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<(), ChatError> {
         let Some(profiles) = cx.profiles().filter(|_| cx.has_global::<Self>()) else {
-            return Err(String::from(tr!(
-                "agents.shared.agent_registry_unavailable"
-            )));
+            return Err(ChatError::RegistryUnavailable);
         };
         if !profiles.is_provider_enabled(provider)
             || !cx
                 .try_global::<SharedCliState>()
                 .is_some_and(|cli| cli.is_installed(provider))
         {
-            return Err(tr!(
-                "agents.provider_switch.is_unavailable",
-                provider = provider.display_name()
-            ));
+            return Err(ChatError::ProviderUnavailable(provider));
         }
 
         let profiles = profiles.clone();
-        cx.update_global::<Self, Result<_, String>>(|registry, cx| {
+        cx.update_global::<Self, Result<_, ChatError>>(|registry, cx| {
             let session = registry
                 .workspaces
                 .get_mut(canonical_cwd)
                 .and_then(|runtime| runtime.session_mut(local_id))
-                .ok_or_else(|| {
-                    String::from(tr!("agents.provider_switch.chat_is_no_longer_open"))
-                })?;
+                .ok_or(ChatError::ChatGone)?;
             if provider == session.provider {
                 return Ok(());
             }
             if !session.can_switch_provider() {
-                return Err(String::from(tr!(
-                    "agents.shared.finish_the_current_turn_before"
-                )));
+                return Err(ChatError::TurnRunningProvider);
             }
 
             let profile = profiles.active_profile(provider);

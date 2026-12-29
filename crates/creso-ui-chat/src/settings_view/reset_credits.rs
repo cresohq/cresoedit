@@ -9,9 +9,10 @@ use creso_kit::{
     div,
 };
 use creso_ui_agents::editor::AppChats as _;
-use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
+use creso_ui_agents::reset_credits::ResetCreditStore;
 use jiff::tz::TimeZone;
 
+use super::reset_text::{confirm_detail, credits_summary, redeem_text};
 use crate::{ChatContext, ChatRenderContext};
 
 /// "2 resets available · first expires …" and the result of the last redemption, under the
@@ -30,7 +31,7 @@ pub(super) fn credits_lines(
         .credits
         .as_ref()
         .and_then(|credits| credits_summary(credits, unix_secs(), &TimeZone::system()));
-    if summary.is_none() && account.notice.is_none() {
+    if summary.is_none() && account.result.is_none() {
         return None;
     }
     let theme = cx.theme();
@@ -39,15 +40,12 @@ pub(super) fn credits_lines(
             .flex()
             .flex_col()
             .children(summary.map(|text| div().text_xs().text_color(theme.foreground).child(text)))
-            .children(account.notice.as_ref().map(|notice| {
+            .children(account.result.as_ref().map(|result| {
+                let (ok, text) = redeem_text(result);
                 div()
                     .text_xs()
-                    .text_color(if notice.ok {
-                        theme.success
-                    } else {
-                        theme.warning
-                    })
-                    .child(notice.text.clone())
+                    .text_color(if ok { theme.success } else { theme.warning })
+                    .child(text)
             })),
     )
 }

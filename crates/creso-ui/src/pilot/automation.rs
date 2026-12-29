@@ -1,5 +1,6 @@
 //! Binds Pilot and Routines to the desktop application's agent registry.
 
+use creso_ui_agents::words::ChatError;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -72,7 +73,7 @@ impl AutomationHost for DesktopAutomation {
         AgentRegistry::preferred_config(project, provider, &cx.chats_ref())
     }
 
-    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, String> {
+    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, ChatError> {
         AgentRegistry::create_unattended_chat(chat, &mut cx.chats()).map(|created| created.chat_id)
     }
 
@@ -84,7 +85,7 @@ impl AutomationHost for DesktopAutomation {
         prompt: &str,
         env: Vec<(String, String)>,
         cx: &mut App,
-    ) -> Result<(), String> {
+    ) -> Result<(), ChatError> {
         AgentRegistry::continue_unattended_chat(
             project,
             chat_id,

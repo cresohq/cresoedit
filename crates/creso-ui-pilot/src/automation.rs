@@ -6,11 +6,11 @@ use std::path::Path;
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_kit::{App, Global};
 use creso_pilot::{FailureKind, classify_failure};
-use creso_ui_agents::agent_registry::is_provider_unavailable;
+use creso_ui_agents::words::ChatError;
 
 pub use creso_ui_agents::agent_registry::{TurnEnd, UnattendedChat};
 
-pub type RestoreCallback = Box<dyn FnOnce(Result<String, String>, &mut App)>;
+pub type RestoreCallback = Box<dyn FnOnce(Result<String, ChatError>, &mut App)>;
 pub type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut App)>;
 
 /// Whether the project is ready for an unattended run.
@@ -41,7 +41,7 @@ pub trait AutomationHost: Sync {
     /// # Errors
     ///
     /// Returns an error when the chat cannot be created or its provider cannot start.
-    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, String>;
+    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, ChatError>;
     /// Sends the next prompt to an existing unattended chat.
     ///
     /// # Errors
@@ -55,7 +55,7 @@ pub trait AutomationHost: Sync {
         prompt: &str,
         env: Vec<(String, String)>,
         cx: &mut App,
-    ) -> Result<(), String>;
+    ) -> Result<(), ChatError>;
     fn active_chat(&self, project: &Path, chat_id: &str, cx: &App) -> Option<LocalSessionId>;
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn newest_chat(&self, project: &Path, cwd: &Path, title: &str, cx: &App) -> Option<String>;
@@ -80,16 +80,15 @@ pub(crate) fn host(cx: &App) -> Option<&'static dyn AutomationHost> {
     cx.try_global::<Host>().map(|host| host.0)
 }
 
-pub(crate) fn required(cx: &App) -> Result<&'static dyn AutomationHost, String> {
-    host(cx).ok_or_else(|| String::from(tr!("pilot.automation.agent_registry_unavailable")))
+pub(crate) fn required(cx: &App) -> Result<&'static dyn AutomationHost, ChatError> {
+    host(cx).ok_or(ChatError::RegistryUnavailable)
 }
 
-/// Why [`AutomationHost::start_chat`] failed for `provider` with `err`. Its own errors are in the
-/// interface language, the agent CLI's are not.
-pub(crate) fn start_failure(provider: ProviderId, err: &str) -> FailureKind {
-    if is_provider_unavailable(provider, err) {
+/// Why [`AutomationHost::start_chat`] failed with `err`.
+pub(crate) fn start_failure(err: &ChatError) -> FailureKind {
+    if err.is_provider_unavailable() {
         FailureKind::Unavailable
     } else {
-        classify_failure(err)
+        classify_failure(&err.to_string())
     }
 }

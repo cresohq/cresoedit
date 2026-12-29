@@ -1,5 +1,6 @@
 //! Remote Companion command dispatch and headless Git status probing on [`AgentRegistry`].
 
+use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 
 use crate::context::{Cx, ReadCx};
@@ -45,9 +46,7 @@ impl AgentRegistry {
                 }
                 | RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
-                    reply.respond(Err(String::from(tr!(
-                        "agents.remote_ops.workspace_not_found"
-                    ))));
+                    reply.respond(Err(ChatError::ProjectNotFound.text()));
                 }
                 RemoteCommand::Routine { reply, .. } => reply.respond(Err(RoutineError::Off)),
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
@@ -247,7 +246,7 @@ impl AgentRegistry {
                 }
             }
             if let Some(reply) = reply {
-                reply.respond(result.map(|_| ()));
+                reply.respond(result.map(|_| ()).map_err(|err| err.text()));
             }
         });
     }

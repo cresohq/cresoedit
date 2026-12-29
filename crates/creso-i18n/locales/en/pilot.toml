@@ -1,9 +1,3 @@
-[agent_run]
-the_run_has_no_chat_to = "The run has no chat to continue."
-
-[automation]
-agent_registry_unavailable = "Agent registry unavailable."
-
 [fleet_view]
 creso_pilot = "Creso Pilot · #{issue} · {label}"
 creso_pilot_2 = "Creso Pilot · {label}"

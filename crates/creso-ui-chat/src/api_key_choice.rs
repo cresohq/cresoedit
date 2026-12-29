@@ -29,8 +29,12 @@ pub(super) fn add_menu_items(
 ) -> PopupMenu {
     let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(&cx.chats_ref()));
     for (label, use_api_key, enabled) in [
-        (tr!("agents.api_key_choice.account_sign_in"), false, true),
-        (model.key_label, true, model.key_enabled),
+        (
+            String::from(tr!("agents.api_key_choice.account_sign_in")),
+            false,
+            true,
+        ),
+        (model.key_label.text(), true, model.key_enabled),
     ] {
         let ws = workspace.clone();
         menu = menu.item(

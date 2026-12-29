@@ -117,7 +117,7 @@ impl AgentPanelView {
         } else if let Some(error_msg) = &session.state.last_error {
             root = root.child(in_column(
                 column,
-                self.render_session_error_banner(session, error_msg, cx),
+                self.render_session_error_banner(session, &error_msg.text(), cx),
             ));
         }
         if let Some(perm) = &session.state.pending_permission {

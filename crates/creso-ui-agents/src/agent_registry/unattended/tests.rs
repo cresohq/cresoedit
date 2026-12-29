@@ -6,23 +6,20 @@ use creso_agents::{
     ProviderId, ResetTimeSource, ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
 };
 
-use super::{
-    CLI_NOT_INSTALLED, PROVIDER_DISABLED, is_provider_unavailable, restore_manual_session,
-    turn_end_of, wakeup_only_deadline,
-};
+use super::{restore_manual_session, turn_end_of, wakeup_only_deadline};
 use crate::agent_panel::AgentSessionState;
+use crate::words::ChatError;
 
 #[test]
 fn a_disabled_provider_and_a_missing_cli_are_unavailable() {
     let provider = ProviderId::Codex;
-    for key in [PROVIDER_DISABLED, CLI_NOT_INSTALLED] {
-        let err = key.format(&[("provider", &provider.display_name())]);
-        assert!(is_provider_unavailable(provider, &err), "{err}");
-    }
-    assert!(!is_provider_unavailable(
+    assert!(ChatError::AutomationProviderDisabled(provider).is_provider_unavailable());
+    assert!(ChatError::AutomationCliMissing(provider).is_provider_unavailable());
+    let failed = ChatError::StartFailed {
         provider,
-        "Failed to start Codex: broken pipe"
-    ));
+        reason: String::from("broken pipe"),
+    };
+    assert!(!failed.is_provider_unavailable());
 }
 
 fn idle_session() -> AgentSessionState {
@@ -114,7 +111,7 @@ fn turn_end_waits_while_the_agent_has_background_work() {
     assert!(turn_end_of(&session, None, false, false, now).is_none());
 
     // Errors and a user stop still end the run right away.
-    assert!(turn_end_of(&session, Some("CLI exited".into()), false, false, now).is_some());
+    assert!(turn_end_of(&session, Some(ChatError::CliExited), false, false, now).is_some());
     let stopped = turn_end_of(&session, None, true, false, now).map(|(_, end)| end.cancelled);
     assert_eq!(stopped, Some(true));
 
@@ -170,7 +167,9 @@ fn non_pilot_turn_watcher_waits_for_usage_limit_continue_while_pilot_fires() {
     let now = SystemTime::now();
     let mut session = idle_session();
     session.run_state = AgentRunState::Error;
-    session.last_error = Some(String::from("You've hit your usage limit."));
+    session.last_error = Some(ChatError::Message(String::from(
+        "You've hit your usage limit.",
+    )));
     session.usage_limit_continue = Some(PendingUsageLimitContinue {
         send_at: now + Duration::from_secs(600),
         source: ResetTimeSource::MessageText,

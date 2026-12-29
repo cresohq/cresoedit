@@ -25,3 +25,5 @@ mod scenario_driver;
 mod scenarios;
 #[cfg(test)]
 mod testing;
+pub mod wording;
+pub mod words;

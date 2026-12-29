@@ -1,6 +1,7 @@
 //! Unloads a project whose folder is about to be renamed, so its chats are complete on disk and
 //! no agent runs in the folder.
 
+use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -30,12 +31,10 @@ impl AgentRegistry {
     /// # Errors
     ///
     /// A message while its folder is being renamed.
-    pub(super) fn startable_path(cwd: &Path, cx: &ReadCx<'_>) -> Result<PathBuf, String> {
+    pub(super) fn startable_path(cwd: &Path, cx: &ReadCx<'_>) -> Result<PathBuf, ChatError> {
         let canonical = normalize_workspace_path(cwd);
         if cx.is_moving(&canonical) {
-            return Err(String::from(tr!(
-                "agents.shared.project_folder_is_being_renamed"
-            )));
+            return Err(ChatError::ProjectMoving);
         }
         Ok(canonical)
     }

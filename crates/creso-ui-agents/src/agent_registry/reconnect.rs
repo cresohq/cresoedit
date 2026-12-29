@@ -1,5 +1,6 @@
 //! Attaching a dormant chat to a new CLI subprocess (see `ensure_session_connected`).
 
+use crate::words::{ChatError, ChatText};
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
@@ -15,20 +16,13 @@ pub(super) fn missing_profile_notice(
     profiles: &AgentProfilesConfig,
     provider: ProviderId,
     profile_id: Option<&str>,
-) -> String {
-    let reason = profiles
+) -> ChatError {
+    profiles
         .unsupported_custom_server(provider, profile_id)
-        .map_or_else(
-            || String::from(tr!("agents.reconnect.the_account_profile_this_chat_used")),
-            |server| {
-                tr!(
-                    "agents.reconnect.does_not_have_the_api_needs",
-                    server = server.name,
-                    provider = provider.display_name()
-                )
-            },
-        );
-    tr!("agents.reconnect.pick_an_account_in_the_account", reason)
+        .map_or(ChatError::AccountGone, |server| ChatError::ServerLacksApi {
+            server: server.name.clone(),
+            provider,
+        })
 }
 
 /// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
@@ -76,16 +70,12 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         use_api_key: bool,
         cx: &mut Cx<'_>,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, ChatError> {
         let Some(profiles) = cx.profiles().cloned() else {
-            return Err(String::from(tr!(
-                "agents.shared.agent_profiles_unavailable"
-            )));
+            return Err(ChatError::ProfilesUnavailable);
         };
         if !cx.has_global::<Self>() {
-            return Err(String::from(tr!(
-                "agents.shared.agent_registry_unavailable"
-            )));
+            return Err(ChatError::RegistryUnavailable);
         }
         let canonical = super::normalize_workspace_path(cwd);
         let chat_id = cx.update_global::<Self, _>(|reg, cx| {
@@ -93,12 +83,10 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical)
                 .and_then(|rt| rt.session_mut(local_id))
-                .ok_or_else(|| String::from(tr!("agents.shared.this_chat_is_no_longer_open")))?;
+                .ok_or(ChatError::ChatNotOpen)?;
             // The same moments a chat may change provider: between turns, nothing pending.
             if !session.can_switch_provider() {
-                return Err(String::from(tr!(
-                    "agents.shared.wait_until_the_current_turn_finishes"
-                )));
+                return Err(ChatError::TurnRunning);
             }
             let ChatProfile::Use(Some(profile)) =
                 profiles.resolve_chat_profile(session.provider, session.profile_id.as_deref())
@@ -113,17 +101,12 @@ impl AgentRegistry {
                 return Ok(None);
             }
             if session.has_handoff_history() {
-                let mode = if use_api_key {
-                    tr!("agents.reconnect.the_stored_api_key")
+                let notice = if use_api_key {
+                    ChatText::RunsOnApiKey
                 } else {
-                    tr!("agents.reconnect.the_accounts_sign_in")
+                    ChatText::RunsOnSignIn
                 };
-                session.push_message(
-                    ChatMessageRole::System,
-                    tr!("agents.reconnect.this_chat_now_runs_on", mode),
-                    Vec::new(),
-                    false,
-                );
+                session.push_message(ChatMessageRole::System, notice.text(), Vec::new(), false);
             }
             let reconnect = session.hub_connected;
             if reconnect {
@@ -169,14 +152,14 @@ impl AgentRegistry {
     pub(super) fn record_connect_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        message: String,
+        error: ChatError,
         cx: &mut Cx<'_>,
     ) {
         cx.update_global::<Self, _>(|reg, _| {
             if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
                 && let Some(s) = rt.session_mut(local_id)
             {
-                s.last_error = Some(message);
+                s.last_error = Some(error);
                 s.run_state = AgentRunState::Error;
             }
         });
@@ -215,11 +198,10 @@ impl AgentRegistry {
                     && let Some(s) = rt.session_mut(local_id)
                 {
                     failed_chat_id = Some(s.chat_id.clone());
-                    s.last_error = Some(tr!(
-                        "agents.reconnect.failed_to_reconnect",
-                        provider = provider.display_name(),
-                        err
-                    ));
+                    s.last_error = Some(ChatError::ReconnectFailed {
+                        provider,
+                        reason: err.to_string(),
+                    });
                     s.run_state = AgentRunState::Error;
                 }
                 if let Some(chat_id) = failed_chat_id {

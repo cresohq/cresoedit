@@ -1,0 +1,401 @@
+//! What the core says: errors and the texts it writes into chats, as codes with details.
+//!
+//! The logic only looks at the codes. [`ChatError::text`] and [`ChatText::text`] give the words for
+//! the reader: the program sets them once with [`set_wording`] (the editor uses the language of its
+//! interface). Without that, and for logs and agents, the words are the English ones of `Display`.
+
+use std::fmt;
+use std::sync::OnceLock;
+
+use creso_agents::ProviderId;
+
+/// How a program words what the core says.
+#[derive(Debug, Clone, Copy)]
+pub struct Wording {
+    /// The words for an error.
+    pub error: fn(&ChatError) -> String,
+    /// The words for any other text.
+    pub text: fn(&ChatText) -> String,
+}
+
+static WORDING: OnceLock<Wording> = OnceLock::new();
+
+/// Uses `wording` for everything the core says to a reader. Only the first call counts.
+pub fn set_wording(wording: Wording) {
+    WORDING.get_or_init(|| wording);
+}
+
+/// Why something with a chat did not work.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ChatError {
+    /// The words of the agent or of another part, shown as they are.
+    Message(String),
+    /// The chats of this program are not set up.
+    RegistryUnavailable,
+    /// The accounts of this program are not set up.
+    ProfilesUnavailable,
+    /// The state of the agent CLIs is not set up.
+    CliServiceUnavailable,
+    /// No project with this ID is open.
+    ProjectNotFound,
+    /// The project folder is being renamed.
+    ProjectMoving,
+    /// The chat was closed or archived.
+    ChatNotOpen,
+    /// The chat to give another provider was closed or archived.
+    ChatGone,
+    /// The chat was closed while something waited for its turn.
+    ChatClosed,
+    /// The provider is turned off in Settings.
+    ProviderDisabled(ProviderId),
+    /// The provider's CLI is missing.
+    CliNotFound(ProviderId),
+    /// The CLI to sign in with or to restore a chat is missing.
+    CliNotInstalled(ProviderId),
+    /// The provider of an unattended chat is turned off in Settings.
+    AutomationProviderDisabled(ProviderId),
+    /// The CLI of an unattended chat is missing.
+    AutomationCliMissing(ProviderId),
+    /// The provider to switch to is turned off or its CLI is missing.
+    ProviderUnavailable(ProviderId),
+    /// The CLI did not start.
+    StartFailed {
+        provider: ProviderId,
+        reason: String,
+    },
+    /// The CLI of a dormant chat did not start.
+    ReconnectFailed {
+        provider: ProviderId,
+        reason: String,
+    },
+    /// The CLI did not start under the account the chat switched to.
+    AccountReconnectFailed { profile: String, reason: String },
+    /// Switching the account failed for this reason.
+    SwitchFailed(Box<Self>),
+    /// The provider has no accounts to choose from.
+    NoAccounts(ProviderId),
+    /// No account has this ID.
+    AccountNotFound(String),
+    /// The account belongs to another provider.
+    AccountOfOtherProvider {
+        profile: String,
+        provider: ProviderId,
+    },
+    /// The chat is busy: its account cannot change now.
+    TurnRunning,
+    /// The chat is busy: its provider cannot change now.
+    TurnRunningProvider,
+    /// No API key is stored.
+    NoApiKey,
+    /// The credential store could not be read.
+    ApiKeyUnreadable,
+    /// The account the chat used no longer exists: the user picks another one.
+    AccountGone,
+    /// The chat's custom server does not have the API its provider needs.
+    ServerLacksApi {
+        server: String,
+        provider: ProviderId,
+    },
+    /// The archive has no such chat.
+    ArchivedChatNotFound,
+    /// The archived chat changed or went away while it was restored.
+    ArchivedChatGone,
+    /// The archived chat is being restored already.
+    AlreadyRestoring,
+    /// The file of the archived chat could not be read.
+    ArchiveUnreadable(String),
+    /// The CLI for the archived chat did not start.
+    ArchiveStartFailed(String),
+    /// The user stopped restoring the chat.
+    RestoreCancelled,
+    /// The CLI ended, with this exit code, before it had loaded the chat.
+    RestoreExited(Option<i32>),
+    /// The CLI ended before the turn did.
+    CliExited,
+    /// A hidden session asked for a tool and gave no way to refuse it.
+    ToolRefused,
+    /// The agent takes no images.
+    ImagesUnsupported,
+    /// The prompt was not sent, and the agent gave no reason.
+    NotConnected,
+    /// An unattended turn needs a prompt.
+    EmptyPrompt,
+    /// The chat of the earlier run is not open.
+    RunChatInactive,
+    /// The chat of the earlier run uses this other provider.
+    RunChatProvider(ProviderId),
+    /// The chat of the earlier run has a turn or a request open.
+    RunChatBusy,
+    /// The unattended prompt was not sent, and the agent gave no reason.
+    PromptNotSent,
+    /// The target lies inside the project, or the project inside it.
+    TargetInsideProject,
+    /// The target has no usable folder.
+    TargetInvalid,
+    /// The project has no commit a target could start from.
+    TargetNeedsCommit,
+    /// The target of the chat does not run.
+    TargetUnavailable,
+}
+
+impl ChatError {
+    /// The words for the reader.
+    #[must_use]
+    pub fn text(&self) -> String {
+        WORDING
+            .get()
+            .map_or_else(|| self.to_string(), |wording| (wording.error)(self))
+    }
+
+    /// Whether an unattended chat cannot use its provider: it is turned off or its CLI is missing.
+    #[must_use]
+    pub const fn is_provider_unavailable(&self) -> bool {
+        matches!(
+            self,
+            Self::AutomationProviderDisabled(_) | Self::AutomationCliMissing(_)
+        )
+    }
+}
+
+impl std::error::Error for ChatError {}
+
+impl fmt::Display for ChatError {
+    #[expect(clippy::too_many_lines, reason = "one arm per error")]
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const PICK: &str = "Pick an account in the account menu at the top of the chat to \
+            continue; the conversation so far will be sent with your next message.";
+        match self {
+            Self::Message(message) => formatter.write_str(message),
+            Self::RegistryUnavailable => formatter.write_str("Agent registry unavailable."),
+            Self::ProfilesUnavailable => formatter.write_str("Agent profiles unavailable."),
+            Self::CliServiceUnavailable => formatter.write_str("CLI service unavailable."),
+            Self::ProjectNotFound => formatter.write_str("Workspace not found."),
+            Self::ProjectMoving => {
+                formatter.write_str("The project folder is being renamed. Try again in a moment.")
+            }
+            Self::ChatNotOpen => formatter.write_str("This chat is no longer open."),
+            Self::ChatGone => formatter.write_str("Chat is no longer open."),
+            Self::ChatClosed => formatter.write_str("The chat was closed."),
+            Self::ProviderDisabled(provider) => write!(
+                formatter,
+                "{provider} is disabled — enable it in Settings → Providers.",
+                provider = provider.display_name()
+            ),
+            Self::CliNotFound(provider) => write!(
+                formatter,
+                "{provider} CLI is not installed yet — install it in Settings → Providers.",
+                provider = provider.display_name()
+            ),
+            Self::CliNotInstalled(provider) => write!(
+                formatter,
+                "{provider} CLI is not installed yet.",
+                provider = provider.display_name()
+            ),
+            Self::AutomationProviderDisabled(provider) => write!(
+                formatter,
+                "{provider} is disabled in Settings → Providers.",
+                provider = provider.display_name()
+            ),
+            Self::AutomationCliMissing(provider) => write!(
+                formatter,
+                "{provider} CLI is not installed.",
+                provider = provider.display_name()
+            ),
+            Self::ProviderUnavailable(provider) => write!(
+                formatter,
+                "{provider} is unavailable.",
+                provider = provider.display_name()
+            ),
+            Self::StartFailed { provider, reason } => write!(
+                formatter,
+                "Failed to start {provider}: {reason}",
+                provider = provider.display_name()
+            ),
+            Self::ReconnectFailed { provider, reason } => write!(
+                formatter,
+                "Failed to reconnect {provider}: {reason}",
+                provider = provider.display_name()
+            ),
+            Self::AccountReconnectFailed { profile, reason } => {
+                write!(formatter, "Failed to reconnect under “{profile}”: {reason}")
+            }
+            Self::SwitchFailed(reason) => write!(formatter, "Failed to switch account: {reason}"),
+            Self::NoAccounts(provider) => write!(
+                formatter,
+                "{provider} has no accounts to switch between.",
+                provider = provider.display_name()
+            ),
+            Self::AccountNotFound(id) => write!(formatter, "Account profile “{id}” was not found."),
+            Self::AccountOfOtherProvider { profile, provider } => write!(
+                formatter,
+                "Account “{profile}” does not belong to {provider}.",
+                provider = provider.display_name()
+            ),
+            Self::TurnRunning => {
+                formatter.write_str("Wait until the current turn finishes, then switch again.")
+            }
+            Self::TurnRunningProvider => {
+                formatter.write_str("Finish the current turn before switching providers.")
+            }
+            Self::NoApiKey => {
+                formatter.write_str("No API key is stored. Set one in Settings → Providers.")
+            }
+            Self::ApiKeyUnreadable => formatter.write_str("The stored API key could not be read."),
+            Self::ArchivedChatNotFound => formatter.write_str("Archived chat not found."),
+            Self::ArchivedChatGone => formatter.write_str("Archived chat is no longer available."),
+            Self::AlreadyRestoring => formatter.write_str("This chat is already being restored."),
+            Self::ArchiveUnreadable(reason) => {
+                write!(formatter, "Failed to load archived chat: {reason}")
+            }
+            Self::ArchiveStartFailed(reason) => {
+                write!(formatter, "Failed to resume archived chat: {reason}")
+            }
+            Self::RestoreCancelled => {
+                formatter.write_str("Restoring the archived chat was cancelled.")
+            }
+            Self::CliExited => formatter.write_str("The agent CLI exited."),
+            Self::ToolRefused => formatter.write_str(
+                "The agent asked to use a tool without offering a way to decline, so the request \
+                was stopped.",
+            ),
+            Self::ImagesUnsupported => {
+                formatter.write_str("This agent does not accept image attachments.")
+            }
+            Self::NotConnected => formatter
+                .write_str("The agent is not connected. Open the chat in CresoEdit and try again."),
+            Self::EmptyPrompt => formatter.write_str("The automatic prompt is empty."),
+            Self::RunChatInactive => {
+                formatter.write_str("The chat of the earlier run is not active.")
+            }
+            Self::RunChatProvider(provider) => write!(
+                formatter,
+                "The earlier chat runs {chat_provider}.",
+                chat_provider = provider.display_name()
+            ),
+            Self::RunChatBusy => formatter.write_str("The earlier chat is busy with approvals."),
+            Self::PromptNotSent => formatter.write_str("The prompt could not be sent."),
+            Self::TargetInsideProject => {
+                formatter.write_str("Target must be separate from the local project.")
+            }
+            Self::TargetInvalid => formatter.write_str("Invalid target location"),
+            Self::TargetNeedsCommit => {
+                formatter.write_str("Commit the project before using a target.")
+            }
+            Self::TargetUnavailable => formatter.write_str("Target not available"),
+            Self::AccountGone => write!(
+                formatter,
+                "The account profile this chat used is gone. {PICK}"
+            ),
+            Self::ServerLacksApi { server, provider } => write!(
+                formatter,
+                "“{server}” does not have the API {provider} needs (see Settings → Providers). \
+                {PICK}",
+                provider = provider.display_name()
+            ),
+            Self::RestoreExited(None) => {
+                formatter.write_str("Agent exited before restoring the chat.")
+            }
+            Self::RestoreExited(Some(code)) => write!(
+                formatter,
+                "Agent exited with code {code} before restoring the chat."
+            ),
+        }
+    }
+}
+
+/// A text the core writes into a chat or hands to a view.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ChatText {
+    /// The user stopped the turn.
+    StoppedByUser,
+    /// The CLI could not continue the earlier session.
+    ResumeFailed(ProviderId),
+    /// The chat moved to another provider.
+    ProviderSwitched { from: ProviderId, to: ProviderId },
+    /// The chat now uses the stored API key.
+    RunsOnApiKey,
+    /// The chat now uses the sign-in of its account.
+    RunsOnSignIn,
+    /// Heading of an edited prompt that was not sent.
+    UnsentRewindPrompt,
+    /// Heading of the agent's task list.
+    Tasks,
+    /// Label of the pasted image with this number.
+    Screenshot(usize),
+    /// Label of the image from the phone with this number.
+    Image(usize),
+    /// The target of a chat does not run.
+    TargetUnavailable,
+    /// The target of a chat went away.
+    TargetDisconnected,
+    /// The choice of the stored API key.
+    ApiKey,
+    /// The choice of the stored API key while none is stored.
+    ApiKeyMissing,
+    /// An account without a name.
+    Account,
+    /// The CLI is being installed.
+    Installing(ProviderId),
+    /// The CLI is being updated.
+    Updating(ProviderId),
+    /// The user signs in to an account.
+    SigningIn(ProviderId),
+}
+
+impl ChatText {
+    /// The words for the reader.
+    #[must_use]
+    pub fn text(&self) -> String {
+        WORDING
+            .get()
+            .map_or_else(|| self.to_string(), |wording| (wording.text)(self))
+    }
+}
+
+impl fmt::Display for ChatText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StoppedByUser => formatter.write_str("Stopped by user."),
+            Self::ResumeFailed(provider) => write!(
+                formatter,
+                "{provider} could not continue the earlier conversation and started a new session. \
+                The conversation so far will be sent with your next message.",
+                provider = provider.display_name()
+            ),
+            Self::ProviderSwitched { from, to } => write!(
+                formatter,
+                "Switched from {previous_provider} to {provider}.",
+                previous_provider = from.display_name(),
+                provider = to.display_name()
+            ),
+            Self::UnsentRewindPrompt => formatter.write_str("Unsent replacement prompt"),
+            Self::Tasks => formatter.write_str("Tasks"),
+            Self::Screenshot(number) => write!(formatter, "Screenshot {number}"),
+            Self::Image(number) => write!(formatter, "Image {number}"),
+            Self::TargetUnavailable => formatter.write_str("Target not available"),
+            Self::TargetDisconnected => formatter.write_str("Target disconnected"),
+            Self::ApiKey => formatter.write_str("API key"),
+            Self::ApiKeyMissing => formatter.write_str("API key (none stored)"),
+            Self::Account => formatter.write_str("Account"),
+            Self::Installing(provider) => write!(
+                formatter,
+                "Installing {provider}…",
+                provider = provider.display_name()
+            ),
+            Self::Updating(provider) => write!(
+                formatter,
+                "Updating {provider}…",
+                provider = provider.display_name()
+            ),
+            Self::SigningIn(provider) => write!(
+                formatter,
+                "Signing into {provider}…",
+                provider = provider.display_name()
+            ),
+            Self::RunsOnApiKey => formatter.write_str("This chat now runs on the stored API key."),
+            Self::RunsOnSignIn => {
+                formatter.write_str("This chat now runs on the account's sign-in.")
+            }
+        }
+    }
+}

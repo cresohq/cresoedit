@@ -7,23 +7,20 @@
 //! chat and Pilot run waiting on the account continue
 //! ([`AgentRegistry::account_limit_reset`]).
 
-mod text;
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::context::{Cx, ReadCx};
 use creso_agents::{
-    AccountProfile, ProviderId, ResetCredits, new_idempotency_key, read_codex_rate_limits,
-    redeem_codex_reset_credit,
+    AccountProfile, ProviderId, ResetCredits, ResetOutcome, new_idempotency_key,
+    read_codex_rate_limits, redeem_codex_reset_credit,
 };
 use tracing::{debug, info};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::SharedCliState;
 use crate::agent_registry::usage_limit::account_reset::LimitResetAccount;
-pub use text::{RedeemResult, ResetNotice, confirm_detail, credits_summary, redeem_result};
 
 /// How long a read of an account's credits is reused before the Codex card reads it again.
 pub const CREDITS_CACHE_TTL: Duration = Duration::from_mins(10);
@@ -36,10 +33,40 @@ pub struct AccountCredits {
     /// A redemption runs: the button is disabled.
     pub redeeming: bool,
     /// Result of the last redemption.
-    pub notice: Option<ResetNotice>,
+    pub result: Option<Result<ResetOutcome, RedeemError>>,
     fetched_at: Option<Instant>,
     loading: bool,
     attempt: Option<RedeemAttempt>,
+}
+
+/// Why a redemption got no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RedeemError {
+    /// The Codex CLI or the account is missing.
+    CliMissing,
+    /// The account is not signed in with `ChatGPT`.
+    SignInNeeded,
+    /// Anything else, in the words of Codex or the system.
+    Failed(String),
+}
+
+impl RedeemError {
+    fn from_message(message: String) -> Self {
+        let lower = message.to_ascii_lowercase();
+        let mentions = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+        if mentions(&[
+            "authentication required",
+            "not signed in",
+            "not logged in",
+            "requires sign-in",
+        ]) {
+            Self::SignInNeeded
+        } else if mentions(&["not installed"]) {
+            Self::CliMissing
+        } else {
+            Self::Failed(message)
+        }
+    }
 }
 
 /// One redemption attempt: retried with the same idempotency key until it gets an answer.
@@ -158,24 +185,24 @@ impl ResetCreditStore {
             return;
         }
         let Some((binary, profile)) = codex_launch(profile_id, cx) else {
-            Self::finish(
-                profile_id,
-                &Err(String::from(text::CODEX_NOT_INSTALLED.text())),
-                cx,
-            );
+            Self::finish(profile_id, &Err(RedeemError::CliMissing), cx);
             return;
         };
         let new_key = match new_idempotency_key() {
             Ok(key) => key,
             Err(err) => {
-                Self::finish(profile_id, &Err(err.to_string()), cx);
+                Self::finish(
+                    profile_id,
+                    &Err(RedeemError::from_message(err.to_string())),
+                    cx,
+                );
                 return;
             }
         };
         let mut key = String::new();
         Self::update(profile_id, cx, |account| {
             account.redeeming = true;
-            account.notice = None;
+            account.result = None;
             key = account.attempt_for(credit_id.clone(), new_key);
         });
         cx.redraw_all();
@@ -183,7 +210,7 @@ impl ResetCreditStore {
         let id = profile_id.to_owned();
         let redeem = cx.background_executor().spawn(async move {
             redeem_codex_reset_credit(&binary, &profile, &probe_cwd(), credit_id.as_deref(), &key)
-                .map_err(|err| err.to_string())
+                .map_err(|err| RedeemError::from_message(err.to_string()))
         });
         cx.spawn(async move |cx| {
             let result = redeem.await;
@@ -192,25 +219,21 @@ impl ResetCreditStore {
         .detach();
     }
 
-    fn finish(
-        profile_id: &str,
-        result: &Result<creso_agents::ResetOutcome, String>,
-        cx: &mut Cx<'_>,
-    ) {
-        let outcome = redeem_result(result);
+    fn finish(profile_id: &str, result: &Result<ResetOutcome, RedeemError>, cx: &mut Cx<'_>) {
         info!(%profile_id, ?result, "Codex usage-limit reset finished");
         Self::update(profile_id, cx, |account| {
             account.redeeming = false;
-            account.notice = Some(outcome.notice.clone());
-            if !outcome.keep_attempt {
+            // Without an answer, a retry of the same credit reuses its idempotency key.
+            if result.is_ok() {
                 account.attempt = None;
             }
+            account.result = Some(result.clone());
         });
         cx.redraw_all();
         if result.is_ok() {
             Self::refresh(profile_id, cx);
         }
-        if outcome.limit_reset {
+        if matches!(result, Ok(ResetOutcome::Reset)) {
             AgentRegistry::refresh_usage_for_profile(ProviderId::Codex, profile_id, cx);
             AgentRegistry::account_limit_reset(
                 &LimitResetAccount {
@@ -260,7 +283,24 @@ fn probe_cwd() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::AccountCredits;
+    use super::{AccountCredits, RedeemError};
+
+    #[test]
+    fn a_failed_redemption_says_what_is_missing() {
+        for (message, error) in [
+            (
+                "protocol error: chatgpt authentication required for rate limit reset credits",
+                RedeemError::SignInNeeded,
+            ),
+            ("Codex is not installed", RedeemError::CliMissing),
+            (
+                "timed out waiting for consume",
+                RedeemError::Failed(String::from("timed out waiting for consume")),
+            ),
+        ] {
+            assert_eq!(RedeemError::from_message(message.to_owned()), error);
+        }
+    }
 
     #[test]
     fn a_retry_of_the_same_credit_reuses_its_idempotency_key() {

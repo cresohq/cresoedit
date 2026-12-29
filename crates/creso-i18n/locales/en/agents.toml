@@ -429,7 +429,6 @@ the_agent_is_not_connected_open = "The agent is not connected. Open the chat in 
 
 [reset_credits]
 codex_answered_check_the_accounts = "Codex answered “{outcome}”. Check the account's usage to see whether the limit was reset."
-codex_cli_not_installed = "Codex CLI not installed"
 could_not_redeem_the_reset_check = "Could not redeem the reset: {err}. Check your connection and try again."
 expires = "expires {date}"
 expires_on = "Expires: {date}"

@@ -1,6 +1,7 @@
 //! Central `AgentHub` event reduction, prompt queue draining, auto-parking, and ephemeral commit
 //! session routing for [`AgentRegistry`].
 
+use crate::words::ChatError;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -219,8 +220,8 @@ impl AgentRegistry {
                 outcome,
                 cx,
             ),
-            Effect::Error(message) => {
-                Self::handle_session_error(canonical_cwd, local_id, message, cx);
+            Effect::Error(error) => {
+                Self::handle_session_error(canonical_cwd, local_id, error, cx);
             }
             Effect::SteerFinished { requeued } => {
                 Self::handle_steer_finished(canonical_cwd, local_id, requeued, cx);
@@ -232,7 +233,7 @@ impl AgentRegistry {
                 Self::fire_turn_watcher(
                     canonical_cwd,
                     local_id,
-                    Some(String::from(tr!("agents.events.the_agent_cli_exited"))),
+                    Some(ChatError::CliExited),
                     false,
                     cx,
                 );
@@ -265,22 +266,18 @@ impl AgentRegistry {
     fn handle_session_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        message: String,
+        error: ChatError,
         cx: &mut Cx<'_>,
     ) {
+        let message = error.to_string();
         runs::note_usage_limit(&mut RunHost(cx), canonical_cwd, local_id, Some(&message));
         // A failed turn waits on no subagent; a failed subagent ends its run below.
         if !runs::is_child(&RunHost(cx), canonical_cwd, local_id) {
             runs::cancel_runs_of(&mut RunHost(cx), canonical_cwd, local_id);
             Self::maybe_arm_usage_limit_continue_on_error(canonical_cwd, local_id, &message, cx);
         }
-        Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
-        Self::deliver_ephemeral_error(
-            canonical_cwd,
-            local_id,
-            EphemeralFailure::Error(message),
-            cx,
-        );
+        Self::fire_turn_watcher(canonical_cwd, local_id, Some(error.clone()), false, cx);
+        Self::deliver_ephemeral_error(canonical_cwd, local_id, EphemeralFailure::Error(error), cx);
         Self::evict_if_unused(canonical_cwd, cx);
     }
 
@@ -440,7 +437,7 @@ impl AgentRegistry {
             &mut RunHost(cx),
             canonical_cwd,
             local_id,
-            failure.agent_text(),
+            &failure.agent_text(),
         ) {
             return;
         }

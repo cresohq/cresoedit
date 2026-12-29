@@ -120,7 +120,8 @@ impl PullRequestHost for WorkspaceGitHubHost {
                 Some(chat.title),
                 &mut cx.chats(),
             )
-        }?;
+        }
+        .map_err(|err| err.text())?;
         Ok(StartedChat {
             local_id: created.local_id,
             chat_id: created.chat_id,
@@ -172,7 +173,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
                         ReviewTurnEnd {
                             ok: end.ok,
                             cancelled: end.cancelled,
-                            error: end.error,
+                            error: end.error.map(|err| err.text()),
                             final_text: end.final_text,
                         },
                         cx,

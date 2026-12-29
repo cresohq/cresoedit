@@ -5,6 +5,7 @@
 //! [`StoredApiKeyStatus`]: menus read the cache and never the credential store, which is only
 //! read off the UI thread.
 
+use crate::words::ChatText;
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
@@ -34,28 +35,28 @@ impl StoredApiKeyStatus {
 }
 
 /// The "Use API key" part of a chat's account menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiKeyMenu {
     /// The chat runs on the stored key.
     pub uses_api_key: bool,
     /// The key item can be picked (a key is stored or not known to be missing).
     pub key_enabled: bool,
     /// Label of the key item.
-    pub key_label: &'static str,
+    pub key_label: ChatText,
 }
 
 impl ApiKeyMenu {
     /// The menu for a chat that `uses_api_key` while a key is `stored` (`None`: not read yet).
     #[must_use]
-    pub fn new(uses_api_key: bool, stored: Option<bool>) -> Self {
+    pub const fn new(uses_api_key: bool, stored: Option<bool>) -> Self {
         let missing = matches!(stored, Some(false));
         Self {
             uses_api_key,
             key_enabled: !missing,
             key_label: if missing {
-                tr!("agents.account_menu.api_key_none_stored")
+                ChatText::ApiKeyMissing
             } else {
-                tr!("agents.shared.api_key")
+                ChatText::ApiKey
             },
         }
     }
@@ -94,8 +95,7 @@ pub fn profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> St
         account_hint
             .map(str::trim)
             .filter(|hint| !hint.is_empty())
-            .unwrap_or_else(|| tr!("agents.shared.account"))
-            .to_owned()
+            .map_or_else(|| ChatText::Account.text(), ToOwned::to_owned)
     } else {
         label.to_owned()
     }
@@ -104,16 +104,17 @@ pub fn profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> St
 #[cfg(test)]
 mod tests {
     use super::{ApiKeyMenu, profile_chip_label};
+    use crate::words::ChatText;
 
     #[test]
     fn a_missing_key_cannot_be_picked_but_an_unknown_one_can() {
         let missing = ApiKeyMenu::new(false, Some(false));
         assert!(!missing.key_enabled);
-        assert_eq!(missing.key_label, "API key (none stored)");
+        assert_eq!(missing.key_label, ChatText::ApiKeyMissing);
         for stored in [None, Some(true)] {
             let menu = ApiKeyMenu::new(false, stored);
             assert!(menu.key_enabled);
-            assert_eq!(menu.key_label, "API key");
+            assert_eq!(menu.key_label, ChatText::ApiKey);
         }
         assert!(ApiKeyMenu::new(true, Some(false)).uses_api_key);
     }

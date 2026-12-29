@@ -108,7 +108,10 @@ fn handle_ephemeral_result(
             ));
         }
         Err(EphemeralFailure::Error(err)) => {
-            ws.set_error(tr!("agents.event_ui.commit_message_agent_failed", err));
+            ws.set_error(tr!(
+                "agents.event_ui.commit_message_agent_failed",
+                err = err.text()
+            ));
         }
         Err(EphemeralFailure::Exited) => {
             ws.set_error(tr!("agents.event_ui.commit_message_agent_exited_before"));

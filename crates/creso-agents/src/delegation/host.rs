@@ -80,7 +80,7 @@ pub trait DelegationSession {
     /// The CLI must stay open for background tasks or a wake-up.
     fn keeps_alive(&self, now: SystemTime) -> bool;
     /// Error of the last turn.
-    fn last_error(&self) -> Option<&str>;
+    fn last_error(&self) -> Option<String>;
     /// Usage and cost so far.
     fn usage(&self) -> &UsageSnapshot;
     /// The conversation.

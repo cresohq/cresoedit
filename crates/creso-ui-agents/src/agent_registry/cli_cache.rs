@@ -7,6 +7,7 @@
 //! [`SharedCliState::ensure_detected`] (agent panel, chats, Pilot, routines, Remote Companion), and
 //! Settings → Providers calls [`SharedCliState::ensure_all_detected`] to include disabled providers.
 
+use crate::words::{ChatError, ChatText};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -378,31 +379,33 @@ impl SharedCliState {
 
     /// Starts the official standalone CLI installer for `provider`.
     pub fn install_cli(provider: ProviderId, cx: &mut Cx<'_>) -> bool {
-        let label = tr!(
-            "agents.cli_cache.installing",
-            provider = provider.display_name()
-        );
-        Self::start_cli_task(provider, label, cx, |_, custom, events| {
-            spawn_install_cli(provider, custom, events);
-        })
+        Self::start_cli_task(
+            provider,
+            ChatText::Installing(provider),
+            cx,
+            |_, custom, events| {
+                spawn_install_cli(provider, custom, events);
+            },
+        )
     }
 
     /// Starts the in-app CLI updater for `provider`.
     pub fn update_cli(provider: ProviderId, cx: &mut Cx<'_>) -> bool {
-        let label = tr!(
-            "agents.cli_cache.updating",
-            provider = provider.display_name()
-        );
-        Self::start_cli_task(provider, label, cx, |status, custom, events| {
-            spawn_update_cli(provider, status, custom, events);
-        })
+        Self::start_cli_task(
+            provider,
+            ChatText::Updating(provider),
+            cx,
+            |status, custom, events| {
+                spawn_update_cli(provider, status, custom, events);
+            },
+        )
     }
 
     /// Runs `spawn` with the known status and the custom binary of `provider`, unless a task for
     /// it is running. Returns whether it started.
     fn start_cli_task(
         provider: ProviderId,
-        action_label: String,
+        action: ChatText,
         cx: &mut Cx<'_>,
         spawn: impl FnOnce(Option<&CliStatus>, Option<PathBuf>, async_channel::Sender<CliTaskEvent>),
     ) -> bool {
@@ -416,7 +419,7 @@ impl SharedCliState {
                 return false;
             }
             entry.running = true;
-            entry.action_label = action_label;
+            entry.action = Some(action);
             entry.logs.clear();
             entry.last_result = None;
             spawn(
@@ -440,11 +443,9 @@ impl SharedCliState {
         provider: ProviderId,
         profile_id: Option<&str>,
         cx: &mut Cx<'_>,
-    ) -> Result<Option<AccountLogin>, String> {
+    ) -> Result<Option<AccountLogin>, ChatError> {
         let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
-            return Err(String::from(tr!(
-                "agents.cli_cache.cli_service_unavailable"
-            )));
+            return Err(ChatError::CliServiceUnavailable);
         };
         let custom = profiles.custom_binaries.get(&provider).cloned();
         let Some(binary) = Self::resolve_binary(provider, &profiles, cx).or_else(|| {
@@ -452,10 +453,7 @@ impl SharedCliState {
                 .then(|| cx.global::<Self>().claude_cli_path.clone())
                 .flatten()
         }) else {
-            return Err(tr!(
-                "agents.shared.cli_is_not_installed_yet",
-                provider = provider.display_name()
-            ));
+            return Err(ChatError::CliNotInstalled(provider));
         };
         let profile = profile_id
             .and_then(|id| profiles.profile_by_id(id))
@@ -469,12 +467,9 @@ impl SharedCliState {
             }
             let tx = state.cli_task_tx.clone();
             let login = spawn_account_login(provider, &binary, profile.as_ref(), custom, tx)
-                .map_err(|err| err.to_string())?;
+                .map_err(|err| ChatError::Message(err.to_string()))?;
             entry.running = true;
-            entry.action_label = tr!(
-                "agents.cli_cache.signing_into",
-                provider = provider.display_name()
-            );
+            entry.action = Some(ChatText::SigningIn(provider));
             entry.login_profile_id = profile.as_ref().map(|p| p.id.clone());
             entry.logs.clear();
             entry.last_result = None;

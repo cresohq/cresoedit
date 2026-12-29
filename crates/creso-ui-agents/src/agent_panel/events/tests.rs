@@ -552,7 +552,10 @@ fn hidden_oneshot_sessions_without_reject_option_fail_instead_of_approving_or_wa
         let mut hidden = session();
         hidden.ephemeral = true;
         assert!(
-            matches!(reduce(&mut hidden, mode), Effect::Error(ref message) if message == EPHEMERAL_TOOL_REFUSED.text()),
+            matches!(
+                reduce(&mut hidden, mode),
+                Effect::Error(ChatError::ToolRefused)
+            ),
             "{mode:?}"
         );
         assert!(hidden.pending_permission.is_none(), "{mode:?}");
@@ -591,7 +594,10 @@ fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
         TurnOutcome::Finished
     );
     assert_eq!(session.run_state, AgentRunState::Error);
-    assert_eq!(session.last_error.as_deref(), Some("CLI failed"));
+    assert_eq!(
+        session.last_error,
+        Some(ChatError::Message("CLI failed".into()))
+    );
 
     apply(
         &mut session,

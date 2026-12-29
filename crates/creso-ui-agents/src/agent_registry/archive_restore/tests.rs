@@ -8,19 +8,12 @@ use creso_agents::{
 };
 
 use super::{
-    CLI_NOT_INSTALLED, RestorePrompt, RestoreStep, answer_permission, answer_plan, is_cli_missing,
-    restore_prompt, step_restore,
+    RestorePrompt, RestoreStep, answer_permission, answer_plan, restore_prompt, step_restore,
 };
 use crate::agent_panel::AgentSessionState;
+use crate::words::ChatError;
 
 const ID: u64 = 7;
-
-#[test]
-fn a_missing_cli_is_told_apart_from_other_errors() {
-    let err = CLI_NOT_INSTALLED.format(&[("provider", &ProviderId::Codex.display_name())]);
-    assert!(is_cli_missing(&err), "{err}");
-    assert!(!is_cli_missing("Restoring timed out"));
-}
 
 fn restoring_session() -> AgentSessionState {
     let mut session = AgentSessionState::new(
@@ -149,7 +142,9 @@ fn agent_exit_with_an_open_request_fails_the_restore() {
     };
     assert_eq!(
         step(&mut session, error, ApprovalMode::Ask),
-        RestoreStep::Failed("Claude exited with code 3 while opening the chat: boom".into())
+        RestoreStep::Failed(ChatError::Message(
+            "Claude exited with code 3 while opening the chat: boom".into()
+        ))
     );
     let exited = AgentEvent::Exited {
         local_id: ID,
@@ -157,7 +152,7 @@ fn agent_exit_with_an_open_request_fails_the_restore() {
     };
     assert_eq!(
         step(&mut session, exited, ApprovalMode::Ask),
-        RestoreStep::Failed("Agent exited with code 3 before restoring the chat.".into())
+        RestoreStep::Failed(ChatError::RestoreExited(Some(3)))
     );
 }
 

@@ -9,31 +9,15 @@
 //! agent has loaded it, so such a request is answered on the desktop.
 
 use crate::context::Clock;
+use crate::words::ChatError;
 use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentEvent, AgentPlan, AgentRunState, ApprovalMode, PermissionRequest,
-    PlanDecision,
+    AgentEvent, AgentPlan, AgentRunState, ApprovalMode, PermissionRequest, PlanDecision,
 };
 
 use crate::agent_panel::{AgentSessionState, Effect, reduce_agent_event};
-
-/// Error a cancelled restore ends with; the views do not show it as a failure.
-pub const RESTORE_CANCELLED: creso_i18n::Key =
-    tr_key!("agents.archive_restore.restoring_the_archived_chat_was");
-
-/// Error of a restore whose agent CLI is missing.
-pub(super) const CLI_NOT_INSTALLED: creso_i18n::Key =
-    creso_i18n::Key::with_values("agents.shared.cli_is_not_installed_yet", &["provider"]);
-
-/// Whether a restore failed with `err` because the agent CLI is missing.
-#[must_use]
-pub fn is_cli_missing(err: &str) -> bool {
-    ALL_PROVIDERS.iter().any(|provider| {
-        CLI_NOT_INSTALLED.matches_with(err, &[("provider", &provider.display_name())])
-    })
-}
 
 /// What one agent event means for a chat that is being restored.
 #[derive(Debug, PartialEq, Eq)]
@@ -46,8 +30,8 @@ pub enum RestoreStep {
     },
     /// The agent loaded the chat: move it into the chat list.
     Connected,
-    /// The restore failed with this message: the chat stays archived.
-    Failed(String),
+    /// The restore failed: the chat stays archived.
+    Failed(ChatError),
 }
 
 /// A request of the agent that waits for the user while the chat loads.
@@ -86,16 +70,11 @@ pub fn step_restore(
 ) -> RestoreStep {
     match event {
         AgentEvent::Connected { .. } => return RestoreStep::Connected,
-        AgentEvent::Error { message, .. } => return RestoreStep::Failed(message),
+        AgentEvent::Error { message, .. } => {
+            return RestoreStep::Failed(ChatError::Message(message));
+        }
         AgentEvent::Exited { exit_code, .. } => {
-            return RestoreStep::Failed(exit_code.map_or_else(
-                || {
-                    String::from(tr!(
-                        "agents.archive_restore.agent_exited_before_restoring_the_chat"
-                    ))
-                },
-                |code| tr!("agents.archive_restore.agent_exited_with_code_before", code),
-            ));
+            return RestoreStep::Failed(ChatError::RestoreExited(exit_code));
         }
         _ => {}
     }

@@ -93,7 +93,7 @@ pub(super) fn pick_target(
                     updates.watch(cwd, chat, &cx.chats_ref());
                 }
                 Err(error) => {
-                    ws.set_error(error);
+                    ws.set_error(error.text());
                     cx.notify();
                 }
             }

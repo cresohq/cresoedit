@@ -1,5 +1,6 @@
 //! Sending prompts, optionally with images, from the Remote Companion into a chat.
 
+use crate::words::{ChatError, ChatText};
 use std::path::{Path, PathBuf};
 
 use crate::context::{Cx, ReadCx};
@@ -96,10 +97,8 @@ impl AgentRegistry {
             .get(cwd)
             .and_then(|rt| rt.session(local_id))
             .and_then(|s| s.last_error.clone())
-            .unwrap_or_else(|| {
-                String::from(tr!("agents.remote_prompt.the_agent_is_not_connected_open"))
-            });
-        SendPromptError::Failed(reason)
+            .unwrap_or(ChatError::NotConnected);
+        SendPromptError::Failed(reason.text())
     }
 }
 
@@ -109,7 +108,7 @@ fn image_attachments(images: Vec<AttachedImage>) -> Vec<ContextAttachment> {
         .into_iter()
         .enumerate()
         .map(|(index, image)| ContextAttachment {
-            label: tr!("agents.remote_prompt.image", index = index + 1),
+            label: ChatText::Image(index + 1).text(),
             path: PathBuf::new(),
             line_range: None,
             snippet: None,

@@ -269,7 +269,7 @@ impl RoutinesView {
             chat_id,
             Box::new(move |result, cx| {
                 if let Err(err) = result {
-                    let message = tr!("routines.view.could_not_open_the_chat", err);
+                    let message = tr!("routines.view.could_not_open_the_chat", err = err.text());
                     cx.defer(move |cx| {
                         let _ = view.update(cx, |view, cx| {
                             view.chat_error = Some(message);

@@ -7,6 +7,7 @@ mod background;
 mod tests;
 
 use crate::context::Clock;
+use crate::words::{ChatError, ChatText};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -41,7 +42,7 @@ pub enum Effect {
         stop_reason: Option<String>,
         outcome: TurnOutcome,
     },
-    Error(String),
+    Error(ChatError),
     Exited,
     /// The agent answered a steered message; `requeued` when it went back to the queue.
     SteerFinished {
@@ -115,12 +116,13 @@ pub fn reduce_agent_event(
             }
         }
         AgentEvent::Error { message, .. } => {
+            let error = ChatError::Message(message);
             if let Some(session) = session {
                 session.run_state = AgentRunState::Error;
                 session.turn_started_at = None;
-                session.last_error = Some(message.clone());
+                session.last_error = Some(error.clone());
             }
-            Effect::Error(message)
+            Effect::Error(error)
         }
         AgentEvent::AutonomousTurnStarted { cause, .. } => session
             .map_or(Effect::None, |session| {
@@ -265,10 +267,6 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
     }
 }
 
-/// The error a hidden oneshot session fails with when the agent asks for a tool it cannot refuse.
-pub(crate) const EPHEMERAL_TOOL_REFUSED: creso_i18n::Key =
-    tr_key!("agents.events.the_agent_asked_to_use_a");
-
 fn reduce_permission(
     session: Option<&mut AgentSessionState>,
     request: PermissionRequest,
@@ -291,7 +289,7 @@ fn reduce_permission(
             },
             // Without a way to refuse, neither approve nor leave an invisible prompt
             // waiting: fail the request so the registry discards the hidden session.
-            None => Effect::Error(String::from(EPHEMERAL_TOOL_REFUSED.text())),
+            None => Effect::Error(ChatError::ToolRefused),
         };
     }
     let cwd = session
@@ -366,7 +364,7 @@ fn apply_acp_plan(session: &mut AgentSessionState, todos: Vec<PlanTodo>) {
         message.plan = (!todos.is_empty()).then_some(AgentPlan {
             request_id: String::new(),
             tool_call_id: String::new(),
-            name: Some(String::from(tr!("agents.events.tasks"))),
+            name: Some(ChatText::Tasks.text()),
             overview: None,
             plan_markdown: String::new(),
             todos,
@@ -465,9 +463,6 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     outcome
 }
 
-/// Timeline notice saved into the chat when the user stops a running turn.
-pub const USER_STOP_NOTICE: creso_i18n::Key = tr_key!("agents.events.stopped_by_user");
-
 /// Whether a protocol stop reason means the turn was cancelled or interrupted.
 pub fn is_cancel_reason(stop_reason: Option<&str>) -> bool {
     stop_reason.is_some_and(|reason| {
@@ -480,17 +475,18 @@ pub fn is_cancel_reason(stop_reason: Option<&str>) -> bool {
 /// Records a user stop in the chat so it stays visible after reopening it.
 fn note_user_stop(session: &mut AgentSessionState) {
     let already_noted = session.messages.last().is_some_and(|last| {
-        last.role == ChatMessageRole::System && USER_STOP_NOTICE.matches(&last.text)
+        last.role == ChatMessageRole::System && session.stop_notice == Some(last.id)
     });
     if session.ephemeral || session.messages.is_empty() || already_noted {
         return;
     }
     session.push_message(
         ChatMessageRole::System,
-        String::from(USER_STOP_NOTICE.text()),
+        ChatText::StoppedByUser.text(),
         Vec::new(),
         false,
     );
+    session.stop_notice = session.messages.last().map(|notice| notice.id);
 }
 
 pub fn mark_exited(session: &mut AgentSessionState) {

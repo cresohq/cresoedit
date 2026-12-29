@@ -15,6 +15,7 @@ pub use dormant_choice::DormantChoice;
 pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
+use crate::words::ChatError;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -97,7 +98,9 @@ pub struct AgentSessionState {
     pub text_needs_break: bool,
     pub turn_started_at: Option<Instant>,
     pub last_turn_duration: Option<Duration>,
-    pub last_error: Option<String>,
+    pub last_error: Option<ChatError>,
+    /// The last notice that the user stopped a turn.
+    pub(crate) stop_notice: Option<u64>,
     /// Hidden one-shot session (e.g. AI commit message) — not shown in the dock/archive.
     pub ephemeral: bool,
     /// Owning window ID (`WindowId::as_u64()`) for ephemeral sessions like AI commit generation.
@@ -207,6 +210,7 @@ impl AgentSessionState {
             turn_started_at: None,
             last_turn_duration: None,
             last_error: None,
+            stop_notice: None,
             ephemeral: false,
             owner_window_id: None,
             rewinding: false,
@@ -284,6 +288,7 @@ impl AgentSessionState {
             turn_started_at: None,
             last_turn_duration: None,
             last_error: None,
+            stop_notice: None,
             ephemeral: false,
             owner_window_id: None,
             rewinding: false,
@@ -358,11 +363,10 @@ impl AgentSessionState {
         self.forget_remote_session();
         self.hub_connected = false;
         self.needs_history_handoff = self.has_handoff_history();
-        self.last_error = Some(tr!(
-            "agents.general.failed_to_reconnect_under",
-            profile = profile.label,
-            err
-        ));
+        self.last_error = Some(ChatError::AccountReconnectFailed {
+            profile: profile.label.clone(),
+            reason: err.to_owned(),
+        });
         self.usage_limit_continue = None;
         self.run_state = AgentRunState::Error;
     }

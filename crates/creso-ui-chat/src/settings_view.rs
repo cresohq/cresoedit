@@ -20,6 +20,7 @@ use creso_ui_shared::settings_section::setting_row_layout;
 mod account_hint;
 mod card;
 mod reset_credits;
+mod reset_text;
 mod search;
 mod status_badge;
 

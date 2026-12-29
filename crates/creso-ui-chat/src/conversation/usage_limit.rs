@@ -10,6 +10,7 @@ use creso_kit::component::{
 };
 use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
 use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::words::ChatError;
 use jiff::ZonedDateTime;
 
 use crate::schedule::format_send_at;
@@ -98,6 +99,8 @@ impl AgentPanelView {
         if let Some(error_msg) = session
             .state
             .last_error
+            .as_ref()
+            .map(ChatError::text)
             .as_deref()
             .map(str::trim)
             .filter(|msg| !msg.is_empty())

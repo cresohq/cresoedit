@@ -478,7 +478,7 @@ impl AgentPanelView {
             || provider.protocol_label().to_owned(),
             |t| {
                 if t.running {
-                    t.action_label.clone()
+                    t.action_label()
                 } else if let Some((_, msg)) = &t.last_result {
                     msg.clone()
                 } else {

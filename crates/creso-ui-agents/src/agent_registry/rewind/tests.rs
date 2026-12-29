@@ -30,7 +30,7 @@ fn rewinding_chat(cwd: &Path) -> AgentSessionState {
     }
     chat.run_state = AgentRunState::Idle;
     chat.rewinding = true;
-    chat.last_error = Some("old".into());
+    chat.last_error = Some(crate::words::ChatError::Message("old".into()));
     chat
 }
 
@@ -63,7 +63,11 @@ fn chat(cwd: &Path, app: &ReadCx<'_>) -> Option<(bool, Vec<String>, Option<Strin
         .workspace(cwd)?
         .session(CHAT)?;
     let texts = chat.messages.iter().map(|msg| msg.text.clone()).collect();
-    Some((chat.send_blocked(), texts, chat.last_error.clone()))
+    Some((
+        chat.send_blocked(),
+        texts,
+        chat.last_error.as_ref().map(ToString::to_string),
+    ))
 }
 
 fn texts(list: &[&str]) -> Vec<String> {

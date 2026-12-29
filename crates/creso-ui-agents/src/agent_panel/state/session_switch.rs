@@ -1,3 +1,4 @@
+use crate::words::ChatText;
 use std::sync::Arc;
 
 use creso_agents::{
@@ -35,10 +36,7 @@ impl AgentSessionState {
         self.needs_history_handoff = true;
         self.push_message(
             ChatMessageRole::System,
-            tr!(
-                "agents.session_switch.could_not_continue_the_earlier",
-                provider = self.provider.display_name()
-            ),
+            ChatText::ResumeFailed(self.provider).text(),
             Vec::new(),
             false,
         );
@@ -144,11 +142,11 @@ impl AgentSessionState {
         if !self.messages.is_empty() {
             self.push_message(
                 ChatMessageRole::System,
-                tr!(
-                    "agents.session_switch.switched_from_to",
-                    previous_provider = previous_provider.display_name(),
-                    provider = provider.display_name()
-                ),
+                ChatText::ProviderSwitched {
+                    from: previous_provider,
+                    to: provider,
+                }
+                .text(),
                 Vec::new(),
                 false,
             );

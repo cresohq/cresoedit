@@ -75,7 +75,7 @@ pub fn chat_switch_options(
         ApiKeyChoiceDto {
             uses_api_key,
             key_available: menu.key_enabled,
-            key_label: menu.key_label.to_owned(),
+            key_label: menu.key_label.text(),
         }
     });
     let providers = profiles

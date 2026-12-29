@@ -15,6 +15,7 @@ use creso_pilot::{
 
 use super::project::PilotProject;
 use crate::automation::{self, TurnEnd, UnattendedChat};
+use creso_ui_agents::words::ChatError;
 
 impl PilotProject {
     /// Starts the run's next provider. `from == 0` starts a new round (nothing tried yet);
@@ -94,7 +95,7 @@ impl PilotProject {
                     if let Some(tried) = run.tried.get_mut(index) {
                         *tried = true;
                     }
-                    let kind = automation::start_failure(entry.provider, &err);
+                    let kind = automation::start_failure(&err);
                     if let Some(block) = run.blocks.get_mut(index) {
                         *block = Some(ProviderBlock::Failed(kind));
                     }
@@ -251,7 +252,7 @@ impl PilotProject {
                     host.continue_chat(&self.project, &chat_id, provider, &prompt, env, cx)
                 })
                 .map(|()| (chat_id, provider)),
-            _ => Err(String::from(tr!("pilot.agent_run.the_run_has_no_chat_to"))),
+            _ => Err(ChatError::RunChatInactive),
         };
         match sent {
             Ok((chat_id, provider)) => {

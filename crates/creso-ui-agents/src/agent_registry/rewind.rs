@@ -4,6 +4,7 @@
 //! that started it may close or switch projects in between, so ending it only needs the
 //! project and chat captured at the start, never a window.
 
+use crate::words::ChatText;
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
@@ -86,10 +87,7 @@ impl AgentRegistry {
         let pushed = Self::with_session_mut(&canonical, local_id, true, cx, |s| {
             s.push_message(
                 ChatMessageRole::System,
-                format!(
-                    "{}\n\n{text}",
-                    tr!("agents.rewind.unsent_replacement_prompt")
-                ),
+                format!("{}\n\n{text}", ChatText::UnsentRewindPrompt.text()),
                 attachments,
                 false,
             );

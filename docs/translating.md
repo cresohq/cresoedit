@@ -62,9 +62,8 @@ every other language in the same change, and translate it again when its English
 GitHub, log messages, identifiers, key contexts, and values that are saved or compared. This
 includes results of a Creso Pilot issue, which are posted on GitHub and given to the agent of a retry.
 
-Never recognize an error by its English words (`err.contains("not installed")`) when it comes from
-a language file. Compare it with its key: `Key::matches` and, for a text with values,
-`Key::matches_with` know every language.
+Never recognize an error by its words when they come from a language file. Logic hands over a code
+with its details (such as `ChatError`), and the interface turns the code into text when it shows it.
 
 `scripts/check-ui-texts.py` (part of `check.sh`) reports new literals that look like interface text,
 keys no code uses, and texts a language lacks (a warning only). List a literal that must stay in

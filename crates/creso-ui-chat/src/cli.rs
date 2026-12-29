@@ -174,7 +174,7 @@ impl Chat {
             }
             Ok(None) => {}
             Err(err) => {
-                self.set_error(err);
+                self.set_error(err.text());
             }
         }
         cx.notify();

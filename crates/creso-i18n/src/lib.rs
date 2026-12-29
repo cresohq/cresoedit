@@ -213,18 +213,11 @@ impl Key {
         Language::default().text(self, None)
     }
 
-    /// Whether `text` is this text in any language. Saved chats and open notices keep the
-    /// language they were written in.
+    /// Whether `text` is this text in any language. Open notices keep the language they were
+    /// written in.
     #[must_use]
     pub fn matches(self, text: &str) -> bool {
-        self.matches_with(text, &[])
-    }
-
-    /// Whether `text` is this text with `values` filled in, in any language.
-    #[must_use]
-    pub fn matches_with(self, text: &str, values: &[(&str, &dyn Display)]) -> bool {
-        Language::all()
-            .any(|language| format::substitute(language.text(self, None), values) == text)
+        Language::all().any(|language| language.text(self, None) == text)
     }
 
     /// The text in the active language with its placeholders replaced.

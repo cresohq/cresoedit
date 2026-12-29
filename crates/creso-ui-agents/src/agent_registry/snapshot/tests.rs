@@ -262,7 +262,9 @@ fn snapshot_exposes_usage_limit_continue_and_suppresses_error_count() {
         String::from("#1"),
     );
     session.run_state = AgentRunState::Error;
-    session.last_error = Some(String::from("You've hit your usage limit."));
+    session.last_error = Some(crate::words::ChatError::Message(String::from(
+        "You've hit your usage limit.",
+    )));
     rt.sessions.push(session);
 
     let profiles = AgentProfilesConfig::default();

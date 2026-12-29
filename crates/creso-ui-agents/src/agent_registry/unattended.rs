@@ -5,6 +5,7 @@
 //! Remote Companion like any other chat, but its CLI runs in `run_cwd` (e.g. an issue worktree)
 //! with full-auto approvals and optional extra environment variables.
 
+use crate::words::ChatError;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -31,8 +32,8 @@ pub struct TurnEnd {
     pub ok: bool,
     /// The user stopped the turn.
     pub cancelled: bool,
-    /// Error text when the turn failed or the CLI exited.
-    pub error: Option<String>,
+    /// Why the turn failed or the CLI exited.
+    pub error: Option<ChatError>,
     /// Text of the last assistant message.
     pub final_text: String,
     /// Unix time until which the account's quota is used up, when known.
@@ -96,22 +97,6 @@ impl std::fmt::Debug for UnattendedChat<'_> {
     }
 }
 
-const PROVIDER_DISABLED: creso_i18n::Key = creso_i18n::Key::with_values(
-    "agents.unattended.is_disabled_in_settings_providers",
-    &["provider"],
-);
-const CLI_NOT_INSTALLED: creso_i18n::Key =
-    creso_i18n::Key::with_values("agents.unattended.cli_is_not_installed", &["provider"]);
-
-/// Whether [`AgentRegistry::create_unattended_chat`] failed with `err` because `provider` is
-/// disabled or its CLI is missing.
-#[must_use]
-pub fn is_provider_unavailable(provider: ProviderId, err: &str) -> bool {
-    [PROVIDER_DISABLED, CLI_NOT_INSTALLED]
-        .iter()
-        .any(|key| key.matches_with(err, &[("provider", &provider.display_name())]))
-}
-
 impl AgentRegistry {
     /// Starts an unattended chat and queues its first prompt.
     ///
@@ -120,18 +105,16 @@ impl AgentRegistry {
     pub fn create_unattended_chat(
         chat: UnattendedChat<'_>,
         cx: &mut Cx<'_>,
-    ) -> Result<CreatedChat, String> {
+    ) -> Result<CreatedChat, ChatError> {
         let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
-            return Err(String::from(tr!(
-                "agents.shared.agent_registry_unavailable"
-            )));
+            return Err(ChatError::RegistryUnavailable);
         };
         let provider = chat.provider;
         if !profiles.is_provider_enabled(provider) {
-            return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
+            return Err(ChatError::AutomationProviderDisabled(provider));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(CLI_NOT_INSTALLED.format(&[("provider", &provider.display_name())]));
+            return Err(ChatError::AutomationCliMissing(provider));
         };
         let canonical_cwd = Self::startable_path(chat.project, cx)?;
         let profile = chat
@@ -174,7 +157,7 @@ impl AgentRegistry {
         });
         let mcp = crate::host::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
         let now = cx.now();
-        let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
+        let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, _| {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
@@ -243,12 +226,10 @@ impl AgentRegistry {
         prompt: &str,
         env: Vec<(String, String)>,
         cx: &mut Cx<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<(), ChatError> {
         let canonical_cwd = normalize_workspace_path(project);
         if prompt.trim().is_empty() {
-            return Err(String::from(tr!(
-                "agents.unattended.the_automatic_prompt_is_empty"
-            )));
+            return Err(ChatError::EmptyPrompt);
         }
         let session_of = |cx: &ReadCx<'_>| {
             cx.try_global::<Self>()
@@ -268,25 +249,20 @@ impl AgentRegistry {
                     )
                 })
         };
-        let (chat_provider, _, needs_restart, in_turn, _) = session_of(cx)
-            .ok_or_else(|| String::from(tr!("agents.unattended.the_chat_of_the_earlier_run")))?;
+        let (chat_provider, _, needs_restart, in_turn, _) =
+            session_of(cx).ok_or(ChatError::RunChatInactive)?;
         if chat_provider != provider {
-            return Err(tr!(
-                "agents.unattended.the_earlier_chat_runs",
-                chat_provider = chat_provider.display_name()
-            ));
+            return Err(ChatError::RunChatProvider(chat_provider));
         }
         let enabled = cx
             .profiles()
             .is_some_and(|p| p.is_provider_enabled(provider));
         if !enabled {
-            return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
+            return Err(ChatError::AutomationProviderDisabled(provider));
         }
         // Restarting is fine while it only connects; a running turn would be lost.
         if in_turn {
-            return Err(String::from(tr!(
-                "agents.unattended.the_earlier_chat_is_busy_with"
-            )));
+            return Err(ChatError::RunChatBusy);
         }
         cx.update_global::<Self, _>(|reg, _| {
             let Some(s) = reg.workspaces.get_mut(&canonical_cwd).and_then(|rt| {
@@ -313,13 +289,9 @@ impl AgentRegistry {
             }
             Some((.., error)) => {
                 Self::end_automation(&canonical_cwd, chat_id, cx);
-                Err(error.unwrap_or_else(|| {
-                    String::from(tr!("agents.unattended.the_prompt_could_not_be_sent"))
-                }))
+                Err(error.unwrap_or(ChatError::PromptNotSent))
             }
-            None => Err(String::from(tr!(
-                "agents.unattended.the_chat_of_the_earlier_run"
-            ))),
+            None => Err(ChatError::RunChatInactive),
         }
     }
 
@@ -440,7 +412,7 @@ impl AgentRegistry {
     pub(super) fn fire_turn_watcher(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        error: Option<String>,
+        error: Option<ChatError>,
         cancelled: bool,
         cx: &mut Cx<'_>,
     ) {
@@ -558,7 +530,7 @@ fn restore_manual_session(session: &mut AgentSessionState) {
 /// agent comes back with its answer once that is done.
 fn turn_end_of(
     session: &AgentSessionState,
-    error: Option<String>,
+    error: Option<ChatError>,
     cancelled: bool,
     handles_usage_limit: bool,
     now: SystemTime,

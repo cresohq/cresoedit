@@ -73,7 +73,7 @@ pub(crate) fn agent_row_status(
     if let Some(task) = task
         && task.running
     {
-        return AgentRowStatus::Installing(task.action_label.clone());
+        return AgentRowStatus::Installing(task.action_label());
     }
     if is_pending {
         return AgentRowStatus::Checking;
@@ -514,7 +514,9 @@ mod tests {
 
         let running = CliTaskProgress {
             running: true,
-            action_label: String::from("Installing Codex…"),
+            action: Some(creso_ui_agents::words::ChatText::Installing(
+                ProviderId::Codex,
+            )),
             logs: Vec::new(),
             last_result: None,
             login_profile_id: None,

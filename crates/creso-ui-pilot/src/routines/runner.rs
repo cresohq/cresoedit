@@ -183,7 +183,7 @@ impl RoutineProject {
                 Err(err) => {
                     tracing::warn!(%err, provider = %entry.provider, "Routine provider could not start");
                     if let Some(run) = self.runs.get_mut(id) {
-                        let kind = automation::start_failure(entry.provider, &err);
+                        let kind = automation::start_failure(&err);
                         run.failures.push((entry.provider, kind));
                         run.index += 1;
                     }
@@ -247,7 +247,8 @@ impl RoutineProject {
         let Some(run) = self.runs.get_mut(id) else {
             return;
         };
-        let kind = classify_failure(end.error.as_deref().unwrap_or_default());
+        let error = end.error.as_ref().map(ToString::to_string);
+        let kind = classify_failure(error.as_deref().unwrap_or_default());
         if let Some(entry) = run.providers.get(run.index) {
             run.failures.push((entry.provider, kind));
         }

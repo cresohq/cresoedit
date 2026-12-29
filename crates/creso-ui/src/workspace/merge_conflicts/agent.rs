@@ -149,7 +149,8 @@ fn start(
             prompt,
         },
         &mut ws.chat_cx(cx),
-    )?;
+    );
+    let session = session.map_err(|err| SharedString::from(err.text()))?;
     Ok((session, text.selection.into()))
 }
 
@@ -202,7 +203,7 @@ fn proposal_from(
 ) -> Result<Proposal, SharedString> {
     let reply = match result {
         Ok(reply) => reply.unwrap_or_default(),
-        Err(EphemeralFailure::Error(error)) => return Err(error.into()),
+        Err(EphemeralFailure::Error(error)) => return Err(error.text().into()),
         Err(EphemeralFailure::Exited) => {
             return Err(tr!("git.agent.the_agent_exited_before_finishing").into());
         }
@@ -228,6 +229,7 @@ mod tests {
 
     use super::{proposal_from, read_block};
     use crate::agent_registry::EphemeralFailure;
+    use creso_ui_agents::words::ChatError;
 
     const BLOCK: &str = "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n";
 
@@ -249,7 +251,9 @@ mod tests {
     fn failures_are_told_at_the_block() {
         let message = |result| proposal_from(result, BLOCK.into(), 4).err();
         assert_eq!(
-            message(Err(EphemeralFailure::Error("Usage limit reached".into()))),
+            message(Err(EphemeralFailure::Error(ChatError::Message(
+                "Usage limit reached".into()
+            )))),
             Some("Usage limit reached".into())
         );
         assert!(message(Err(EphemeralFailure::Exited)).is_some());

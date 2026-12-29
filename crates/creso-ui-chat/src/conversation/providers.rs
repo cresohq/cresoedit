@@ -78,7 +78,7 @@ impl Chat {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::switch_session_provider(&cwd, local_id, provider, &mut cx.chats()) {
             Ok(()) => self.focus_agent_prompt_input(window, cx),
-            Err(error) => self.set_error(error),
+            Err(error) => self.set_error(error.text()),
         }
         cx.notify();
     }

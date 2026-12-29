@@ -1,6 +1,7 @@
 //! Account profiles and agent policy settings.
 
 use creso_ui_agents::editor::{AppChats as _, with_app};
+use creso_ui_agents::words::ChatError;
 use std::path::PathBuf;
 
 use creso_agents::{
@@ -190,7 +191,7 @@ impl Chat {
                     label
                 ));
             }
-            Err(err) => self.set_error(err),
+            Err(err) => self.set_error(err.text()),
         }
         cx.notify();
     }
@@ -266,7 +267,7 @@ impl Chat {
     fn report_chat_api_key(
         &mut self,
         use_api_key: bool,
-        result: Result<bool, String>,
+        result: Result<bool, ChatError>,
         cx: &mut ChatContext<'_>,
     ) {
         match result {
@@ -276,7 +277,7 @@ impl Chat {
                 tr!("agents.profiles.this_chat_now_uses_the_accounts")
             }),
             Ok(false) => return,
-            Err(err) => self.set_error(err),
+            Err(err) => self.set_error(err.text()),
         }
         cx.notify();
     }

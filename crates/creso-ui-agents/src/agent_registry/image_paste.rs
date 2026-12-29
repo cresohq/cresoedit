@@ -4,6 +4,7 @@
 //! paste IDs are unique across all windows, and the decode result goes back to the chat it was
 //! pasted into even when that window has since switched projects or closed.
 
+use crate::words::ChatText;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -128,7 +129,7 @@ fn finish_session_paste(
                 .count()
                 + 1;
             session.attachments.push(ContextAttachment {
-                label: tr!("agents.image_paste.screenshot", next),
+                label: ChatText::Screenshot(next).text(),
                 path: PathBuf::new(),
                 line_range: None,
                 snippet: None,

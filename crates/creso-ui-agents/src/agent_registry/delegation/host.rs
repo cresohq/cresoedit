@@ -296,8 +296,8 @@ impl DelegationSession for AgentSessionState {
         self.background.keeps_alive(now)
     }
 
-    fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
+    fn last_error(&self) -> Option<String> {
+        self.last_error.as_ref().map(ToString::to_string)
     }
 
     fn usage(&self) -> &UsageSnapshot {

@@ -3,6 +3,7 @@
 mod tests;
 use super::AgentRegistry;
 use crate::context::{Cx, Executor, ReadCx};
+use crate::words::{ChatError, ChatText};
 use creso_agents::{LocalSessionId, chat_store::TargetBinding};
 use creso_extension_api::targets::{CAPABILITY, Contribution, Phase, Prepare, Prepared, Status};
 use creso_extensions::session::{
@@ -54,11 +55,11 @@ struct Lease {
     stopped: async_channel::Receiver<()>,
 }
 
-fn error(e: impl std::fmt::Display) -> String {
-    e.to_string()
+fn error(e: impl std::fmt::Display) -> ChatError {
+    ChatError::Message(e.to_string())
 }
 
-fn status(session: &Session, review: bool) -> Result<Status, String> {
+fn status(session: &Session, review: bool) -> Result<Status, ChatError> {
     let value = session
         .request(
             "status",
@@ -70,23 +71,23 @@ fn status(session: &Session, review: bool) -> Result<Status, String> {
 }
 
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-fn validate_location(source: &Prepared, root: &Path) -> Result<PathBuf, String> {
+fn validate_location(source: &Prepared, root: &Path) -> Result<PathBuf, ChatError> {
     let mut location = PathBuf::from(&source.location);
     if source.location.starts_with("ssh://") {
         creso_ssh::registry::resolve(&location).map_err(error)?;
     } else if location.is_absolute() && location.is_dir() {
         location = location.canonicalize().map_err(error)?;
         if location.starts_with(root) || root.starts_with(&location) {
-            return Err(tr!("agents.targets.target_must_be_separate_from_the").into());
+            return Err(ChatError::TargetInsideProject);
         }
     } else {
-        return Err(tr!("agents.targets.invalid_target_location").into());
+        return Err(ChatError::TargetInvalid);
     }
     Ok(location)
 }
 
 impl Offer {
-    fn start(&self) -> Result<Arc<Session>, String> {
+    fn start(&self) -> Result<Arc<Session>, ChatError> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let nonce = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let key = SessionKey {
@@ -110,12 +111,12 @@ impl Offer {
         cwd: &Path,
         chat_id: &str,
         executor: &Executor,
-    ) -> Result<(Target, Updates), String> {
+    ) -> Result<(Target, Updates), ChatError> {
         let repo = creso_git::GitRepo::discover(cwd).map_err(error)?;
         let base = repo
             .head_oid()
             .map_err(error)?
-            .ok_or_else(|| tr!("agents.targets.commit_the_project_before_using_a"))?;
+            .ok_or(ChatError::TargetNeedsCommit)?;
         let session = self.start()?;
         let (stop, ending) = async_channel::bounded::<()>(1);
         let (done, stopped) = async_channel::bounded::<()>(1);
@@ -169,7 +170,7 @@ impl Offer {
         let location = validate_location(&source, repo.root())?;
         let current = status(&session, false)?;
         if current.state != Phase::Ready {
-            return Err(current.message);
+            return Err(ChatError::Message(current.message));
         }
         let updates = Updates {
             session: Arc::downgrade(&session),
@@ -205,7 +206,7 @@ impl Target {
     pub fn unavailable(binding: TargetBinding) -> Self {
         Self {
             binding,
-            status: Status::new(Phase::Ended, tr!("agents.targets.target_not_available")),
+            status: Status::new(Phase::Ended, ChatText::TargetUnavailable.text()),
             live: None,
             review: None,
         }
@@ -219,13 +220,13 @@ impl Target {
     ///
     /// # Errors
     /// Returns an error if the target is unready or its live session has exited.
-    pub fn location(&self) -> Result<&Path, String> {
+    pub fn location(&self) -> Result<&Path, ChatError> {
         if self.status.state == Phase::Ready
             && self.live.as_ref().is_some_and(|l| l.session.is_running())
         {
             Ok(&self.binding.location)
         } else {
-            Err(tr!("agents.targets.target_not_available").into())
+            Err(ChatError::TargetUnavailable)
         }
     }
     pub(super) fn map_attachments(
@@ -255,10 +256,10 @@ impl Target {
                 Ok(value) => value,
                 Err(message) => match status(&session, false) {
                     Ok(value) if value.state == Phase::Ready => {
-                        return Err(ReviewError::Git(message));
+                        return Err(ReviewError::Git(message.text()));
                     }
                     Ok(value) => value,
-                    Err(_) => Status::new(Phase::Lost, message),
+                    Err(_) => Status::new(Phase::Lost, message.text()),
                 },
             };
             if current.state != Phase::Ready {
@@ -297,9 +298,9 @@ impl Updates {
                     cx.background_executor()
                         .spawn(async move { status(&session, false) })
                         .await
-                        .unwrap_or_else(|message| Status::new(Phase::Lost, message))
+                        .unwrap_or_else(|message| Status::new(Phase::Lost, message.text()))
                 } else {
-                    Status::new(Phase::Ended, tr!("agents.targets.target_disconnected"))
+                    Status::new(Phase::Ended, ChatText::TargetDisconnected.text())
                 };
                 let ended = next.state == Phase::Ended;
                 let active = cx.update(|cx| {

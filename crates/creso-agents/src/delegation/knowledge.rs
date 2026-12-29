@@ -119,11 +119,10 @@ fn session_limit(
     error: Option<&str>,
     now: &ZonedDateTime,
 ) -> Option<SeenLimit> {
-    let error = error.or_else(|| {
-        (session.run_state() == AgentRunState::Error)
-            .then_some(session.last_error())
-            .flatten()
-    });
+    let shown = (error.is_none() && session.run_state() == AgentRunState::Error)
+        .then(|| session.last_error())
+        .flatten();
+    let error = error.or(shown.as_deref());
     let last = last_non_empty_assistant_text(session.messages());
     let input = match (error, last) {
         (Some(error), last) => UsageLimitTurnInput::Error {

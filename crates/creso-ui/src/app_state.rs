@@ -241,6 +241,7 @@ fn init_app_services(cx: &mut App) {
     creso_ui_chat::CliUpdateLater::init(cx);
     crate::agent_registry::host::install(cx);
     crate::pilot::automation::install(cx);
+    creso_ui_agents::wording::install();
     crate::agent_registry::AgentRegistry::init(
         &initial_remote_config.pinned_projects,
         &mut cx.chats(),

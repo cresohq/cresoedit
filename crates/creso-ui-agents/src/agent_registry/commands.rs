@@ -4,6 +4,7 @@
 //! methods so chat creation, prompting, approvals, model/option changes, and archiving behave
 //! identically with or without an open window. Subprocess parking lives in `parking.rs`.
 
+use crate::words::ChatError;
 use std::path::Path;
 
 use crate::context::{Cx, ReadCx};
@@ -51,12 +52,11 @@ struct DormantConnectInfo {
     targeted: bool,
 }
 
-pub(super) fn failed_to_start(provider: ProviderId, err: &impl std::fmt::Display) -> String {
-    tr!(
-        "agents.shared.failed_to_start",
-        provider = provider.display_name(),
-        err
-    )
+pub(super) fn failed_to_start(provider: ProviderId, err: &impl std::fmt::Display) -> ChatError {
+    ChatError::StartFailed {
+        provider,
+        reason: err.to_string(),
+    }
 }
 
 impl AgentRegistry {
@@ -72,24 +72,16 @@ impl AgentRegistry {
         initial_prompt: Option<&str>,
         reuse_title: Option<String>,
         cx: &mut Cx<'_>,
-    ) -> Result<CreatedChat, String> {
+    ) -> Result<CreatedChat, ChatError> {
         let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
-            return Err(String::from(tr!(
-                "agents.shared.agent_registry_unavailable"
-            )));
+            return Err(ChatError::RegistryUnavailable);
         };
         SharedCliState::ensure_detected(cx);
         if !profiles.is_provider_enabled(provider) {
-            return Err(tr!(
-                "agents.shared.is_disabled_enable_it_in_settings",
-                provider = provider.display_name()
-            ));
+            return Err(ChatError::ProviderDisabled(provider));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(tr!(
-                "agents.shared.cli_is_not_installed_yet_install",
-                provider = provider.display_name()
-            ));
+            return Err(ChatError::CliNotFound(provider));
         };
 
         let canonical_cwd = Self::startable_path(cwd, cx)?;
@@ -119,7 +111,7 @@ impl AgentRegistry {
             Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);
 
         let now = cx.now();
-        let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
+        let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, _| {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
@@ -271,10 +263,7 @@ impl AgentRegistry {
             Self::record_connect_error(
                 &canonical_cwd,
                 local_id,
-                tr!(
-                    "agents.shared.cli_is_not_installed_yet_install",
-                    provider = provider.display_name()
-                ),
+                ChatError::CliNotFound(provider),
                 cx,
             );
             return local_id;
@@ -358,9 +347,7 @@ impl AgentRegistry {
                 return None;
             }
             if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
-                s.last_error = Some(String::from(tr!(
-                    "agents.shared.this_agent_does_not_accept_image"
-                )));
+                s.last_error = Some(ChatError::ImagesUnsupported);
                 return None;
             }
             // Only the wire prompt includes history. Keep the local message and its chips intact.
@@ -387,7 +374,7 @@ impl AgentRegistry {
             if let Err(err) = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments) {
                 s.run_state = AgentRunState::Error;
                 s.turn_started_at = None;
-                s.last_error = Some(err.to_string());
+                s.last_error = Some(ChatError::Message(err.to_string()));
                 return None;
             }
             s.delegation.guidance_sent |= guidance_sent;

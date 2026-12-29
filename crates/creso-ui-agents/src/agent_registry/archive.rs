@@ -1,5 +1,6 @@
 //! Background archive reads and CLI reconnects shared by desktop and Remote Companion.
 
+use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 
 use crate::context::{Clock, Cx};
@@ -10,15 +11,14 @@ use creso_agents::{
 use creso_core::clock::unix_millis;
 
 use super::archive_restore::{
-    CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,
-    answer_plan, restore_prompt, step_restore,
+    RestorePrompt, RestoreStep, answer_permission, answer_plan, restore_prompt, step_restore,
 };
 use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
 
-type RestoreCallback = Box<dyn FnOnce(Result<String, String>, &mut Cx<'_>)>;
+type RestoreCallback = Box<dyn FnOnce(Result<String, ChatError>, &mut Cx<'_>)>;
 
 /// How an archived chat comes back.
 enum ArchiveReturn {
@@ -62,7 +62,7 @@ impl AgentRegistry {
         for &local_id in local_ids {
             // Clear any waiting continue first so non-Pilot turn watchers fire on close.
             Self::clear_usage_limit_continue(&canonical_cwd, local_id, cx);
-            let closed = Some(String::from(tr!("agents.archive.the_chat_was_closed")));
+            let closed = Some(ChatError::ChatClosed);
             Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
         }
         let archived_titles = cx.update_global::<Self, _>(|reg, cx| {
@@ -123,16 +123,11 @@ impl AgentRegistry {
         cwd: &Path,
         chat_id: &str,
         cx: &mut Cx<'_>,
-        done: impl FnOnce(Result<String, String>, &mut Cx<'_>) + 'static,
+        done: impl FnOnce(Result<String, ChatError>, &mut Cx<'_>) + 'static,
     ) {
         let cwd = normalize_workspace_path(cwd);
         let Some(profiles) = cx.profiles().cloned() else {
-            done(
-                Err(String::from(tr!(
-                    "agents.shared.agent_registry_unavailable"
-                ))),
-                cx,
-            );
+            done(Err(ChatError::RegistryUnavailable), cx);
             return;
         };
         let Some(entry) = cx
@@ -144,10 +139,7 @@ impl AgentRegistry {
             })
             .cloned()
         else {
-            done(
-                Err(String::from(tr!("agents.shared.archived_chat_not_found"))),
-                cx,
-            );
+            done(Err(ChatError::ArchivedChatNotFound), cx);
             return;
         };
 
@@ -157,12 +149,7 @@ impl AgentRegistry {
                 .is_some_and(|rt| rt.restoring_chats.insert(entry.id.clone()))
         });
         if !started {
-            done(
-                Err(String::from(tr!(
-                    "agents.archive.this_chat_is_already_being_restored"
-                ))),
-                cx,
-            );
+            done(Err(ChatError::AlreadyRestoring), cx);
             return;
         }
         Self::notify_workspace_windows(&cwd, cx);
@@ -174,7 +161,7 @@ impl AgentRegistry {
                 .background_executor()
                 .spawn(async move { load_entry.load_from(&store_dir, &load_cwd) })
                 .await
-                .map_err(|err| tr!("agents.archive.failed_to_load_archived_chat", err));
+                .map_err(|err| ChatError::ArchiveUnreadable(err.to_string()));
             cx.update(|cx| {
                 let result =
                     result.and_then(|stored| Self::connect_archived_chat(&cwd, &entry, stored, cx));
@@ -210,19 +197,17 @@ impl AgentRegistry {
         entry: &ArchivedChat,
         mut stored: StoredChat,
         cx: &mut Cx<'_>,
-    ) -> Result<ArchiveReturn, String> {
+    ) -> Result<ArchiveReturn, ChatError> {
         let profiles = cx
             .profiles()
             .cloned()
-            .ok_or_else(|| String::from(tr!("agents.shared.agent_profiles_unavailable")))?;
+            .ok_or(ChatError::ProfilesUnavailable)?;
         if !cx
             .try_global::<Self>()
             .is_some_and(|reg| reg.is_current_archive(cwd, entry))
             || !profiles.is_provider_enabled(stored.provider)
         {
-            return Err(String::from(tr!(
-                "agents.archive.archived_chat_is_no_longer_available"
-            )));
+            return Err(ChatError::ArchivedChatGone);
         }
         profiles.leave_vanished_server_profile(&mut stored);
         if stored.target.is_some() {
@@ -237,7 +222,7 @@ impl AgentRegistry {
         }
         let provider = stored.provider;
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)
-            .ok_or_else(|| CLI_NOT_INSTALLED.format(&[("provider", &provider.display_name())]))?;
+            .ok_or(ChatError::CliNotInstalled(provider))?;
         let ChatProfile::Use(profile) =
             profiles.resolve_chat_profile(provider, stored.profile_id.as_deref())
         else {
@@ -279,7 +264,7 @@ impl AgentRegistry {
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {
                 cx.revoke_chat(cwd, &stored.id);
-                tr!("agents.archive.failed_to_resume_archived_chat", err)
+                ChatError::ArchiveStartFailed(err.to_string())
             })?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
         session.apply_profile(profile.as_ref());
@@ -298,14 +283,10 @@ impl AgentRegistry {
         session.opened_at_ms = unix_millis();
         let result = cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(cwd) else {
-                return Err(String::from(tr!(
-                    "agents.archive.archived_chat_is_no_longer_available"
-                )));
+                return Err(ChatError::ArchivedChatGone);
             };
             if !rt.chat_store.restore(entry, session.to_stored_chat(false)) {
-                return Err(String::from(tr!(
-                    "agents.archive.archived_chat_is_no_longer_available"
-                )));
+                return Err(ChatError::ArchivedChatGone);
             }
             reg.session_index.insert(session.local_id, cwd.clone());
             rt.sessions.push(session);
@@ -365,8 +346,8 @@ impl AgentRegistry {
             RestoreStep::Connected => {
                 Self::finish_archive_connection(cwd, local_id, None, cx);
             }
-            RestoreStep::Failed(message) => {
-                Self::finish_archive_connection(cwd, local_id, Some(message), cx);
+            RestoreStep::Failed(error) => {
+                Self::finish_archive_connection(cwd, local_id, Some(error), cx);
             }
         }
         None
@@ -377,7 +358,7 @@ impl AgentRegistry {
     fn finish_archive_connection(
         cwd: &Path,
         local_id: LocalSessionId,
-        failure: Option<String>,
+        failure: Option<ChatError>,
         cx: &mut Cx<'_>,
     ) -> bool {
         let finished = cx.update_global::<Self, _>(|reg, _| {
@@ -396,9 +377,7 @@ impl AgentRegistry {
                 rt.sessions.push(session);
                 Ok(entry.id.clone())
             } else {
-                Err(String::from(tr!(
-                    "agents.archive.archived_chat_is_no_longer_available"
-                )))
+                Err(ChatError::ArchivedChatGone)
             };
             if result.is_err() {
                 reg.close_hub_session(local_id);
@@ -492,19 +471,14 @@ impl AgentRegistry {
         }
         let cwd = normalize_workspace_path(cwd);
         if let Some(local_id) = cx.global::<Self>().archive_connection_id(&cwd, chat_id) {
-            Self::finish_archive_connection(
-                &cwd,
-                local_id,
-                Some(String::from(RESTORE_CANCELLED.text())),
-                cx,
-            );
+            Self::finish_archive_connection(&cwd, local_id, Some(ChatError::RestoreCancelled), cx);
         }
     }
 
     fn finish_archive_restore(
         cwd: &PathBuf,
         chat_id: &str,
-        result: Result<String, String>,
+        result: Result<String, ChatError>,
         done: RestoreCallback,
         cx: &mut Cx<'_>,
     ) {

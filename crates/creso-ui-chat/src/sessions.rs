@@ -13,10 +13,10 @@ use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::archive_restore::{RESTORE_CANCELLED, is_cli_missing};
 use creso_ui_agents::agent_registry::{
     AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path,
 };
+use creso_ui_agents::words::ChatError;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
@@ -158,7 +158,7 @@ impl Chat {
         &self,
         request: EphemeralRequest,
         cx: &mut ChatContext<'_>,
-    ) -> Result<LocalSessionId, String> {
+    ) -> Result<LocalSessionId, ChatError> {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::spawn_ephemeral_session(
             &cwd,
@@ -247,7 +247,7 @@ impl Chat {
                 self.focus_agent_prompt_input(window, cx);
             }
             Err(err) => {
-                self.set_error(err);
+                self.set_error(err.text());
             }
         }
         cx.notify();
@@ -549,7 +549,7 @@ impl Chat {
 
     fn finish_restoring_archived_chat(
         &mut self,
-        result: Result<String, String>,
+        result: Result<String, ChatError>,
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
@@ -570,10 +570,10 @@ impl Chat {
                 }
                 self.focus_agent_prompt_input(window, cx);
             }
-            Err(err) if RESTORE_CANCELLED.matches(&err) => {}
+            Err(ChatError::RestoreCancelled) => {}
             Err(err) => {
-                self.set_error(err.clone());
-                if is_cli_missing(&err) {
+                self.set_error(err.text());
+                if matches!(err, ChatError::CliNotInstalled(_)) {
                     self.open_provider_settings(window, cx);
                 }
             }
