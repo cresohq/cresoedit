@@ -70,7 +70,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 indoc = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.14", features = ["async-io", "settings"], default-features = false }
+# The version of creso-kit-linux.
+ashpd = { version = "0.13", features = ["async-io", "settings"], default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

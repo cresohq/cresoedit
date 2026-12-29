@@ -49,7 +49,8 @@ accesskit = { version = "0.25.2", features = ["enumn"] }
 accesskit_unix = { version = "0.24", optional = true }
 anyhow = "1.0.86"
 as-raw-xcb-connection = { version = "1", optional = true }
-ashpd = { version = "0.14", optional = true, default-features = false, features = [
+# zbus 5, like AccessKit; see vendor/README.md.
+ashpd = { version = "0.13", optional = true, default-features = false, features = [
     "async-io",
     "inhibit",
     "open_uri",
@@ -70,7 +71,8 @@ gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
 libc = "0.2"
 log = { version = "0.4", features = ["std"], default-features = false }
 memmap2 = { version = "0.9.0", optional = true }
-notify-rust = "4"
+# zbus 5, as `ashpd`; 4.19 needs zbus 6.
+notify-rust = ">=4.18.2, <4.19"
 open = { version = "5.2.0", optional = true }
 parking_lot = "0.12.1"
 raw-window-handle = "0.6"

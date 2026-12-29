@@ -96,8 +96,6 @@ skip = [
     { crate = "miniz_oxide@0.8", reason = "png 0.18" },
     { crate = "quick-error@1", reason = "rusty-fork of proptest; image has 2.0" },
     # Linux desktop.
-    { crate = "zbus@5", reason = "accesskit_unix, atspi and keepawake; creso-core uses the same, see vendor/README.md" },
-    { crate = "zbus_macros@5", reason = "zbus 5" },
     { crate = "hashbrown@0.14", reason = "zed-xim 0.3" },
     { crate = "quick-xml@0.41", reason = "wayland-scanner 0.31" },
     # macOS: accesskit_macos 0.27.

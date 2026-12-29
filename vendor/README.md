@@ -14,8 +14,9 @@ The UI kit is not here: it is our own code, in [`kit/`](../kit/README.md).
 
 ## `zbus` 5.19.0 (`z-galaxy/zbus`, MIT)
 
-Only for AccessKit on Linux, `keepawake`, and `creso-core`; `ashpd`, `oo7`, and `notify-rust` use zbus 6 from
-crates.io. SHA-256 of the archive:
+The only zbus in the program, on Linux. AccessKit and `keepawake` have no release with zbus 6 yet, so `ashpd`
+(0.13) and `notify-rust` (4.18) stay on their last releases with zbus 5: two versions cost 0.8 MiB of the program
+file. SHA-256 of the archive:
 `5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907`.
 
 | File | Change |
@@ -23,5 +24,5 @@ crates.io. SHA-256 of the archive:
 | `src/message/field_code.rs`, `src/message/fields.rs`, `src/message/mod.rs` | Backport of the fix for [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) ([#2251](https://github.com/z-galaxy/zbus/pull/2251), in 6.9.0; there is no fixed 5.x release): ignore header fields with unknown codes instead of closing the connection. Test: `unknown_header_fields_and_flags_are_ignored`. |
 | `src/message/header.rs` | Ignore unknown header flags too, as zbus 6 does. |
 
-Delete the crate once `accesskit_unix`, `atspi`, and `keepawake` use a fixed zbus, and move `creso-core` to that
-version in the same change.
+Delete the crate once `accesskit_unix`, `atspi`, and `keepawake` use a fixed zbus, and move `creso-core`, `ashpd`,
+and `notify-rust` to that version in the same change.
