@@ -2,7 +2,7 @@
 //!
 //! Views read a copy of the chats ([`copy`]) and never wait for the chat logic. What the user
 //! does goes to the logic as a command and shows in the copy at once; what changed comes back in
-//! batches. The logic runs in the chat manager, and [`crate::link`] is the way to it.
+//! batches. The logic runs in the chat manager, and `crate::link` is the way to it.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -525,7 +525,7 @@ pub fn shown_projects(cx: &App) -> impl Iterator<Item = &ProjectCopy> {
 }
 
 /// Tells the logic which chat a window shows, so its transcript is here. Those of the chats it
-/// showed before stay here as well ([`Shown`]).
+/// showed before stay here as well (`Shown`).
 pub fn show(window: WindowId, project: &Path, chat: &str, cx: &mut App) {
     let viewer = window.as_u64();
     let Some(link) = cx.try_global::<Link>() else {

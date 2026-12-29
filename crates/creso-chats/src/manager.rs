@@ -1,7 +1,7 @@
 //! The chat manager: a program without a window that runs the chats of one user for every editor.
 //!
 //! The connections are looked after by `creso-manager` on this thread; the chat logic has a
-//! thread of its own ([`Logic`]) and hears about them through a channel.
+//! thread of its own (`Logic`) and hears about them through a channel.
 
 mod thread;
 
