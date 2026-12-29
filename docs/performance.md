@@ -300,6 +300,8 @@ Measured on an Apple M3 Pro with a window of 1440×900 points on a Retina displa
 | A long chat | 210 → 96 | – |
 | The same after scrolling over 90 messages | 221 → 107 | – |
 
+Start (215 and 209 ms), typing (25.0 and 25.3 million instructions per key in a file of this repository), and scrolling a long chat (8.75 and 8.79 million per frame) stayed the same within the spread.
+
 What this repository with an open chat needs, in MiB:
 
 | Part | Before | Now | Now, window hidden |
