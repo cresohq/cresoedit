@@ -2135,7 +2135,6 @@ impl App {
         R: 'static,
     {
         let mut cx = self.prepare_spawn();
-
         self.foreground_executor
             .spawn(async move { f(&mut cx).await }.boxed_local())
     }
@@ -2835,18 +2834,18 @@ impl App {
         &mut self,
         handle: &AnyEntity,
         entity_type: &str,
-        update: &mut dyn FnMut(&mut dyn Any, &mut App),
+        update: &mut dyn FnMut(&mut dyn Any, AnyWeakEntity, &mut App),
     ) {
         self.update(|cx| {
             let mut lease = cx.entities.lease_erased(handle, entity_type);
-            update(lease.entity.as_deref_mut().unwrap(), cx);
+            update(lease.entity.as_deref_mut().unwrap(), handle.downgrade(), cx);
             cx.entities.end_lease_erased(handle.entity_id, lease);
         });
     }
 
     #[inline(never)]
     #[track_caller]
-    fn prepare_spawn(&self) -> AsyncApp {
+    pub(crate) fn prepare_spawn(&self) -> AsyncApp {
         if self.quitting {
             debug_panic!("Can't spawn on main thread after on_app_quit")
         };
@@ -2901,12 +2900,12 @@ impl AppContext for App {
     ) -> R {
         let mut update = Some(update);
         let mut result = None;
-        self.update_entity_erased(handle, type_name::<T>(), &mut |entity, cx| {
-            let value = update.take().unwrap()(
-                entity.downcast_mut::<T>().unwrap(),
-                &mut Context::new_context(cx, handle.downgrade()),
-            );
-            result = Some(value);
+        self.update_entity_erased(handle, type_name::<T>(), &mut |entity, handle, cx| {
+            let entity = entity.downcast_mut::<T>().unwrap();
+            result = Some(update.take().unwrap()(
+                entity,
+                &mut Context::erased(cx, handle),
+            ));
         });
         result.unwrap()
     }

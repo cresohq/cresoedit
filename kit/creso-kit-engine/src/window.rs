@@ -29,7 +29,7 @@ use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecogni
 use crate::interactive::TouchEvent;
 use anyhow::{Context as _, Result, anyhow};
 use derive_more::{Deref, DerefMut};
-use futures::channel::oneshot;
+use futures::{FutureExt as _, channel::oneshot};
 use gpui_scheduler::Instant;
 use gpui_util::{
     ResultExt,
@@ -3297,11 +3297,9 @@ impl Window {
         R: 'static,
         AsyncFn: AsyncFnOnce(&mut AsyncWindowContext) -> R + 'static,
     {
-        let handle = self.handle;
-        cx.spawn(async move |app| {
-            let mut async_window_cx = AsyncWindowContext::new_context(app.clone(), handle);
-            f(&mut async_window_cx).await
-        })
+        let mut async_window_cx = AsyncWindowContext::new_context(cx.prepare_spawn(), self.handle);
+        cx.foreground_executor
+            .spawn(async move { f(&mut async_window_cx).await }.boxed_local())
     }
 
     /// Notify the window that its bounds have changed.

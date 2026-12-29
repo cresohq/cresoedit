@@ -1,14 +1,16 @@
 // Modified by Longbridge for gpui-fast.
 // Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
-    AnyView, AnyWindowHandle, AppContext, AsyncApp, Effect, EntityId, EventEmitter, FocusHandle,
-    Global, Reservation, Subscription, Task, WeakEntity, Window, WindowHandle,
+    AnyView, AnyWeakEntity, AnyWindowHandle, AppContext, AsyncApp, Effect, EntityId, EventEmitter,
+    FocusHandle, Global, Reservation, Subscription, Task, WeakEntity, Window, WindowHandle,
 };
 use anyhow::Result;
+use futures::FutureExt as _;
 use std::{
     any::{Any, TypeId},
     borrow::{Borrow, BorrowMut},
     future::Future,
+    marker::PhantomData,
     ops,
 };
 
@@ -40,6 +42,15 @@ impl<'a, T: 'static> Context<'a, T> {
     ///
     /// Outside an update of that entity, use [`WeakEntity::update`] instead.
     pub fn new_context(app: &'a mut App, entity_state: WeakEntity<T>) -> Self {
+        Self { app, entity_state }
+    }
+
+    /// The context of the entity of type `T` that `entity` is a handle of.
+    pub(super) fn erased(app: &'a mut App, entity: AnyWeakEntity) -> Self {
+        let entity_state = WeakEntity {
+            any_entity: entity,
+            entity_type: PhantomData,
+        };
         Self { app, entity_state }
     }
 
@@ -157,7 +168,11 @@ impl<'a, T: 'static> Context<'a, T> {
         R: 'static,
     {
         let this = self.weak_entity();
-        self.app.spawn(async move |cx| f(this, cx).await)
+        let mut cx = self.app.prepare_spawn();
+        // Not through `App::spawn`: a future around the future is code for every task.
+        self.app
+            .foreground_executor
+            .spawn(async move { f(this, &mut cx).await }.boxed_local())
     }
 
     /// Convenience method for accessing view state in an event callback.
@@ -445,7 +460,10 @@ impl<'a, T: 'static> Context<'a, T> {
         AsyncFn: AsyncFnOnce(WeakEntity<T>, &mut AsyncWindowContext) -> R + 'static,
     {
         let view = self.weak_entity();
-        window.spawn(self, async move |cx| f(view, cx).await)
+        let mut cx = AsyncWindowContext::new_context(self.app.prepare_spawn(), window.handle);
+        self.app
+            .foreground_executor
+            .spawn(async move { f(view, &mut cx).await }.boxed_local())
     }
 
     /// Register a callback to be invoked when the given global state changes.

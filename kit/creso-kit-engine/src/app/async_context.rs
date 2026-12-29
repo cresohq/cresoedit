@@ -1,13 +1,17 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
-    AnyView, AnyWindowHandle, App, AppCell, AppContext, BackgroundExecutor, BorrowAppContext,
-    Entity, EntityId, ForegroundExecutor, Global, GpuiBorrow, Render, Reservation, Result, Task,
-    VisualContext, Window, WindowHandle,
+    AnyEntity, AnyView, AnyWeakEntity, AnyWindowHandle, App, AppCell, AppContext,
+    BackgroundExecutor, BorrowAppContext, Entity, EntityId, ForegroundExecutor, Global, GpuiBorrow,
+    Render, Reservation, Result, Task, VisualContext, Window, WindowHandle,
 };
 use anyhow::{Context as _, bail};
 use derive_more::{Deref, DerefMut};
 use futures::future::FutureExt;
-use std::{future::Future, rc::Weak};
+use std::{
+    any::{Any, type_name},
+    future::Future,
+    rc::Weak,
+};
 
 use super::Context;
 
@@ -17,11 +21,63 @@ use super::Context;
 /// Internally, this holds a weak reference to an `App`. Methods will panic if the app has been dropped,
 /// but this should not happen in practice when using foreground tasks spawned via `cx.spawn()`,
 /// as the executor checks if the app is alive before running each task.
-#[derive(Clone)]
 pub struct AsyncApp {
     pub(crate) app: Weak<AppCell>,
     pub(crate) background_executor: BackgroundExecutor,
     pub(crate) foreground_executor: ForegroundExecutor,
+}
+
+impl Clone for AsyncApp {
+    // Tasks clone it inline otherwise, which is ten reference counts.
+    #[inline(never)]
+    fn clone(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            background_executor: self.background_executor.clone(),
+            foreground_executor: self.foreground_executor.clone(),
+        }
+    }
+}
+
+// Every use of the context in a task is inlined into the task. These hold what does not depend on
+// the closure, so that it is compiled once.
+impl AsyncApp {
+    #[inline(never)]
+    fn update_erased(&self, update: &mut dyn FnMut(&mut App)) {
+        let app = self.app();
+        let mut app = app.borrow_mut();
+        app.update(update)
+    }
+
+    #[inline(never)]
+    fn update_entity_erased(
+        &self,
+        handle: &AnyEntity,
+        entity_type: &str,
+        update: &mut dyn FnMut(&mut dyn Any, AnyWeakEntity, &mut App),
+    ) {
+        let app = self.app();
+        let mut app = app.borrow_mut();
+        app.update_entity_erased(handle, entity_type, update)
+    }
+
+    #[inline(never)]
+    fn read_erased(&self, read: &mut dyn FnMut(&App)) {
+        let app = self.app();
+        read(&app.borrow())
+    }
+
+    /// Fails without a call of `update` when the app is gone, in use, or quitting.
+    #[inline(never)]
+    fn try_update_erased(&self, update: &mut dyn FnMut(&mut App)) -> Result<()> {
+        let app = self.app.upgrade().context("app was released")?;
+        let mut app = app.try_borrow_mut()?;
+        if app.quitting {
+            bail!("app is quitting");
+        }
+        update(&mut app);
+        Ok(())
+    }
 }
 
 impl AsyncApp {
@@ -61,9 +117,16 @@ impl AppContext for AsyncApp {
         handle: &Entity<T>,
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let app = self.app();
-        let mut app = app.borrow_mut();
-        app.update_entity(handle, update)
+        let mut update = Some(update);
+        let mut result = None;
+        self.update_entity_erased(handle, type_name::<T>(), &mut |entity, handle, cx| {
+            let entity = entity.downcast_mut::<T>().unwrap();
+            result = Some(update.take().unwrap()(
+                entity,
+                &mut Context::erased(cx, handle),
+            ));
+        });
+        result.unwrap()
     }
 
     fn as_mut<'a, T>(&'a mut self, _handle: &Entity<T>) -> GpuiBorrow<'a, T>
@@ -78,9 +141,12 @@ impl AppContext for AsyncApp {
     where
         T: 'static,
     {
-        let app = self.app();
-        let lock = app.borrow();
-        lock.read_entity(handle, callback)
+        let mut callback = Some(callback);
+        let mut result = None;
+        self.read_erased(&mut |cx| {
+            result = Some(cx.read_entity(handle, callback.take().unwrap()));
+        });
+        result.unwrap()
     }
 
     #[inline(always)]
@@ -88,12 +154,12 @@ impl AppContext for AsyncApp {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let app = self.app.upgrade().context("app was released")?;
-        let mut lock = app.try_borrow_mut()?;
-        if lock.quitting {
-            bail!("app is quitting");
-        }
-        lock.update_window(window, f)
+        let mut f = Some(f);
+        let mut result = None;
+        self.try_update_erased(&mut |cx| {
+            result = Some(cx.update_window(window, f.take().unwrap()));
+        })?;
+        result.unwrap()
     }
 
     #[inline(always)]
@@ -102,12 +168,13 @@ impl AppContext for AsyncApp {
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let app = self.app.upgrade()?;
-        let mut lock = app.try_borrow_mut().ok()?;
-        if lock.quitting {
-            return None;
-        }
-        lock.with_window(entity_id, f)
+        let mut f = Some(f);
+        let mut result = None;
+        self.try_update_erased(&mut |cx| {
+            result = cx.with_window(entity_id, f.take().unwrap());
+        })
+        .ok()?;
+        result
     }
 
     fn read_window<T, R>(
@@ -167,9 +234,10 @@ impl AsyncApp {
     /// Invoke the given function in the context of the app, then flush any effects produced during its invocation.
     #[inline(always)]
     pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
-        let app = self.app();
-        let mut lock = app.borrow_mut();
-        lock.update(f)
+        let mut f = Some(f);
+        let mut result = None;
+        self.update_erased(&mut |cx| result = Some(f.take().unwrap()(cx)));
+        result.unwrap()
     }
 
     /// Open a window with the given options based on the root view returned by the given function.

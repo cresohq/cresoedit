@@ -843,8 +843,8 @@ impl PartialOrd for AnyWeakEntity {
 pub struct WeakEntity<T> {
     #[deref]
     #[deref_mut]
-    any_entity: AnyWeakEntity,
-    entity_type: PhantomData<fn(T) -> T>,
+    pub(super) any_entity: AnyWeakEntity,
+    pub(super) entity_type: PhantomData<fn(T) -> T>,
 }
 
 impl<T> std::fmt::Debug for WeakEntity<T> {
