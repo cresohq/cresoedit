@@ -134,7 +134,7 @@ impl AgentPanelView {
     ) -> Div {
         let chat_key = session.state.chat_key;
         let mut controls = div().flex().flex_row().flex_wrap().items_center().gap_1();
-        let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
+        let fallback_options = composer_fallback_options(session.state, &self.state, cx);
         let config_options = fallback_options
             .as_deref()
             .unwrap_or(&session.state.config_options);
@@ -151,7 +151,7 @@ impl AgentPanelView {
     }
 
     fn render_composer_schedule_editor(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        if !self.state.config.planned_messages_enabled {
+        if !self.plans_messages(cx) {
             return None;
         }
         let picker = self.state.schedule_picker.as_ref()?;
@@ -389,7 +389,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let chat_key = session.state.chat_key;
-        let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
+        let fallback_options = composer_fallback_options(session.state, &self.state, cx);
         let config_options = fallback_options
             .as_deref()
             .unwrap_or(&session.state.config_options);
@@ -403,11 +403,9 @@ impl AgentPanelView {
             .state
             .provider
             .supports_tool_approval()
-            .then(|| self.render_approval_control(session));
+            .then(|| self.render_approval_control(session, cx));
         let schedule = self
-            .state
-            .config
-            .planned_messages_enabled
+            .plans_messages(cx)
             .then(|| self.render_schedule_clock_button(chat_key));
         if effort.is_empty() && approval.is_none() && schedule.is_none() {
             return None;

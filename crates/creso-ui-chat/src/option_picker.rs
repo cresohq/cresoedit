@@ -118,13 +118,14 @@ impl Chat {
         let session_opt = session.config_options.iter().find(|o| {
             o.id == picker.option_id || (picker.option_id == "model" && o.is_model_option())
         });
-        let profiles = &self.agent_state(cx).profiles;
+        let agents = self.agent_state(cx);
+        let profiles = agents.chat_profiles(cx);
         let server = profiles.profile_custom_server(session.profile_id.as_deref());
         let needs_catalog = server.is_none()
             && session_opt.is_none_or(|o| o.choices.is_empty())
             && (picker.option_id == "model"
                 || session_opt.is_some_and(ConfigOption::is_model_option));
-        let catalog = needs_catalog.then(|| chats::model_menu(session.provider, cx));
+        let catalog = needs_catalog.then(|| agents.place(cx).model_menu(session.provider));
         let preferred_model = server.map_or_else(
             || {
                 needs_catalog
@@ -324,7 +325,7 @@ impl Chat {
         });
         // Only the chat's server knows its models: such a chat connects to list them.
         let on_custom_server = self.agent_session(chat_key, cx).is_some_and(|session| {
-            let profiles = &self.agent_state(cx).profiles;
+            let profiles = self.agent_state(cx).chat_profiles(cx);
             let profile_id = session.profile_id.as_deref();
             profiles.profile_custom_server(profile_id).is_some()
         });
@@ -332,11 +333,11 @@ impl Chat {
             Some((provider, false, run_state, true, false)) if !on_custom_server => {
                 // Dormant chat without a live model list yet: reuse already-known models or run
                 // the lightweight provider probe once without starting a full chat subprocess.
-                if run_state != AgentRunState::Connecting
-                    && chats::model_menu(provider, cx).choices.is_empty()
-                {
+                let known = self.agent_state(cx).place(cx).model_menu(provider);
+                if run_state != AgentRunState::Connecting && known.choices.is_empty() {
+                    let project = self.bound_agent_cwd(cx);
                     let weak_ws = cx.handle();
-                    chats::when_models_settled(provider, cx, move |cx| {
+                    chats::when_models_settled_at(&project, provider, cx, move |cx| {
                         let _ = weak_ws.update(cx, |ws, cx| {
                             cx.notify();
                             let panel = ws.panel().entity_id();

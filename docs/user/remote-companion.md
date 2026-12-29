@@ -1,6 +1,6 @@
 # Remote Companion
 
-The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone).
+The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone), and [CresoEdit on another computer](#open-projects-of-another-computer) opens the projects in its own windows.
 
 The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
 
@@ -35,7 +35,7 @@ On a phone the app has a bottom navigation; in a desktop browser it shows the ch
 
 ## Pairing a device
 
-1. In **Settings → Remote**, click **Pair Device** (under **Pair a Phone or Browser**).
+1. In **Settings → Remote**, click **Pair Device** (under **Pair a Device**).
 2. Scan the QR code with your phone on the same network, or open `http://<your-computer's-LAN-IP>:4789` and enter the one-time code.
 
 Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. **Disconnect This Device** on the phone does the same.
@@ -44,7 +44,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
-**Settings → Remote** links to both under **Pair a Phone or Browser**.
+**Settings → Remote** links to both under **Pair a Device**.
 
 ### Get the Android app as a tester
 
@@ -143,6 +143,48 @@ The phone app can read a single reply to you, with the same voice as Live. On th
 
 The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
 
+## Open projects of another computer
+
+CresoEdit on one computer can open the projects of another computer that runs CresoEdit too, and work with its agent chats, Creso Pilot, and routines in the same chat view as for your own projects. The agents keep running on the other computer. It works between macOS, Linux, and Windows, in both directions. Nothing is connected until you add a computer.
+
+### Connect to a computer
+
+1. On the other computer, open **Settings → Remote**, turn on **Enable Remote Companion**, and click **Pair Device**.
+2. On this computer, open the Projects sidebar (`⌘⇧P`, `Ctrl+Shift+P` on Linux and Windows) and click **Connect to another computer…**.
+3. Enter the address and the one-time code. The link of **Copy Link** works as well. The addresses are the same as for the phone: `http://` in your network, Tailscale, or `https://` behind a reverse proxy (see [Using it away from home](#using-it-away-from-home)).
+
+You do this once per computer. The sidebar then shows a section for each computer with its name and whether it is connected, connecting, not reachable, or needs an update. The **…** menu renames it, pairs it again, or removes it. Removing it also signs this computer out over there, if the other one can be reached.
+
+The other computer lists this one under **Paired devices** and can revoke it at any time. The connection then ends at once, and the window says why; **Pair again** connects it with a new code.
+
+### Work with a project
+
+The section of a computer lists what it makes available to paired devices: projects with an open window and its **Always-Available Projects**. A click opens the project in a window of its own, with the chat in full size. The title and the status bar name the computer. The window has no file tree, no editor, no terminal, and no Git; commands that need files say where the files are. It comes back when you restart CresoEdit.
+
+- **Chats** work as usual: live replies, tool calls, subagents, the queue, planned messages, new chats, provider, account, model, effort, mode, rename, rewind, marks, the archive, search, and usage limits. Accounts, models, and settings are those of the other computer.
+- **Files and images** you attach come from this computer and are sent along: texts up to 1 MiB, images up to 12 MiB, and one message with everything in it up to 64 MiB.
+- **Approvals** can be answered on both computers. The first answer counts, and the request closes on the other one. **Allow remote approvals** of the other computer decides whether you can answer from here.
+- **Creso Pilot:** start, pause, and stop it, and see the queue, the results, and the manual tests.
+- **Routines:** see, create, edit, run, pause, resume, stop, and delete them. Times are those of the other computer; if its time zone is another one, the page says so. The same limits apply as on the phone. Creso Pilot and routines need CresoEdit to be open on the other computer.
+
+If the connection is lost, the chats stay on the screen, and CresoEdit connects again by itself with growing pauses; **Try now** does not wait. You then see what happened meanwhile. A message you could not send stays in the message field, and no message is sent twice.
+
+Both computers may have different versions of CresoEdit. If two versions cannot work together, the sidebar and the window say which computer needs the update.
+
+### What works only on the other computer
+
+| Not available from here | Why |
+|---|---|
+| Opening a file, a folder, or the difference of a changed file | The files are on the other computer. The chat shows which files changed; a click on a path says where the file is and never opens a file of the same name here. |
+| Undoing the file changes of a single turn | It uses the local history of the other computer. **Rewind** restores files there. |
+| Suggestions for project files after `@` | They come from the file tree, which stays on the other computer. You can still write a path; the agent finds it there. |
+| Attaching folders, and files that are neither text nor image | Only the content of texts and images is sent. |
+| The output of a background command in the terminal | The terminal runs on the other computer. |
+| Pull requests and GitHub Actions, and their agent actions | They belong to Git, which this window does not have. |
+| Installing agent CLIs, signing in, accounts, and other settings; trusting a folder | They change the other computer. Set them there. |
+| Starting a chat in a place of an extension, for example a container | The extension runs on the other computer. |
+| [Live calls](#talk-to-your-agents-live) | They are a feature of the phone app. |
+
 ## Network options
 
 | Setting | Key | Default | Meaning |
@@ -196,5 +238,6 @@ All windows and editors of this version share one Companion, so you can pair and
 
 - Off by default; nothing listens while it is off.
 - Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder).
+- A computer that is [connected to this one](#open-projects-of-another-computer) reaches the same projects as a phone, and every request is checked on the computer that runs the project. It never receives environment variables, keys, or files. The access token of a computer you connect to is kept in the folder for credentials in CresoEdit's settings folder, readable only by you, never in `config.toml` or a log. An `http://` address is not encrypted; use Tailscale or `https://` outside your own network.
 - Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
 - Settings, extensions, and Creso Pilot settings can only be changed on the desktop.

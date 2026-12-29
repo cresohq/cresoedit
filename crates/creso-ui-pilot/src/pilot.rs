@@ -18,7 +18,7 @@ mod label_choices;
 mod label_picker;
 mod left_behind;
 mod limit_reset;
-mod manual_test_text;
+pub(crate) mod manual_test_text;
 mod ops;
 mod prepare;
 pub(crate) mod project;
@@ -56,15 +56,15 @@ use creso_pilot::FleetEvent;
 use creso_ui_agents::chats;
 
 pub use creso_chats_client::models::ModelChoice;
-pub use creso_ui_agents::live_menu::{known_catalog_menu, live_catalog_menu};
+pub use creso_ui_agents::live_menu::{known_catalog_menu, live_catalog_menu, live_catalog_menu_at};
 pub use follow::Follow;
 pub use indicator::PilotIndicator;
 pub use project::PilotProject;
 pub use restore::{PreparePullRequestWorktree, chat_cwd_restore};
 pub use settings_editor::PilotSettingsEditor;
-pub(crate) use settings_editor::block_reason;
 pub use settings_pages::PilotSettingsPage;
 pub use view::PilotView;
+pub(crate) use view_archive::result_tone;
 
 /// Pilot runners by project. Only contains projects whose Pilot view or settings were opened
 /// (or that a Companion follows).

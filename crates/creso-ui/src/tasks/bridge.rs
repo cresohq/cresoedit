@@ -81,6 +81,9 @@ pub(crate) fn run_command_in_terminal(
     window: &mut Window,
     cx: &mut WorkspaceCx<'_>,
 ) {
+    if ws.refuses_files(cx) {
+        return;
+    }
     let project = active_project_root(ws)
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_default();

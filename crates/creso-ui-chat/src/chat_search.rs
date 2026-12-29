@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use creso_agents::chat_search::{ActiveChatSource, ChatSearchHit, search_active, search_archived};
-use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, Snippet};
+use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, SearchMessage, Snippet};
+use creso_chats_client::away::is_away;
 use creso_kit::component::input::{Input, InputEvent, InputState};
 use creso_kit::component::{ActiveTheme, Sizable as _};
 use creso_kit::{
@@ -122,6 +123,17 @@ fn add_transcripts(active: &mut [ActiveChatSource], read: Vec<Transcript>) {
             }
         }
     }
+}
+
+/// The text of an archived chat of another computer, which sent what is in it.
+fn text_of(chat: &ArchivedChat, read: &[Transcript]) -> Vec<SearchMessage> {
+    let transcript = read.iter().find(|read| read.chat_id == chat.id);
+    let messages = transcript.into_iter().flat_map(|read| &read.messages);
+    let messages = messages.map(|message| SearchMessage {
+        role: message.role,
+        text: message.text.clone(),
+    });
+    messages.collect()
 }
 
 /// The result list. Notifies only itself while results come in.
@@ -247,11 +259,29 @@ impl ChatSearchView {
             }
             for batch in archived.chunks(ARCHIVE_BATCH) {
                 let (batch, batch_query) = (batch.to_vec(), query.clone());
+                let read = if is_away(&cwd) {
+                    let project = cwd.clone();
+                    let chats = batch.iter().map(|chat| chat.id.clone()).collect();
+                    let command = Command::Transcripts { project, chats };
+                    let answer = cx.update(|cx| chats::answer(command, cx)).recv().await;
+                    match answer {
+                        Ok(Ok(Answer::Transcripts(read))) => Some(read),
+                        // The titles are searched.
+                        _ => Some(Vec::new()),
+                    }
+                } else {
+                    None
+                };
                 let found = cx
                     .background_executor()
                     .spawn(async move {
-                        search_archived(&batch_query, &batch, ArchivedChat::load_search_text)
-                            .collect()
+                        search_archived(&batch_query, &batch, |chat| {
+                            read.as_ref().map_or_else(
+                                || chat.load_search_text(),
+                                |read| Ok(text_of(chat, read)),
+                            )
+                        })
+                        .collect()
                     })
                     .await;
                 if !this

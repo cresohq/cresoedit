@@ -16,7 +16,7 @@ use crate::models::ModelFetch;
 use crate::project::{HiddenWork, StoreLoadState};
 use crate::store::{StoreError, StoreProblem};
 
-use super::PhoneStatus;
+use super::{AboutComputer, PhoneStatus};
 
 /// Something that changed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,6 +51,8 @@ pub enum Change {
     Phone(PhoneStatus),
     /// An installation, an update, or a sign-in of a CLI ended.
     CliNotice { success: bool, message: String },
+    /// The computer that runs the chats, for a program on another one.
+    Computer(Box<AboutComputer>),
     /// The usage limit of an account is gone.
     LimitLifted {
         account: LimitResetAccount,

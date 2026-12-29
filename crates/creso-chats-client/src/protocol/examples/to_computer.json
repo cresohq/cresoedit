@@ -1,0 +1,22 @@
+{
+  "changes": [
+    {
+      "changes": {
+        "first": true,
+        "number": 1
+      }
+    }
+  ],
+  "welcome": [
+    {
+      "welcome": {
+        "done": [
+          7
+        ],
+        "heard": 8,
+        "protocol": 1,
+        "release": "4.7.0"
+      }
+    }
+  ]
+}

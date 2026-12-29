@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_agents::thinking::{ThinkingChoice, thinking_choices};
 use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
@@ -26,7 +27,7 @@ pub use project::ProjectCopy;
 use crate::chat::ChatInfo;
 use crate::clis::Clis;
 use crate::models::{self, ModelFetch, ModelMenu};
-use crate::protocol::{CreditsInfo, ToLogic};
+use crate::protocol::{AboutComputer, CreditsInfo, ToLogic};
 use requests::Requests;
 
 /// Everything a client knows about the chats.
@@ -34,11 +35,12 @@ use requests::Requests;
 pub struct ChatsCopy {
     projects: BTreeMap<PathBuf, ProjectCopy>,
     accounts: Arc<Accounts>,
+    /// The computer that runs the chats, if that is another one.
+    computer: Option<Arc<AboutComputer>>,
     /// The number of the last batch.
     received: Cell<u64>,
     /// A batch is missing: everything until the next first state is ignored.
     lost: bool,
-    last_key: u64,
     old_keys: apply::OldKeys,
     /// Apart from the rest, because asking for something changes nothing that is shown.
     requests: RefCell<Requests>,
@@ -113,6 +115,24 @@ impl ChatsCopy {
             .find_map(|(path, project)| Some((path, project.chat(key)?)))
     }
 
+    /// The computer that runs the chats, if that is another one and it said so already.
+    #[must_use]
+    pub const fn computer(&self) -> Option<&Arc<AboutComputer>> {
+        self.computer.as_ref()
+    }
+
+    /// The number of the last batch, for a connection that goes on after a loss.
+    #[must_use]
+    pub const fn received(&self) -> u64 {
+        self.received.get()
+    }
+
+    /// The requests without an answer.
+    #[must_use]
+    pub fn unanswered(&self) -> Vec<u64> {
+        self.requests.borrow().unanswered()
+    }
+
     /// What is known besides the chats.
     #[must_use]
     pub const fn accounts(&self) -> &Arc<Accounts> {
@@ -157,11 +177,12 @@ impl ChatsCopy {
     pub fn thinking_menu(&self, provider: ProviderId, model: Option<&str>) -> Vec<ThinkingChoice> {
         thinking_choices(&self.thought_options(provider, model))
     }
+}
 
-    const fn new_key(&mut self) -> ChatKey {
-        self.last_key = self.last_key.saturating_add(1);
-        ChatKey::new(self.last_key)
-    }
+/// A key no other chat has, in any copy of this program: it shows those of several computers.
+fn new_key() -> ChatKey {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    ChatKey::new(LAST.fetch_add(1, Ordering::Relaxed).saturating_add(1))
 }
 
 #[cfg(test)]

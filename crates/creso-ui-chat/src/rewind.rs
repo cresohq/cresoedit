@@ -7,7 +7,7 @@ use creso_ui_agents::chats;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{ChatMessage, ContextAttachment, RewindPlan, RewindResult};
+use creso_agents::{ChatMessage, ContextAttachment, RewindPlan, RewindPreview, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
 use creso_kit::component::input::TextareaState;
 use creso_kit::{App, AppContext, AsyncApp, AsyncWindowContext, Entity, Focusable, Window};
@@ -19,6 +19,8 @@ use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
 use crate::{Chat, ChatContext, ChatHandle};
+
+mod away;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,
@@ -111,6 +113,24 @@ impl Chat {
         cx.notify();
     }
 
+    /// The message `msg_id` as the user changed it.
+    fn edited_prompt(
+        &self,
+        chat_key: ChatKey,
+        msg_id: u64,
+        cx: &App,
+    ) -> Option<(String, Vec<ContextAttachment>)> {
+        let session = self.agent_session_ref(chat_key, cx)?;
+        let edit = session.ui.rewind_edit.as_ref();
+        let edit = edit.filter(|edit| edit.id == msg_id)?;
+        let content = edit.input.read(cx).content();
+        Some(extract_prompt_with_inline_attachments(
+            &content,
+            &edit.inline_attachments,
+            &edit.header_attachments,
+        ))
+    }
+
     pub(super) fn rewind_agent_prompt(
         &mut self,
         chat_key: ChatKey,
@@ -160,20 +180,7 @@ impl Chat {
             return;
         };
         if edit {
-            let edited = self.agent_session_ref(chat_key, cx).and_then(|session| {
-                let edit = session
-                    .ui
-                    .rewind_edit
-                    .as_ref()
-                    .filter(|edit| edit.id == msg_id)?;
-                let content = edit.input.read(cx).content();
-                Some(extract_prompt_with_inline_attachments(
-                    &content,
-                    &edit.inline_attachments,
-                    &edit.header_attachments,
-                ))
-            });
-            let Some((text, attachments)) = edited else {
+            let Some((text, attachments)) = self.edited_prompt(chat_key, msg_id, cx) else {
                 return;
             };
             prompt.text = text;
@@ -189,6 +196,10 @@ impl Chat {
             cx.notify();
             return;
         };
+        if self.is_away(cx) {
+            self.rewind_there(chat_key, prompt, first_removed, edit, window, cx);
+            return;
+        }
         let bound_cwd = self.bound_agent_cwd(cx);
         cx.act_or_say(chat_key, ChatAction::BeginRewind);
         let protected = self.unsaved_paths();
@@ -250,7 +261,7 @@ impl Chat {
             }
         };
         self.update_agent_ui(chat_key, cx, |ui| show_rewound_chat(ui, remaining));
-        if !result.restored.is_empty() {
+        if !result.restored.is_empty() && !self.is_away(cx) {
             self.refresh_project(window, cx);
         }
         if result.late_conflicts.is_empty() {
@@ -360,7 +371,7 @@ async fn end_rewind(
     let prompt = end.next_prompt(!shown(cx));
     let remaining = end.first_removed;
     let chat_id = AsyncApp::update(cx, |cx| {
-        let (_, chat) = chats::copy(cx)?.chat(chat_key)?;
+        let (_, chat) = chats::chat(chat_key, cx)?;
         Some(chat.chat_id.clone())
     });
     let finish = ChatAction::FinishRewind { from, prompt };
@@ -398,27 +409,28 @@ fn show_rewound_chat(ui: &mut SessionViewUi, remaining: usize) {
 }
 
 fn confirm_rewind(
-    plan: &RewindPlan,
+    preview: &RewindPreview,
     edit: bool,
     window: &mut Window,
     cx: &mut ChatContext<'_>,
 ) -> impl Future<Output = bool> + use<> {
     let mut detail = tr!(
         "agents.rewind.this_removes_the_selected_prompt_and",
-        file_count = plan.file_count()
+        file_count = preview.files
     );
-    if plan.has_untracked_tools() {
+    if preview.has_untracked_tools {
         detail.push_str(tr!("agents.rewind.shell_commands_and_other_tools_may"));
     }
-    if !plan.conflicts().is_empty() {
+    if !preview.conflicts.is_empty() {
         detail.push_str(tr!("agents.rewind.files_to_leave_as_they_are"));
         detail.push_str(&describe_conflicts(
-            plan.conflicts()
+            preview
+                .conflicts
                 .iter()
                 .map(|conflict| (conflict.path.as_path(), &conflict.reason)),
         ));
     }
-    let action = rewind_action(plan.file_count(), !plan.conflicts().is_empty(), edit);
+    let action = rewind_action(preview.files, !preview.conflicts.is_empty(), edit);
     let answer = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
         "rewind-confirm",
         tr!("agents.rewind.rewind_to_before_this_message"),
@@ -467,9 +479,10 @@ async fn confirm_and_rewind(
 ) -> Result<Option<RewindResult>, String> {
     let executor = cx.background_executor().clone();
     loop {
-        let Ok(answer) =
-            this.update_in(cx, |_, window, cx| confirm_rewind(&plan, edit, window, cx))
-        else {
+        let preview = plan.summary();
+        let Ok(answer) = this.update_in(cx, |_, window, cx| {
+            confirm_rewind(&preview, edit, window, cx)
+        }) else {
             return Ok(None);
         };
         if !answer.await {

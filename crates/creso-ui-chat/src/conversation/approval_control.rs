@@ -11,7 +11,7 @@ use creso_kit::component::{
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use creso_kit::{AnyElement, IntoElement};
+use creso_kit::{AnyElement, App, IntoElement};
 
 use crate::ChatHandle;
 use crate::{AgentPanelView, AgentSessionRef};
@@ -72,19 +72,25 @@ fn approval_item(
 }
 
 impl AgentPanelView {
-    pub(super) fn render_approval_control(&self, session: AgentSessionRef<'_>) -> AnyElement {
+    pub(super) fn render_approval_control(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &App,
+    ) -> AnyElement {
         let state = session.state;
         let chat_key = state.chat_key;
         if state.full_auto {
             return full_auto_chip(chat_key).into_any_element();
         }
-        let current = self
-            .state
-            .attached_cwd
-            .as_deref()
-            .map_or_else(ApprovalMode::default, |cwd| {
-                self.state.profiles.approval_mode_for_workspace(cwd)
-            });
+        let current =
+            self.state
+                .attached_cwd
+                .as_deref()
+                .map_or_else(ApprovalMode::default, |cwd| {
+                    self.state
+                        .chat_profiles(cx)
+                        .approval_mode_for_workspace(cwd)
+                });
         let plan = (state.provider == ProviderId::Claude)
             .then(|| claude_mode_option(&state.config_options))
             .flatten()

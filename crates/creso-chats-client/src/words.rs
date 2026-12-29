@@ -40,6 +40,21 @@ pub enum ChatError {
     ManagerUnavailable,
     /// The chat manager ended before it answered. Whether it did what it was asked is unknown.
     ManagerLost,
+    /// The other computer cannot be reached at the moment.
+    ComputerNotReachable,
+    /// The connection to the other computer was lost before it answered, and it does not know the
+    /// request any more. Whether it was done is unknown.
+    ComputerLost,
+    /// The message is longer than the other computer takes.
+    TooLarge,
+    /// The other computer does not make this project available to paired devices any more.
+    NotAvailable,
+    /// The other computer does not take approvals from paired devices.
+    ApprovalsOff,
+    /// No editor is open that could do this.
+    NeedsEditor,
+    /// Only the computer itself can do this, not one that is connected to it.
+    OnlyThere,
     /// A path is no text (UTF-8), and the chats cannot use it.
     PathNotText,
     /// The accounts of this program are not set up.
@@ -196,6 +211,26 @@ impl fmt::Display for ChatError {
                 "The chat manager ended unexpectedly. If your last step is missing in the chat, \
                 do it again.",
             ),
+            Self::ComputerNotReachable => {
+                formatter.write_str("The other computer is not reachable. Try again when it is.")
+            }
+            Self::ComputerLost => formatter.write_str(
+                "The connection to the other computer was lost. Check in the chat whether your \
+                last step arrived before you do it again.",
+            ),
+            Self::NotAvailable => formatter.write_str(
+                "The other computer does not make this project available to paired devices.",
+            ),
+            Self::TooLarge => formatter.write_str(
+                "The message is too large for the other computer. Send fewer or smaller images.",
+            ),
+            Self::ApprovalsOff => formatter.write_str(
+                "The other computer does not allow remote approvals (Settings → Remote there).",
+            ),
+            Self::NeedsEditor => formatter.write_str(
+                "CresoEdit has to be open on the other computer for this. Open it there first.",
+            ),
+            Self::OnlyThere => formatter.write_str("This only works on the other computer itself."),
             Self::PathNotText => formatter.write_str(
                 "The name of this file or folder contains characters that are not valid (no \
                 UTF-8), so chats cannot use it.",

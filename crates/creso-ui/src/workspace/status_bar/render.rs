@@ -319,6 +319,10 @@ impl StatusBarView {
             left = left.child(self.render_remote_badge(remote, cx));
         }
 
+        if let Some(away) = &model.away {
+            left = left.child(Self::render_away_badge(away, cx));
+        }
+
         if let Some(git_badges) = &model.git {
             left = left.child(self.render_git_badges(git_badges, cx).flex_shrink_0());
         }

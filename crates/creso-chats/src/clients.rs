@@ -7,7 +7,9 @@
 
 mod actions;
 mod commands;
+mod computers;
 mod late;
+mod rewind;
 mod shadow;
 #[cfg(test)]
 mod tests;
@@ -18,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use creso_chats_client::protocol::{
     Answer, BATCHES_AHEAD, Batch, Change, ChatChange, FromLogic, LimitLift, LimitResetAccount,
-    OPEN_REQUESTS, Outcome, ProjectChange, Reply, ToLogic,
+    OPEN_REQUESTS, Outcome, ProjectChange, Reply, ToComputer, ToLogic,
 };
 use creso_chats_client::remote::RemoteShadow;
 use creso_extension_api::targets::{Phase, Status};
@@ -28,6 +30,7 @@ use crate::agent_registry::AgentRegistry;
 use crate::context::{Cx, Holds, Host, Reads};
 use crate::phone::{self, Phone};
 use crate::words::{ChatError, ChatText};
+pub(crate) use computers::serve as serve_computer;
 use late::Late;
 pub(crate) use late::once_ended;
 use shadow::Shadow;
@@ -105,11 +108,15 @@ type ChatPath = (PathBuf, String);
 /// One client: what it has, and what waits for it.
 #[derive(Debug, Default)]
 struct Client {
+    /// Set for a program on another computer.
+    guest: Option<computers::Guest>,
     /// The number of the last batch.
     sent: u64,
     /// The number of the last batch the client has.
     got: u64,
     has_first: bool,
+    /// The number of the last first state.
+    first: u64,
     shadow: Shadow,
     /// The chats whose transcripts the client reads, by project.
     reads: BTreeMap<PathBuf, Vec<String>>,
@@ -186,16 +193,25 @@ impl Client {
     /// The next batch, if there is something to say and the client keeps up.
     fn next_batch(&mut self, accounts_changed: bool, cx: &Cx<'_>) -> Option<Batch> {
         self.shadow.accounts_changed |= accounts_changed || !self.has_first;
-        if self.sent.saturating_sub(self.got) >= BATCHES_AHEAD {
+        let lost = self.guest.as_ref().is_some_and(|guest| !guest.is_there());
+        if lost || self.sent.saturating_sub(self.got) >= BATCHES_AHEAD {
             return None;
         }
         let first = !self.has_first;
-        let mut changes = self.shadow.catch_up(&self.reads, cx);
+        let guest = self.guest.is_some();
+        let mut changes = self.shadow.catch_up(&self.reads, guest, cx);
+        if guest {
+            let hears = |event: &Change| self.shadow.is_for_guest(event);
+            self.waiting.events.retain(hears);
+        }
         if changes.is_empty() && self.waiting.is_empty() && !first {
             return None;
         }
         let waiting = std::mem::take(&mut self.waiting);
         self.sent = self.sent.saturating_add(1);
+        if first {
+            self.first = self.sent;
+        }
         self.has_first = true;
         if !waiting.is_empty() {
             self.unconfirmed.push_back((self.sent, waiting.clone()));
@@ -244,7 +260,12 @@ fn report(cx: &mut Cx<'_>) {
         .collect();
     Holds::<Clients>::state_mut(cx).list = list;
     for (id, batch) in batches {
-        cx.deliver(id, FromLogic::Changes(batch));
+        let client = Reads::<Clients>::state(cx).list.get(&id);
+        if let Some(guest) = client.and_then(|client| client.guest.as_ref()) {
+            guest.tell(ToComputer::Changes(batch));
+        } else {
+            cx.deliver(id, FromLogic::Changes(batch));
+        }
     }
 }
 
@@ -261,12 +282,15 @@ pub fn connect(cx: &mut Cx<'_>) -> ClientId {
     id
 }
 
-/// Whether any program shows the chats.
+/// Whether any program on this computer shows the chats.
 pub(crate) fn is_any_shown(cx: &Cx<'_>) -> bool {
     let editors = cx.editors();
     let shown = |id| !editors.is_some_and(|editors| editors.is_windowless(id));
     let clients = cx.try_global::<Clients>();
-    clients.is_some_and(|clients| clients.list.keys().any(|id| shown(*id)))
+    clients.is_some_and(|clients| {
+        let mut list = clients.list.iter();
+        list.any(|(id, client)| client.guest.is_none() && shown(*id))
+    })
 }
 
 /// Whether the client is connected. One that asks without taking the answers is not any more.
@@ -341,9 +365,12 @@ pub fn receive(id: ClientId, message: ToLogic, cx: &mut Cx<'_>) {
             }
         }
         ToLogic::Again(number) => {
-            client.confirm(number);
-            client.start_over();
-            schedule(cx);
+            // Said before it had the first state that is on its way, so that one helps already.
+            if number >= client.first && client.has_first {
+                client.confirm(number);
+                client.start_over();
+                schedule(cx);
+            }
         }
         ToLogic::Request { number, command } => {
             if client.open_replies() >= OPEN_REQUESTS {
@@ -374,6 +401,9 @@ pub(crate) struct Asker {
 
 impl Asker {
     pub(crate) fn answer(self, result: Result<Answer, ChatError>, cx: &mut Cx<'_>) {
+        if result.is_err() {
+            computers::refused(self.client, self.number, cx);
+        }
         let Some(client) = client(self.client, cx) else {
             return;
         };

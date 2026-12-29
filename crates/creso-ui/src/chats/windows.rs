@@ -1,5 +1,6 @@
 //! Draws what changed in the chats in the windows that show them.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -107,6 +108,15 @@ fn show_notice(windows: Vec<OpenWindow>, success: bool, message: &str, cx: &mut 
 /// Shows in the windows of `project` why something the user did was refused.
 pub(crate) fn show_refusal(project: &Path, error: &ChatError, cx: &mut App) {
     show_notice(windows_showing(project, cx), false, &error.text(), cx);
+}
+
+/// The files with edits that are not saved in any window: undoing a turn does not touch them.
+pub(crate) fn unsaved_files(cx: &App) -> BTreeSet<PathBuf> {
+    let workspaces = open_windows(cx).into_iter();
+    let workspaces = workspaces.filter_map(|window| window.workspace.upgrade());
+    workspaces
+        .flat_map(|workspace| workspace.read(cx).rewind_protected_paths())
+        .collect()
 }
 
 /// Lets a window that shows `project` read its Git state again. `false` without one.

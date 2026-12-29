@@ -13,12 +13,15 @@ enum LinkedPath {
 
 impl Chat {
     pub(crate) fn open_agent_linked_path(
-        &self,
+        &mut self,
         path: PathBuf,
         position: Option<(usize, usize)>,
         window: &Window,
-        cx: &ChatContext<'_>,
+        cx: &mut ChatContext<'_>,
     ) {
+        if self.says_file_is_there(&path, cx) {
+            return;
+        }
         let cwd = self.active_agent_cwd();
         let target = self
             .active_agent_session_id(cx)

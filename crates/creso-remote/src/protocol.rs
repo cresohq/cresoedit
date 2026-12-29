@@ -1,5 +1,4 @@
-//! Versioned `/api/v1` REST and WebSocket protocol types shared by the mobile PWA and any future
-//! native companion apps.
+//! Versioned `/api/v1` REST and WebSocket types shared by the web app and native companion apps.
 
 mod archive;
 mod background;
@@ -665,14 +664,16 @@ pub enum RemoteCommand {
         /// Pending HTTP response.
         reply: RoutineReply,
     },
-    /// Report the usage limits of every agent account and read stale ones (not tied to a
-    /// workspace).
+    /// Report the usage limits of every agent account and read stale ones (no workspace).
     ReadAccountUsage {
         /// Read again although the known values are recent.
         force: bool,
         /// Pending HTTP response.
         reply: AccountUsageReply,
     },
+    /// Another computer that runs `CresoEdit` connected (not tied to a workspace).
+    #[serde(skip)]
+    OpenComputer(crate::ComputerCaller),
     /// Start or resume a Live call (not tied to a workspace).
     #[serde(skip)]
     OpenLiveCall(LiveCaller),

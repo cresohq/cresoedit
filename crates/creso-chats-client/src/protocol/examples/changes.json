@@ -27,6 +27,144 @@
       }
     }
   ],
+  "computer": [
+    {
+      "computer": {
+        "allow_approvals": true,
+        "delegation": {
+          "enabled": false,
+          "max_parallel": 2,
+          "roles": [],
+          "targets": [],
+          "timeout_minutes": 15,
+          "wake_on_finish": true
+        },
+        "editor_open": true,
+        "name": "Workshop",
+        "planned_messages": true,
+        "profiles": {
+          "active_profiles": {
+            "antigravity": "antigravity-default",
+            "claude": "claude-default",
+            "codex": "codex-default",
+            "copilot": "copilot-default",
+            "cursor": "cursor-default",
+            "grok": "grok-default",
+            "opencode": "opencode-default",
+            "pi": "pi-default",
+            "qwen": "qwen-default"
+          },
+          "approval_mode": "ask",
+          "codex_network_access": true,
+          "custom_binaries": {},
+          "default_provider": "antigravity",
+          "preferred_models": {},
+          "profiles": [
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "antigravity-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "antigravity"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "codex-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "codex"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "cursor-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "cursor"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "claude-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "claude"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "opencode-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "opencode"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "pi-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "pi"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "copilot-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "copilot"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "qwen-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "qwen"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "grok-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "grok"
+            }
+          ],
+          "schema_version": 1,
+          "workspace_prefs": {
+            "/work/example": {
+              "approval_mode": "auto"
+            }
+          }
+        },
+        "projects": [
+          {
+            "name": "example",
+            "path": "/work/example",
+            "pilot": null,
+            "routines": [
+              {
+                "chat_ids": [
+                  "claude-1700000000-1"
+                ],
+                "id": "routine-1",
+                "last_run": null,
+                "name": "Triage",
+                "next_run_at": 1800000000,
+                "paused": false,
+                "schedule": "Every weekday at 08:00"
+              }
+            ]
+          }
+        ],
+        "time_zone": "Europe/Berlin",
+        "utc_offset_secs": 3600
+      }
+    }
+  ],
   "credits": [
     {
       "credits": {

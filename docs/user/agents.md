@@ -203,6 +203,10 @@ A new version of CresoEdit takes the chats over at once when nothing works. Whil
 - **Waiting and planned messages** that come from the old version are paused, because it could have sent them as well. **Send them** in the chat goes on.
 - **Problems with the files** show as a notice above the chat: a damaged file (a copy is kept), a chat of a newer version (update CresoEdit), or a full disk (free some space; CresoEdit keeps trying to save).
 
+## Chats on another computer
+
+CresoEdit can open the projects of another computer that runs CresoEdit too, and show their chats, Creso Pilot, and routines in the normal chat view. Connect it in the Projects sidebar with **Connect to another computer…**. How it works, and what only works on the other computer: [Open projects of another computer](remote-companion.md#open-projects-of-another-computer).
+
 ## Other agent features
 
 - **AI commit messages** in the Git panel, written by the agent set in `commit_message_agent`.

@@ -43,7 +43,7 @@ fn skips_files_that_become_dirty_before_apply() -> io::Result<()> {
         ..turn(vec![change("note.txt", ChangeKind::Create, "created\n")])
     };
     let plan = RewindPlan::preview(root.path(), &[checkpoint], &BTreeSet::new())?;
-    assert!(plan.has_untracked_tools());
+    assert!(plan.summary().has_untracked_tools);
     assert_eq!(plan.file_count(), 1);
     let result = plan.apply(&BTreeSet::from([path.clone()]));
     assert_eq!(result.restored, Vec::<PathBuf>::new());
@@ -76,7 +76,7 @@ fn restores_other_files_and_preserves_parallel_changes() -> io::Result<()> {
         &BTreeSet::from([dirty.clone()]),
     )?;
     assert_eq!(plan.file_count(), 3);
-    assert_eq!(plan.conflicts().len(), 2);
+    assert_eq!(plan.summary().conflicts.len(), 2);
     let result = plan.apply(&BTreeSet::new());
     assert_eq!(result.restored.len(), 3);
     assert_eq!(result.late_conflicts, [] as [RewindConflict; 0]);
@@ -116,7 +116,7 @@ fn rejects_changes_after_preview_and_before_write() -> io::Result<()> {
     fs::write(&precheck, "later\n")?;
     plan.recheck(&BTreeSet::new());
     assert_eq!(plan.file_count(), 1);
-    assert_eq!(plan.conflicts().len(), 1);
+    assert_eq!(plan.summary().conflicts.len(), 1);
     fs::write(&late, "later still\n")?;
     let result = plan.apply(&BTreeSet::new());
     assert_eq!(result.restored, [] as [PathBuf; 0]);
@@ -156,7 +156,7 @@ fn reverses_later_turns_first_and_prefers_a_whole_file_conflict() -> io::Result<
         ],
         &BTreeSet::new(),
     )?;
-    assert_eq!(plan.conflicts().len(), 1);
+    assert_eq!(plan.summary().conflicts.len(), 1);
     assert_eq!(plan.file_count(), 0);
     assert_eq!(fs::read_to_string(linked)?, "header\nfinal\nfooter\n");
     Ok(())
@@ -176,7 +176,7 @@ fn rejects_entries_outside_the_project_and_symlinks() -> io::Result<()> {
         ])],
         &BTreeSet::new(),
     )?;
-    assert_eq!(plan.conflicts().len(), 2);
+    assert_eq!(plan.summary().conflicts.len(), 2);
     assert_eq!(plan.file_count(), 0);
     Ok(())
 }

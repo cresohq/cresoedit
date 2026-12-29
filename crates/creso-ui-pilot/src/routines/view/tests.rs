@@ -11,6 +11,7 @@ use super::RoutinesView;
 use crate::WindowActions;
 use crate::pilot::PilotHub;
 use crate::routines::RoutineProject;
+use crate::routines::form_host::FormHost as _;
 
 const PROJECT: &str = "/tmp/creso-routines-view-test";
 
@@ -57,8 +58,8 @@ fn editing(cx: &mut TestAppContext) -> (Entity<RoutinesView>, &mut VisualTestCon
 }
 
 fn save(view: &Entity<RoutinesView>, cx: &mut VisualTestContext) -> Option<String> {
-    view.update(cx, |view, cx| {
-        view.save_form(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.save_form(window, cx);
         view.form.as_ref().and_then(|form| form.error.clone())
     })
 }

@@ -38,6 +38,8 @@ const SESSION_FILE_NAME: &str = "session.toml";
 const PILOT_DIR_NAME: &str = "pilot";
 /// Paired Remote Companion devices in [`app_state_dir`].
 const REMOTE_DEVICES_FILE_NAME: &str = "remote-devices.json";
+/// Other computers the user connected to, in [`app_state_dir`].
+const COMPUTERS_FILE_NAME: &str = "computers.json";
 /// The chat manager's locks and socket in [`app_state_dir`].
 const MANAGER_DIR_NAME: &str = "manager";
 /// Installed add-ons in [`app_data_dir`].
@@ -174,6 +176,12 @@ pub fn pilot_dir() -> PathBuf {
 #[must_use]
 pub fn remote_devices_path() -> PathBuf {
     app_state_dir().join(REMOTE_DEVICES_FILE_NAME)
+}
+
+/// Path of the list of other computers (`computers.json`) in [`app_state_dir`].
+#[must_use]
+pub fn computers_path() -> PathBuf {
+    app_state_dir().join(COMPUTERS_FILE_NAME)
 }
 
 /// Folder of installed add-ons in [`app_data_dir`].

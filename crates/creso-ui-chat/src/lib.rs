@@ -29,6 +29,7 @@ mod api_key_choice;
 mod archive;
 mod archive_clear;
 mod archive_preview;
+mod away;
 mod chat_column;
 mod chat_search;
 mod chip_preview;
@@ -92,7 +93,6 @@ use creso_ui_agents::editor::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
 use creso_chats_client::copy::ProjectCopy;
-use creso_core::canonicalize_project_path;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub use account_login::AccountCodeForm;
@@ -293,7 +293,7 @@ impl Chat {
         self.agent_state(cx)
             .attached_cwd
             .clone()
-            .unwrap_or_else(|| canonicalize_project_path(&self.active_agent_cwd()))
+            .unwrap_or_else(|| away::project_key(&self.active_agent_cwd()))
     }
 
     /// What is known about the chats of this window's project.
@@ -303,7 +303,7 @@ impl Chat {
 
     /// The chats of the enabled providers in this window's project.
     pub(crate) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a ChatCopy> {
-        let profiles = &self.agent_state(cx).profiles;
+        let profiles = self.agent_state(cx).chat_profiles(cx);
         let project = self.agent_runtime(cx);
         project.map_or_default(|project| project.visible_chats(profiles).collect())
     }
@@ -320,7 +320,7 @@ impl Chat {
             .chat_by_id(chat_id)
             .filter(|s| {
                 self.agent_state(cx)
-                    .profiles
+                    .chat_profiles(cx)
                     .is_provider_enabled(s.provider)
             })
             .map(|s| s.chat_key)

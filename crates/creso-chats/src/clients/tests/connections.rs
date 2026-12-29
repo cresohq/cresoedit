@@ -23,15 +23,15 @@ use crate::testing::TestHost;
 use crate::words::ChatError;
 
 /// A program with one open project and its agents.
-pub(super) struct Stage {
-    pub(super) host: TestHost,
-    pub(super) agents: ScriptedAgents,
-    pub(super) project: PathBuf,
+pub(crate) struct Stage {
+    pub(crate) host: TestHost,
+    pub(crate) agents: ScriptedAgents,
+    pub(crate) project: PathBuf,
     _folder: tempfile::TempDir,
 }
 
 impl Stage {
-    pub(super) fn new() -> TestResult<Self> {
+    pub(crate) fn new() -> TestResult<Self> {
         let folder = tempfile::tempdir()?;
         let project = crate::agent_registry::normalize_workspace_path(folder.path());
         let mut profiles = AgentProfilesConfig::default();
@@ -51,13 +51,13 @@ impl Stage {
         })
     }
 
-    pub(super) fn connect(&self) -> TestResult<TestClient> {
+    pub(crate) fn connect(&self) -> TestResult<TestClient> {
         let mut client = self.host.update(|cx| TestClient::new(cx));
         self.exchange(&mut [&mut client])?;
         Ok(client)
     }
 
-    pub(super) fn batches(&self, client: &TestClient) -> Vec<Batch> {
+    pub(crate) fn batches(&self, client: &TestClient) -> Vec<Batch> {
         self.host.run_until_parked();
         let batches = self.host.take_delivered().into_iter();
         batches
@@ -67,7 +67,7 @@ impl Stage {
     }
 
     /// Carries everything between the logic and `clients` until all are silent.
-    pub(super) fn exchange(&self, clients: &mut [&mut TestClient]) -> TestResult<Vec<Applied>> {
+    pub(crate) fn exchange(&self, clients: &mut [&mut TestClient]) -> TestResult<Vec<Applied>> {
         let mut all = Vec::new();
         loop {
             self.host.run_until_parked();
@@ -92,12 +92,12 @@ impl Stage {
     }
 
     /// Starts a chat whose agent answers a message.
-    pub(super) fn working(&self) -> TestResult<(LocalSessionId, String)> {
+    pub(crate) fn working(&self) -> TestResult<(LocalSessionId, String)> {
         self.working_in(&self.project)
     }
 
     /// Starts such a chat in `project`.
-    pub(super) fn working_in(&self, project: &Path) -> TestResult<(LocalSessionId, String)> {
+    pub(crate) fn working_in(&self, project: &Path) -> TestResult<(LocalSessionId, String)> {
         let created = self.host.update(|cx| {
             let start = crate::agent_registry::ChatStart::default();
             let provider = ProviderId::Claude;
@@ -117,20 +117,20 @@ impl Stage {
         Ok((created.local_id, created.chat_id))
     }
 
-    pub(super) fn say(&self, event: AgentEvent) -> TestResult {
+    pub(crate) fn say(&self, event: AgentEvent) -> TestResult {
         self.agents.send(event)?;
         self.host.run_until_parked();
         Ok(())
     }
 
-    pub(super) fn text(&self, local_id: LocalSessionId, delta: &str) -> TestResult {
+    pub(crate) fn text(&self, local_id: LocalSessionId, delta: &str) -> TestResult {
         self.say(AgentEvent::TextDelta {
             local_id,
             delta: delta.into(),
         })
     }
 
-    pub(super) fn act(
+    pub(crate) fn act(
         &self,
         client: &mut TestClient,
         chat_id: &str,
@@ -146,7 +146,7 @@ impl Stage {
     }
 }
 
-pub(super) fn message(text: &str) -> ChatAction {
+pub(crate) fn message(text: &str) -> ChatAction {
     ChatAction::Send {
         text: text.into(),
         attachments: Vec::new(),

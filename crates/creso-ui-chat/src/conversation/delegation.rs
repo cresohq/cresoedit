@@ -79,14 +79,15 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Option<impl IntoElement> {
         let state = session.state;
-        let settings = self.state.config.delegation.settings()?;
+        let settings = self.state.config.delegation.settings();
+        let settings = self.state.delegation(settings, cx)?;
         if state.is_read_only()
             || state.target.is_some()
             || creso_ssh::RemotePath::parse(&state.cwd).is_some()
         {
             return None;
         }
-        let usable = has_usable_targets(settings, &self.state.profiles);
+        let usable = has_usable_targets(settings, self.state.chat_profiles(cx));
         let switch = DelegationSwitch::of(usable, state.delegation.enabled);
         let chat_key = state.chat_key;
         let button = Button::new("chat-delegation-switch")
@@ -101,6 +102,7 @@ impl AgentPanelView {
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 match switch.enables_on_click() {
                     Some(enable) => this.set_agent_chat_delegation(chat_key, enable, cx),
+                    None if this.says_set_up_there(cx) => {}
                     None => this.open_delegation_settings(window, cx),
                 }
             }));

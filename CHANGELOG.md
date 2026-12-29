@@ -14,6 +14,8 @@ announcement start with these bullets.
 - **A notification when an agent needs your answer and CresoEdit is closed:** a click opens the chat. Turn it off under **Settings → Agents → Automation**.
 - **The phone stays connected without the editor:** paired devices reach your chats while an agent works, also after you quit CresoEdit. With **Settings → Remote → Stay reachable while CresoEdit is closed** (off by default), they always do.
 
+- **Open projects of another computer:** connect CresoEdit to CresoEdit on another computer with its address and a one-time code, and work with its agent chats, Creso Pilot, and routines in the normal chat view. The agents keep running over there. Start with **Connect to another computer…** in the Projects sidebar ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#open-projects-of-another-computer)).
+
 - **Joplin** lets you create notes, notebooks and sub-notebooks, rename them, move notes between notebooks, and send notes or empty notebooks to the trash.
 
 - `cresocli` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode). Thanks @triadwoozie for the contribution (#737).
@@ -61,6 +63,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Settings → Remote** shows a device as soon as it is paired or removed, not only after you open the page again.
 - **More links open with ⌘Click / Ctrl+Click:** web addresses in Jira tables and Jira links (`|https://…|`), with umlauts, or with characters such as `[]` and `{}` showed the tooltip, but clicking them did nothing. They now open.
 - **Display problems no longer crash CresoEdit:** it goes on when the graphics driver restarts, a monitor goes away, the scale changes, a window has no size, a font or picture is damaged, or the clipboard holds something unusable. On Linux, a program that is slow to take a large copied text no longer freezes the windows. If no graphics device can draw the windows, or the connection to the display ends, your unsaved text is backed up at once, a desktop notification says so, and CresoEdit keeps trying or closes in an orderly way. After closing, the next start brings your text back and says what happened ([what to expect](https://github.com/cresohq/cresoedit/blob/main/docs/user/getting-started.md#when-the-display-fails)).
 - **Settings in a small window with a large interface zoom:** the search field moves to a row of its own instead of shrinking to a few pixels, and page names on the left stay on one line, shortened with `…` when they do not fit.

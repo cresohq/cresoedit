@@ -89,7 +89,8 @@ fn model() -> ModelInfo {
 #[test]
 fn changes() -> TestResult {
     let kinds = kinds!(Change:
-        Project Chat Clis Models KeyStored Credits NewVersion CliNotice LimitLifted Phone);
+        Project Chat Clis Models KeyStored Credits NewVersion CliNotice LimitLifted Phone
+        Computer);
     let provider = ProviderId::Claude;
     let examples = [
         Change::Project {
@@ -147,6 +148,7 @@ fn changes() -> TestResult {
             },
             lift: LimitLift::Early,
         },
+        Change::Computer(Box::new(super::computer::about())),
         Change::Phone(PhoneStatus {
             server: RemoteServerStatus::Running {
                 bound_addr: "0.0.0.0:4789".into(),

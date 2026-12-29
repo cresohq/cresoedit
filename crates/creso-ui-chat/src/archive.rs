@@ -283,7 +283,7 @@ impl AgentPanelView {
         );
 
         let archived = self.visible_archived_chats(cx);
-        for provider in self.state.profiles.enabled_providers() {
+        for provider in self.state.chat_profiles(cx).enabled_providers() {
             let active = self.state.archive_filter == Some(provider);
             if !active && !archived.iter().any(|chat| chat.provider == provider) {
                 continue;

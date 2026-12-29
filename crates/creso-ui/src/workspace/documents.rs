@@ -528,7 +528,10 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let _ = self;
+        if self.is_away() {
+            super::away::refuse_files_soon(cx);
+            return;
+        }
         open_paths::open_paths(restore, open_paths::OpenKind::Tabs, None, window, cx);
     }
 

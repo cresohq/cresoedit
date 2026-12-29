@@ -1,5 +1,6 @@
 //! Dropdown menus that list the known models of a provider.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
@@ -20,11 +21,26 @@ pub fn live_catalog_menu<F>(
 where
     F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
 {
+    live_catalog_menu_at(Path::new(""), menu, provider, window, cx, fill)
+}
+
+/// Like [`live_catalog_menu`], for the computer the project at `project` is on.
+pub fn live_catalog_menu_at<F>(
+    project: &Path,
+    menu: PopupMenu,
+    provider: Option<ProviderId>,
+    window: &Window,
+    cx: &mut Context<'_, PopupMenu>,
+    fill: &Rc<F>,
+) -> PopupMenu
+where
+    F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
+{
     let Some(provider) = provider else {
         return fill(menu, cx);
     };
-    chats::load_models(provider, cx);
-    known_catalog_menu(menu, provider, window, cx, fill)
+    chats::load_models_at(project, provider, cx);
+    known_at(project, menu, provider, window, cx, fill)
 }
 
 /// Like [`live_catalog_menu`], but never fetches the list: it only waits for one that is already
@@ -39,7 +55,21 @@ pub fn known_catalog_menu<F>(
 where
     F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
 {
-    if chats::models_loading(provider, cx) {
+    known_at(Path::new(""), menu, provider, window, cx, fill)
+}
+
+fn known_at<F>(
+    project: &Path,
+    menu: PopupMenu,
+    provider: ProviderId,
+    window: &Window,
+    cx: &mut Context<'_, PopupMenu>,
+    fill: &Rc<F>,
+) -> PopupMenu
+where
+    F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
+{
+    if chats::at(project, cx).models_loading(provider) {
         let open_menu = cx.weak_entity();
         let window = window.window_handle();
         let fill = Rc::clone(fill);
@@ -51,7 +81,7 @@ where
                 });
             });
         };
-        chats::when_models_settled(provider, cx, refill);
+        chats::when_models_settled_at(project, provider, cx, refill);
     }
     fill(menu, cx)
 }

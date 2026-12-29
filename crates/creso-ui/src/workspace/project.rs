@@ -63,7 +63,20 @@ const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> boo
 }
 
 impl CresoWorkspace {
+    /// Whether this window shows a project of another computer.
+    pub(crate) const fn is_away(&self) -> bool {
+        self.explorer.away.is_some()
+    }
+
+    /// Says that this window has no files, if that is so. Returns whether it is.
+    pub(crate) fn refuses_files(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        super::away::refuse_files(self, cx)
+    }
+
     pub(crate) fn active_project_name(&self, cx: &App) -> Option<String> {
+        if self.is_away() {
+            return super::away::name(self, cx);
+        }
         let root = self.explorer.tree.as_ref()?.root_path.as_path();
         if let Some(saved) = app_state::project_store(cx).get(root) {
             return Some(saved.name.clone());
@@ -151,6 +164,10 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.is_away() {
+            app_state::open_project_in_new_window(dir.to_path_buf(), cx);
+            return;
+        }
         let reveal_explorer = should_reveal_explorer_on_project_open(self.explorer.tree.is_some());
         self.open_project_with_restore_async(dir, RestoredTabs::default(), window, cx);
         if reveal_explorer {

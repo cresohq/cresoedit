@@ -1,6 +1,7 @@
 //! Primary GPUI workspace: projects, tree, search, Git, splits, terminal, Quick Open, config.
 mod actions;
 mod autosave;
+mod away;
 mod bootstrap;
 mod canonical_paths;
 mod config;
@@ -221,6 +222,7 @@ impl Focusable for CresoWorkspace {
 impl Render for CresoWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("CresoWorkspace");
+        away::keep_chat_in_front(self);
         if self.terminal_open {
             cx.defer_in(window, |workspace, window, cx| {
                 workspace.sync_terminal_grid_size(window, cx);
@@ -238,27 +240,23 @@ impl Render for CresoWorkspace {
         let bg_canvas = cx.theme().background;
         let text_primary = cx.theme().foreground;
 
-        let root = self.render_workspace_root(cx);
-
         let is_fullscreen = window.is_fullscreen();
-        let mut root = Self::attach_toolbar_and_tab_actions(
-            Self::attach_sidebar_and_modal_actions(root, cx),
-            cx,
-        )
-        .flex()
-        .flex_col()
-        .size_full()
-        .bg(bg_canvas)
-        .text_color(text_primary)
-        .child(self.render_main_horizontal_area(is_fullscreen, cx))
-        .child(
-            self.status.view.clone().cached(
-                creso_kit::StyleRefinement::default()
-                    .h(creso_kit::rems(1.75))
-                    .w_full()
-                    .flex_shrink_0(),
-            ),
-        );
+        let mut root = self
+            .render_workspace_root(cx)
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(bg_canvas)
+            .text_color(text_primary)
+            .child(self.render_main_horizontal_area(is_fullscreen, cx))
+            .child(
+                self.status.view.clone().cached(
+                    creso_kit::StyleRefinement::default()
+                        .h(creso_kit::rems(1.75))
+                        .w_full()
+                        .flex_shrink_0(),
+                ),
+            );
 
         if let Some(modal) = self.render_active_modal(window, cx) {
             root = root.child(modal);

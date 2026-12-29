@@ -17,7 +17,7 @@ const WS_PING_INTERVAL: Duration = Duration::from_secs(25);
 
 /// Close code sent when the session's device was revoked or logged out. The PWA shows the
 /// pairing screen instead of reconnecting. Codes 4000–4999 are free for applications.
-pub(crate) const CLOSE_CODE_REVOKED: u16 = 4401;
+pub const CLOSE_CODE_REVOKED: u16 = 4401;
 
 /// Counts the session in [`RemoteBridge::connected_clients`] for as long as it lives.
 pub(crate) struct ClientGuard<'a>(&'a RemoteBridge);
@@ -32,6 +32,22 @@ impl<'a> ClientGuard<'a> {
 impl Drop for ClientGuard<'_> {
     fn drop(&mut self) {
         self.0.decrement_clients();
+    }
+}
+
+/// Counts another computer that is connected for as long as it lives.
+pub(crate) struct ComputerGuard<'a>(&'a RemoteBridge);
+
+impl<'a> ComputerGuard<'a> {
+    pub(crate) fn new(bridge: &'a RemoteBridge) -> Self {
+        bridge.count_computer(true);
+        Self(bridge)
+    }
+}
+
+impl Drop for ComputerGuard<'_> {
+    fn drop(&mut self) {
+        self.0.count_computer(false);
     }
 }
 

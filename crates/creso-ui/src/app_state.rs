@@ -246,7 +246,10 @@ fn init_app_services(cx: &mut App) {
     crate::pilot::automation::install(cx);
     creso_ui_agents::wording::install();
     #[cfg(not(test))]
-    creso_ui_agents::chats::connect(cx);
+    {
+        creso_ui_agents::chats::connect(cx);
+        creso_ui_agents::away::load(cx);
+    }
     // Tests run the chats in their own process: nothing outside it may answer them.
     #[cfg(test)]
     creso_ui_agents::test_support::start(cx);

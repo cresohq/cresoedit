@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::predict::Prediction;
-use super::{ChatCopy, ChatKey, ChatsCopy, ProjectCopy};
+use super::{ChatCopy, ChatKey, ChatsCopy, ProjectCopy, new_key};
 use crate::chat::ChatInfo;
 use crate::clock::Clock;
 use crate::protocol::{ChatAction, Command, OPEN_REQUESTS, StartChat, ToLogic};
@@ -37,6 +37,10 @@ impl Requests {
 
     pub(super) fn say(&mut self, message: ToLogic) {
         self.outgoing.push(message);
+    }
+
+    pub(super) fn unanswered(&self) -> Vec<u64> {
+        self.open.keys().copied().collect()
     }
 
     /// Keeps `open` until its answer comes and gives it a number.
@@ -176,7 +180,7 @@ impl ChatsCopy {
         start: StartChat,
         title: String,
     ) -> Result<(ChatKey, u64), ChatError> {
-        let key = self.new_key();
+        let key = new_key();
         let number = self.requests.get_mut().open(Open {
             chat: Some(key),
             starts: true,

@@ -116,7 +116,7 @@ impl CresoWorkspace {
             }
         }
         let mut pairing = SettingsSection::new(
-            tr_key!("settings.remote.pair_a_phone_or_browser"),
+            tr_key!("settings.remote.pair_a_device"),
             query,
             &["qr", "pair", "code", "phone", "connect", "setup", "guide"],
         );

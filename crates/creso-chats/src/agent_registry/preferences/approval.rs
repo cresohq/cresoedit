@@ -131,7 +131,7 @@ impl AgentRegistry {
     }
 
     /// Saves `mode` as the approval mode of the workspace at `cwd` and sends it to its chats.
-    fn set_workspace_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &mut Cx<'_>) {
+    pub(crate) fn set_workspace_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &mut Cx<'_>) {
         let Some(mut updated) = cx.profiles().cloned() else {
             return;
         };

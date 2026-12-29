@@ -1,4 +1,5 @@
-//! The SSH host badge of a remote project.
+//! Where the project of the window is, if not on this computer: its SSH host, or the other computer
+//! that runs its agents.
 
 use creso_kit::component::ActiveTheme;
 use creso_kit::component::tooltip::Tooltip;
@@ -8,9 +9,33 @@ use creso_kit::{
 };
 
 use super::StatusBarView;
+use crate::workspace::away::AwayStatus;
 use crate::workspace::remote_project::RemoteStatus;
 
 impl StatusBarView {
+    /// `On Laptop`, and what is wrong with the connection.
+    pub(super) fn render_away_badge(
+        away: &AwayStatus,
+        cx: &creso_kit::Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let color = if away.trouble.is_some() {
+            theme.warning
+        } else {
+            theme.foreground
+        };
+        let on = tr!("computers.window.on_computer", name = away.name);
+        div()
+            .id("status-other-computer")
+            .flex_shrink_0()
+            .whitespace_nowrap()
+            .text_color(color)
+            .child(match &away.trouble {
+                Some(trouble) => format!("{on} · {trouble}"),
+                None => on,
+            })
+    }
+
     /// `SSH: user@host`; on a danger background with "disconnected" when the connection is
     /// down, where a click reconnects.
     pub(super) fn render_remote_badge(

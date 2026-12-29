@@ -106,6 +106,7 @@ impl RemoteCommand {
             | Self::SetChatMarked { .. }
             | Self::RenameChat { .. }
             | Self::RefreshGit { .. }
+            | Self::OpenComputer(_)
             | Self::PilotControl { .. } => return None,
         })
     }

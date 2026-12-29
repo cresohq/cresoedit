@@ -15,9 +15,11 @@ use creso_kit::{
     App, Context, Div, InteractiveElement, ParentElement, Pixels, SharedString, Stateful,
     StatefulInteractiveElement, Styled, div, px,
 };
+use creso_ui_agents::away;
 use creso_ui_agents::chats::{self, ManagerState};
 use creso_ui_agents::wording::store_error;
 
+use crate::away::connection_text;
 use crate::conversation::format_queue_preview;
 use crate::{AgentPanelView, AgentSessionRef};
 
@@ -156,7 +158,9 @@ impl AgentPanelView {
     /// What is wrong with the chats of the shown project, if anything is.
     pub(super) fn render_project_notices(&self, cx: &Context<'_, Self>) -> Option<Stateful<Div>> {
         let mut notices = Vec::new();
-        if let Some((text, remedy)) = chats::manager_state(cx).and_then(manager_text) {
+        if self.state.is_away() {
+            notices.extend(self.connection_notice(cx));
+        } else if let Some((text, remedy)) = chats::manager_state(cx).and_then(manager_text) {
             let remedy = match remedy {
                 Remedy::TryAgain => button("chat-manager-retry", tr!("agents.manager.try_again"))
                     .on_click(|_, _, cx| chats::try_again(cx)),
@@ -170,6 +174,37 @@ impl AgentPanelView {
             self.add_store_notices(project, &mut notices, cx);
         }
         stack("chat-project-notices", notices)
+    }
+
+    /// What is with the computer the shown project is on, and what the user can do.
+    fn connection_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let Some(computer) = self.state.computer(cx) else {
+            return Some(notice(
+                tr!("computers.window.removed").into(),
+                None,
+                None,
+                cx,
+            ));
+        };
+        if let Some((text, only_pairing_helps)) = connection_text(computer) {
+            let id = computer.id.clone();
+            let remedy = if only_pairing_helps {
+                button("computer-pair-again", tr!("computers.window.pair_again")).on_click(
+                    self.workspace_listener(move |this, _, window, cx| {
+                        this.pair_computer_again(&id, window, cx);
+                    }),
+                )
+            } else {
+                button("computer-try-now", tr!("computers.window.try_now"))
+                    .on_click(move |_, _, cx| away::try_now(&id, cx))
+            };
+            return Some(notice(text, Some(remedy), None, cx));
+        }
+        let project = self.state.attached_cwd.as_deref()?;
+        let about = computer.about.as_ref()?;
+        let is_there = about.projects.iter().any(|there| there.path == project);
+        let text = || tr!("computers.window.unavailable", name = computer.name);
+        (!is_there).then(|| notice(text(), None, None, cx))
     }
 
     fn add_store_notices(
@@ -193,7 +228,8 @@ impl AgentPanelView {
                 notices.push(notice(text, Some(again), None, cx));
                 continue;
             }
-            let show = file_of(problem).cloned().map(|file| {
+            let file = file_of(problem).filter(|_| !self.state.is_away());
+            let show = file.cloned().map(|file| {
                 button(
                     ("chat-problem-file", index),
                     tr!("agents.notices.show_file"),

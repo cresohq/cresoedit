@@ -7,6 +7,7 @@
 
 mod assets;
 mod auth;
+mod computer;
 mod error;
 mod firewall;
 mod git_dto;
@@ -33,6 +34,10 @@ pub use auth::{
     ActivePairing, AuthManager, AuthenticatedDevice, PAIRING_CODE_TTL, PairFailure,
     PairedDeviceInfo,
 };
+pub use computer::{
+    COMPUTER_ROUTE, ComputerCaller, MOST_COMPUTER_BYTES, MOST_PART_BYTES, MessageParts, PartError,
+    message_parts,
+};
 pub use error::RemoteError;
 pub use firewall::{
     FirewallPortStatus, LinuxFirewallHint, LinuxFirewallKind, detect_linux_firewall_hint,
@@ -43,6 +48,7 @@ pub use handover::{
     QUICK_BIND_RETRY_DELAY, ServerLease, Standby, UNWATCHED_RETRY_DELAY, Waiter, bind_retry_delay,
     claim, standby_retry_delay,
 };
+pub use host_name::resolve_host_name;
 pub use live_call::{
     LiveAnswer, LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveProjectChange,
     LiveProjectReply, LiveRequest, LiveServerMessage, LiveSpeaker, LiveStart, LiveState,
@@ -84,7 +90,8 @@ pub use routines::{
     RunRoutineRequest, routine_dto, routine_id_for_request, routine_version,
 };
 pub use server::{RemoteServerConfig, RemoteServerHandle};
-pub use state::{IconLoader, RemoteBridge};
+pub use state::{IconLoader, RemoteBridge, computer_request};
 pub use usage::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
 };
+pub use ws::CLOSE_CODE_REVOKED;

@@ -233,9 +233,12 @@ fn start_again(cx: &mut App) {
     let link = cx.global_mut::<Link>();
     link.remote_again = true;
     let waits = link.pilot_waits.clone();
-    let open = link.open.clone();
-    let shown = link.shown.values();
-    let shown: BTreeSet<PathBuf> = shown.filter_map(Shown::project).collect();
+    let mut open = link.open.clone();
+    open.retain(|_, project| !creso_chats_client::away::is_away(project));
+    let shown = link.shown.values().filter_map(Shown::project);
+    let shown: BTreeSet<PathBuf> = shown
+        .filter(|project| !creso_chats_client::away::is_away(project))
+        .collect();
     for (viewer, project) in open {
         chats::tell(Command::OpenProject { project, viewer }, cx);
     }

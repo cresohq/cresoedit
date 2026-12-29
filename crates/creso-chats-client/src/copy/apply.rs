@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use creso_agents::ChatMessage;
 
-use super::{ChatCopy, ChatKey, ChatsCopy, ProjectCopy};
+use super::{ChatCopy, ChatKey, ChatsCopy, ProjectCopy, new_key};
 use crate::chat::ChatInfo;
 use crate::protocol::{
     Answer, Batch, Change, ChatChange, Command, HoldsUp, LimitLift, LimitResetAccount,
@@ -20,6 +20,8 @@ pub struct Applied {
     pub projects: BTreeMap<PathBuf, Touched>,
     /// The CLIs, models, credits, or the stored key changed.
     pub accounts: bool,
+    /// What is known about the computer that runs the chats changed.
+    pub computer: bool,
     pub news: Vec<News>,
     /// The answers to requests.
     pub replies: Vec<(u64, Result<Answer, ChatError>)>,
@@ -144,15 +146,20 @@ impl ChatsCopy {
 
     /// The request `number` was not even sent: it is answered with `error`.
     pub fn refuse(&mut self, number: u64, error: ChatError) -> Applied {
+        self.answer(number, Err(error))
+    }
+
+    /// The request `number` gets this answer without a batch.
+    pub fn answer(&mut self, number: u64, result: Result<Answer, ChatError>) -> Applied {
         let mut applied = Applied::default();
         if !self.requests.get_mut().shows(number) {
             if self.requests.get_mut().close(number).is_some() {
-                applied.replies.push((number, Err(error)));
+                applied.replies.push((number, result));
             }
             return applied;
         }
         self.withdraw(&mut applied);
-        self.settle(number, Outcome::from(Err(error)), &mut applied);
+        self.settle(number, Outcome::from(result), &mut applied);
         for project in self.projects.values_mut() {
             for chat in &mut project.chats {
                 chat.predict(self.requests.get_mut());
@@ -340,6 +347,10 @@ impl ChatsCopy {
                     .insert(profile_id, credits);
                 applied.accounts = true;
             }
+            Change::Computer(about) => {
+                self.computer = Some(Arc::new(*about));
+                applied.computer = true;
+            }
             Change::Phone(status) => applied.news.push(News::Phone(status)),
             Change::NewVersion(waits) => applied.news.push(News::NewVersion(waits)),
             Change::CliNotice { success, message } => {
@@ -360,7 +371,7 @@ impl ChatsCopy {
         let key = known
             .map(|chat| chat.chat_key)
             .or(old)
-            .unwrap_or_else(|| self.new_key());
+            .unwrap_or_else(new_key);
         let chats = &mut self.project_mut(project).chats;
         let new = ChatCopy::new(key, info);
         match chats.iter_mut().find(|chat| chat.chat_key == key) {

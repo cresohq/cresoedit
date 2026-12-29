@@ -70,6 +70,8 @@ impl AgentPanelView {
         if is_user
             && !session.state.is_read_only()
             && !session.state.can_rewind(msg)
+            // The local history is on the other computer.
+            && !self.state.is_away()
             && turn_edited_files(&session.state.messages, msg_id)
         {
             header_right = header_right.child(self.render_undo_turn_button(session, msg_id));

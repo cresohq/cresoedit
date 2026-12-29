@@ -18,7 +18,17 @@ creso-history.workspace = true
 creso-manager.workspace = true
 creso-remote.workspace = true
 creso-ssh.workspace = true
+futures-util.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite = { workspace = true, features = ["connect", "rustls-tls-native-roots"] }
 tracing.workspace = true
+ureq = { workspace = true, features = ["json"] }
+webpki-roots.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

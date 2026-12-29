@@ -20,6 +20,13 @@ fn error_text(error: &ChatError) -> String {
         }
         ChatError::ManagerUnavailable => String::from(tr!("agents.manager.not_running")),
         ChatError::ManagerLost => String::from(tr!("agents.manager.lost")),
+        ChatError::ComputerNotReachable => String::from(tr!("computers.errors.not_reachable")),
+        ChatError::ComputerLost => String::from(tr!("computers.errors.lost")),
+        ChatError::NotAvailable => String::from(tr!("computers.errors.not_available")),
+        ChatError::TooLarge => String::from(tr!("computers.errors.too_large")),
+        ChatError::ApprovalsOff => String::from(tr!("computers.errors.approvals_off")),
+        ChatError::NeedsEditor => String::from(tr!("computers.errors.needs_editor")),
+        ChatError::OnlyThere => String::from(tr!("computers.errors.only_there")),
         ChatError::PathNotText => String::from(tr!("agents.manager.path_not_text")),
         ChatError::ProfilesUnavailable => {
             String::from(tr!("agents.shared.agent_profiles_unavailable"))

@@ -186,7 +186,7 @@ impl ChatHost for CresoWorkspace {
     }
 
     fn set_chat_fullscreen(&mut self, fullscreen: bool) {
-        self.agent_fullscreen_open = fullscreen;
+        self.agent_fullscreen_open = fullscreen || self.is_away();
     }
 
     fn focus_handle(&self) -> FocusHandle {
@@ -244,7 +244,7 @@ impl ChatHost for CresoWorkspace {
     }
 
     fn project_root(&self) -> Option<&Path> {
-        self.explorer.root_path()
+        self.explorer.root_path().or(self.explorer.away.as_deref())
     }
 
     fn project_files(&self) -> &[ProjectFile] {
@@ -292,6 +292,9 @@ impl ChatHost for CresoWorkspace {
         cx: &mut App,
     ) {
         self.with_cx(cx, |ws, cx| {
+            if ws.refuses_files(cx) {
+                return;
+            }
             if let Some((line, column)) = position {
                 ws.open_file_at_location(path, line, column, window, cx);
             } else {
@@ -410,7 +413,14 @@ impl ChatHost for CresoWorkspace {
     }
 
     fn target_offers(&self) -> Vec<Offer> {
+        if self.is_away() {
+            return Vec::new();
+        }
         self.extensions.target_offers(self.window_id.as_u64())
+    }
+
+    fn pair_computer_again(&mut self, id: &str, window: &mut Window, cx: &mut App) {
+        crate::computers_panel::pair_again(id, window, cx);
     }
 
     fn attach_pilot_indicator(&self, pilot: Entity<PilotProject>, cx: &mut App) {
@@ -419,6 +429,9 @@ impl ChatHost for CresoWorkspace {
     }
 
     fn chat_project_changed(&mut self, project: &Path, cx: &mut App) {
+        if self.is_away() {
+            return;
+        }
         self.with_cx(cx, |ws, cx| {
             pull_requests::follow_project_pilot(ws, project, cx);
         });

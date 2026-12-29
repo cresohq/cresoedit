@@ -49,7 +49,7 @@ pub(crate) enum ChangeKind {
 }
 
 /// File that must be left alone, with the reason shown to the user.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RewindConflict {
     /// Project-relative path, or the reported path when outside the project.
     pub path: PathBuf,
@@ -82,8 +82,19 @@ pub struct RewindPlan {
     untracked_tools: bool,
 }
 
+/// What the user confirms before a rollback.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewindPreview {
+    /// Number of files that can be restored.
+    pub files: usize,
+    /// Files that stay as they are.
+    pub conflicts: Vec<RewindConflict>,
+    /// Whether tools ran that could have made additional, unrecorded file changes.
+    pub has_untracked_tools: bool,
+}
+
 /// Result of a confirmed rollback. The conversation was rewound when this value is returned.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RewindResult {
     /// Absolute paths of the restored files.
     pub restored: Vec<PathBuf>,
@@ -182,14 +193,14 @@ impl RewindPlan {
         self.files.len()
     }
 
-    /// Files excluded from the rollback.
-    pub fn conflicts(&self) -> &[RewindConflict] {
-        &self.conflicts
-    }
-
-    /// Whether commands or other tools ran without attributable edit records.
-    pub const fn has_untracked_tools(&self) -> bool {
-        self.untracked_tools
+    /// What the user confirms.
+    #[must_use]
+    pub fn summary(&self) -> RewindPreview {
+        RewindPreview {
+            files: self.files.len(),
+            conflicts: self.conflicts.clone(),
+            has_untracked_tools: self.untracked_tools,
+        }
     }
 
     /// Excludes files that changed after the preview or now have unsaved editor work.

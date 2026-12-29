@@ -292,6 +292,7 @@ async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
                 OpenWindow {
                     root: workspace.launch_project_root(),
                     has_tabs: workspace.has_open_tabs(),
+                    takes_files: !workspace.is_away(),
                 }
             })
             .collect();

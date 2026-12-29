@@ -5,7 +5,7 @@ use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_kit::component::input::{InputEvent, TextareaState};
 use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
-use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
+use creso_pilot::{EnvVar, PilotProvider, PilotSettings};
 use creso_ui_agents::chats;
 
 use super::PilotProject;
@@ -17,7 +17,6 @@ use super::settings_providers::MAX_PRIORITY;
 use super::settings_templates::TemplateFormState;
 use crate::automation;
 use crate::{WindowAction, WindowActions};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Edits one project's Pilot settings; never starts the Pilot or loads its queue.
 ///
@@ -106,15 +105,6 @@ impl SettingsForm {
         settings.env = EnvVar::parse_lines(&self.env.read(cx).value());
         settings
     }
-}
-
-/// Why `provider` cannot be added, if it cannot.
-pub(crate) fn block_reason(provider: ProviderId, cx: &App) -> Option<&'static str> {
-    let enabled = cx
-        .try_global::<SharedAgentProfiles>()
-        .is_some_and(|p| p.config.is_provider_enabled(provider));
-    let installed = automation::host(cx).is_some_and(|host| host.is_installed(provider, cx));
-    provider_block_reason(enabled, installed)
 }
 
 impl PilotSettingsEditor {

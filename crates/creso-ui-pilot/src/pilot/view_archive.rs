@@ -27,7 +27,7 @@ struct ArchivedRow {
 }
 
 /// Badge color of a result.
-pub(super) const fn result_tone(kind: ResultKind) -> Tone {
+pub(crate) const fn result_tone(kind: ResultKind) -> Tone {
     match kind {
         ResultKind::Merged | ResultKind::PrOpen => Tone::Success,
         ResultKind::Blocked => Tone::Warning,

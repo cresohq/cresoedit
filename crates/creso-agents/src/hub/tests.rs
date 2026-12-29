@@ -422,7 +422,7 @@ fn codex_rewind_restores_ignored_patch_edits_and_reports_unrecorded_tools()
     let checkpoint = checkpoint.ok_or("Missing checkpoint from Codex")?;
     let protected = std::collections::BTreeSet::new();
     let plan = crate::RewindPlan::preview(temp.path(), &[checkpoint], &protected)?;
-    assert!(plan.has_untracked_tools());
+    assert!(plan.summary().has_untracked_tools);
     let reply = hub.rewind(local, plan)?;
     let confirmed = reply.recv_blocking()??;
     let result = confirmed.apply(&protected);

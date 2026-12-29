@@ -12,6 +12,9 @@ const MAX_ENTRIES: usize = 256;
 /// Longest request ID taken. Longer IDs are ignored, and the prompt is sent like before.
 const MAX_ID_LEN: usize = 128;
 
+/// How the request IDs of other computers begin. They do not push out those of the phones.
+pub(crate) const COMPUTER_REQUEST: &str = "computer\n";
+
 /// Recent prompt request IDs per chat.
 #[derive(Debug, Default)]
 pub(crate) struct SentPrompts {
@@ -45,8 +48,12 @@ impl SentPrompts {
         if entries.iter().any(|(_, seen)| seen == key) {
             return false;
         }
-        if entries.len() >= MAX_ENTRIES {
-            entries.pop_front();
+        let of_computer = key.starts_with(COMPUTER_REQUEST);
+        let alike = |seen: &str| seen.starts_with(COMPUTER_REQUEST) == of_computer;
+        if entries.iter().filter(|(_, seen)| alike(seen)).count() >= MAX_ENTRIES
+            && let Some(oldest) = entries.iter().position(|(_, seen)| alike(seen))
+        {
+            entries.remove(oldest);
         }
         entries.push_back((now, key.to_owned()));
         true
@@ -58,8 +65,13 @@ impl SentPrompts {
         entries.iter().map(|(_, key)| key.clone()).collect()
     }
 
+    pub(crate) fn contains(&self, key: &str) -> bool {
+        let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.iter().any(|(_, seen)| seen == key)
+    }
+
     /// Forgets `key` after the prompt was not delivered, so a retry is sent again.
-    pub(super) fn forget(&self, key: &str) {
+    pub(crate) fn forget(&self, key: &str) {
         self.entries
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -113,6 +125,11 @@ mod tests {
         for index in 0..=MAX_ENTRIES {
             assert!(sent.first_time(&index.to_string(), now));
         }
+        // Computers have a place of their own.
+        for index in 0..=MAX_ENTRIES {
+            assert!(sent.first_time(&format!("{COMPUTER_REQUEST}{index}"), now));
+        }
+        assert!(sent.contains("1"));
         // The oldest ID was dropped to make room, the newest is still known.
         assert!(sent.first_time("0", now));
         assert!(!sent.first_time(&MAX_ENTRIES.to_string(), now));

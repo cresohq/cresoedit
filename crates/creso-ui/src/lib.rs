@@ -35,6 +35,7 @@ mod clock_format;
 mod color_preview;
 mod command_palette;
 mod completion;
+mod computers_panel;
 mod creso_mcp;
 mod desktop_shortcuts;
 mod dock_icon;

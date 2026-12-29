@@ -14,7 +14,7 @@ use crate::agent_registry::account_switch::AccountSwitchOutcome;
 use crate::context::Cx;
 use crate::words::ChatError;
 
-fn session<'a>(
+pub(super) fn session<'a>(
     project: &Path,
     id: LocalSessionId,
     cx: &'a Cx<'_>,
@@ -229,6 +229,14 @@ fn run_settings(
             asker.answer_saved(project, Answer::Changed(sent), cx);
             return None;
         }
+        ChatAction::PreviewRewind { message } => {
+            return super::rewind::preview(asker, project, id, message, cx);
+        }
+        ChatAction::Rewind {
+            message,
+            preview,
+            prompt,
+        } => return super::rewind::run(asker, project, id, message, preview, prompt, cx),
         ChatAction::KeepUnsent { text, attachments } => {
             AgentRegistry::keep_unsent_rewind_prompt(project, id, &text, attachments, cx);
         }
@@ -376,7 +384,7 @@ pub(super) fn resume_queue(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
 }
 
 /// Ends a rewind and goes on with `prompt`. Returns whether it was sent.
-fn finish_rewind(
+pub(super) fn finish_rewind(
     project: &Path,
     id: LocalSessionId,
     from: Option<u64>,

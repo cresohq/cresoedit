@@ -69,6 +69,8 @@ pub(super) struct OpenWindow {
     /// Whether it has tabs. Opening a project replaces them, so a window without a project
     /// only takes a folder while it is empty: its tabs may hold edits that are not saved.
     pub(super) has_tabs: bool,
+    /// Whether files can open in it. A window with a project of another computer has no editor.
+    pub(super) takes_files: bool,
 }
 
 /// One thing to do for a launch. A window is named by its position in the list given to [`plan`].
@@ -143,6 +145,7 @@ struct Destination {
     root: Option<PathBuf>,
     /// An open window without a project and without tabs: a folder may open in it.
     free: bool,
+    takes_files: bool,
     opens_project: bool,
     files: Vec<PathBuf>,
 }
@@ -154,6 +157,7 @@ impl Destination {
             window: Some(window),
             root: state.root.clone(),
             free: state.root.is_none() && !state.has_tabs,
+            takes_files: state.takes_files,
             opens_project: false,
             files: Vec::new(),
         }
@@ -165,6 +169,7 @@ impl Destination {
             window: None,
             root: project,
             free: false,
+            takes_files: true,
             opens_project: false,
             files: Vec::new(),
         }
@@ -273,15 +278,14 @@ fn place_dir(destinations: &mut Vec<Destination>, dir: &Path) -> usize {
 }
 
 /// The destination for a file: the project that contains it, the active window, the first
-/// window, or a new window without a project.
+/// window that takes files, or a new window without a project.
 fn place_file(destinations: &mut Vec<Destination>, file: &Path, active: Option<usize>) -> usize {
     containing(destinations, file)
         .or_else(|| {
-            destinations
-                .iter()
-                .position(|destination| active.is_some() && destination.window == active)
+            let mut open = destinations.iter();
+            open.position(|open| active.is_some() && open.window == active && open.takes_files)
         })
-        .or_else(|| (!destinations.is_empty()).then_some(0))
+        .or_else(|| destinations.iter().position(|open| open.takes_files))
         .unwrap_or_else(|| {
             destinations.push(Destination::new_window(None));
             destinations.len() - 1

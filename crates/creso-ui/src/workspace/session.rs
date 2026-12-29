@@ -43,7 +43,8 @@ impl CresoWorkspace {
             .tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
-            .or_else(|| self.pending_project_path.clone());
+            .or_else(|| self.pending_project_path.clone())
+            .or_else(|| self.explorer.away.clone());
         let restoring = self.tabs.documents().is_empty() && !self.pending_restore.tabs.is_empty();
         let (open_files, editor) = if restoring {
             (
@@ -97,7 +98,7 @@ impl CresoWorkspace {
                 };
                 Some(format!("{marker}{} — {project}", doc.display_name()))
             }
-            (Some(project), None) => Some(project),
+            (Some(project), None) => Some(super::away::title(self, cx).unwrap_or(project)),
             (None, Some(doc)) => {
                 let marker = if self.show_dirty_indicator(doc) {
                     "● "
@@ -119,6 +120,7 @@ impl CresoWorkspace {
         self.pending_project_path
             .clone()
             .or_else(|| self.explorer.root_path().map(Path::to_path_buf))
+            .or_else(|| self.explorer.away.clone())
     }
 
     /// Whether this window has tabs, also while those of its last session are still opening. A

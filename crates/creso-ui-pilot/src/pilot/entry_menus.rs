@@ -2,6 +2,7 @@
 //! the routine form.
 
 use creso_ui_agents::chats;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
@@ -9,23 +10,39 @@ use creso_chats_client::models::ModelMenu;
 use creso_kit::component::button::Button;
 use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, IntoElement};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use creso_pilot::provider_block_reason;
 
-use super::{ModelChoice, block_reason, live_catalog_menu};
+use super::{ModelChoice, live_catalog_menu_at};
+use crate::automation;
 
 /// Called with the picked value. An account or model is `None` for the provider's active or
 /// default one.
 pub(crate) type OnPick<T = Option<String>> = Rc<dyn Fn(T, &mut App)>;
 
+/// Why `provider` cannot run agents of the project at `project`, on the computer it is on.
+pub(crate) fn block_reason(provider: ProviderId, project: &Path, cx: &App) -> Option<&'static str> {
+    let place = chats::at(project, cx);
+    let enabled = place
+        .profiles()
+        .is_some_and(|profiles| profiles.is_provider_enabled(provider));
+    let installed = if creso_chats_client::away::is_away(project) {
+        place.is_installed(provider)
+    } else {
+        automation::host(cx).is_some_and(|host| host.is_installed(provider, cx))
+    };
+    provider_block_reason(enabled, installed)
+}
+
 /// Adds all providers to `menu`; unusable ones are disabled with the reason.
 pub(crate) fn provider_items(
     mut menu: PopupMenu,
     current: Option<ProviderId>,
+    project: &Path,
     cx: &App,
     on_pick: &OnPick<ProviderId>,
 ) -> PopupMenu {
     for provider in ALL_PROVIDERS {
-        let reason = block_reason(provider, cx);
+        let reason = block_reason(provider, project, cx);
         let label = reason.map_or_else(
             || provider.display_name().to_owned(),
             |reason| format!("{} — {reason}", provider.display_name()),
@@ -48,12 +65,13 @@ pub(crate) fn account_menu(
     current: Option<String>,
     tooltip: fn(&str) -> String,
     on_pick: OnPick,
+    project: &Path,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let active = tr!("pilot.settings_providers.active_account");
     let mut choices = vec![(None, String::from(active))];
-    if let Some(shared) = cx.try_global::<SharedAgentProfiles>() {
-        choices.extend(shared.config.profiles_for(provider).into_iter().map(|p| {
+    if let Some(profiles) = chats::at(project, cx).profiles() {
+        choices.extend(profiles.profiles_for(provider).into_iter().map(|p| {
             let label = account_label(&p.label, p.account_hint.as_deref());
             (Some(p.id.clone()), label)
         }));
@@ -76,11 +94,13 @@ pub(crate) fn model_menu(
     current: Option<String>,
     note: fn(ProviderId, ModelMenu) -> Option<String>,
     on_pick: OnPick,
+    project: PathBuf,
 ) -> impl IntoElement {
     let default = tr!("pilot.settings_providers.default_model");
     let label = current.clone().unwrap_or_else(|| String::from(default));
+    let at = project.clone();
     let fill = Rc::new(move |menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-        let mut known = chats::model_menu(provider, cx);
+        let mut known = chats::at(&at, cx).model_menu(provider);
         let choices = model_choices(std::mem::take(&mut known.choices), current.as_deref());
         let only_default = choices.len() == 1;
         let menu = pick_items(menu, &choices, current.as_ref(), &on_pick);
@@ -93,7 +113,7 @@ pub(crate) fn model_menu(
         .label(format!("{label} ▾"))
         .tooltip(tr!("pilot.settings_providers.model", label))
         .dropdown_menu(move |menu, window, cx| {
-            live_catalog_menu(menu, Some(provider), window, cx, &fill)
+            live_catalog_menu_at(&project, menu, Some(provider), window, cx, &fill)
         })
 }
 

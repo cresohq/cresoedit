@@ -148,8 +148,8 @@ impl AgentPanelView {
                 self.render_prompt_queue_strip(session, connecting_prompt_id, queued_count, cx),
             ));
         }
-        if !session.state.scheduled_prompts.is_empty() && self.state.config.planned_messages_enabled
-        {
+        let plans_messages = self.plans_messages(cx);
+        if !session.state.scheduled_prompts.is_empty() && plans_messages {
             root = root.child(in_column(
                 column,
                 self.render_scheduled_prompt_strip(session, cx),
@@ -256,10 +256,16 @@ impl AgentPanelView {
                     )
                     .children(self.render_delegation_switch(session, cx)),
             )
-            .child(self.render_session_account_control(session))
+            .child(self.render_session_account_control(session, cx))
     }
 
-    fn render_session_account_control(&self, session: AgentSessionRef<'_>) -> impl IntoElement {
+    fn render_session_account_control(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let accounts = self.state.chat_profiles(cx);
+        let is_away = self.state.is_away();
         let provider = session.state.provider;
         let chat_key = session.state.chat_key;
         // Prefer the user-assigned profile name over the signed-in email in chat chrome.
@@ -268,18 +274,15 @@ impl AgentPanelView {
             session.state.account_label.as_deref(),
         );
         // Whether the chat runs on the stored key, when its account can.
-        let api_key_mode = creso_chats_client::account_menu::chat_api_key_mode(
-            session.state,
-            &self.state.profiles,
-        );
+        let api_key_mode =
+            creso_chats_client::account_menu::chat_api_key_mode(session.state, accounts);
         if let Some(uses_api_key) = api_key_mode {
             account_text.push_str(super::api_key_choice::chip_mode_suffix(uses_api_key));
         }
 
-        if self.state.profiles.has_profile_choice(provider) {
-            let profiles: Vec<(String, String)> = self
-                .state
-                .profiles
+        if accounts.has_profile_choice(provider) {
+            let key_stored = self.state.place(cx).key_stored();
+            let profiles: Vec<(String, String)> = accounts
                 .profiles_for(provider)
                 .into_iter()
                 .map(|p| {
@@ -295,7 +298,7 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .label(format!("{account_text} ▾"))
-                .dropdown_menu(move |mut menu, _, cx| {
+                .dropdown_menu(move |mut menu, _, _| {
                     for (prof_id, prof_label) in &profiles {
                         let pid = prof_id.clone();
                         let ws = workspace.clone();
@@ -315,8 +318,11 @@ impl AgentPanelView {
                             uses_api_key,
                             chat_key,
                             &workspace,
-                            cx,
+                            key_stored,
                         );
+                    }
+                    if is_away {
+                        return menu;
                     }
                     let ws = workspace.clone();
                     menu.separator().item(
@@ -330,6 +336,13 @@ impl AgentPanelView {
                         ),
                     )
                 })
+                .into_any_element()
+        } else if is_away {
+            // The other computer signs in; here only the account is named.
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(account_text)
                 .into_any_element()
         } else if provider.terminal_login_hint().is_some() {
             Button::new(("session-provider-settings", chat_key.number()))
@@ -400,7 +413,9 @@ impl AgentPanelView {
                             .xsmall()
                             .label(tr!("agents.conversation.trust_workspace"))
                             .on_click(self.workspace_listener(move |this, _, _window, cx| {
-                                this.trust_agent_workspace(chat_key, session_cwd.clone(), cx);
+                                if !this.says_set_up_there(cx) {
+                                    this.trust_agent_workspace(chat_key, session_cwd.clone(), cx);
+                                }
                             }))
                     } else {
                         Button::new(("session-err-login-btn", session.state.chat_key.number()))
@@ -413,6 +428,9 @@ impl AgentPanelView {
                                 tr!("agents.shared.sign_in")
                             })
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
+                                if this.says_set_up_there(cx) {
+                                    return;
+                                }
                                 if terminal_login || provider.supports_isolated_profiles() {
                                     this.open_provider_settings(window, cx);
                                     this.expand_provider(provider, window, cx);

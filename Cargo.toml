@@ -136,6 +136,10 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter = { version = "0.27.2", features = ["wasm"] }
 ureq = "3.5"
+# The connection to another computer that runs CresoEdit, through `https://` as well.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
 # Plays our own PCM only: no file decoders.
 rodio = { version = "0.20", default-features = false }
 vt100 = "0.18"
@@ -163,9 +167,10 @@ markdown = "1.0.0"
 unicode-width = "0.2"
 crossterm = { version = "0.29", features = ["bracketed-paste"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+# The connection to another computer, and tests of the server for paired devices
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 # Dev/test dependencies
 proptest = "1"
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

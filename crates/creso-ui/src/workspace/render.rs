@@ -384,7 +384,7 @@ impl CresoWorkspace {
         Self::attach_status_bar_actions(root, cx)
     }
 
-    fn attach_status_bar_actions(root: Div, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn attach_status_bar_actions(root: Div, cx: &Context<'_, Self>) -> Div {
         root.on_action(cx.listener(|this, _: &ToggleStatusBarGit, _, cx| {
             this.config.status_bar.git_branch = !this.config.status_bar.git_branch;
             this.persist_config_async(cx);

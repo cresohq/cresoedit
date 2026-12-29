@@ -3,12 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
+use async_channel::Receiver;
 use creso_chats_client::protocol::{ForEditor, FromLogic};
-use creso_remote::{EditorCall, EditorSays, PhoneSays, Reach, RemoteCommand};
+use creso_remote::{
+    ComputerCaller, EditorCall, EditorSays, PhoneSays, PilotControl, Reach, RemoteCommand,
+    RoutineAction, RoutineAnswer, RoutineError, RoutineReply, workspace_id_for_path,
+};
 
 use super::Phone;
 use crate::agent_registry::AgentRegistry;
-use crate::clients::{ClientId, Clients};
+use crate::clients::{ClientId, Clients, serve_computer};
 use crate::context::{Cx, Reads, Task};
 use crate::editors::PhoneViews as _;
 
@@ -23,6 +27,10 @@ pub(super) struct Call {
 
 /// Does what a phone asks for.
 pub(super) fn run(command: RemoteCommand, cx: &mut Cx<'_>) {
+    let command = match command {
+        RemoteCommand::OpenComputer(caller) => return serve(caller, cx),
+        command => command,
+    };
     match command.for_editor() {
         Ok((call, reach)) => match editor_for(&call, cx) {
             Some(editor) => ask(editor, call, reach, cx),
@@ -44,6 +52,17 @@ pub(super) fn run(command: RemoteCommand, cx: &mut Cx<'_>) {
             AgentRegistry::handle_remote_command(*command, cx);
         }
     }
+}
+
+/// Serves another computer until its connection ends.
+fn serve(caller: ComputerCaller, cx: &mut Cx<'_>) {
+    let number = next_number(cx);
+    let serves = serve_computer(caller, cx);
+    let task = cx.spawn(async move |cx| {
+        serves.await;
+        cx.update(|cx| cx.global_mut::<Phone>().computers.remove(&number));
+    });
+    cx.global_mut::<Phone>().computers.insert(number, task);
 }
 
 fn project_of(workspace_id: &str, cx: &Cx<'_>) -> Option<PathBuf> {
@@ -106,6 +125,35 @@ fn ask(editor: ClientId, call: EditorCall, reach: Reach, cx: &mut Cx<'_>) {
 }
 
 impl Phone {
+    /// Presses a button of Creso Pilot. Returns whether an editor is there for it.
+    pub(crate) fn pilot(project: &Path, action: PilotControl, cx: &mut Cx<'_>) -> bool {
+        let there = cx.phone_editor_of(project).is_some();
+        let workspace_id = workspace_id_for_path(project);
+        let command = RemoteCommand::PilotControl {
+            workspace_id,
+            action,
+        };
+        run(command, cx);
+        there
+    }
+
+    /// Does something with a routine.
+    pub(crate) fn routine(
+        project: &Path,
+        action: RoutineAction,
+        cx: &mut Cx<'_>,
+    ) -> Receiver<Result<RoutineAnswer, RoutineError>> {
+        let (reply, answer) = RoutineReply::new();
+        let workspace_id = workspace_id_for_path(project);
+        let command = RemoteCommand::Routine {
+            workspace_id,
+            action,
+            reply,
+        };
+        run(command, cx);
+        answer
+    }
+
     /// The editor `editor` says something to the phone of a call.
     pub(crate) fn editor_says(editor: ClientId, number: u64, says: EditorSays, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {

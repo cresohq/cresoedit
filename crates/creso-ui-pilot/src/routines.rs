@@ -6,11 +6,13 @@
 //! setting off there is no hub, no timer, and nothing is read in `render`; with it on and no
 //! routine due, there is still no timer.
 
+mod away;
 mod describe;
 mod form;
 mod form_fields;
+mod form_host;
 mod form_render;
-mod format;
+pub(crate) mod format;
 mod list_render;
 pub(crate) mod project;
 mod provider_render;
@@ -29,6 +31,7 @@ use creso_core::clock::unix_secs_signed;
 use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global, Task};
 
 use crate::automation;
+pub use away::AwayRoutinesView;
 use creso_core::canonicalize_project_path;
 pub use project::RoutineProject;
 pub use view::RoutinesView;

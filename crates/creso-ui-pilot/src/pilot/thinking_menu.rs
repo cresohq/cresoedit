@@ -2,6 +2,7 @@
 //! in the queue. The levels are read from the cached CLI data when the menu opens.
 
 use creso_ui_agents::chats;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
@@ -12,7 +13,7 @@ use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, ElementId, IntoElement};
 use creso_pilot::PilotThinking;
 
-use super::live_catalog_menu;
+use super::live_catalog_menu_at;
 
 /// Called with the picked level (`None` = "Default").
 pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
@@ -25,16 +26,16 @@ pub(super) fn button_label(thinking: Option<&PilotThinking>) -> String {
     )
 }
 
-/// Thinking picker for runs of `provider` with `model` (`None` = default model): an outlined
+/// Thinking picker for runs of a provider with a model (`None` = default model): an outlined
 /// button with `outline`, else a ghost button.
 pub(crate) fn thinking_button(
     id: impl Into<ElementId>,
-    provider: Option<ProviderId>,
-    model: Option<String>,
+    (provider, model): (Option<ProviderId>, Option<String>),
     current: Option<PilotThinking>,
     tooltip: &'static str,
     outline: bool,
     on_pick: OnPick,
+    project: PathBuf,
 ) -> impl IntoElement {
     let button = Button::new(id).xsmall();
     let button = if outline {
@@ -43,10 +44,11 @@ pub(crate) fn thinking_button(
         button.ghost()
     };
     let label = format!("{} ▾", button_label(current.as_ref()));
+    let at = project.clone();
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = provider.map_or_else(Vec::new, |provider| {
-                chats::thinking_menu(provider, model.as_deref(), cx)
+                chats::at(&at, cx).thinking_menu(provider, model.as_deref())
             });
             let only_default = known.is_empty();
             for choice in menu_choices(known, current.as_ref()) {
@@ -65,7 +67,7 @@ pub(crate) fn thinking_button(
             }
             if only_default {
                 let note = match provider {
-                    Some(p) if chats::models_loading(p, cx) => {
+                    Some(p) if chats::at(&at, cx).models_loading(p) => {
                         String::from(tr!("pilot.thinking_menu.loading_thinking_levels"))
                     }
                     Some(p) => tr!(
@@ -82,7 +84,9 @@ pub(crate) fn thinking_button(
     button
         .label(label)
         .tooltip(tooltip)
-        .dropdown_menu(move |menu, window, cx| live_catalog_menu(menu, provider, window, cx, &fill))
+        .dropdown_menu(move |menu, window, cx| {
+            live_catalog_menu_at(&project, menu, provider, window, cx, &fill)
+        })
 }
 
 #[cfg(test)]

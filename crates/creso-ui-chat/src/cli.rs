@@ -20,11 +20,15 @@ impl Chat {
     }
 
     pub(crate) fn default_chat_provider(&self, cx: &App) -> Option<ProviderId> {
-        chats::clis(cx).and_then(|cli| cli.default_chat_provider(&self.agent_state(cx).profiles))
+        let state = self.agent_state(cx);
+        (state.place(cx).clis()?).default_chat_provider(state.chat_profiles(cx))
     }
 
     /// Probes all agent CLI binaries and cached account hints off the UI thread.
     pub(crate) fn refresh_cli_statuses_async(&self, cx: &mut ChatContext<'_>) {
+        if self.is_away(cx) {
+            return;
+        }
         let folder = Some(self.active_agent_cwd());
         chats::tell(Command::RecheckClis { folder }, cx);
     }

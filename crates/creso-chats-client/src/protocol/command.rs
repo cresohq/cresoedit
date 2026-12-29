@@ -6,10 +6,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use creso_agents::{ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId};
+use creso_agents::{
+    ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId, RewindPreview,
+    RewindResult,
+};
 use creso_core::FolderMove;
 use creso_extension_api::targets::Phase;
-use creso_remote::{GitOverviewDto, RemoteCommand};
+use creso_remote::{
+    GitOverviewDto, PilotControl, RemoteCommand, RoutineAction, RoutineAnswer, RoutineError,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -221,6 +226,16 @@ pub enum Command {
         has_phones: bool,
         again: bool,
     },
+    /// Press a button of Creso Pilot, which runs in an editor.
+    Pilot {
+        project: PathBuf,
+        action: PilotControl,
+    },
+    /// Do something with a routine, which an editor runs. Answer: [`Answer::Routine`].
+    Routine {
+        project: PathBuf,
+        action: RoutineAction,
+    },
     /// Close the CLIs of chats that do nothing, except the one of `except` (project and chat).
     ParkIdle {
         except: Option<(PathBuf, String)>,
@@ -341,6 +356,18 @@ pub enum ChatAction {
     /// on from there. Answer: [`Answer::Changed`], whether `prompt` was sent.
     FinishRewind {
         from: Option<u64>,
+        prompt: Option<RewoundPrompt>,
+    },
+    /// What a rewind to before `message` does to files. Answer: [`Answer::RewindPreview`].
+    PreviewRewind {
+        message: u64,
+    },
+    /// Rewind the chat and its files to before `message`, where the files are, and go on with
+    /// `prompt`. Answer: [`Answer::Rewound`], or [`Answer::RewindPreview`] when nothing was done
+    /// because files changed since the user confirmed `preview`.
+    Rewind {
+        message: u64,
+        preview: RewindPreview,
         prompt: Option<RewoundPrompt>,
     },
     /// Add a message that could not be sent after a rewind to the transcript as a note.
@@ -544,6 +571,12 @@ pub enum Answer {
     TurnEnded(TurnEnd),
     TaskEnded(creso_agents::BackgroundTaskState),
     Transcripts(Vec<Transcript>),
+    RewindPreview(RewindPreview),
+    /// What a rewind did, and whether the message to go on with was sent.
+    Rewound {
+        result: RewindResult,
+        sent: bool,
+    },
     /// The projects that were loaded, and whether each was pinned for the Remote Companion.
     Unloaded {
         projects: Vec<(PathBuf, bool)>,
@@ -552,6 +585,8 @@ pub enum Answer {
     },
     /// The answer for the phone, if it waits for one.
     Remote(Option<Value>),
+    /// What became of a routine action.
+    Routine(Result<RoutineAnswer, RoutineError>),
     /// What the Remote Companion shows. `None`: nothing changed.
     RemoteState(Option<Box<RemoteChanges>>),
 }

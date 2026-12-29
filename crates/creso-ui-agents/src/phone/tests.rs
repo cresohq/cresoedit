@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use creso_chats_client::protocol::EditorState;
 use creso_kit::TestAppContext;
 use creso_remote::{RemoteCommand, RoutineAction, RoutineAnswer, RoutineReply};
@@ -20,6 +22,7 @@ fn start(cx: &TestAppContext) {
             restore_cwd: |_, _, _, _| None,
             record_turn_activity: |_, _, _| {},
             chat_file_changes: |_, _, _| Task::ready(Vec::new()),
+            unsaved_files: |_| BTreeSet::new(),
             for_phone: |command, cx| {
                 if let RemoteCommand::Routine { reply, .. } = command {
                     cx.set_global(Asked(Some(reply)));

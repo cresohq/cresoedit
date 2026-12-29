@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use creso_agents::{AgentPlan, ChatMessage, StoredChat, collect_chat_edited_files};
+use creso_agents::{AgentPlan, ArchivedChat, ChatMessage, StoredChat, collect_chat_edited_files};
 
 use crate::chat::{Activity, ChatInfo, Step};
 use crate::protocol::ChatAction;
@@ -114,6 +114,23 @@ impl ChatCopy {
         Self {
             message_count: stored.messages.len(),
             messages: creso_agents::delegation::settle_interrupted_runs(stored.messages),
+            is_read: true,
+            ..Self::new(ChatKey::PREVIEW, info)
+        }
+    }
+
+    /// An archived chat of another computer shown for reading, with what is known here about it.
+    #[must_use]
+    pub fn archived(entry: ArchivedChat, messages: Vec<Arc<ChatMessage>>) -> Self {
+        let info = ChatInfo {
+            profile_label: entry.profile_label,
+            title_locked: entry.title_locked,
+            selected_model: entry.model_id,
+            ..ChatInfo::new(entry.id, PathBuf::new(), entry.provider, entry.title)
+        };
+        Self {
+            message_count: messages.len(),
+            messages: creso_agents::delegation::settle_interrupted_runs(messages),
             is_read: true,
             ..Self::new(ChatKey::PREVIEW, info)
         }

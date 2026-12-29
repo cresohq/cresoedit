@@ -60,6 +60,8 @@ pub struct Phone {
     pilots: BTreeSet<PathBuf>,
     routines: BTreeSet<PathBuf>,
     calls: BTreeMap<u64, Call>,
+    /// The connections of other computers, which end by themselves.
+    computers: BTreeMap<u64, Task<()>>,
     last_call: u64,
     /// The messages the phones sent to the manager before this one.
     sent_before: Vec<String>,
@@ -82,6 +84,17 @@ impl Phone {
             icons: Some(icons),
             ..Self::default()
         });
+    }
+
+    /// Does what a phone or another computer asks for, for tests.
+    #[cfg(test)]
+    pub(crate) fn hear(command: RemoteCommand, cx: &mut Cx<'_>) {
+        calls::run(command, cx);
+    }
+
+    /// The server for phones, once it is known.
+    pub(crate) const fn bridge(&self) -> Option<&RemoteBridge> {
+        self.bridge.as_ref()
     }
 
     #[must_use]
@@ -143,7 +156,7 @@ impl Phone {
     }
 
     /// The server starts with `bridge`, or the settings read the devices with it.
-    fn use_bridge(bridge: &RemoteBridge, cx: &mut Cx<'_>) {
+    pub(crate) fn use_bridge(bridge: &RemoteBridge, cx: &mut Cx<'_>) {
         let phone = cx.global_mut::<Self>();
         bridge.remember_prompts(std::mem::take(&mut phone.sent_before));
         phone.bridge = Some(bridge.clone());
@@ -307,7 +320,9 @@ impl Phone {
     /// What phones ask for from now on waits for [`Self::finish`].
     pub(crate) fn pause(cx: &mut Cx<'_>) {
         if cx.has_global::<Self>() {
-            cx.global_mut::<Self>().tasks.clear();
+            let phone = cx.global_mut::<Self>();
+            phone.tasks.clear();
+            phone.computers.clear();
         }
     }
 
@@ -321,6 +336,7 @@ impl Phone {
         phone.tasks.clear();
         drop(phone.serving.take());
         phone.calls.clear();
+        phone.computers.clear();
         let Some(bridge) = phone.bridge.take() else {
             return std::mem::take(&mut phone.sent_before);
         };

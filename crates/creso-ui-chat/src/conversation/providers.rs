@@ -20,9 +20,9 @@ impl AgentPanelView {
         let current = session.state.provider;
         let targets: Vec<_> = self
             .state
-            .profiles
+            .chat_profiles(cx)
             .enabled_providers()
-            .filter(|&provider| provider != current && Self::is_cli_installed(provider, cx))
+            .filter(|&provider| provider != current && self.is_cli_installed(provider, cx))
             .collect();
         if targets.is_empty() {
             return div()

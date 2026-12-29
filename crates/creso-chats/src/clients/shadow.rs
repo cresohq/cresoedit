@@ -2,6 +2,7 @@
 
 mod transcript;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,10 +13,12 @@ use creso_chats_client::clis::Clis;
 use creso_chats_client::models::ModelFetch;
 use creso_chats_client::project::{HiddenWork, StoreLoadState};
 use creso_chats_client::protocol::{
-    Change, ChatChange, CreditsInfo, HoldsUp, PhoneStatus, ProjectChange, RestoringChat,
+    AboutComputer, Change, ChatChange, CreditsInfo, HoldsUp, PhoneStatus, ProjectChange,
+    RestoringChat,
 };
 use creso_chats_client::store::{StoreError, StoreProblem};
 
+use super::computers;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkKind, WorkspaceAgentRuntime};
@@ -36,6 +39,8 @@ pub(super) struct Shadow {
     credits: BTreeMap<String, CreditsInfo>,
     new_version: Option<Vec<HoldsUp>>,
     phone: PhoneStatus,
+    /// What a guest knows about this computer.
+    about: Option<AboutComputer>,
     /// Anything but the projects may have changed.
     pub(super) accounts_changed: bool,
 }
@@ -79,29 +84,46 @@ struct Chat {
 }
 
 impl Shadow {
-    /// What changed since the last call, for a client that reads the transcripts of `reads`.
+    /// What changed since the last call, for a client that reads the transcripts of `reads`. A
+    /// `guest` is on another computer and sees only what is available there.
     pub(super) fn catch_up(
         &mut self,
         reads: &BTreeMap<PathBuf, Vec<String>>,
+        guest: bool,
         cx: &Cx<'_>,
     ) -> Vec<Change> {
         let mut changes = Vec::new();
-        if std::mem::take(&mut self.accounts_changed) {
-            self.catch_up_accounts(&mut changes, cx);
+        let accounts_changed = std::mem::take(&mut self.accounts_changed);
+        if accounts_changed {
+            self.catch_up_accounts(&mut changes, guest, cx);
         }
         let Some(registry) = cx.try_global::<AgentRegistry>() else {
             return changes;
         };
-        let new_version = registry.change_waits().then(|| holds_up(registry, cx));
+        let now = cx.time();
+        let mut shown = registry.workspaces.iter().collect::<Vec<_>>();
+        if guest {
+            shown.retain(|(_, runtime)| runtime.listed_in_companion(now));
+        }
+        let new_version = (!guest && registry.change_waits()).then(|| holds_up(registry, cx));
         if self.new_version != new_version {
             self.new_version.clone_from(&new_version);
             changes.push(Change::NewVersion(new_version));
         }
         let gone = self.projects.keys();
         let gone: Vec<PathBuf> = gone
-            .filter(|path| !registry.workspaces.contains_key(*path))
+            .filter(|path| !shown.iter().any(|(shown, _)| shown == path))
             .cloned()
             .collect();
+        let came = |(path, _): &(&PathBuf, _)| !self.projects.contains_key(*path);
+        if guest && (accounts_changed || !gone.is_empty() || shown.iter().any(came)) {
+            let available: Vec<_> = shown.iter().map(|(path, _)| *path).collect();
+            let about = computers::about(&available, cx);
+            if self.about.as_ref() != Some(&about) {
+                self.about = Some(about.clone());
+                changes.push(Change::Computer(Box::new(about)));
+            }
+        }
         for project in gone {
             self.projects.remove(&project);
             changes.push(Change::Project {
@@ -109,7 +131,7 @@ impl Shadow {
                 change: ProjectChange::Closed,
             });
         }
-        for (path, runtime) in &registry.workspaces {
+        for (path, runtime) in shown {
             if !self.projects.contains_key(path) {
                 self.projects.insert(path.clone(), Project::default());
             }
@@ -134,12 +156,26 @@ impl Shadow {
         changes
     }
 
-    fn catch_up_accounts(&mut self, changes: &mut Vec<Change>, cx: &Cx<'_>) {
-        if let Some(clis) = cx.try_global::<SharedCliState>()
-            && self.clis != **clis
-        {
-            self.clis = (**clis).clone();
-            changes.push(Change::Clis(Arc::new(self.clis.clone())));
+    /// Whether a program on another computer hears about `event`.
+    pub(super) fn is_for_guest(&self, event: &Change) -> bool {
+        match event {
+            Change::Chat { project, .. } => self.projects.contains_key(project),
+            // Which chat a window here opens, and what is installed here, is no news there.
+            _ => false,
+        }
+    }
+
+    fn catch_up_accounts(&mut self, changes: &mut Vec<Change>, guest: bool, cx: &Cx<'_>) {
+        if let Some(clis) = cx.try_global::<SharedCliState>() {
+            let clis = if guest {
+                Cow::Owned(computers::clis(clis))
+            } else {
+                Cow::Borrowed(&**clis)
+            };
+            if self.clis != *clis {
+                self.clis = clis.into_owned();
+                changes.push(Change::Clis(Arc::new(self.clis.clone())));
+            }
         }
         for (provider, models) in cx
             .try_global::<ModelCatalog>()
@@ -154,7 +190,9 @@ impl Shadow {
                 });
             }
         }
-        if let Some(phone) = cx.try_global::<Phone>()
+        // It has the pairing code, which only this computer shows.
+        if !guest
+            && let Some(phone) = cx.try_global::<Phone>()
             && self.phone != *phone.status()
         {
             self.phone.clone_from(phone.status());

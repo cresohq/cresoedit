@@ -36,8 +36,20 @@ impl CresoWorkspace {
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.handle_external_drop(paths, window, cx);
-            }))
-            .on_action(cx.listener(Self::on_new_tab))
+            }));
+        if self.is_away() {
+            return super::away::with_actions(root, cx);
+        }
+        let root = self.with_window_actions(root, cx);
+        let root = super::navigation::with_navigation_actions(root, cx);
+        let root = Self::with_editor_actions(root, cx);
+        let root = Self::attach_sidebar_and_modal_actions(root, cx);
+        Self::attach_toolbar_and_tab_actions(root, cx)
+    }
+
+    /// The commands of files, tabs, panels, chats, and the window itself.
+    fn with_window_actions(&self, root: Div, cx: &Context<'_, Self>) -> Div {
+        root.on_action(cx.listener(Self::on_new_tab))
             .on_action(cx.listener(|_this, _: &OpenFile, window, cx| {
                 Self::open_file_dialog(window, cx);
             }))
@@ -119,8 +131,7 @@ impl CresoWorkspace {
                 this.show_context_file_history(window, cx);
             }))
             .on_action(cx.listener(Self::on_workspace_undo))
-            .on_action(cx.listener(Self::on_workspace_redo));
-        Self::with_editor_actions(super::navigation::with_navigation_actions(root, cx), cx)
+            .on_action(cx.listener(Self::on_workspace_redo))
     }
 
     /// Editing commands that act on the focused editor (formatting, cursors, line moves).

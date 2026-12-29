@@ -366,6 +366,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.is_away() {
+            self.set_info(tr!("computers.window.drop_images"));
+            cx.notify();
+            return;
+        }
         let mut files_to_open = Vec::new();
         let mut first_dir: Option<PathBuf> = None;
 

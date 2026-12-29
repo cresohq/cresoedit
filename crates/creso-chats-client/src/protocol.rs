@@ -8,6 +8,7 @@
 
 mod change;
 mod command;
+mod computer;
 mod editor;
 mod phone;
 #[cfg(test)]
@@ -23,6 +24,10 @@ pub use change::{
 pub use command::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
     StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
+};
+pub use computer::{
+    AboutComputer, AwayProject, COMPUTER_PROTOCOL, Enters, FromComputer, SpokenVersion, ToComputer,
+    Versions, Welcome,
 };
 pub use editor::{
     ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServer,

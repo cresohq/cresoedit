@@ -10,9 +10,11 @@
 
 pub mod account_menu;
 pub mod asks;
+pub mod away;
 pub mod chat;
 pub mod clis;
 pub mod clock;
+pub mod computers;
 pub mod connection;
 pub mod copy;
 pub mod credits;

@@ -119,6 +119,10 @@ fn what_an_editor_does() -> TestResult {
                 arguments: serde_json::json!({ "file": "src/main.rs" }),
             },
         },
+        ForEditor::Ask {
+            number: 4,
+            question: Question::UnsavedFiles { project: project() },
+        },
         ForEditor::Phone {
             number: 1,
             call: EditorCall::ReadAloud {
@@ -134,9 +138,10 @@ fn what_an_editor_does() -> TestResult {
     let answers = [
         EditorAnswer::Restored(Err(String::from("no branch"))),
         EditorAnswer::ChangedFiles(vec![ChatFileChange::default()]),
+        EditorAnswer::UnsavedFiles([PathBuf::from("/code/app/src/main.rs")].into()),
         EditorAnswer::Tool(Ok(String::from("{}"))),
     ];
-    let kinds = kinds!(EditorAnswer: Restored ChangedFiles Tool);
+    let kinds = kinds!(EditorAnswer: Restored ChangedFiles UnsavedFiles Tool);
     check("editor_answers.json", &answers, &names(&kinds))?;
     let kinds = kinds!(FromLogic: Changes Editor);
     let messages = [

@@ -114,9 +114,7 @@ impl AgentRegistry {
                 }
             }
             RemoteCommand::CancelTurn { chat_id, .. } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let _ = Self::cancel_turn(cwd, local_id, cx);
-                }
+                Self::cancel_remote_turn(cwd, &chat_id, cx);
             }
             cmd @ (RemoteCommand::RespondPermission { .. } | RemoteCommand::RespondPlan { .. }) => {
                 Self::dispatch_remote_answer(cwd, cmd, cx);
@@ -140,9 +138,9 @@ impl AgentRegistry {
                 ..
             } => {
                 let start = ChatStart {
-                    target: None,
                     model: model_id,
                     thinking,
+                    ..ChatStart::default()
                 };
                 let prompt = initial_prompt.as_deref();
                 Self::create_remote_chat(cwd, provider, profile_id.as_deref(), start, prompt, cx);
@@ -168,8 +166,16 @@ impl AgentRegistry {
             | RemoteCommand::FindFiles { .. }
             | RemoteCommand::ReadAccountUsage { .. }
             | RemoteCommand::OpenLiveCall(_)
+            | RemoteCommand::OpenComputer(_)
             | RemoteCommand::ReadAloud(_)
             | RemoteCommand::LiveProject { .. } => {}
+        }
+    }
+
+    fn cancel_remote_turn(cwd: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
+            // A turn that is over already needs no end.
+            let _ = Self::cancel_turn(cwd, local_id, cx);
         }
     }
 
@@ -560,6 +566,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         RemoteCommand::ReadAccountUsage { .. }
         | RemoteCommand::OpenLiveCall(_)
         | RemoteCommand::ReadAloud(_)
+        | RemoteCommand::OpenComputer(_)
         | RemoteCommand::LiveProject { .. } => "",
     }
 }

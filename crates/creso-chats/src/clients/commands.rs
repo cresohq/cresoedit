@@ -10,7 +10,7 @@ use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
 use creso_remote::GitOverviewDto;
 
-use super::{Asker, ClientId, Clients, actions, client, late, schedule};
+use super::{Asker, ClientId, Clients, actions, client, computers, late, schedule};
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
 use crate::context::{Cx, Holds, Task};
@@ -359,6 +359,9 @@ fn start_for_accounts(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
         Command::ParkIdle { except } => {
             let except = except.and_then(|(project, chat)| find(&project, &chat, cx).ok());
             AgentRegistry::park_idle_subprocesses(except, cx);
+        }
+        command @ (Command::Pilot { .. } | Command::Routine { .. }) => {
+            return computers::ask_editor(asker, command, cx);
         }
         // `start` handles all others.
         _ => {}

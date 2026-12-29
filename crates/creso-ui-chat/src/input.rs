@@ -43,6 +43,7 @@ fn next_paste() -> u64 {
     now.max(last.saturating_add(1))
 }
 
+mod content;
 mod drafts;
 mod queue;
 mod scheduled;
@@ -69,7 +70,13 @@ impl Chat {
         if paths.is_empty() {
             return;
         }
-        self.chat_for_composer(window, cx);
+        let chat = self.chat_for_composer(window, cx);
+        if self.is_away(cx) {
+            if let Some(chat) = chat {
+                Self::attach_contents(chat, paths, window, cx);
+            }
+            return;
+        }
         let mut seen = HashSet::new();
         let mut added = 0_usize;
         for path in paths {
@@ -334,8 +341,7 @@ impl Chat {
             attachments: session.attachments.clone(),
         };
 
-        let schedule_open =
-            self.config().planned_messages_enabled && agents.schedule_picker.is_some();
+        let schedule_open = self.plans_messages(cx) && agents.schedule_picker.is_some();
         let Ok(scheduled_for) =
             validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
         else {
@@ -497,7 +503,9 @@ impl Chat {
         };
         let Some(provider) = self.default_chat_provider(cx) else {
             self.set_error(tr!("agents.input.install_an_agent_cli_in_settings"));
-            self.open_provider_settings(window, cx);
+            if !self.says_set_up_there(cx) {
+                self.open_provider_settings(window, cx);
+            }
             return;
         };
         let start = StartChat::new(provider);

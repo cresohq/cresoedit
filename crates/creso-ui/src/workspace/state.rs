@@ -241,6 +241,9 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) snippets: crate::snippets::SnippetLibraryHandle,
     /// SSH connection of a remote project; empty for local projects.
     pub(crate) remote: super::remote_project::RemoteProjectState,
+    /// The project of another computer this window shows, for good ([`super::away`]). There is no
+    /// `tree` then.
+    pub(crate) away: Option<PathBuf>,
 }
 
 impl ExplorerWorkspaceState {

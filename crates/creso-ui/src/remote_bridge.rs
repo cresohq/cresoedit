@@ -38,6 +38,9 @@ const PAUSE_ALONE: Duration = Duration::from_secs(5);
 /// The settings of the Remote Companion, and what the phones show of this editor.
 #[derive(Default)]
 pub(crate) struct RemoteService {
+    /// What Settings → Remote shows that must not wait: the server, the paired devices, and
+    /// whether there is a code. Not when a device was last active, which changes all the time.
+    shown: (RemoteServerStatus, Vec<String>, bool),
     config: RemoteAccessConfig,
     look: PhoneLook,
     pilots: BTreeMap<PathBuf, Arc<PilotStatusDto>>,
@@ -108,6 +111,8 @@ impl RemoteService {
         let serving = status.is_serving();
         let paired = !status.devices.is_empty();
         let pairing = status.pairing.is_some();
+        let devices = status.devices.iter().map(|device| device.id.clone());
+        let shown = (status.server.clone(), devices.collect(), pairing);
         KeepAwake::set_companion_paired(paired, cx);
         KeepAwake::set_companion_serving(serving, cx);
         let follows = serving && paired;
@@ -119,6 +124,9 @@ impl RemoteService {
         service.countdown = countdown;
         if !follows && service.forget_views() {
             chats::about_changed(cx);
+        }
+        if std::mem::replace(&mut cx.global_mut::<Self>().shown, shown.clone()) != shown {
+            notify_open_windows(cx);
         }
     }
 

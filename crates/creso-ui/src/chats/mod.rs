@@ -27,6 +27,7 @@ pub(crate) fn install(cx: &mut App) {
         },
         record_turn_activity: crate::local_history::record_turn_activity,
         chat_file_changes: crate::local_history::chat_file_changes,
+        unsaved_files: windows::unsaved_files,
         chats_applied: windows::chats_applied,
         refused: windows::show_refusal,
         for_phone: crate::remote_bridge::for_phone,

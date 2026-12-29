@@ -12,6 +12,7 @@
 extern crate creso_i18n;
 
 mod about;
+pub mod away;
 pub mod chats;
 pub mod editor;
 #[cfg(any(test, feature = "test-support"))]

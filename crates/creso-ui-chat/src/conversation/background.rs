@@ -87,7 +87,9 @@ impl AgentPanelView {
                 }))
         });
         let chat_key = session.state.chat_key;
-        let open = FollowedTask::from_task(chat_key.number(), task).map(|followed| {
+        let followed = FollowedTask::from_task(chat_key.number(), task);
+        // The output is a file on the other computer.
+        let open = followed.filter(|_| !self.state.is_away()).map(|followed| {
             Button::new(("agent-background-open", stable_id(&task.id)))
                 .xsmall()
                 .ghost()

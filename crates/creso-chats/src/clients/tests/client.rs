@@ -12,22 +12,22 @@ use crate::clients::{ClientId, Clients, connect, receive};
 use crate::context::Cx;
 use crate::words::ChatError;
 
-pub(super) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+pub(in crate::clients) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
-pub(super) struct TestClient {
-    pub(super) id: ClientId,
-    pub(super) copy: ChatsCopy,
+pub(in crate::clients) struct TestClient {
+    pub(in crate::clients) id: ClientId,
+    pub(in crate::clients) copy: ChatsCopy,
 }
 
 /// The same message after a way through JSON.
-pub(super) fn sent<T: serde::Serialize + serde::de::DeserializeOwned>(
+pub(in crate::clients) fn sent<T: serde::Serialize + serde::de::DeserializeOwned>(
     message: &T,
 ) -> TestResult<T> {
     Ok(serde_json::from_str(&serde_json::to_string(message)?)?)
 }
 
 impl TestClient {
-    pub(super) fn new(cx: &mut Cx<'_>) -> Self {
+    pub(in crate::clients) fn new(cx: &mut Cx<'_>) -> Self {
         Self {
             id: connect(cx),
             copy: ChatsCopy::default(),
@@ -35,20 +35,20 @@ impl TestClient {
     }
 
     /// Says everything the copy wants to say.
-    pub(super) fn speak(&self, cx: &mut Cx<'_>) -> TestResult {
+    pub(in crate::clients) fn speak(&self, cx: &mut Cx<'_>) -> TestResult {
         for message in self.copy.take_outgoing() {
             receive(self.id, sent::<ToLogic>(&message)?, cx);
         }
         Ok(())
     }
 
-    pub(super) fn hear(&mut self, batch: &Batch) -> TestResult<Applied> {
+    pub(in crate::clients) fn hear(&mut self, batch: &Batch) -> TestResult<Applied> {
         let answers = self.copy.apply_answers(sent(batch)?);
         Ok(answers.unwrap_or_else(|batch| self.copy.apply(batch)))
     }
 
     /// Asks for something and returns the answer, if it is there at once.
-    pub(super) fn ask(
+    pub(in crate::clients) fn ask(
         &self,
         command: Command,
         cx: &mut Cx<'_>,
@@ -59,7 +59,7 @@ impl TestClient {
     }
 
     /// Does something with a chat, with what the user sees at once.
-    pub(super) fn act(
+    pub(in crate::clients) fn act(
         &mut self,
         project: &Path,
         chat_id: &str,
@@ -94,12 +94,12 @@ impl TestClient {
         Some(result.unwrap_or(Ok(Answer::Nothing)))
     }
 
-    pub(super) fn chat(&self, project: &Path, chat_id: &str) -> Option<&ChatCopy> {
+    pub(in crate::clients) fn chat(&self, project: &Path, chat_id: &str) -> Option<&ChatCopy> {
         self.copy.project(project)?.chat_by_id(chat_id)
     }
 
     /// Checks that the copy is what the logic has.
-    pub(super) fn check(&self, cx: &Cx<'_>) -> TestResult {
+    pub(in crate::clients) fn check(&self, cx: &Cx<'_>) -> TestResult {
         let Some(registry) = cx.try_global::<AgentRegistry>() else {
             return Ok(());
         };
@@ -161,7 +161,7 @@ impl TestClient {
     }
 
     /// Reads the transcripts of all chats that are open.
-    pub(super) fn read_all(&self, cx: &mut Cx<'_>) -> TestResult {
+    pub(in crate::clients) fn read_all(&self, cx: &mut Cx<'_>) -> TestResult {
         let unread: Vec<_> = self
             .copy
             .projects()

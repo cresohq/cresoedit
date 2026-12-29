@@ -56,6 +56,56 @@
       "remote_state": {}
     }
   ],
+  "rewind_preview": [
+    {
+      "rewind_preview": {
+        "conflicts": [
+          {
+            "path": "src/main.rs",
+            "reason": "File changed since the agent edit"
+          }
+        ],
+        "files": 2,
+        "has_untracked_tools": true
+      }
+    }
+  ],
+  "rewound": [
+    {
+      "rewound": {
+        "result": {
+          "has_untracked_tools": true,
+          "late_conflicts": [
+            {
+              "path": "src/main.rs",
+              "reason": "File changed since the agent edit"
+            }
+          ],
+          "restored": [
+            "/code/app/src/lib.rs"
+          ],
+          "skipped": 1
+        },
+        "sent": true
+      }
+    }
+  ],
+  "routine": [
+    {
+      "routine": {
+        "Ok": {
+          "saved": {
+            "id": "routine-1"
+          }
+        }
+      }
+    },
+    {
+      "routine": {
+        "Err": "needs_confirmation"
+      }
+    }
+  ],
   "sign_in": [
     {
       "sign_in": {

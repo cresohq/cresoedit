@@ -23,6 +23,7 @@ creso-kit.workspace = true
 creso-live.workspace = true
 creso-media.workspace = true
 creso-projects.workspace = true
+creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-speech.workspace = true
 creso-ssh.workspace = true

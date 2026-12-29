@@ -27,9 +27,9 @@ pub(super) fn add_menu_items(
     uses_api_key: bool,
     chat_key: ChatKey,
     workspace: &ChatHandle,
-    cx: &App,
+    key_stored: Option<bool>,
 ) -> PopupMenu {
-    let model = ApiKeyMenu::new(uses_api_key, chats::key_stored(cx));
+    let model = ApiKeyMenu::new(uses_api_key, key_stored);
     for (label, use_api_key, enabled) in [
         (
             String::from(tr!("agents.api_key_choice.account_sign_in")),

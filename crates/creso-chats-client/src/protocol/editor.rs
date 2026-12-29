@@ -4,7 +4,7 @@
 //! connections to other computers. The editor sends all of it once ([`EditorState`]) and then
 //! only the parts that changed. Nothing of it is saved, and what may hold a key is not logged.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -281,6 +281,8 @@ pub enum Question {
     },
     /// Which files did the turns of a chat change?
     ChangedFiles { project: PathBuf, chat_id: String },
+    /// Which open files have changes that are not saved?
+    UnsavedFiles { project: PathBuf },
     /// An agent calls a tool that needs an editor.
     Tool {
         caller: CallerIdentity,
@@ -296,6 +298,7 @@ pub enum EditorAnswer {
     /// Whether the folder is there again, or why not.
     Restored(Result<(), String>),
     ChangedFiles(Vec<ChatFileChange>),
+    UnsavedFiles(BTreeSet<PathBuf>),
     /// What the agent reads, or why its call failed.
     Tool(Result<String, String>),
 }

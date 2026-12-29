@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+/// Longest request ID taken.
+const MAX_REQUEST_ID_LEN: usize = 128;
+
 /// Everything the routine form edits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoutineFields {
@@ -256,6 +259,16 @@ impl RoutineAction {
             | Self::Stop { .. }
             | Self::Pause { .. } => false,
         }
+    }
+
+    /// Creating and running are only safe to repeat with an ID.
+    pub fn has_usable_request_id(&self) -> bool {
+        let id = match self {
+            Self::Create(request) => &request.request_id,
+            Self::Run { request_id, .. } => request_id,
+            _ => return true,
+        };
+        !id.trim().is_empty() && id.len() <= MAX_REQUEST_ID_LEN
     }
 }
 

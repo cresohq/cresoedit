@@ -9,10 +9,10 @@ use creso_agents::{AgentPlan, PlanTodo};
 use creso_core::DocumentId;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
-use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::component::{ActiveTheme, Icon, Sizable, WindowExt as _};
 use creso_kit::{
-    ClipboardItem, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    div, px, rems,
+    ClipboardItem, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, div, px, rems,
 };
 
 use super::{
@@ -22,6 +22,7 @@ use super::{
 };
 use crate::event_ui::Asking;
 use crate::read_aloud::Reading;
+use crate::selectable_markdown::selectable_markdown_view;
 use crate::{Chat, ChatContext, ChatSettingsPage};
 use creso_chats_client::copy::ChatCopy;
 use creso_chats_client::protocol::Command;
@@ -133,6 +134,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
+        let is_away = self.state.is_away();
 
         let left = div()
             .flex()
@@ -140,7 +142,7 @@ impl AgentPanelView {
             .items_center()
             .gap_1p5()
             .child(self.render_rail_toggle_button())
-            .child(
+            .children((!is_away).then(|| {
                 Button::new("ai-full-back-files-btn")
                     .xsmall()
                     .ghost()
@@ -151,18 +153,21 @@ impl AgentPanelView {
                     )))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
-                    })),
-            )
+                    }))
+            }))
             .child(self.render_new_agent_buttons(cx).flex_nowrap());
 
-        let right = Button::new("ai-full-settings-btn")
-            .xsmall()
-            .ghost()
-            .icon(Icon::new(LucideIcon::Settings2).xsmall())
-            .label(tr!("agents.agent_panel.clis_accounts"))
-            .on_click(self.workspace_listener(|this, _, window, cx| {
-                this.open_provider_settings(window, cx);
-            }));
+        // The other computer sets up its own agent CLIs and accounts.
+        let right = (!is_away).then(|| {
+            Button::new("ai-full-settings-btn")
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::Settings2).xsmall())
+                .label(tr!("agents.agent_panel.clis_accounts"))
+                .on_click(self.workspace_listener(|this, _, window, cx| {
+                    this.open_provider_settings(window, cx);
+                }))
+        });
 
         div()
             .id("ai-fullscreen-topbar")
@@ -193,7 +198,7 @@ impl AgentPanelView {
                 left.min_w_0().overflow_hidden()
             })
             .child(window_drag_flex_fill("ai-fullscreen-topbar-drag"))
-            .child(right)
+            .children(right)
             .children(right_corner(corners.right, &self.window_frame, cx).map(Styled::mr_neg_2p5))
     }
 
@@ -308,6 +313,9 @@ impl Chat {
 
     /// Toggles the Agent Dock or returns from fullscreen to the dock (`⌘L`).
     pub fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if self.is_away(cx) {
+            return;
+        }
         self.config_mut().agent_dock_visible = dock_visibility_after_toggle(
             self.config().agent_dock_visible,
             self.is_chat_fullscreen(),
@@ -414,6 +422,11 @@ impl Chat {
             return;
         };
 
+        if self.is_away(cx) {
+            // This window has no tabs.
+            show_plan(&plan, window, cx);
+            return;
+        }
         if let Some(doc_id) = self
             .agent_state(cx)
             .ui_by_chat
@@ -442,6 +455,31 @@ impl Chat {
         ));
         cx.notify();
     }
+}
+
+/// Shows a plan in a dialog.
+fn show_plan(plan: &AgentPlan, window: &mut Window, cx: &mut ChatContext<'_>) {
+    let title: SharedString = plan_display_title(plan).into();
+    let content: SharedString = format_agent_plan_markdown(plan).into();
+    let chat = cx.handle();
+    window.open_dialog(cx, move |dialog, window, _| {
+        let room = window.viewport_size();
+        dialog
+            .centered()
+            .w((window.rem_size() * 44.0).min(room.width * 0.94))
+            .title(title.clone())
+            .child(
+                div()
+                    .id("agent-plan-dialog")
+                    .max_h(room.height * 0.7)
+                    .overflow_y_scroll()
+                    .child(selectable_markdown_view(
+                        "agent-plan-dialog-text",
+                        content.clone(),
+                        &chat,
+                    )),
+            )
+    });
 }
 
 const fn dock_visibility_after_toggle(dock_visible: bool, fullscreen_open: bool) -> bool {

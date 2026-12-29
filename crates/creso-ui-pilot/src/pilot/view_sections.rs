@@ -1,5 +1,6 @@
 //! Pilot view sections: queue and results (running issues in [`super::view_runs`]).
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use creso_kit::assets::IconName as LucideIcon;
@@ -167,8 +168,10 @@ impl PilotView {
         let pilot = self.pilot.downgrade();
         thinking_button(
             ("pilot-issue-thinking", number),
-            first.as_ref().map(|entry| entry.provider),
-            first.and_then(|entry| entry.model),
+            (
+                first.as_ref().map(|entry| entry.provider),
+                first.and_then(|entry| entry.model),
+            ),
             settings.issue_thinking.get(&number).cloned(),
             tr!("pilot.view_sections.thinking_level_for_this_issue_wins"),
             false,
@@ -187,6 +190,7 @@ impl PilotView {
                     );
                 });
             }),
+            PathBuf::new(),
         )
     }
 

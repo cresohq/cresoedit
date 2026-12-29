@@ -178,6 +178,18 @@
       }
     }
   ],
+  "pilot": [
+    {
+      "pilot": {
+        "action": {
+          "stop_issue": {
+            "issue": 7
+          }
+        },
+        "project": "/work/example"
+      }
+    }
+  ],
   "pilot_waits": [
     {
       "pilot_waits": {
@@ -285,6 +297,19 @@
   "retry_store": [
     {
       "retry_store": {
+        "project": "/work/example"
+      }
+    }
+  ],
+  "routine": [
+    {
+      "routine": {
+        "action": {
+          "run": {
+            "id": "routine-1",
+            "request_id": "request-1"
+          }
+        },
         "project": "/work/example"
       }
     }

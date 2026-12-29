@@ -36,7 +36,7 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        if !self.config().planned_messages_enabled {
+        if !self.plans_messages(cx) {
             return;
         }
         if self.agent_state(cx).schedule_picker.is_some() {

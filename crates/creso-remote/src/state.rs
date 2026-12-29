@@ -50,6 +50,7 @@ struct RemoteBridgeInner {
     /// Every theme installed in CresoEdit, for choosing one on the phone.
     themes: RwLock<Arc<Vec<HostThemeDto>>>,
     connected_clients: AtomicUsize,
+    connected_computers: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
     /// Bumped on every chat sync, so sessions update the chat their client has open.
     chat_changes: watch::Sender<u64>,
@@ -88,6 +89,7 @@ impl RemoteBridge {
                 host_theme: RwLock::new(None),
                 themes: RwLock::new(Arc::new(Vec::new())),
                 connected_clients: AtomicUsize::new(0),
+                connected_computers: AtomicUsize::new(0),
                 event_tx,
                 chat_changes: watch::Sender::new(0),
                 live_bases: Mutex::default(),
@@ -112,24 +114,6 @@ impl RemoteBridge {
     #[must_use]
     pub fn command_receiver(&self) -> Receiver<RemoteCommand> {
         self.inner.cmd_rx.clone()
-    }
-
-    pub(crate) fn prompts(&self) -> &SentPrompts {
-        &self.inner.sent_prompts
-    }
-
-    /// The request IDs of recent prompts, for the program that serves the phones next.
-    #[must_use]
-    pub fn sent_prompts(&self) -> Vec<String> {
-        self.inner.sent_prompts.all()
-    }
-
-    /// Takes over the request IDs of the program that served the phones before.
-    pub fn remember_prompts(&self, prompts: Vec<String>) {
-        let now = std::time::Instant::now();
-        for prompt in prompts {
-            self.inner.sent_prompts.first_time(&prompt, now);
-        }
     }
 
     /// The saved conversations of Live.
@@ -178,7 +162,7 @@ impl RemoteBridge {
             } => RemoteServerStatus::Running {
                 bound_addr,
                 access_url,
-                connected_clients: self.connected_clients(),
+                connected_clients: self.connected_clients() + self.connected_computers(),
             },
             other => other,
         }
@@ -381,7 +365,8 @@ impl RemoteBridge {
     }
 
     /// Returns `true` while the device with this ID is still paired.
-    pub(crate) fn is_device_paired(&self, device_id: &str) -> bool {
+    #[must_use]
+    pub fn is_device_paired(&self, device_id: &str) -> bool {
         self.inner
             .auth
             .read()
@@ -623,10 +608,13 @@ fn build_notification_hint(
 }
 
 pub(crate) mod chats;
+mod computers;
 mod devices;
 mod editor;
 mod host_theme;
 mod live;
+mod prompts;
+pub use prompts::computer_request;
 mod routines;
 mod settings;
 #[cfg(test)]

@@ -4,6 +4,7 @@ mod background;
 mod chat_detail;
 mod chat_switch;
 mod compress;
+mod computer;
 mod live_call;
 mod mark;
 mod mentions;
@@ -387,6 +388,7 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .merge(chat_switch::routes().merge(usage::routes()))
         .merge(routines::routes().merge(live_call::routes().merge(read_aloud::routes())))
+        .merge(computer::routes())
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(

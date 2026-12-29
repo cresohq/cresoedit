@@ -68,7 +68,7 @@ fn render_idle_pairing_prompt(cx: &Context<'_, CresoWorkspace>) -> Div {
                     div()
                         .text_sm()
                         .text_color(theme.foreground)
-                        .child(tr!("settings.pairing.pair_a_phone_or_mobile_browser")),
+                        .child(tr!("settings.pairing.pair_a_device")),
                 )
                 .child(
                     div()

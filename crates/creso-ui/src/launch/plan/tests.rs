@@ -25,6 +25,7 @@ fn windows(roots: &[Option<&str>]) -> Vec<OpenWindow> {
         .map(|root| OpenWindow {
             root: root.map(PathBuf::from),
             has_tabs: root.is_some(),
+            takes_files: true,
         })
         .collect()
 }
@@ -182,6 +183,7 @@ fn a_folder_does_not_replace_the_tabs_of_a_window_without_a_project() {
     let notes = [OpenWindow {
         root: None,
         has_tabs: true,
+        takes_files: true,
     }];
     assert_eq!(
         plan(&targets(&["/p"], &[]), &notes, Some(0)),
@@ -401,5 +403,32 @@ fn a_launch_into_no_windows_opens_one_window_with_the_folder_and_its_files() {
             project: None,
             files: paths(&["/a.txt", "/b.txt"])
         }]
+    );
+}
+
+#[test]
+fn a_file_never_opens_in_a_window_of_another_computer() {
+    let away = OpenWindow {
+        takes_files: false,
+        ..windows(&[Some("computer://a1/home/me/app")]).remove(0)
+    };
+    let file = targets(&[], &["/notes.txt"]);
+    assert_eq!(
+        plan(&file, std::slice::from_ref(&away), Some(0)),
+        [Step::NewWindow {
+            project: None,
+            files: vec![PathBuf::from("/notes.txt")],
+        }]
+    );
+    let own = windows(&[None]).remove(0);
+    assert_eq!(
+        plan(&file, &[away, own], Some(0)),
+        [
+            Step::OpenFiles {
+                window: 1,
+                files: vec![PathBuf::from("/notes.txt")],
+            },
+            Step::Focus(1),
+        ]
     );
 }

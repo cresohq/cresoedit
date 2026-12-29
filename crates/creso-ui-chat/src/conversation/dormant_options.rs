@@ -1,15 +1,12 @@
 //! Fallback composer and option-picker controls for chats whose CLI has not reported
 //! `config_options` yet (restored dormant chats, switched providers, or sessions still connecting).
 
-use creso_ui_agents::chats;
 use std::collections::BTreeMap;
 
-use creso_agents::{
-    AgentProfilesConfig, AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId,
-};
+use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId};
 use creso_kit::App;
 
-use crate::ChatCopy;
+use crate::{AgentPanelState, ChatCopy};
 use creso_ui_pilot::pilot::ModelChoice;
 
 /// Label shown on a composer config-option button: the matching choice label, otherwise the
@@ -45,7 +42,7 @@ pub(crate) fn effective_dormant_model<'a>(
 #[must_use]
 pub(super) fn composer_fallback_options(
     session: &ChatCopy,
-    profiles: &AgentProfilesConfig,
+    agents: &AgentPanelState,
     cx: &App,
 ) -> Option<Vec<ConfigOption>> {
     if session
@@ -56,6 +53,7 @@ pub(super) fn composer_fallback_options(
         return None;
     }
     let provider = session.provider;
+    let (profiles, place) = (agents.chat_profiles(cx), agents.place(cx));
     // The catalog and the workspace's defaults name cloud models; a custom server's models are
     // known once the chat is connected.
     if let Some(server) = profiles.profile_custom_server(session.profile_id.as_deref()) {
@@ -72,8 +70,8 @@ pub(super) fn composer_fallback_options(
     let preferred_config = profiles.preferred_config_for_workspace(&session.cwd, provider);
     let effective_model =
         effective_dormant_model(session.selected_model.as_deref(), preferred_model);
-    let known_models = chats::model_menu(provider, cx);
-    let known_thought = chats::thought_options(provider, effective_model, cx);
+    let known_models = place.model_menu(provider);
+    let known_thought = place.thought_options(provider, effective_model);
     fallback_composer_options(
         &session.config_options,
         session.selected_model.as_deref(),

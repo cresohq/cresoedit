@@ -1,0 +1,14 @@
+//! Other computers that run `CresoEdit`: the list of them, pairing, and the connection to one.
+//!
+//! They are reached like a phone reaches them: at the address of their Remote Companion, with a
+//! token that comes from a one-time code.
+
+mod address;
+mod line;
+mod pairing;
+mod store;
+
+pub use address::{Address, AddressError, PairingLink};
+pub use line::{ComputerEvent, ComputerLine, ComputerState, connect, unique_name};
+pub use pairing::{PairError, Token, pair, sign_out};
+pub use store::{ComputerStore, SavedComputer, StoreFailure};

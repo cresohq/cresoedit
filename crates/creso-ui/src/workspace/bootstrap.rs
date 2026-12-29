@@ -4,6 +4,7 @@ use super::{
 };
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
+use super::launch_files::PendingRestore;
 use super::{explorer, extensions, search};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::chat_host::{ChatWiring, chat_services};
@@ -19,6 +20,7 @@ use creso_kit::{
 };
 use creso_ui_chat::{Chat, ChatContext};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 const fn initial_sidebar_tab(has_pending_project: bool, has_saved_projects: bool) -> SidebarTab {
     if !has_pending_project && has_saved_projects {
@@ -128,11 +130,17 @@ impl CresoWorkspace {
         let git_commit_input = Self::create_git_commit_input(window, cx);
         let search = Self::create_search_state(window, cx);
         let focus_handle = Self::schedule_startup_tasks(window, cx);
-        let (pending_project_path, pending_restore) =
-            Self::schedule_initial_restore(initial_session, window, cx);
+        let away_project = super::away::project_of(initial_session);
+        let is_away = away_project.is_some();
+        let (pending_project_path, pending_restore) = if is_away {
+            super::away::follow_computers(window, cx);
+            (None, PendingRestore::default())
+        } else {
+            Self::schedule_initial_restore(initial_session, window, cx)
+        };
         let initial_sidebar_tab =
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
-        let onboarding_completed = config.onboarding_completed;
+        let onboarding_completed = config.onboarding_completed || is_away;
         super::install_view_syncs(&mut window_subscriptions, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
@@ -140,7 +148,7 @@ impl CresoWorkspace {
             metadata,
             icon_packs: std::sync::Arc::new(IconPackRegistry::builtin(BUILTIN)),
             _window_subscriptions: window_subscriptions,
-            agent_fullscreen_open: false,
+            agent_fullscreen_open: is_away,
             chat_wiring,
             agent_panel,
             config,
@@ -163,7 +171,7 @@ impl CresoWorkspace {
             ),
             git: GitWorkspaceState::new(git_commit_input),
             search,
-            explorer: Self::create_explorer_state(cx),
+            explorer: Self::create_explorer_state(away_project, cx),
             modal: ModalWorkspaceState {
                 language_prompts: super::language_prompt::LanguagePrompts::default(),
                 pending_close: None,
@@ -184,7 +192,10 @@ impl CresoWorkspace {
     }
 
     /// An Explorer without a project.
-    fn create_explorer_state(cx: &Context<'_, Self>) -> ExplorerWorkspaceState {
+    fn create_explorer_state(
+        away: Option<PathBuf>,
+        cx: &Context<'_, Self>,
+    ) -> ExplorerWorkspaceState {
         ExplorerWorkspaceState {
             focus_handle: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -214,6 +225,7 @@ impl CresoWorkspace {
             editorconfig: super::editorconfig::EditorConfigState::default(),
             snippets: crate::snippets::SnippetLibraryHandle::default(),
             remote: super::remote_project::RemoteProjectState::default(),
+            away,
         }
     }
 

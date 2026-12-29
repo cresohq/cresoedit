@@ -26,5 +26,12 @@
         "Ok": "{}"
       }
     }
+  ],
+  "unsaved_files": [
+    {
+      "unsaved_files": [
+        "/code/app/src/main.rs"
+      ]
+    }
   ]
 }

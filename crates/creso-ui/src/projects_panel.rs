@@ -97,6 +97,7 @@ impl CresoWorkspace {
                 list = list.child(self.render_sidebar_project_row(idx, entry, is_active, cx));
             }
         }
+        list = list.child(crate::computers_panel::render_computers(&query, cx));
 
         div()
             .flex()

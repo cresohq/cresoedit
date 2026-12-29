@@ -579,6 +579,9 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
+        if self.says_file_is_there(&path, cx) {
+            return;
+        }
         if self.is_chat_fullscreen() {
             self.set_chat_fullscreen(false);
             self.config_mut().agent_dock_visible = true;
@@ -651,6 +654,9 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
+        if self.says_file_is_there(&path, cx) {
+            return;
+        }
         if self.is_chat_fullscreen() {
             self.set_chat_fullscreen(false);
             self.config_mut().agent_dock_visible = true;

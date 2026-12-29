@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use creso_agents::{
     ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
+    RewindConflict, RewindPreview, RewindResult,
 };
 
 use super::changes::message;
@@ -19,7 +20,10 @@ use crate::words::ChatError;
 use creso_agents::chat_store::TargetBinding;
 use creso_core::FolderMove;
 use creso_extension_api::targets::Phase;
-use creso_remote::{EditorSays, GitOverviewDto, RemoteCommand};
+use creso_remote::{
+    EditorSays, GitOverviewDto, PilotControl, RemoteCommand, RoutineAction, RoutineAnswer,
+    RoutineError,
+};
 
 const CLAUDE: ProviderId = ProviderId::Claude;
 
@@ -67,7 +71,7 @@ fn commands() -> TestResult {
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits StopWork DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
         CodexNetwork ApprovalMode ParkIdle Unload Load
-        BeginMove FinishMove Remote RemoteState Phone);
+        BeginMove FinishMove Remote RemoteState Phone Pilot Routine);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
     let examples = vec![
         Command::OpenProject {
@@ -101,6 +105,17 @@ fn commands() -> TestResult {
             git: [(project(), GitOverviewDto::default())].into(),
             has_phones: true,
             again: false,
+        },
+        Command::Pilot {
+            project: project(),
+            action: PilotControl::StopIssue { issue: 7 },
+        },
+        Command::Routine {
+            project: project(),
+            action: RoutineAction::Run {
+                id: "routine-1".into(),
+                request_id: "request-1".into(),
+            },
         },
         Command::Phone(PhoneCommand::Revoke {
             device_id: "device-1".into(),
@@ -247,8 +262,25 @@ fn commands() -> TestResult {
     check("commands.json", &examples, &names(&kinds))
 }
 
-fn rewind_actions() -> [ChatAction; 4] {
+fn rewind_preview() -> RewindPreview {
+    RewindPreview {
+        files: 2,
+        conflicts: vec![RewindConflict {
+            path: "src/main.rs".into(),
+            reason: "File changed since the agent edit".into(),
+        }],
+        has_untracked_tools: true,
+    }
+}
+
+fn rewind_actions() -> [ChatAction; 6] {
     [
+        ChatAction::PreviewRewind { message: 3 },
+        ChatAction::Rewind {
+            message: 3,
+            preview: rewind_preview(),
+            prompt: None,
+        },
         ChatAction::BeginRewind,
         ChatAction::RewindAgent(RewindTurns {
             thread_id: "thread".into(),
@@ -277,7 +309,7 @@ fn chat_actions() -> TestResult {
         Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue SettleSent
         SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
         SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
-        FinishPaste BeginRewind RewindAgent FinishRewind KeepUnsent Note StopTask FollowTask
+        FinishPaste BeginRewind RewindAgent FinishRewind PreviewRewind Rewind KeepUnsent Note StopTask FollowTask
         StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted TargetStatus
         EndTarget);
     let send = |mode| ChatAction::Send {
@@ -378,8 +410,19 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState);
+        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState
+        Routine RewindPreview Rewound);
     let examples = vec![
+        Answer::RewindPreview(rewind_preview()),
+        Answer::Rewound {
+            result: RewindResult {
+                restored: vec!["/code/app/src/lib.rs".into()],
+                skipped: 1,
+                has_untracked_tools: true,
+                late_conflicts: rewind_preview().conflicts,
+            },
+            sent: true,
+        },
         Answer::Nothing,
         Answer::Chat(chat()),
         Answer::Titles(vec!["Greeting".into()]),
@@ -414,6 +457,10 @@ fn answers() -> TestResult {
         },
         Answer::Remote(Some(serde_json::json!({"Ok": null}))),
         Answer::RemoteState(Some(Box::default())),
+        Answer::Routine(Ok(RoutineAnswer::Saved {
+            id: "routine-1".into(),
+        })),
+        Answer::Routine(Err(RoutineError::NeedsConfirmation)),
     ];
     check("answers.json", &examples, &names(&kinds))
 }

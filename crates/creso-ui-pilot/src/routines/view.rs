@@ -8,9 +8,11 @@ use creso_core::clock::unix_secs_signed;
 use creso_ui_agents::chats;
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use creso_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
+    App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+    Window, div,
 };
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
@@ -21,6 +23,8 @@ use jiff::tz::TimeZone;
 use super::RoutineProject;
 use super::form::RoutineForm;
 use super::form_fields::{Conflict, conflict};
+use super::form_host::FormHost;
+use super::form_render::render_form;
 use crate::automation;
 use crate::pilot::PilotHub;
 use crate::{WindowAction, WindowActions};
@@ -112,12 +116,6 @@ impl RoutinesView {
         cx.notify();
     }
 
-    pub(super) fn close_form(&mut self, cx: &mut Context<'_, Self>) {
-        self.form = None;
-        self.confirming = false;
-        cx.notify();
-    }
-
     /// Whether the project's full-auto warning was confirmed (shared with Creso Pilot);
     /// `None` while the Pilot settings load.
     fn full_auto_confirmed(&self, cx: &creso_kit::App) -> Option<bool> {
@@ -145,35 +143,6 @@ impl RoutinesView {
         };
         form.version = current;
         Some(String::from(message))
-    }
-
-    /// Save: checks the form; a new routine asks for the full-auto confirmation first.
-    pub(super) fn save_form(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(form) = self.form.as_mut() else {
-            return;
-        };
-        if let Err(err) = form.collect(cx) {
-            form.error = Some(err);
-            cx.notify();
-            return;
-        }
-        if let Some(message) = self.changed_elsewhere(cx) {
-            if let Some(form) = self.form.as_mut() {
-                form.error = Some(message);
-            }
-            cx.notify();
-            return;
-        }
-        let Some(form) = self.form.as_ref() else {
-            return;
-        };
-        let creating = form.editing.is_none();
-        if creating && self.full_auto_confirmed(cx) != Some(true) {
-            self.confirming = true;
-            cx.notify();
-            return;
-        }
-        self.commit_form(cx);
     }
 
     /// "I understand" in the full-auto warning: remembers it for the project, then saves.
@@ -319,13 +288,66 @@ fn show_chat(
     true
 }
 
+impl FormHost for RoutinesView {
+    fn project_path(&self, cx: &App) -> PathBuf {
+        self.project.read(cx).project.clone()
+    }
+
+    fn twelve_hour(&self) -> bool {
+        self.twelve_hour
+    }
+
+    fn clock_name(&self, _: &App) -> SharedString {
+        SharedString::from(tr!("routines.routines.local_time"))
+    }
+
+    fn form_mut(&mut self) -> Option<&mut RoutineForm> {
+        self.form.as_mut()
+    }
+
+    /// Save: checks the form; a new routine asks for the full-auto confirmation first.
+    fn save_form(&mut self, _: &Window, cx: &mut Context<'_, Self>) {
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
+        if let Err(err) = form.collect(cx) {
+            form.error = Some(err);
+            cx.notify();
+            return;
+        }
+        if let Some(message) = self.changed_elsewhere(cx) {
+            if let Some(form) = self.form.as_mut() {
+                form.error = Some(message);
+            }
+            cx.notify();
+            return;
+        }
+        let Some(form) = self.form.as_ref() else {
+            return;
+        };
+        let creating = form.editing.is_none();
+        if creating && self.full_auto_confirmed(cx) != Some(true) {
+            self.confirming = true;
+            cx.notify();
+            return;
+        }
+        self.commit_form(cx);
+    }
+
+    fn close_form(&mut self, cx: &mut Context<'_, Self>) {
+        self.form = None;
+        self.confirming = false;
+        cx.notify();
+    }
+}
+
 impl Render for RoutinesView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("RoutinesView");
         let body = self
             .form
             .as_ref()
-            .map_or_else(|| self.render_list(cx), |form| self.render_form(form, cx));
+            .map_or_else(|| self.render_list(cx), |form| render_form(self, form, cx));
         let mut root = div().relative().flex().flex_col().size_full().child(body);
         if self.confirming {
             root = root.child(Self::render_confirm(cx));

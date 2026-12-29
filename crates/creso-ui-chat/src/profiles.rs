@@ -16,6 +16,20 @@ impl Chat {
     /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)
     /// and persists it.
     pub(crate) fn set_agent_approval_mode(&mut self, mode: ApprovalMode, cx: &mut ChatContext<'_>) {
+        if self.is_away(cx) {
+            // The other computer decides, and tells the mode it has then.
+            let project = self.bound_agent_cwd(cx);
+            cx.ask(
+                Command::ApprovalMode { project, mode },
+                |this, answer, cx| {
+                    if let Err(error) = answer {
+                        this.set_error(error.text());
+                        cx.notify();
+                    }
+                },
+            );
+            return;
+        }
         let workspace_cwd = self.active_agent_cwd();
         self.update_agent_state(cx, |agents| {
             agents
@@ -354,11 +368,10 @@ impl Chat {
     }
 
     fn reconcile_agent_visibility(&mut self, cx: &mut ChatContext<'_>) {
-        if self
-            .agent_state(cx)
-            .archive_filter
-            .is_some_and(|provider| !self.agent_state(cx).profiles.is_provider_enabled(provider))
-        {
+        if self.agent_state(cx).archive_filter.is_some_and(|provider| {
+            let profiles = self.agent_state(cx).chat_profiles(cx);
+            !profiles.is_provider_enabled(provider)
+        }) {
             self.update_agent_state(cx, |agents| agents.archive_filter = None);
         }
         let active_is_hidden =
@@ -371,7 +384,7 @@ impl Chat {
                         .is_some_and(|session| {
                             !self
                                 .agent_state(cx)
-                                .profiles
+                                .chat_profiles(cx)
                                 .is_provider_enabled(session.provider)
                         })
                 });

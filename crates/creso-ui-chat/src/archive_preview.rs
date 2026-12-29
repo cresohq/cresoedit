@@ -7,8 +7,10 @@
 use creso_chats_client::copy::ChatKey;
 use std::path::Path;
 
+use async_channel::RecvError;
+
 use creso_agents::ArchivedChat;
-use creso_agents::chat_files::{ChatFilesError, SavedChat};
+use creso_chats_client::protocol::{Answer, Command};
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
@@ -21,6 +23,7 @@ use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
 use super::{AgentPanelView, ChatCopy};
 use crate::{Chat, ChatContext};
+use creso_ui_agents::chats::{self, Answered};
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {
@@ -227,11 +230,21 @@ fn open_archived_chat_preview(
         panel.archive_preview_request
     });
     let load_entry = entry.clone();
+    let there = ws.is_away(cx).then(|| Command::Transcripts {
+        project: cwd.clone(),
+        chats: vec![entry.id.clone()],
+    });
     cx.spawn(async move |this, cx| {
-        let loaded = cx
-            .background_executor()
-            .spawn(async move { load_entry.load() })
-            .await;
+        let loaded = if let Some(command) = there {
+            let answer = cx.update(|cx| chats::answer(command, cx)).recv().await;
+            answered_chat(load_entry, answer)
+        } else {
+            let load = async move { load_entry.load() };
+            let loaded = cx.background_executor().spawn(load).await;
+            loaded
+                .map(|saved| ChatCopy::preview(saved.chat))
+                .map_err(|error| error.to_string())
+        };
         let _ = this.update(cx, |ws, cx| {
             show_archive_preview(ws, &cwd, request, entry, loaded, message_index, cx);
         });
@@ -239,20 +252,37 @@ fn open_archived_chat_preview(
     .detach();
 }
 
+/// An archived chat as the other computer, which has it, answered.
+fn answered_chat(
+    entry: ArchivedChat,
+    answer: Result<Answered, RecvError>,
+) -> Result<ChatCopy, String> {
+    let not_found = || String::from(tr!("agents.shared.archived_chat_not_found"));
+    let transcripts = match answer {
+        Ok(Ok(Answer::Transcripts(transcripts))) => transcripts,
+        Ok(Err(error)) => return Err(error.text()),
+        Ok(Ok(_)) | Err(_) => return Err(not_found()),
+    };
+    let mut transcripts = transcripts.into_iter();
+    let transcript = transcripts.find(|transcript| transcript.chat_id == entry.id);
+    let transcript = transcript.ok_or_else(not_found)?;
+    Ok(ChatCopy::archived(entry, transcript.messages))
+}
+
 fn show_archive_preview(
     ws: &mut Chat,
     cwd: &Path,
     request: u64,
     entry: ArchivedChat,
-    loaded: Result<SavedChat, ChatFilesError>,
+    loaded: Result<ChatCopy, String>,
     message_index: Option<usize>,
     cx: &mut ChatContext<'_>,
 ) {
     if ws.bound_agent_cwd(cx) != cwd || ws.panel().read(cx).archive_preview_request != request {
         return;
     }
-    let stored = match loaded {
-        Ok(saved) => saved.chat,
+    let session = match loaded {
+        Ok(session) => session,
         Err(err) => {
             ws.set_error(tr!(
                 "agents.archive_preview.could_not_open_archived_chat",
@@ -262,7 +292,6 @@ fn show_archive_preview(
             return;
         }
     };
-    let session = ChatCopy::preview(stored);
     let message_count = session.messages.len();
     ws.panel().update(cx, |panel, cx| {
         let ui = panel.state.ui_for_chat_mut(&entry.id);

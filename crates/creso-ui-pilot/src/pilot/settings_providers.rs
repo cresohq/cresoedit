@@ -1,6 +1,7 @@
 //! Provider list of the Pilot settings: order, priority, account, model, and thinking level of
 //! each provider entry.
 
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
@@ -235,7 +236,9 @@ impl PilotSettingsEditor {
             .outline()
             .icon(Icon::new(LucideIcon::Bot).xsmall())
             .label(tr!("pilot.settings_providers.add_provider"))
-            .dropdown_menu(move |menu, _, cx| provider_items(menu, None, cx, &on_pick))
+            .dropdown_menu(move |menu, _, cx| {
+                provider_items(menu, None, Path::new(""), cx, &on_pick)
+            })
     }
 
     fn account_menu(
@@ -254,6 +257,7 @@ impl PilotSettingsEditor {
                 )
             },
             Self::entry_setter(index, |entry, id| entry.profile_id = id, cx),
+            Path::new(""),
             cx,
         )
     }
@@ -276,6 +280,7 @@ impl PilotSettingsEditor {
                 })
             },
             Self::entry_setter(index, |entry, id| entry.model = id, cx),
+            PathBuf::new(),
         )
     }
 
@@ -287,12 +292,12 @@ impl PilotSettingsEditor {
     ) -> impl IntoElement {
         thinking_button(
             ("pilot-provider-thinking", index),
-            Some(entry.provider),
-            entry.model.clone(),
+            (Some(entry.provider), entry.model.clone()),
             entry.thinking.clone(),
             tr!("pilot.settings_providers.thinking_level_for_this_providers_runs"),
             true,
             Self::entry_setter(index, |entry, thinking| entry.thinking = thinking, cx),
+            PathBuf::new(),
         )
     }
 

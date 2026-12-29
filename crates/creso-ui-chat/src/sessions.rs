@@ -15,9 +15,9 @@ use creso_kit::component::input::{InputEvent, InputState};
 use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
+use crate::away::project_key;
 use crate::{Chat, ChatContext};
 use creso_chats_client::words::ChatError;
-use creso_core::canonicalize_project_path;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
@@ -87,7 +87,7 @@ impl Chat {
 
     /// Shows the project of this window in its chat panel, and its chats.
     pub fn sync_workspace_chat_store(&mut self, cx: &mut ChatContext<'_>) {
-        let cwd = canonicalize_project_path(&self.active_agent_cwd());
+        let cwd = project_key(&self.active_agent_cwd());
         // The project opens again once its folder is renamed.
         if creso_ui_shared::moving_folder::is_moving(&cwd, cx) {
             return;
@@ -111,7 +111,9 @@ impl Chat {
         chats::open_project(cwd.clone(), self.window_id(), cx);
         self.hold_edited_prompts(true, cx);
         self.chat_project_changed(&cwd, cx);
-        creso_ui_pilot::routines::RoutinesHub::project_opened(&cwd, cx);
+        if !self.is_away(cx) {
+            creso_ui_pilot::routines::RoutinesHub::project_opened(&cwd, cx);
+        }
         self.ensure_agent_ui_entries(cx);
         self.refresh_chat_search(cx);
     }
@@ -163,21 +165,24 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
+        let profiles = self.agent_state(cx).chat_profiles(cx);
+        if !profiles.is_provider_enabled(provider) {
             return;
         }
-        if self.resolve_provider_binary(provider, cx).is_none() {
+        if !self.is_installed_there(provider, cx) {
             self.set_error(tr!(
                 "agents.shared.cli_is_not_installed_yet_install",
                 provider = provider.display_name()
             ));
-            self.open_provider_settings(window, cx);
-            self.expand_provider(provider, window, cx);
+            self.open_provider_setup(provider, window, cx);
             return;
         }
 
         let offers = self.target_offers();
-        if !offers.is_empty() && !creso_ssh::is_remote(&self.bound_agent_cwd(cx)) {
+        if !offers.is_empty()
+            && !self.is_away(cx)
+            && !creso_ssh::is_remote(&self.bound_agent_cwd(cx))
+        {
             super::targets::pick_target(self, provider, offers, window, cx);
             return;
         }
@@ -575,7 +580,7 @@ impl Chat {
             Ok(_) | Err(ChatError::RestoreCancelled) => {}
             Err(err) => {
                 self.set_error(err.text());
-                if matches!(err, ChatError::CliNotInstalled(_)) {
+                if matches!(err, ChatError::CliNotInstalled(_)) && !self.is_away(cx) {
                     self.open_provider_settings(window, cx);
                 }
             }

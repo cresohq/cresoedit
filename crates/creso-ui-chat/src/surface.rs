@@ -354,8 +354,8 @@ impl AgentPanelView {
         self.runtime(cx)
             .map_or(AgentStatusBadge::Idle(0), |runtime| {
                 AgentStatusBadge::new(
-                    runtime.status_counts(&self.state.profiles, SystemTime::now()),
-                    runtime.visible_chats(&self.state.profiles).count(),
+                    runtime.status_counts(self.state.chat_profiles(cx), SystemTime::now()),
+                    runtime.visible_chats(self.state.chat_profiles(cx)).count(),
                 )
             })
     }
@@ -373,7 +373,7 @@ impl AgentPanelView {
         if !is_loaded && self.state.active_chat_id.is_some() {
             return;
         }
-        let visible = project.visible_chats(&self.state.profiles);
+        let visible = project.visible_chats(self.state.chat_profiles(cx));
         // A chat that is being started has no id yet.
         let ids: Vec<String> = visible
             .filter(|chat| !chat.chat_id.is_empty())
@@ -408,6 +408,12 @@ impl AgentPanelView {
         }
     }
 
+    /// Whether messages can be planned for a later time.
+    pub(super) fn plans_messages(&self, cx: &App) -> bool {
+        let here = self.state.config.planned_messages_enabled;
+        self.state.plans_messages(here, cx)
+    }
+
     pub(super) fn workspace_listener<E: ?Sized>(
         &self,
         listener: impl Fn(&mut Chat, &E, &mut Window, &mut ChatContext<'_>) + 'static,
@@ -421,14 +427,16 @@ impl AgentPanelView {
 
     pub(super) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a ChatCopy> {
         self.runtime(cx).map_or_else(Vec::new, |runtime| {
-            runtime.visible_chats(&self.state.profiles).collect()
+            runtime
+                .visible_chats(self.state.chat_profiles(cx))
+                .collect()
         })
     }
 
     pub(super) fn visible_archived_chats<'a>(&'a self, cx: &'a App) -> Vec<&'a ArchivedChat> {
         self.runtime(cx).map_or_else(Vec::new, |runtime| {
             runtime
-                .visible_archived_chats(&self.state.profiles)
+                .visible_archived_chats(self.state.chat_profiles(cx))
                 .collect()
         })
     }
@@ -445,7 +453,10 @@ impl AgentPanelView {
         let chat_id = self.state.active_chat_id.as_deref()?;
         self.runtime(cx)?
             .chat_by_id(chat_id)
-            .filter(|session| self.state.profiles.is_provider_enabled(session.provider))
+            .filter(|session| {
+                let profiles = self.state.chat_profiles(cx);
+                profiles.is_provider_enabled(session.provider)
+            })
             .map(|session| session.chat_key)
     }
 
@@ -462,17 +473,18 @@ impl AgentPanelView {
         Some(AgentSessionRef { state, ui })
     }
 
-    pub(super) fn is_cli_installed(provider: ProviderId, cx: &App) -> bool {
-        chats::clis(cx).is_some_and(|cli| cli.is_installed(provider))
+    pub(super) fn is_cli_installed(&self, provider: ProviderId, cx: &App) -> bool {
+        self.state.place(cx).is_installed(provider)
     }
 
     /// Whether the panel offers to install CLIs: no enabled CLI is installed, and the enabled
     /// providers were detected (it never claims an installed CLI is missing).
     pub(super) fn shows_cli_onboarding(&self, cx: &App) -> bool {
-        chats::clis(cx).is_some_and(|cli| {
-            !cli.any_enabled_installed(&self.state.profiles)
-                && cli.enabled_known(&self.state.profiles)
-        })
+        !self.state.is_away()
+            && chats::clis(cx).is_some_and(|cli| {
+                !cli.any_enabled_installed(&self.state.profiles)
+                    && cli.enabled_known(&self.state.profiles)
+            })
     }
 }
 

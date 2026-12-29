@@ -2,6 +2,8 @@
 //! view, GitHub Actions, Creso Pilot, or Routines, each only while it is turned on. The feature
 //! views are their own entities, created on first open.
 
+mod away;
+
 use std::path::Path;
 
 use creso_core::ai_workspace::AiWorkspaceSettings;
@@ -15,6 +17,7 @@ use creso_kit::{
 
 use super::config::RoutinesEntry;
 use super::{AgentPanelView, Chat, ChatContext};
+use away::AwayViews;
 use creso_ui_git::github_actions::ActionsView;
 use creso_ui_git::pull_requests::PullRequestsView;
 use creso_ui_pilot::pilot::{Follow, PilotHub, PilotView};
@@ -44,6 +47,12 @@ impl AiStage {
         Self::Pilot,
         Self::Routines,
     ];
+
+    /// Whether a project of another computer has the area. GitHub is used with the folder and the
+    /// `gh` of this computer, so it is not one of them.
+    const fn is_away(self) -> bool {
+        matches!(self, Self::Chat | Self::Pilot | Self::Routines)
+    }
 
     /// Whether the area is turned on; an area that is on is shown, one that is off is not.
     const fn is_on(self, areas: AiWorkspaceSettings, routines: RoutinesEntry) -> bool {
@@ -95,6 +104,7 @@ pub(crate) struct StageViews {
     actions: Option<Entity<ActionsView>>,
     pilot: Option<Entity<PilotView>>,
     routines: Option<Entity<RoutinesView>>,
+    away: AwayViews,
 }
 
 impl StageViews {
@@ -109,6 +119,7 @@ impl StageViews {
         }
         if !areas.pilot {
             self.pilot = None;
+            self.away.pilot = None;
         }
         if !self.stage.is_on(areas, RoutinesEntry::Shown) {
             self.stage = AiStage::Chat;
@@ -221,6 +232,10 @@ impl AgentPanelView {
         let Some(project) = self.state.attached_cwd.clone() else {
             return;
         };
+        if self.state.is_away() {
+            self.open_away_pilot(project, cx);
+            return;
+        }
         let pilot = PilotHub::project(&project, cx);
         let reuse = self
             .stage_views
@@ -252,6 +267,10 @@ impl AgentPanelView {
         let Some(project) = self.state.attached_cwd.clone() else {
             return;
         };
+        if self.state.is_away() {
+            self.open_away_routines(project, cx);
+            return;
+        }
         let Some(runner) = RoutinesHub::project(&project, cx) else {
             return;
         };
@@ -320,46 +339,30 @@ impl AgentPanelView {
 
     /// The feature view to draw instead of the chat, if one is selected.
     pub(super) fn render_feature_stage(&self) -> Option<AnyElement> {
-        match self.stage_views.stage {
+        fn filled(view: impl IntoElement) -> AnyElement {
+            div()
+                .flex()
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .child(view)
+                .into_any_element()
+        }
+        let views = &self.stage_views;
+        match views.stage {
             AiStage::Chat => None,
-            AiStage::PullRequests => self.stage_views.pull_requests.clone().map(|view| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .child(view)
-                    .into_any_element()
-            }),
-            AiStage::Actions => self.stage_views.actions.clone().map(|view| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .child(view)
-                    .into_any_element()
-            }),
-            AiStage::Pilot => self.stage_views.pilot.clone().map(|view| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .child(view)
-                    .into_any_element()
-            }),
+            AiStage::PullRequests => views.pull_requests.clone().map(filled),
+            AiStage::Actions => views.actions.clone().map(filled),
+            AiStage::Pilot => {
+                let away = views.away.pilot.clone().map(filled);
+                away.or_else(|| views.pilot.clone().map(filled))
+            }
             // Turned off in Settings while shown: back to the chat.
             AiStage::Routines if !self.state.config.routines.is_shown() => None,
-            AiStage::Routines => self.stage_views.routines.clone().map(|view| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .child(view)
-                    .into_any_element()
-            }),
+            AiStage::Routines => {
+                let away = views.away.routines.clone().map(filled);
+                away.or_else(|| views.routines.clone().map(filled))
+            }
         }
     }
 
@@ -368,6 +371,7 @@ impl AgentPanelView {
         let shown = AiStage::AREAS
             .into_iter()
             .filter(|stage| stage.is_on(self.state.config.areas, self.state.config.routines))
+            .filter(|stage| stage.is_away() || !self.state.is_away())
             .map(|stage| self.render_stage_row(stage, cx))
             .collect::<Vec<_>>();
         (!shown.is_empty()).then(|| div().flex().flex_col().gap_0p5().children(shown))
@@ -383,6 +387,9 @@ impl AgentPanelView {
             .attached_cwd
             .as_deref()
             .map_or(0, |project| match stage {
+                AiStage::Pilot | AiStage::Routines if self.state.is_away() => {
+                    away::running(stage, project, cx)
+                }
                 AiStage::Pilot => PilotHub::running_issues(project, cx),
                 AiStage::Routines => creso_ui_pilot::activity::running_routines(project, cx),
                 AiStage::Chat | AiStage::PullRequests | AiStage::Actions => 0,
@@ -474,7 +481,15 @@ impl Chat {
     /// the fullscreen AI workspace when it already shows Pilot (like ⌘I).
     pub fn toggle_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         if self.is_chat_fullscreen() && self.panel().read(cx).shows_pilot() {
-            self.toggle_agent_fullscreen(window, cx);
+            if self.is_away(cx) {
+                // The chat is behind it, not an editor.
+                self.panel().update(cx, |panel, cx| {
+                    panel.show_chat_stage(cx);
+                    cx.notify();
+                });
+            } else {
+                self.toggle_agent_fullscreen(window, cx);
+            }
         } else {
             self.open_pilot_view(window, cx);
         }

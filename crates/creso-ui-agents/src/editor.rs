@@ -1,6 +1,7 @@
 //! What the chats need from the editor above.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use creso_agents::CwdRestore;
 use creso_agents::creso_mcp::model::CallerIdentity;
@@ -30,6 +31,8 @@ pub struct AgentHost {
     pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     pub chat_file_changes: fn(&Path, &str, &mut App) -> Task<Vec<ChatFileChange>>,
+    /// Open files with changes that are not saved, in all windows.
+    pub unsaved_files: fn(&App) -> BTreeSet<PathBuf>,
     /// Does what a phone asks for and only an editor can.
     pub for_phone: fn(RemoteCommand, &mut App),
     /// The copy of the chats changed ([`crate::chats`]).

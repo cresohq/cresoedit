@@ -9,7 +9,8 @@ const LOCAL_SUFFIX: &str = ".local";
 /// The system host name (`uname`), without a trailing `.local`. The `HOSTNAME` and
 /// `COMPUTERNAME` variables are only a fallback: an app started from Finder, the Dock, or a
 /// desktop launcher does not have them.
-pub(crate) fn resolve_host_name() -> String {
+#[must_use]
+pub fn resolve_host_name() -> String {
     #[cfg(unix)]
     let system = rustix::system::uname();
     #[cfg(unix)]

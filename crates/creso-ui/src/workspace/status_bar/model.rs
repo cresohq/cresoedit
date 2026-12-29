@@ -81,6 +81,8 @@ pub(super) struct StatusBarModel {
     pub extension_views: Arc<[super::super::extensions::views::model::ViewStatusItem]>,
     /// SSH host of a remote project, always shown so remote files are never mistaken for local.
     pub remote: Option<crate::workspace::remote_project::RemoteStatus>,
+    /// The computer of the project when it is another one, always shown.
+    pub away: Option<super::super::away::AwayStatus>,
     pub notice: Option<StatusNotice>,
     pub theme_name: Option<String>,
     pub autosave: bool,
@@ -97,7 +99,7 @@ pub(super) struct StatusBarModel {
 impl StatusBarModel {
     pub(super) fn from_workspace(ws: &CresoWorkspace, cx: &App) -> Self {
         let config = &ws.config;
-        let items = config.status_bar;
+        let items = super::super::away::items(ws);
         let doc = ws.active_focused_document();
         Self {
             items,
@@ -127,6 +129,7 @@ impl StatusBarModel {
             extension_buttons: ws.addon_buttons(),
             extension_views: ws.extensions.views.status_items(),
             remote: ws.explorer.remote.status.clone(),
+            away: super::super::away::status(ws, cx),
             notice: ws.status.notice.clone().filter(|_| items.status_message),
             theme_name: items.theme.then(|| {
                 app_state::themes(cx).get(ws.active_theme_id()).map_or_else(

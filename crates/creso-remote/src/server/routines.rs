@@ -30,8 +30,6 @@ use crate::routines::{
 
 /// How long the handler waits for the desktop. A phone repeats a request without an answer.
 const HOST_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
-/// Longest request ID taken.
-const MAX_REQUEST_ID_LEN: usize = 128;
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
     let one = "/api/v1/workspaces/{workspace_id}/routines/{routine_id}";
@@ -161,7 +159,7 @@ async fn ask_desktop(
     {
         return denied;
     }
-    if !has_usable_request_id(&action) {
+    if !action.has_usable_request_id() {
         let problem = String::from("The request has no usable request_id.");
         return error_response(&RoutineError::Invalid(problem));
     }
@@ -185,16 +183,6 @@ async fn ask_desktop(
             Err(_) => unanswered_response("CresoEdit took too long to answer. Try again."),
         }
     }
-}
-
-/// Creating and running are only safe to repeat with an ID.
-fn has_usable_request_id(action: &RoutineAction) -> bool {
-    let id = match action {
-        RoutineAction::Create(request) => &request.request_id,
-        RoutineAction::Run { request_id, .. } => request_id,
-        _ => return true,
-    };
-    !id.trim().is_empty() && id.len() <= MAX_REQUEST_ID_LEN
 }
 
 fn answer_response(answer: RoutineAnswer) -> Response {

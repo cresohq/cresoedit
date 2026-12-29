@@ -596,9 +596,9 @@ impl dyn Host + '_ {
     pub(crate) fn ask_editor(&mut self, question: Question) -> Receiver<EditorAnswer> {
         let (reply, answer) = bounded(1);
         let project = match &question {
-            Question::RestoreFolder { project, .. } | Question::ChangedFiles { project, .. } => {
-                project
-            }
+            Question::RestoreFolder { project, .. }
+            | Question::ChangedFiles { project, .. }
+            | Question::UnsavedFiles { project } => project,
             Question::Tool { caller, .. } => &caller.project_root,
         };
         if let Some((id, _)) = self.editor_of(project) {

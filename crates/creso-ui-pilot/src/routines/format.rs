@@ -11,7 +11,7 @@ use creso_ui_shared::view_helpers::Tone;
 
 /// `Today 08:00`, `Tomorrow 08:00`, `Yesterday 08:00`, `Mon, Dec 14 08:00`, or with the year when
 /// it differs from `now`'s (`Jan 4, 2028 08:00`).
-pub(super) fn when_label(at: i64, now: i64, tz: &TimeZone, twelve_hour: bool) -> String {
+pub(crate) fn when_label(at: i64, now: i64, tz: &TimeZone, twelve_hour: bool) -> String {
     let Some((date, time)) = local_parts(at, tz) else {
         return String::from("—");
     };
@@ -27,6 +27,11 @@ pub(super) fn when_label(at: i64, now: i64, tz: &TimeZone, twelve_hour: bool) ->
         }
         _ => format!("{} {time}", date_label(date, dates::short_month_day_year)),
     }
+}
+
+/// The time of day at `at`, such as `08:00`.
+pub(crate) fn time_label(at: i64, tz: &TimeZone, twelve_hour: bool) -> String {
+    local_parts(at, tz).map_or_else(String::new, |(_, time)| time.label(twelve_hour))
 }
 
 fn local_parts(at: i64, tz: &TimeZone) -> Option<(CivilDate, TimeOfDay)> {

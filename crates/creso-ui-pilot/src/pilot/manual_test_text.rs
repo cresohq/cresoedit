@@ -4,7 +4,7 @@
 //! Markdown views recognize them without comparing or parsing again until the list changes.
 
 use creso_kit::SharedString;
-use creso_pilot::{ManualTestEntry, ManualTestList};
+use creso_pilot::ManualTestList;
 
 use creso_ui_shared::markdown_urls::linkify_markdown_urls;
 
@@ -18,10 +18,10 @@ pub(crate) struct ManualTestText {
 }
 
 impl ManualTestText {
-    fn new(entry: &ManualTestEntry) -> Self {
-        let body = entry.body.trim();
+    pub(crate) fn new(heading: &str, body: &str) -> Self {
+        let body = body.trim();
         Self {
-            heading: SharedString::from(entry.heading.clone()),
+            heading: SharedString::from(heading.to_owned()),
             notes: (!body.is_empty()).then(|| SharedString::from(linkify_markdown_urls(body))),
         }
     }
@@ -29,7 +29,10 @@ impl ManualTestText {
 
 /// One [`ManualTestText`] per entry, in list order.
 pub(crate) fn manual_test_texts(list: &ManualTestList) -> Vec<ManualTestText> {
-    list.entries.iter().map(ManualTestText::new).collect()
+    let entries = list.entries.iter();
+    entries
+        .map(|entry| ManualTestText::new(&entry.heading, &entry.body))
+        .collect()
 }
 
 #[cfg(test)]

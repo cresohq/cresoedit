@@ -157,6 +157,10 @@ fn ask(number: u64, question: Question, cx: &mut App) {
             })
             .detach();
         }
+        Question::UnsavedFiles { project: _ } => {
+            let files = host.map_or_default(|host| (host.unsaved_files)(cx));
+            crate::chats::reply(number, EditorAnswer::UnsavedFiles(files), cx);
+        }
         Question::Tool {
             caller,
             tool,

@@ -125,7 +125,7 @@ impl AgentPanelView {
             width: self.dock_width.get() - DOCK_BORDER,
             rem: rem.into(),
             corner: corner_width,
-            new_chats: self.state.profiles.enabled_providers().count(),
+            new_chats: self.state.chat_profiles(cx).enabled_providers().count(),
             actions: self.dock_action_count(),
         });
         let (left, right) = match side {
@@ -195,8 +195,8 @@ impl AgentPanelView {
             .gap_0p5();
         let (width, height) = new_chat_button_size_rems();
 
-        for provider in self.state.profiles.enabled_providers() {
-            let installed = Self::is_cli_installed(provider, cx);
+        for provider in self.state.chat_profiles(cx).enabled_providers() {
+            let installed = self.is_cli_installed(provider, cx);
             let fg = theme.foreground;
             let muted = theme.muted_foreground;
             row = row.child(

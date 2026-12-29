@@ -4,6 +4,9 @@
 //! does goes to the logic as a command and shows in the copy at once; what changed comes back in
 //! batches. The logic runs in the chat manager, and `crate::link` is the way to it.
 
+mod phones;
+mod place;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,6 +15,7 @@ use std::time::SystemTime;
 use async_channel::Receiver;
 use creso_agents::thinking::ThinkingChoice;
 use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
+use creso_chats_client::away;
 use creso_chats_client::clis::Clis;
 use creso_chats_client::clock::Clock;
 use creso_chats_client::copy::{
@@ -24,11 +28,9 @@ use creso_chats_client::protocol::{
     Answer, Batch, ChatAction, Command, CreditsInfo, EditorAnswer, LimitLift, LimitResetAccount,
     StartChat, ToLogic, TurnEnd,
 };
-use creso_chats_client::remote::{RemoteShadow, Snapshots};
 use creso_chats_client::words::ChatError;
 use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, Subscription, WindowId};
-use creso_remote::{GitOverviewDto, RemoteCommand};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::editor::AgentHost;
@@ -37,6 +39,8 @@ pub use crate::link::{
     ManagerState, about_changed, change_now, connect, state as manager_state, try_again,
 };
 use crate::shown::Shown;
+pub use phones::{forget_remote_state, remote, remote_state};
+pub use place::{Place, at, load_models_at, when_models_settled_at};
 
 /// What the logic answers.
 pub type Answered = Result<Answer, ChatError>;
@@ -78,7 +82,7 @@ pub(crate) fn reply(number: u64, answer: EditorAnswer, cx: &mut App) {
     send_soon(vec![ToLogic::Answer { number, answer }], cx);
 }
 
-/// Everything the editor knows about the chats. Without the chat logic: nothing.
+/// Everything the editor knows about the chats of this computer. Without the chat logic: nothing.
 #[must_use]
 pub fn copy(cx: &App) -> Option<&ChatsCopy> {
     cx.try_global::<Copy>().map(|copy| &copy.0)
@@ -87,7 +91,18 @@ pub fn copy(cx: &App) -> Option<&ChatsCopy> {
 /// The project at `path`, which is normalized.
 #[must_use]
 pub fn project<'a>(path: &Path, cx: &'a App) -> Option<&'a ProjectCopy> {
-    copy(cx)?.project(path)
+    let copy = match away::computer(path) {
+        Some(id) => crate::away::copy(id, cx)?,
+        None => copy(cx)?,
+    };
+    copy.project(path)
+}
+
+/// The project and the open chat with this key, on whichever computer it is.
+#[must_use]
+pub fn chat(key: ChatKey, cx: &App) -> Option<(&Path, &ChatCopy)> {
+    let here = copy(cx).and_then(|copy| copy.chat(key));
+    here.or_else(|| crate::away::chat(key, cx).map(|(_, project, chat)| (project, chat)))
 }
 
 /// The open chat `chat_id` of the project at `path`, which is normalized.
@@ -164,13 +179,13 @@ fn release_clis_waiting(cx: &mut App) {
 /// Whether an API key is stored, or `None` while that was not read.
 #[must_use]
 pub fn key_stored(cx: &App) -> Option<bool> {
-    accounts(cx)?.key_stored()
+    place::here(cx).key_stored()
 }
 
 /// What is known about the reset credits of an account.
 #[must_use]
 pub fn credits<'a>(profile_id: &str, cx: &'a App) -> Option<&'a CreditsInfo> {
-    accounts(cx)?.credits(profile_id)
+    place::here(cx).credits(profile_id)
 }
 
 /// Reads the models of `provider` unless they are known.
@@ -191,30 +206,25 @@ pub fn when_models_settled(
 /// `true` while the models of `provider` are being read.
 #[must_use]
 pub fn models_loading(provider: ProviderId, cx: &App) -> bool {
-    accounts(cx).is_some_and(|accounts| accounts.models_loading(provider))
+    place::here(cx).models_loading(provider)
 }
 
 /// The models of `provider` that are known.
 #[must_use]
 pub fn model_menu(provider: ProviderId, cx: &App) -> ModelMenu {
-    let profiles = cx.try_global::<SharedAgentProfiles>();
-    let profiles = profiles.map(|shared| &shared.config);
-    copy(cx).map_or_else(
-        || ChatsCopy::default().model_menu(provider, profiles),
-        |copy| copy.model_menu(provider, profiles),
-    )
+    place::here(cx).model_menu(provider)
 }
 
 /// Thought options `provider` reported for `model` (`None` = default model).
 #[must_use]
 pub fn thought_options(provider: ProviderId, model: Option<&str>, cx: &App) -> Vec<ConfigOption> {
-    copy(cx).map_or_default(|copy| copy.thought_options(provider, model))
+    place::here(cx).thought_options(provider, model)
 }
 
 /// Thinking levels for a menu of `provider` with `model`.
 #[must_use]
 pub fn thinking_menu(provider: ProviderId, model: Option<&str>, cx: &App) -> Vec<ThinkingChoice> {
-    copy(cx).map_or_default(|copy| copy.thinking_menu(provider, model))
+    place::here(cx).thinking_menu(provider, model)
 }
 
 /// The config new chats of `provider` start with in the project at `path` (model aside).
@@ -229,10 +239,22 @@ pub fn preferred_config(path: &Path, provider: ProviderId, cx: &App) -> BTreeMap
     })
 }
 
-/// Asks the logic for something and calls `then` with the answer.
-pub fn ask(command: Command, cx: &mut App, then: impl FnOnce(Answered, &mut App) + 'static) {
-    let asked = quietly(cx, |copy| copy.request(command));
-    wait(asked, cx, then);
+/// Asks the logic for something and calls `then` with the answer. A command about a project goes
+/// to the computer the project is on.
+pub fn ask(mut command: Command, cx: &mut App, then: impl FnOnce(Answered, &mut App) + 'static) {
+    let id = away::computer_for(&mut command).map(str::to_owned);
+    ask_at(id.as_deref(), command, cx, then);
+}
+
+/// Asks the logic of the computer `id`, or of this one.
+fn ask_at(
+    id: Option<&str>,
+    command: Command,
+    cx: &mut App,
+    then: impl FnOnce(Answered, &mut App) + 'static,
+) {
+    let asked = quietly(id, cx, |copy| copy.request(command));
+    wait(id, asked, cx, then);
 }
 
 /// Asks the logic for something. The answer comes through the receiver.
@@ -269,9 +291,9 @@ pub fn ask_once(
         viewer: window.as_u64(),
         request,
     };
-    let asked = quietly(cx, |copy| copy.request(command));
+    let asked = quietly(None, cx, |copy| copy.request(command));
     let number = asked.as_ref().copied().unwrap_or_default();
-    wait(asked, cx, move |answer, cx| {
+    wait(None, asked, cx, move |answer, cx| {
         let result = match answer {
             Ok(Answer::Once(result)) => Ok(result),
             Ok(_) => Ok(Ok(None)),
@@ -287,74 +309,6 @@ pub fn drop_once(number: u64, cx: &mut App) {
     if cx.has_global::<Link>() {
         cx.global_mut::<Link>().waiting.remove(&number);
         tell(Command::DropOnce { request: number }, cx);
-    }
-}
-
-/// Lets the logic do what a paired phone asks for.
-pub fn remote(mut command: RemoteCommand, cx: &mut App) {
-    let answer = command.answer_here();
-    let command = Command::Remote {
-        command: Box::new(command),
-    };
-    ask(command, cx, move |answered, _| {
-        let answered = answered.inspect_err(|error| {
-            tracing::warn!(%error, "The chat logic refused what a phone asks for");
-        });
-        if let Some(answer) = answer {
-            answer(match answered {
-                Ok(Answer::Remote(value)) => value,
-                _ => None,
-            });
-        }
-    });
-}
-
-/// Calls `then` with what the phones show, if that changed since the last call. `git` is the
-/// state of the projects windows show.
-pub fn remote_state(
-    git: BTreeMap<PathBuf, GitOverviewDto>,
-    has_phones: bool,
-    cx: &mut App,
-    then: impl FnOnce(Snapshots, &mut App) + 'static,
-) {
-    // The logic answers with a difference, so nothing is lost by waiting for the last answer.
-    if !cx.has_global::<Link>() || cx.global::<Link>().remote_asked {
-        return;
-    }
-    // Asked several times a second, which only costs while nobody can answer.
-    if manager_state(cx).is_some_and(ManagerState::is_down) {
-        return;
-    }
-    let link = cx.global_mut::<Link>();
-    link.remote_asked = true;
-    let again = std::mem::take(&mut link.remote_again);
-    if again {
-        link.remote = RemoteShadow::default();
-    }
-    let command = Command::RemoteState {
-        git,
-        has_phones,
-        again,
-    };
-    ask(command, cx, |answer, cx| {
-        let link = cx.global_mut::<Link>();
-        link.remote_asked = false;
-        match answer {
-            Ok(Answer::RemoteState(Some(changes))) => {
-                let snapshots = link.remote.apply(*changes);
-                then(snapshots, cx);
-            }
-            Ok(_) => {}
-            // It may not have heard that everything is wanted.
-            Err(_) => link.remote_again = true,
-        }
-    });
-}
-
-/// The next [`remote_state`] brings everything: what the last ones brought is gone.
-pub fn forget_remote_state(cx: &mut App) {
-    if cx.has_global::<Link>() {
-        cx.global_mut::<Link>().remote_again = true;
     }
 }
 
@@ -374,17 +328,21 @@ pub fn act_then(
     cx: &mut App,
     then: impl FnOnce(Answered, &mut App) + 'static,
 ) {
-    let asked = if copy(cx).is_some_and(|copy| copy.shows_at_once(chat, &action)) {
-        change(cx, |copy, now| copy.act(chat, action, now))
+    let id = crate::away::chat(chat, cx).map(|(id, _, _)| id.to_owned());
+    let id = id.as_deref();
+    let known = id.map_or_else(|| copy(cx), |id| crate::away::copy(id, cx));
+    let asked = if known.is_some_and(|copy| copy.shows_at_once(chat, &action)) {
+        change(id, cx, |copy, now| copy.act(chat, action, now))
+            .unwrap_or(Err(ChatError::ComputerNotReachable))
     } else {
-        quietly(cx, |copy| copy.act_later(chat, action))
+        quietly(id, cx, |copy| copy.act_later(chat, action))
     };
-    wait(asked, cx, then);
+    wait(id, asked, cx, then);
 }
 
 /// Does something with a chat. If it is refused, the windows of the project say why.
 pub fn act(chat: ChatKey, action: ChatAction, cx: &mut App) {
-    let project = copy(cx).and_then(|copy| Some(copy.chat(chat)?.0.to_path_buf()));
+    let project = self::chat(chat, cx).map(|(project, _)| project.to_path_buf());
     act_then(chat, action, cx, move |answer, cx| {
         if let (Err(error), Some(project)) = (answer, project) {
             refused(&project, &error, cx);
@@ -401,10 +359,13 @@ pub fn start(
     cx: &mut App,
     then: impl FnOnce(Answered, &mut App) + 'static,
 ) -> Option<ChatKey> {
+    let id = away::computer(&project).map(str::to_owned);
+    let id = id.as_deref();
     let target = chat.target.as_ref().map(|target| target.chat_id.clone());
-    let started = change(cx, |copy, _| copy.start(project, chat, title));
+    let started = change(id, cx, |copy, _| copy.start(project, chat, title))
+        .unwrap_or(Err(ChatError::ComputerNotReachable));
     let key = started.as_ref().ok().map(|(key, _)| *key);
-    wait(started.map(|(_, number)| number), cx, |answer, cx| {
+    wait(id, started.map(|(_, number)| number), cx, |answer, cx| {
         match (target, &answer) {
             (Some(chat), Ok(_)) => crate::targets::started(&chat, cx),
             (Some(chat), Err(_)) => crate::targets::give_up(&chat, cx),
@@ -563,7 +524,7 @@ pub(crate) fn apply(batch: Batch, cx: &mut App) {
             send_soon(outgoing, cx);
             applied
         }
-        Err(batch) => change(cx, |copy, _| copy.apply(batch)),
+        Err(batch) => change_here(cx, |copy, _| copy.apply(batch)),
     };
     react(applied, cx);
 }
@@ -571,13 +532,13 @@ pub(crate) fn apply(batch: Batch, cx: &mut App) {
 /// The logic is gone: everybody who waits for it gets `error`.
 pub(crate) fn lose(error: &ChatError, cx: &mut App) {
     let known = copy(cx).and_then(|copy| copy.still_lost(error));
-    let applied = known.unwrap_or_else(|| change(cx, |copy, _| copy.connection_lost(error)));
+    let applied = known.unwrap_or_else(|| change_here(cx, |copy, _| copy.connection_lost(error)));
     react(applied, cx);
 }
 
 /// The request `number` could not be sent.
 pub(crate) fn refuse(number: u64, cx: &mut App) {
-    let applied = change(cx, |copy, _| copy.refuse(number, ChatError::PathNotText));
+    let applied = change_here(cx, |copy, _| copy.refuse(number, ChatError::PathNotText));
     react(applied, cx);
 }
 
@@ -620,10 +581,15 @@ fn react(mut applied: Applied, cx: &mut App) {
 
 /// Calls `then` with the answer to the request `asked`, or now if it was not even sent.
 fn wait(
+    id: Option<&str>,
     asked: Result<u64, ChatError>,
     cx: &mut App,
     then: impl FnOnce(Answered, &mut App) + 'static,
 ) {
+    if let Some(id) = id {
+        crate::away::wait(id, asked, Box::new(then), cx);
+        return;
+    }
     match asked {
         Ok(number) if cx.has_global::<Link>() => {
             let waiting = &mut cx.global_mut::<Link>().waiting;
@@ -636,9 +602,16 @@ fn wait(
 
 /// Asks for something that shows nothing yet: no view is drawn again.
 fn quietly(
+    id: Option<&str>,
     cx: &mut App,
     ask: impl FnOnce(&ChatsCopy) -> Result<u64, ChatError>,
 ) -> Result<u64, ChatError> {
+    if let Some(id) = id {
+        let copy = crate::away::copy(id, cx).ok_or(ChatError::ComputerNotReachable)?;
+        let asked = ask(copy);
+        crate::away::say(id, copy.take_outgoing(), cx);
+        return asked;
+    }
     let copy = copy(cx).ok_or(ChatError::RegistryUnavailable)?;
     let asked = ask(copy);
     let outgoing = copy.take_outgoing();
@@ -646,13 +619,30 @@ fn quietly(
     asked
 }
 
-/// Changes the copy: the views that read it are drawn again.
-fn change<R>(cx: &mut App, change: impl FnOnce(&mut ChatsCopy, Clock) -> R) -> R {
+fn clock(cx: &App) -> Clock {
     let background = cx.background_executor();
-    let now = Clock {
+    Clock {
         now: background.now(),
         time: background.utc_now(),
+    }
+}
+
+/// Changes the copy of the computer `id`, or of this one: the views that read it are drawn again.
+/// `None` when there is no such computer any more.
+fn change<R>(
+    id: Option<&str>,
+    cx: &mut App,
+    change: impl FnOnce(&mut ChatsCopy, Clock) -> R,
+) -> Option<R> {
+    let Some(id) = id else {
+        return Some(change_here(cx, change));
     };
+    let now = clock(cx);
+    crate::away::change(id, cx, |copy| change(copy, now))
+}
+
+fn change_here<R>(cx: &mut App, change: impl FnOnce(&mut ChatsCopy, Clock) -> R) -> R {
+    let now = clock(cx);
     let copy = &mut cx.default_global::<Copy>().0;
     let result = change(copy, now);
     let outgoing = copy.take_outgoing();

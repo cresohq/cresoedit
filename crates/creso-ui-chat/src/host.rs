@@ -192,6 +192,9 @@ pub trait ChatHost: 'static {
     /// Lets the sidebar show the state of `pilot`.
     fn attach_pilot_indicator(&self, pilot: Entity<PilotProject>, cx: &mut App);
 
+    /// Asks for a new one-time code of the computer `id`, which signed this one out.
+    fn pair_computer_again(&mut self, id: &str, window: &mut Window, cx: &mut App);
+
     // What the chat reports.
 
     /// This window's chats now belong to another project, whose folder is `project`.

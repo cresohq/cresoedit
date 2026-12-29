@@ -19,10 +19,25 @@ use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
 
 impl CresoWorkspace {
+    /// Whether the sidebar shows. A window without files has none.
+    const fn shows_sidebar(&self) -> bool {
+        self.config.sidebar_visible && !self.is_away()
+    }
+
+    fn corner_rows(&self) -> CornerRows {
+        if self.is_away() {
+            return CornerRows {
+                left: TopRow::Center,
+                right: TopRow::Center,
+            };
+        }
+        CornerRows::of(&self.config, self.agent_fullscreen_open)
+    }
+
     /// The upper window corners the bar above the center area holds: those no side panel covers.
     /// macOS hides the traffic lights of a fullscreen window, so its left corner is free then.
     pub(crate) fn center_corners(&self, is_fullscreen: bool) -> HeldCorners {
-        let mut corners = CornerRows::of(&self.config, self.agent_fullscreen_open).center();
+        let mut corners = self.corner_rows().center();
         if has_traffic_lights() {
             corners.left &= !is_fullscreen;
         } else if self.dirty_guard_shown() {
@@ -45,7 +60,7 @@ impl CresoWorkspace {
         if has_traffic_lights() {
             return banner;
         }
-        let corners = CornerRows::of(&self.config, self.agent_fullscreen_open).center();
+        let corners = self.corner_rows().center();
         let height = rems(TAB_BAR_REMS);
         div()
             .flex()
@@ -72,7 +87,7 @@ impl CresoWorkspace {
         if self.modal.active.is_none() && self.chat_wiring.state.option_picker.is_none() {
             return None;
         }
-        let rows = CornerRows::of(&self.config, self.agent_fullscreen_open);
+        let rows = self.corner_rows();
         let height = |row| match row {
             TopRow::Sidebar => panel_strip_height(),
             TopRow::Dock => rems(AGENT_BAR_REMS).into(),
@@ -201,7 +216,7 @@ impl CresoWorkspace {
         };
 
         // Mount left-side panel first (either Sidebar or mirrored Agent Dock).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Left {
+        if self.shows_sidebar() && self.config.sidebar_position == SidebarPosition::Left {
             main_row = main_row
                 .child(self.mounted_sidebar())
                 .child(Self::render_dock_resizer(
@@ -226,7 +241,7 @@ impl CresoWorkspace {
         main_row = main_row.child(center_column);
 
         // Mount right-side panel last (always opposite the left panel).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Right {
+        if self.shows_sidebar() && self.config.sidebar_position == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
                     ResizablePanel::Sidebar,

@@ -2,7 +2,7 @@
 
 Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
 
-A native app for Android and iPhone with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md).
+A native app for Android and iPhone with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer).
 
 | Several computers | Chats | Live chat | Plan approval | Light theme |
 | --- | --- | --- | --- | --- |
@@ -135,6 +135,16 @@ The web app talks to CresoEdit over two channels under `/api/v1`. The phone app 
   - `watch_chat`, `confirm_chat`, and `unwatch_chat`, to follow the open chat (see below).
 
   Any other command is answered with a `command_error` event; the connection stays open.
+
+### Other computers
+
+CresoEdit on another computer does not use `/api/v1`. It pairs with the same one-time code (`/api/v1/pair`) and then opens a WebSocket at `/api/computer/v1/ws` with its token as `Authorization: Bearer`. The connection carries the commands and changes that an editor and the [chat manager](user/agents.md#the-chat-manager) of one computer use (`crates/creso-chats-client/src/protocol/`), wrapped in the messages of `protocol/computer.rs`.
+
+- **Versions:** the first message of each side names the version of the protocol it speaks and its release. If they do not fit, the connection ends and the client says which side needs an update. A message that is not known ends the connection; it is never guessed. A test compares the shape of the protocol with a recorded one, so a change cannot be made without raising the number.
+- **What is allowed:** `crates/creso-chats/src/clients/computers/allowed.rs` names every command a computer may use, and refuses the rest. It checks on the serving side that the project is available to paired devices, that approvals are allowed, and that attachments come with their content. Environment variables and paths of other projects are never sent.
+- **Lost connections:** requests have numbers and are settled once, so a request that is sent again after a lost connection is not carried out twice. The client gets the current state when it is back, not what it missed. On a slow connection the server waits until earlier changes arrived and then sends the newest state.
+- **Revoking** a device closes its connection at once with code `4401`.
+- The client connects only after a computer was added, waits longer after each failed attempt, and sends nothing while idle except the answers to the pings of the server.
 
 ### Routines
 

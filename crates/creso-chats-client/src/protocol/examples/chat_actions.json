@@ -164,6 +164,13 @@
       }
     }
   ],
+  "preview_rewind": [
+    {
+      "preview_rewind": {
+        "message": 3
+      }
+    }
+  ],
   "read_usage": [
     {
       "read_usage": {
@@ -187,6 +194,24 @@
   ],
   "resume_queue": [
     "resume_queue"
+  ],
+  "rewind": [
+    {
+      "rewind": {
+        "message": 3,
+        "preview": {
+          "conflicts": [
+            {
+              "path": "src/main.rs",
+              "reason": "File changed since the agent edit"
+            }
+          ],
+          "files": 2,
+          "has_untracked_tools": true
+        },
+        "prompt": null
+      }
+    }
   ],
   "rewind_agent": [
     {
