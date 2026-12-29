@@ -1,12 +1,14 @@
 //! Constructors and `with_…` methods of the editor types.
 
 use std::ops::Range;
+use std::time::Duration;
 
 use super::{
-    Align, Canvas, CanvasPoint, CanvasUpdate, Cell, CellText, Changed, Column, Effect, Input,
-    InputParams, Layout, Modifiers, OpenParams, Overlay, PageSize, PointerAction, Prompt,
-    RecoveryAction, Region, Replacement, RestoreParams, RestoreStep, Row, Rows, SaveParams,
-    Selection, Shortcut, Style, TextUpdate, Tile, TileFormat, TileParams, Tone, Tool, Transaction,
+    Align, Canvas, CanvasPoint, CanvasUpdate, Cell, CellText, Changed, Column, Effect,
+    FILE_DEADLINE, Input, InputParams, Layout, Modifiers, OpenParams, Overlay, PageSize,
+    PointerAction, Prompt, QUICK_DEADLINE, RecoveryAction, Region, Replacement, RestoreParams,
+    RestoreStep, Row, Rows, SaveParams, Selection, Shortcut, Style, TextUpdate, Tile, TileFormat,
+    TileParams, Tone, Tool, Transaction,
 };
 
 impl OpenParams {
@@ -352,6 +354,19 @@ with!(Selection {
 });
 
 impl Input {
+    /// How long the host waits for the answer. Copying can read the entire file, and commands,
+    /// submitted fields and dialog answers may search or change all of it.
+    pub const fn deadline(&self) -> Duration {
+        match self {
+            Self::Copy
+            | Self::Cut
+            | Self::Submit { .. }
+            | Self::Command { .. }
+            | Self::Answer { .. } => FILE_DEADLINE,
+            _ => QUICK_DEADLINE,
+        }
+    }
+
     /// [`Input::Key`]: the key `key` with `modifiers` held.
     pub fn key(key: impl Into<String>, modifiers: Modifiers) -> Self {
         Self::Key {

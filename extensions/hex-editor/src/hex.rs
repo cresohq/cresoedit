@@ -28,7 +28,7 @@ pub(crate) use search::{MAX_NEEDLE, SearchQuery, find};
 pub(crate) use snapshot::HexSnapshot;
 pub(crate) use source::{FileSource, Stamp};
 
-use creso_core::CoreError;
+use creso_extension_api::files::SaveError;
 
 /// Why a hex buffer could not be read or saved. Edits in memory are never lost by an error.
 #[derive(Debug, thiserror::Error)]
@@ -51,5 +51,5 @@ pub(crate) enum HexError {
     Remote,
     /// The save itself failed (read-only, locked, dangling symlink, …); nothing was written.
     #[error("{0}")]
-    Save(CoreError),
+    Save(SaveError),
 }

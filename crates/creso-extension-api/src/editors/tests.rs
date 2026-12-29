@@ -127,3 +127,11 @@ fn messages_keep_their_wire_format() -> Result<(), serde_json::Error> {
     assert_eq!(full, styled);
     Ok(())
 }
+
+#[test]
+fn inputs_that_may_read_the_whole_file_get_more_time() {
+    use super::{FILE_DEADLINE, QUICK_DEADLINE};
+    assert_eq!(super::Input::Copy.deadline(), FILE_DEADLINE);
+    assert_eq!(super::Input::command("sort").deadline(), FILE_DEADLINE);
+    assert_eq!(super::Input::Select.deadline(), QUICK_DEADLINE);
+}

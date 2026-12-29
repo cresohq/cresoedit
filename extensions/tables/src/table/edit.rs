@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::encode::encode_field;
 use super::parse::parse_chunks;
 use super::{Delimiter, Table, rope_text};
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Above this many edits, an operation is applied as one edit over the touched range (one
 /// replacement is far cheaper for the editor than thousands).

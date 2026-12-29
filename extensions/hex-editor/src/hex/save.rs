@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::source::FileSource;
 use super::{HexError, HexSnapshot};
-use creso_core::document::{ReadOnlyPolicy, atomic_write_with_policy};
+use creso_extension_api::files::{SaveError, atomic_write_with, is_remote};
 
 /// Where a save goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub(crate) fn save(
         }
         HexSaveTarget::SaveAs(path) => path.clone(),
     };
-    if creso_ssh::is_remote(&path) {
+    if is_remote(&path) {
         return Err(HexError::Remote);
     }
     write(snapshot, &path)?;
@@ -58,7 +58,7 @@ pub(crate) fn save(
 
 fn write(snapshot: &HexSnapshot, path: &Path) -> Result<(), HexError> {
     let mut failure = None;
-    let result = atomic_write_with_policy(path, ReadOnlyPolicy::Refuse, |writer| {
+    let result = atomic_write_with(path, |writer| {
         snapshot.write_to(writer).map_err(|error| {
             let io = std::io::Error::other(error.to_string());
             failure = Some(error);
@@ -68,7 +68,7 @@ fn write(snapshot: &HexSnapshot, path: &Path) -> Result<(), HexError> {
     match (result, failure) {
         (Ok(()), _) => Ok(()),
         (Err(_), Some(error)) => Err(error),
-        (Err(creso_core::CoreError::Io(error)), None) => Err(HexError::Io(error)),
+        (Err(SaveError::Io(error)), None) => Err(HexError::Io(error)),
         (Err(error), None) => Err(HexError::Save(error)),
     }
 }

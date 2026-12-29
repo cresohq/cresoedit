@@ -53,7 +53,11 @@ fn usage_limit_detection_and_formatting_work() {
 fn a_switch_keeps_the_mode_of_the_chat_and_ignores_the_apps()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let bin = dir.path().join("fake-codex");
+    let bin = dir.path().join(if cfg!(windows) {
+        "fake-codex.exe"
+    } else {
+        "fake-codex"
+    });
     std::fs::write(&bin, "#!/bin/sh\n")?;
     #[cfg(unix)]
     {

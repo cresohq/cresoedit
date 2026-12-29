@@ -2,13 +2,58 @@
 
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 
 use proptest::prelude::*;
 use tempfile::tempdir;
 
-use super::super::atomic::tests::temp_siblings;
 use super::{DocumentTextSnapshot, write_crlf_chunk};
 use crate::{CoreError, LineEnding, ReadOnlyPolicy, TextEncoding, UnrepresentableChar};
+
+/// Names of leftover temporary save files in `dir`.
+fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if name.contains(crate::ATOMIC_SAVE_TEMP_MARKER) {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// The editor offers to overwrite on exactly this error, so it must survive the way from the SDK.
+#[test]
+fn a_read_only_file_is_reported_as_such_and_saved_when_confirmed() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("locked.txt");
+    fs::write(&path, "original")?;
+    let mut permissions = fs::metadata(&path)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions)?;
+    if fs::OpenOptions::new().write(true).open(&path).is_ok() {
+        // Root may write to it anyway.
+        return Ok(());
+    }
+    let save = |policy| {
+        DocumentTextSnapshot::from_normalized("new\n").save_to(
+            &path,
+            LineEnding::Lf,
+            TextEncoding::Utf8,
+            policy,
+        )
+    };
+    let refused = save(ReadOnlyPolicy::Refuse);
+    assert!(
+        matches!(&refused, Err(CoreError::ReadOnly { path: reported }) if *reported == path),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(&path)?, b"original");
+    save(ReadOnlyPolicy::Overwrite)?;
+    assert_eq!(fs::read(&path)?, b"new\n");
+    assert!(fs::metadata(&path)?.permissions().readonly());
+    Ok(())
+}
 
 #[test]
 fn crlf_encoding_handles_leading_trailing_and_adjacent_newlines() -> std::io::Result<()> {

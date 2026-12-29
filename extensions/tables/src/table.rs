@@ -30,7 +30,7 @@ pub(crate) use encode::{block_to_tsv, parse_clipboard};
 pub(crate) use parse::{Record, Table};
 pub(crate) use query::{SortOrder, filter_rows, find_cell, sort_permutation};
 
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Largest text (in bytes) that one [`Table::patch`] step parses again on the caller's
 /// thread. Larger changes ask for a full parse, which callers run off the UI thread.

@@ -20,4 +20,4 @@ thiserror.workspace = true
 tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-creso-extensions.workspace = true
+creso-extension-api = { workspace = true, features = ["testing"] }

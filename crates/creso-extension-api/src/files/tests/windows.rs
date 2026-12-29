@@ -10,16 +10,15 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 
-use super::super::{ReadOnlyPolicy, atomic_write, atomic_write_with_policy};
+use super::super::{ReadOnlyPolicy, SaveError, atomic_write, atomic_write_with_policy};
 use super::temp_siblings;
-use crate::CoreError;
 
 const FILE_SHARE_READ: u32 = 0x1;
 const FILE_SHARE_WRITE: u32 = 0x2;
 const FILE_SHARE_DELETE: u32 = 0x4;
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 
-fn write_policy(path: &Path, bytes: &[u8], policy: ReadOnlyPolicy) -> Result<(), CoreError> {
+fn write_policy(path: &Path, bytes: &[u8], policy: ReadOnlyPolicy) -> Result<(), SaveError> {
     atomic_write_with_policy(path, policy, |file| std::io::Write::write_all(file, bytes))
 }
 
@@ -34,7 +33,7 @@ fn a_read_only_file_is_refused_and_then_replaced_when_confirmed() -> Result<(), 
 
     let refused = write_policy(&path, b"neu\r\n", ReadOnlyPolicy::Refuse);
     assert!(
-        matches!(refused, Err(CoreError::ReadOnly { .. })),
+        matches!(refused, Err(SaveError::ReadOnly { .. })),
         "{refused:?}"
     );
     assert_eq!(fs::read(&path)?, b"alt\r\n");
@@ -47,7 +46,7 @@ fn a_read_only_file_is_refused_and_then_replaced_when_confirmed() -> Result<(), 
 }
 
 /// Saves `path` while another handle holds it open with `share`, and returns the result.
-fn save_while_held(path: &Path, share: u32) -> Result<Result<(), CoreError>, Box<dyn Error>> {
+fn save_while_held(path: &Path, share: u32) -> Result<Result<(), SaveError>, Box<dyn Error>> {
     let holder = OpenOptions::new().read(true).share_mode(share).open(path)?;
     let result = write_policy(path, b"changed", ReadOnlyPolicy::Refuse);
     drop(holder);
@@ -63,7 +62,7 @@ fn a_file_another_program_holds_open_is_reported_as_locked_and_kept() -> Result<
         fs::write(&path, "original")?;
         let result = save_while_held(&path, share)?;
         assert!(
-            matches!(&result, Err(CoreError::Locked { path: locked }) if *locked == path),
+            matches!(&result, Err(SaveError::Locked { path: locked }) if *locked == path),
             "share {share:#x}: {result:?}"
         );
         assert_eq!(fs::read(&path)?, b"original");
@@ -117,7 +116,7 @@ fn a_held_read_only_file_keeps_its_attribute_when_the_overwrite_fails() -> Resul
     let result = write_policy(&path, b"changed", ReadOnlyPolicy::Overwrite);
     drop(holder);
     assert!(
-        matches!(result, Err(CoreError::Locked { .. })),
+        matches!(result, Err(SaveError::Locked { .. })),
         "{result:?}"
     );
     assert_eq!(fs::read(&path)?, b"original");
@@ -251,7 +250,7 @@ fn a_save_denied_by_permissions_is_not_reported_as_locked() -> Result<(), Box<dy
     restored_file?;
     restored_folder?;
     assert!(
-        matches!(&result, Err(CoreError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied),
+        matches!(&result, Err(SaveError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied),
         "{result:?}"
     );
     assert_eq!(fs::read(&path)?, b"original");

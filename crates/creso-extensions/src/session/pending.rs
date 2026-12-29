@@ -60,7 +60,7 @@ impl Pending {
     pub(super) fn limit(&self, id: u64) -> usize {
         self.waiting
             .get(&id)
-            .map_or(super::MAX_REPLY, |(_, limit)| *limit)
+            .map_or(creso_extension_api::session::MAX_REPLY, |(_, limit)| *limit)
     }
 
     /// Forgets a request that was never sent.

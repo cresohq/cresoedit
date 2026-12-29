@@ -435,13 +435,11 @@ impl SaveJob {
                 path.clone()
             }
         };
-        if creso_ssh::is_remote(&path) {
+        if creso_extension_api::files::is_remote(&path) {
             return Err(WorkbookError::Remote);
         }
         let bytes = self.build()?;
-        creso_core::atomic_write_with_policy(&path, creso_core::ReadOnlyPolicy::Refuse, |file| {
-            std::io::Write::write_all(file, &bytes)
-        })?;
+        creso_extension_api::files::atomic_write(&path, &bytes)?;
         Ok(Saved {
             stamp: crate::stamp(&path),
             path,

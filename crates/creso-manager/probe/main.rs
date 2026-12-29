@@ -1,7 +1,8 @@
 //! The manager and a client for the tests with real processes.
 //!
 //! As the manager (`--chat-manager`) it answers what the tests ask it. `client` connects, sends
-//! every line of its input as a message, and prints what happens, one line for each event.
+//! every line of its input as a message, and prints what happens, one line for each event. `work` is
+//! a program that runs until it is ended, `work twice` starts one more.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -11,6 +12,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use creso_manager::{
     ClientEvent, Connector, Greeting, Launch, Left, Manager, Message, Options, Peer, Place,
@@ -21,6 +23,8 @@ use serde_json::{Value, json};
 fn main() -> ExitCode {
     let result = if manager_requested() {
         run_manager()
+    } else if std::env::args().nth(1).as_deref() == Some("work") {
+        work()
     } else {
         run_client()
     };
@@ -54,6 +58,17 @@ fn note(name: &str, line: &str) -> Result<(), Box<dyn Error>> {
     let path = folder()?.join(name);
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     file.write_all(format!("{line}\n").as_bytes())?;
+    Ok(())
+}
+
+fn work() -> Result<(), Box<dyn Error>> {
+    let second = std::env::args()
+        .nth(2)
+        .map(|_| Command::new(std::env::current_exe()?).arg("work").spawn())
+        .transpose()?;
+    note("working", &std::process::id().to_string())?;
+    thread::sleep(Duration::from_mins(10));
+    drop(second);
     Ok(())
 }
 

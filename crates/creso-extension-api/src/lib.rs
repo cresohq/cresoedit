@@ -43,12 +43,16 @@ mod macros;
 pub mod dialog;
 pub mod editors;
 pub mod extension;
+#[cfg(feature = "files")]
+pub mod files;
 pub mod language;
 pub mod mcp;
 pub mod protocol;
 pub mod session;
 pub mod settings;
 pub mod targets;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod ui;
 
 #[cfg(test)]

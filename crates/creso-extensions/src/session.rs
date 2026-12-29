@@ -33,7 +33,7 @@ use serde_json::Value;
 
 pub use self::call::{POLL_INTERVAL, PendingCall};
 pub use self::limits::{
-    FLOOD_LIMIT, LOG_INTERVAL, MAX_EFFECTS_PER_SECOND, MAX_REFRESHES_PER_SECOND, MAX_REPLY,
+    FLOOD_LIMIT, LOG_INTERVAL, MAX_EFFECTS_PER_SECOND, MAX_REFRESHES_PER_SECOND,
 };
 use self::pending::Pending;
 pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
@@ -554,7 +554,9 @@ impl Session {
             ));
         }
         state.flush_releases();
-        let (id, answer) = state.pending.begin(limits::reply_limit(method))?;
+        let (id, answer) = state
+            .pending
+            .begin(creso_extension_api::session::reply_limit(method))?;
         let deadline_ms = u64::try_from(options.deadline.as_millis()).unwrap_or(u64::MAX);
         let message = HostMessage::request(id, method, deadline_ms, params)
             .with_resource(options.handle, options.revision);

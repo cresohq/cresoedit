@@ -113,10 +113,11 @@ def main(args: list[str]) -> int:
     if found < len(order) * STALE:
         sys.stderr.write(f"Only {found} of the {len(order)} listed functions are in this build. "
                          "Run scripts/record-function-order.py for a new list.\n")
-    with tempfile.NamedTemporaryFile("w", prefix="creso-function-order-", suffix=".txt") as file:
-        file.write("\n".join(ordered) + "\n")
-        file.flush()
-        extra = [f"-Wl,--symbol-ordering-file={file.name}", "-Wl,--no-warn-symbol-ordering"]
+    # A closed file in a folder: Windows does not let the linker read a file that is open here.
+    with tempfile.TemporaryDirectory(prefix="creso-function-order-") as folder:
+        file = Path(folder) / "order.txt"
+        file.write_text("\n".join(ordered) + "\n")
+        extra = [f"-Wl,--symbol-ordering-file={file}", "-Wl,--no-warn-symbol-ordering"]
         return subprocess.run([linker, *args, *extra]).returncode
 
 

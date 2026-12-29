@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use super::{Delimiter, rope_slice, rope_text};
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Why delimited text could not be read as a table.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

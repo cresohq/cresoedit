@@ -1,38 +1,14 @@
-//! Exercise the public protocol with the packaged program and a host-owned rope.
-use std::sync::Arc;
-
-use creso_core::Rope;
-use creso_extensions::editors::{
-    Cell, Changed, EditorContribution, ExtensionEditors, Input, Selection, TextDelta, TextSync,
-    validate_transaction,
-};
-use creso_extensions::session::{SessionProgram, SessionRegistry};
+//! Exercise the public protocol with the packaged program and text the host owns.
+use creso_extension_api::editors::{Cell, Changed, Input, Selection};
+use creso_extension_api::testing::{TestDocument, TestEditors, apply, validate_transaction};
 
 #[test]
 fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
 -> Result<(), Box<dyn std::error::Error>> {
-    let registry = Arc::new(SessionRegistry::default());
-    let editors = ExtensionEditors::new(
-        1,
-        "example.grid",
-        SessionProgram::from_binary(std::fs::read(env!("CARGO_BIN_EXE_creso-tables"))?),
-        &[EditorContribution {
-            id: "table".into(),
-            title: "Table".into(),
-            extensions: vec!["tsv".into()],
-            text_buffer: true,
-            binary: false,
-            default: false,
-            surface: creso_extensions::editors::Surface::Grid,
-        }],
-        Arc::clone(&registry),
-    );
+    let editors = TestEditors::new(env!("CARGO_BIN_EXE_creso-tables")).with_text_buffer();
     let (doc, _) = editors.open("table", "/unsaved.tsv")?;
-    let original = Rope::from("name\tid\nMünchen\t001\nBonn\t002\n");
-    let layout = doc
-        .sync_text(7, &TextSync::Snapshot(original.clone()))?
-        .layout
-        .ok_or("no layout")?;
+    let original = "name\tid\nMünchen\t001\nBonn\t002\n";
+    let layout = doc.set_text(7, original)?.layout.ok_or("no layout")?;
     assert_eq!((layout.rows, layout.columns.len()), (3, 2));
     let selection =
         Selection::new(Cell { row: 2, column: 1 }).with_anchor(Cell { row: 1, column: 1 });
@@ -47,31 +23,22 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
         .ok_or("no transaction")?;
     assert_eq!(copy()?, before);
     assert_eq!(tx.edits.len(), 2);
-    validate_transaction(&tx, 7, &original)?;
-    assert!(validate_transaction(&tx, 8, &original).is_err());
-    let mut rope = original.clone();
-    let mut changes = Vec::new();
-    for edit in tx.edits.into_iter().rev() {
-        rope.remove(edit.range.clone());
-        rope.insert(edit.range.start, &edit.text);
-        changes.push(TextDelta {
-            new_end: edit.range.start + edit.text.len(),
-            range: edit.range,
-            after: rope.clone(),
-        });
-    }
-    let effect = doc.sync_text(8, &TextSync::Changes(changes))?;
+    validate_transaction(&tx, 7, original)?;
+    assert!(validate_transaction(&tx, 8, original).is_err());
+    let mut text = original.to_owned();
+    let edits = apply(&tx, 7, &mut text)?;
+    let effect = doc.change_text(8, edits)?;
     assert_eq!(effect.changed, Changed::All);
-    assert_eq!(rope.to_string(), "name\tid\nMünchen\t007\nBonn\t008\n");
+    assert_eq!(text, "name\tid\nMünchen\t007\nBonn\t008\n");
     assert_ne!(copy()?, before);
-    doc.sync_text(9, &TextSync::Snapshot(original))?;
+    doc.set_text(9, original)?;
     assert_eq!(copy()?, before);
     assert!(doc.save(None).is_err());
     assert!(doc.reload().is_err());
     // Both the snapshot and one page of rows cross multiple messages.
     let wide_row = vec!["x".repeat(1024); 96].join("\t");
     let wide = format!("{wide_row}\n").repeat(48);
-    doc.sync_text(10, &TextSync::Snapshot(Rope::from(wide.as_str())))?;
+    doc.set_text(10, &wide)?;
     let page = doc.rows(0, 64)?;
     assert_eq!(page.rows.len(), 48);
     assert!(page.rows.iter().all(|row| row.cells.len() == 96));
@@ -81,24 +48,23 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
     let block = Selection::new(Cell { row: 47, column: 0 }).with_anchor(Cell::default());
     let effect = doc.input(Input::paste("updated"), block, 12)?;
     let tx = effect.transaction.ok_or("missing chunked transaction")?;
-    let original = Rope::from(wide.as_str());
-    validate_transaction(&tx, 10, &original)?;
-    assert!(validate_transaction(&tx, 11, &original).is_err());
+    validate_transaction(&tx, 10, &wide)?;
+    assert!(validate_transaction(&tx, 11, &wide).is_err());
     let [edit] = tx.edits.as_slice() else {
         return Err("expected one replacement".into());
     };
     assert!(edit.text.len() > 4 * 1024 * 1024);
     assert_eq!(edit.text.matches("updated").count(), 48);
     assert_eq!(doc.cell_text(Cell::default())?, "x".repeat(1024));
-    escaped_submission(&doc, &original)?;
+    escaped_submission(&doc, &wide)?;
     drop(doc);
-    assert_eq!(registry.running(), 0);
+    assert!(editors.session().is_none(), "the last tab ends the process");
     Ok(())
 }
 
 fn escaped_submission(
-    doc: &creso_extensions::editors::OpenDocument,
-    original: &Rope,
+    doc: &TestDocument,
+    original: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Even escaped controls can cross MAX_LINE in both directions.
     let controls = "\u{b}".repeat(1024 * 1024);
@@ -108,7 +74,7 @@ fn escaped_submission(
         .transaction
         .ok_or("missing submission")?;
     validate_transaction(&proposed, 10, original)?;
-    doc.sync_text(11, &TextSync::Snapshot(Rope::from(controls.as_str())))?;
+    doc.set_text(11, &controls)?;
     assert_eq!(doc.cell_text(Cell::default())?, controls);
     Ok(())
 }

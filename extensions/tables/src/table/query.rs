@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 
 use super::Table;
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Direction of a column sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

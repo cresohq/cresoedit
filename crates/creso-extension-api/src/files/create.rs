@@ -4,8 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, ErrorKind};
 use std::path::Path;
 
-use super::{create_temp, fill_temp, parent_dir, sync_dir};
-use crate::CoreError;
+use super::{SaveError, create_temp, fill_temp, parent_dir, sync_dir};
 
 /// Streams content produced by `write` into a sibling temporary file and moves it to `path`
 /// only if nothing is there, not even a file another process created in the meantime.
@@ -16,15 +15,15 @@ use crate::CoreError;
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Io`] with [`ErrorKind::AlreadyExists`] if anything (also a symlink,
-/// dangling or not) exists at `path`; nothing is written then. Returns [`CoreError::Io`] if
+/// Returns [`SaveError::Io`] with [`ErrorKind::AlreadyExists`] if anything (also a symlink,
+/// dangling or not) exists at `path`; nothing is written then. Returns [`SaveError::Io`] if
 /// any other filesystem operation (or `write`) fails.
 pub fn atomic_create_with(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
-) -> Result<(), CoreError> {
+) -> Result<(), SaveError> {
     if fs::symlink_metadata(path).is_ok() {
-        return Err(CoreError::Io(already_exists()));
+        return Err(SaveError::Io(already_exists()));
     }
     let parent = parent_dir(path);
     let (temp, temp_path) = create_temp(parent, false)?;
@@ -38,7 +37,7 @@ pub fn atomic_create_with(
     });
     if let Err(err) = result {
         let _ = fs::remove_file(&temp_path);
-        return Err(CoreError::Io(err));
+        return Err(SaveError::Io(err));
     }
     Ok(())
 }
@@ -79,12 +78,11 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::{atomic_create_with, rename_noreplace};
-    use crate::CoreError;
-    use crate::document::atomic::tests::temp_siblings;
+    use super::{SaveError, atomic_create_with, rename_noreplace};
+    use crate::files::tests::temp_siblings;
 
-    fn is_already_exists(result: Result<(), CoreError>) -> bool {
-        matches!(result, Err(CoreError::Io(err)) if err.kind() == ErrorKind::AlreadyExists)
+    fn is_already_exists(result: Result<(), SaveError>) -> bool {
+        matches!(result, Err(SaveError::Io(err)) if err.kind() == ErrorKind::AlreadyExists)
     }
 
     #[test]
@@ -136,7 +134,7 @@ mod tests {
 
         let result = atomic_create_with(&path, |_| Err(std::io::Error::other("disk full")));
 
-        assert!(matches!(result, Err(CoreError::Io(_))));
+        assert!(matches!(result, Err(SaveError::Io(_))));
         assert!(fs::symlink_metadata(&path).is_err());
         assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
         Ok(())

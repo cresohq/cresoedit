@@ -1,13 +1,10 @@
-//! Real, separate extension process and ZIP round trips through the public host.
-use creso_extensions::{
-    editors::{Cell, EditorContribution, ExtensionEditors, Input, Selection},
-    session::{SessionProgram, SessionRegistry},
-};
+//! Real, separate extension process and ZIP round trips through the SDK's test host.
+use creso_extension_api::editors::{Cell, Input, Selection};
+use creso_extension_api::testing::TestEditors;
 use std::{
     fmt::Write as _,
     io::{Read as _, Write as _},
     path::Path,
-    sync::Arc,
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -81,23 +78,8 @@ fn fixture(path: &Path) -> TestResult {
     Ok(())
 }
 
-fn editors() -> std::io::Result<ExtensionEditors> {
-    Ok(ExtensionEditors::new(
-        1,
-        "other.vendor",
-        SessionProgram::from_binary(std::fs::read(env!("CARGO_BIN_EXE_creso-tables"))?),
-        &[EditorContribution {
-            id: "workbook".into(),
-            title: "Workbook".into(),
-            extensions: vec!["xlsm".into()],
-            text_buffer: false,
-            binary: false,
-            default: true,
-            surface: creso_extensions::editors::Surface::Grid,
-        }],
-        Arc::new(SessionRegistry::default()),
-    )
-    .with_recovery(true))
+fn editors() -> TestEditors {
+    TestEditors::new(env!("CARGO_BIN_EXE_creso-tables")).with_recovery()
 }
 
 fn command(id: &str) -> Input {
@@ -112,7 +94,7 @@ fn full_multiline_workbook_value_survives_save() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("notes.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
     let text = "line one\nline two & more".repeat(90);
     doc.input(submit("edit", &text), Selection::default(), 10)?;
@@ -129,7 +111,7 @@ fn edits_and_undo_across_sheets_preserve_formulas_protection_and_macros() -> Tes
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("input.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, layout) = editors.open("workbook", &path.to_string_lossy())?;
     assert!(layout.selection_events && layout.own_save_conflicts);
     let page = doc.rows(0, 2)?;
@@ -193,7 +175,7 @@ fn restore_keeps_filtered_edits_formatting_and_undo_across_saved_sheets() -> Tes
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("input.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
     let recovery = doc.recovery().ok_or("missing recovery")?;
     let send = |input| doc.input(input, Selection::default(), 10);
@@ -209,10 +191,10 @@ fn restore_keeps_filtered_edits_formatting_and_undo_across_saved_sheets() -> Tes
     drop(doc);
     assert!(
         editors
-            .reopen("wrong", &copy.to_string_lossy(), Some(&recovery))
+            .reopen("wrong", &copy.to_string_lossy(), &recovery)
             .is_err()
     );
-    let (doc, layout) = editors.reopen("workbook", &copy.to_string_lossy(), Some(&recovery))?;
+    let (doc, layout) = editors.reopen("workbook", &copy.to_string_lossy(), &recovery)?;
     assert!(layout.dirty);
     assert_eq!(std::fs::read(&copy)?, saved);
     let send = |input| doc.input(input, Selection::default(), 10);
@@ -253,7 +235,7 @@ fn wide_rows_span_protocol_frames_and_undo_keeps_a_valid_grid() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("wide.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
     let send = |input| doc.input(input, Selection::default(), 10);
     send(command("sheet-1"))?;
@@ -279,7 +261,7 @@ fn recreating_a_deleted_workbook_requires_confirmation_and_preserves_a_replaceme
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("input.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
     doc.input(submit("edit", "25"), Selection::default(), 10)?;
     std::fs::remove_file(&path)?;
@@ -306,7 +288,7 @@ fn save_confirmation_tracks_each_disk_version_and_navigation_reaches_xfd() -> Te
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("input.xlsm");
     fixture(&path)?;
-    let editors = editors()?;
+    let editors = editors();
     let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
     let send = |input| doc.input(input, Selection::default(), 10);
     let last = send(submit("goto", "XFD1048576"))?
