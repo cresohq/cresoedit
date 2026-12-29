@@ -5,7 +5,6 @@
 
 use std::collections::VecDeque;
 
-use creso_agents::delegation::routed_child;
 use creso_agents::{AgentPlan, PermissionRequest};
 
 use crate::permissions::{
@@ -30,12 +29,11 @@ impl PendingPrompt {
         }
     }
 
-    const fn is_plan(&self) -> bool {
-        matches!(self, Self::Plan(_))
-    }
-
-    fn is_from_subagent(&self) -> bool {
-        matches!(self, Self::Permission(request) if routed_child(&request.request_id).is_some())
+    fn id(&self) -> &str {
+        match self {
+            Self::Permission(request) => &request.request_id,
+            Self::Plan(plan) => &plan.request_id,
+        }
     }
 
     const fn question(&self) -> &'static str {
@@ -46,35 +44,72 @@ impl PendingPrompt {
     }
 }
 
+/// What changed in the queue.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Synced {
+    /// Another prompt is at the front now, or none.
+    pub(crate) front: bool,
+    /// Prompts went away that were not answered here.
+    pub(crate) closed: bool,
+    /// Prompts that wait behind the one at the front are new.
+    pub(crate) queued: bool,
+}
+
 /// Pending prompts in arrival order; the front one is shown and receives the next answer.
 #[derive(Debug, Default)]
 pub(crate) struct PromptQueue {
     prompts: VecDeque<PendingPrompt>,
+    /// Requests that were answered here.
+    answered: Vec<String>,
 }
 
 impl PromptQueue {
-    /// Adds `prompt` at the end, or replaces the waiting prompt with the same request ID.
-    ///
-    /// Returns the text to print: the full prompt when it is at the front, otherwise a notice
-    /// that repeats the question the next answer belongs to.
-    pub(crate) fn enqueue(&mut self, prompt: PendingPrompt) -> String {
-        let position = self
-            .prompts
+    /// Takes over the requests that are `open` in the chat. The ones that wait keep their order.
+    pub(crate) fn sync(&mut self, mut open: Vec<PendingPrompt>) -> Synced {
+        let mut synced = Synced::default();
+        let front = self.front().cloned();
+        // What was answered here is over, also before the chat says so.
+        let answered = std::mem::take(&mut self.answered);
+        let is_answered = |prompt: &PendingPrompt| answered.iter().any(|id| id == prompt.id());
+        self.prompts.retain(|waiting| {
+            let stays = open.iter().any(|prompt| prompt.is_same_request(waiting));
+            let answered = is_answered(waiting);
+            synced.closed |= !stays && !answered;
+            stays && !answered
+        });
+        self.answered = open
             .iter()
-            .position(|waiting| waiting.is_same_request(&prompt));
-        if let Some(waiting) = position.and_then(|index| self.prompts.get_mut(index)) {
-            *waiting = prompt;
-        } else {
-            self.prompts.push_back(prompt);
+            .filter(|prompt| is_answered(prompt))
+            .map(|prompt| prompt.id().to_owned())
+            .collect();
+        open.retain(|prompt| !is_answered(prompt));
+        for prompt in open {
+            if let Some(old) = self
+                .prompts
+                .iter_mut()
+                .find(|old| old.is_same_request(&prompt))
+            {
+                *old = prompt;
+            } else {
+                synced.queued |= !self.prompts.is_empty();
+                self.prompts.push_back(prompt);
+            }
         }
-        if position == Some(0) || self.prompts.len() == 1 {
-            return self.render_front().unwrap_or_default();
-        }
-        let question = self.front().map_or("", PendingPrompt::question);
-        format!(
-            "\n[request queued] ({} waiting — answer the current prompt first)\n{question}",
-            self.waiting()
-        )
+        synced.front = match (self.front(), &front) {
+            (Some(new), Some(old)) => !new.is_same_request(old),
+            (new, old) => new.is_some() != old.is_some(),
+        };
+        synced
+    }
+
+    /// The user answered this request here.
+    pub(crate) fn note_answer(&mut self, request_id: &str) {
+        self.answered.push(request_id.to_owned());
+    }
+
+    /// The answer to this request did not arrive.
+    pub(crate) fn forget_answer(&mut self, request_id: &str) {
+        self.answered.retain(|id| id != request_id);
     }
 
     /// The prompt the next answer goes to.
@@ -82,9 +117,9 @@ impl PromptQueue {
         self.prompts.front()
     }
 
-    /// Removes the front prompt, which makes the next one current.
-    pub(crate) fn pop(&mut self) -> Option<PendingPrompt> {
-        self.prompts.pop_front()
+    /// All open prompts, the one at the front first.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &PendingPrompt> {
+        self.prompts.iter()
     }
 
     /// Full text of the front prompt, if there is one.
@@ -95,43 +130,13 @@ impl PromptQueue {
         })
     }
 
-    /// Drops all prompts and returns whether there were any.
-    pub(crate) fn clear(&mut self) -> bool {
-        let had_prompts = !self.prompts.is_empty();
-        self.prompts.clear();
-        had_prompts
-    }
-
-    /// Drops the permissions, which end with their turn, and returns whether there were any.
-    ///
-    /// Plans stay: Cursor ends its turn while a plan still waits for approval. Requests of
-    /// background subagents stay too, they outlive the turn that started them.
-    pub(crate) fn clear_permissions(&mut self) -> bool {
-        let before = self.prompts.len();
-        self.prompts
-            .retain(|prompt| prompt.is_plan() || prompt.is_from_subagent());
-        self.prompts.len() != before
-    }
-
-    /// Whether the permission request `request_id` waits here.
-    pub(crate) fn has_permission(&self, request_id: &str) -> bool {
-        self.prompts.iter().any(|prompt| {
-            matches!(prompt, PendingPrompt::Permission(request) if request.request_id == request_id)
-        })
-    }
-
-    /// Drops every subagent request except `keep`. Returns whether that removed the front prompt.
-    pub(crate) fn keep_subagent_request(&mut self, keep: Option<&str>) -> bool {
-        let stale = |prompt: &PendingPrompt| {
-            prompt.is_from_subagent()
-                && !matches!(
-                    prompt,
-                    PendingPrompt::Permission(request) if Some(request.request_id.as_str()) == keep
-                )
-        };
-        let front_removed = self.front().is_some_and(stale);
-        self.prompts.retain(|prompt| !stale(prompt));
-        front_removed
+    /// That another request waits, with the question the next answer belongs to.
+    pub(crate) fn render_queued(&self) -> String {
+        let question = self.front().map_or("", PendingPrompt::question);
+        format!(
+            "\n[request queued] ({} waiting — answer the current prompt first)\n{question}",
+            self.waiting()
+        )
     }
 
     /// Number of prompts behind the front one.

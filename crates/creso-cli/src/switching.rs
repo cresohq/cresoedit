@@ -1,146 +1,25 @@
-//! Pure helpers for in-harness provider/profile/model switching, in-memory history handoff,
-//! and usage-limit detection/formatting.
-//!
-//! No disk writes occur here — `agents.json` stays read-only and `chat_store.rs` is untouched.
+//! The agents, accounts, models, and chats to choose from, and what is told about usage.
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::time::Duration;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, ApprovalMode, ChatMessage, ChatMessageRole, ModelInfo,
-    ProviderId, SessionLaunchSpec, UsageSnapshot, extract_usage_limit_notice,
-    format_account_switch_handoff, format_history_handoff, is_usage_limit_error, resolve_binary,
+    ALL_PROVIDERS, AgentProfilesConfig, ModelInfo, ProviderId, UsageSnapshot,
+    extract_usage_limit_notice, is_usage_limit_error, resolve_binary,
 };
 
-use crate::providers::resolve_profile;
+use crate::client::ChatEntry;
 
-/// Option displayed inside the interactive `/provider`, `/profile`, or `/model` picker.
+/// Option displayed in a list, for example of `/provider` or `/chats`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PickerOption {
-    /// Machine value applied when selected (provider id, profile id, or model id).
+    /// Machine value applied when selected (for example the id of a provider or a chat).
     pub(crate) value: String,
     /// Primary label shown in the picker row.
     pub(crate) label: String,
     /// Secondary detail (e.g. `active`, `installed`, `not installed`).
     pub(crate) detail: String,
-}
-
-/// Kind of handoff to format for the next prompt after a switch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HandoffKind {
-    /// Switched to a different provider.
-    Provider,
-    /// Switched account profile on the same provider.
-    Account,
-}
-
-/// In-memory conversation history used to hand off context when switching provider or profile.
-#[derive(Debug, Default)]
-pub(crate) struct HistoryTracker {
-    next_id: u64,
-    messages: Vec<ChatMessage>,
-    pending_handoff: Option<HandoffKind>,
-}
-
-impl HistoryTracker {
-    /// Records a user message.
-    pub(crate) fn record_user(&mut self, text: impl Into<String>) {
-        self.push(ChatMessageRole::User, text.into(), None);
-    }
-
-    /// Records an assistant reply written by `provider`.
-    pub(crate) fn record_assistant(&mut self, provider: ProviderId, text: impl Into<String>) {
-        let content = text.into();
-        if !content.trim().is_empty() {
-            self.push(ChatMessageRole::Assistant, content, Some(provider));
-        }
-    }
-
-    /// Schedules a history handoff to be prepended to the next prompt sent to the new session.
-    pub(crate) const fn mark_handoff(&mut self, kind: HandoffKind) {
-        if !self.messages.is_empty() {
-            self.pending_handoff = Some(kind);
-        }
-    }
-
-    /// Formats `user_prompt` for the wire, prepending conversation handoff when a switch occurred.
-    pub(crate) fn prepare_wire_prompt(&mut self, user_prompt: &str) -> String {
-        let Some(kind) = self.pending_handoff.take() else {
-            return user_prompt.to_owned();
-        };
-        let mut attachments = Vec::new();
-        match kind {
-            HandoffKind::Provider => {
-                format_history_handoff(self.messages.iter(), user_prompt, &[], &mut attachments)
-            }
-            HandoffKind::Account => {
-                format_account_switch_handoff(self.messages.iter(), user_prompt)
-            }
-        }
-    }
-
-    /// Clears all in-memory history (used by `/clear`).
-    pub(crate) fn clear(&mut self) {
-        self.messages.clear();
-        self.pending_handoff = None;
-    }
-
-    fn push(&mut self, role: ChatMessageRole, text: String, provider: Option<ProviderId>) {
-        self.next_id = self.next_id.saturating_add(1);
-        self.messages.push(ChatMessage {
-            id: self.next_id,
-            role,
-            text,
-            thinking: String::new(),
-            tool_calls: Vec::new(),
-            context_chips: Vec::new(),
-            checkpoint: None,
-            plan: None,
-            is_streaming: false,
-            created_at_secs: None,
-            provider,
-        });
-    }
-}
-
-/// Builds a [`SessionLaunchSpec`] for switching provider/profile/model. The new session starts
-/// with the `approval` rules of the chat, never with those of the app's settings.
-pub(crate) fn build_switch_spec(
-    profiles: &AgentProfilesConfig,
-    cwd: &Path,
-    provider: ProviderId,
-    profile_name: Option<&str>,
-    model: Option<String>,
-    approval: ApprovalMode,
-) -> Result<SessionLaunchSpec, String> {
-    if !profiles.is_provider_enabled(provider) {
-        return Err(format!(
-            "{} is disabled in settings (enable it with `cresocli config provider enable {}`)",
-            provider.display_name(),
-            provider.as_str()
-        ));
-    }
-    let profile = resolve_profile(profiles, provider, profile_name)?;
-    let custom = profiles
-        .custom_binaries
-        .get(&provider)
-        .map(PathBuf::as_path);
-    let binary = resolve_binary(provider, custom).ok_or_else(|| {
-        format!(
-            "{} CLI is not installed (run `cresocli --list-providers` to check)",
-            provider.display_name()
-        )
-    })?;
-    let mut spec = SessionLaunchSpec::interactive(
-        provider,
-        binary,
-        profile,
-        cwd.to_path_buf(),
-        model,
-        profiles,
-    );
-    spec.approval_mode = approval;
-    Ok(spec)
 }
 
 /// Lists enabled providers for the `/provider` picker.
@@ -223,6 +102,44 @@ pub(crate) fn available_model_entries(
             }
         })
         .collect()
+}
+
+/// Lists the saved chats for `/chats`.
+pub(crate) fn chat_entries(chats: &[ChatEntry]) -> Vec<PickerOption> {
+    let option = |chat: &ChatEntry| {
+        let mut detail = chat.provider.display_name().to_owned();
+        for (applies, tag) in [
+            (chat.is_archived, "archived"),
+            (chat.is_working, "working"),
+            (chat.is_current, "current"),
+        ] {
+            if applies {
+                let _ = write!(detail, " · {tag}");
+            }
+        }
+        if let Some(age) = chat.age {
+            let _ = write!(detail, " · {}", ago(age));
+        }
+        PickerOption {
+            value: chat.id.clone(),
+            label: chat.title.clone(),
+            detail,
+        }
+    };
+    chats.iter().map(option).collect()
+}
+
+/// How long ago something was, in the largest unit that fits.
+fn ago(age: Duration) -> String {
+    let minutes = age.as_secs() / 60;
+    let (count, unit) = match minutes {
+        0 => return String::from("just now"),
+        1..60 => (minutes, "minute"),
+        60..1440 => (minutes / 60, "hour"),
+        _ => (minutes / 1440, "day"),
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{plural} ago")
 }
 
 /// Detects a usage-limit notice in an assistant message or error string.

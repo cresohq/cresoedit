@@ -2,78 +2,90 @@
 
 use std::time::Instant;
 
-use creso_agents::{AgentPlan, PLAN_CONTINUE_PROMPT, PermissionRequest, ProviderId};
+use creso_agents::{AgentPlan, PermissionRequest, ProviderId};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::app::{AppAction, TuiApp};
 use super::picker::PickerKind;
 use crate::chat_settings::ChatMode;
-use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::client::Switch;
+use crate::permissions::{PermissionReply, parse_permission_choice, reply_option_id};
 use crate::prompts::PendingPrompt;
 
 impl TuiApp {
-    pub(super) fn handle_limit_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+    pub(super) fn handle_limit_key(&mut self, key: KeyEvent) -> Option<AppAction> {
         match key.code {
             KeyCode::Char('p' | 'P') => {
                 self.usage_limit_notice = None;
-                vec![AppAction::OpenPicker(PickerKind::Provider)]
+                return Some(AppAction::OpenPicker(PickerKind::Provider));
+            }
+            KeyCode::Char('c' | 'C') if self.goes_on_after_limit() => {
+                self.usage_limit_notice = None;
+                self.client.cancel_limit_wait();
             }
             KeyCode::Char('r' | 'R') | KeyCode::Esc | KeyCode::Enter => {
                 self.usage_limit_notice = None;
-                Vec::new()
             }
-            _ => Vec::new(),
+            _ => {}
         }
+        None
     }
 
-    pub(super) fn handle_picker_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+    /// Whether the chat goes on by itself once the usage limit is over.
+    pub(crate) fn goes_on_after_limit(&self) -> bool {
+        let chat = self.client.chat();
+        chat.is_some_and(|chat| chat.usage_limit_continue.is_some())
+    }
+
+    pub(super) fn handle_picker_key(&mut self, key: KeyEvent) {
+        let Some(picker) = &mut self.picker else {
+            return;
+        };
         match key.code {
-            KeyCode::Esc => {
-                self.picker = None;
-                Vec::new()
-            }
-            KeyCode::Up => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_up();
-                }
-                Vec::new()
-            }
-            KeyCode::Down => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_down();
-                }
-                Vec::new()
+            KeyCode::Esc => self.picker = None,
+            KeyCode::Up => picker.move_up(),
+            KeyCode::Down => picker.move_down(),
+            KeyCode::Backspace => picker.edit_search(|search| {
+                search.pop();
+            }),
+            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => {
+                picker.edit_search(|search| search.push(ch));
             }
             KeyCode::Enter => {
-                let Some(picker) = self.picker.take() else {
-                    return Vec::new();
-                };
+                let kind = picker.kind;
                 let Some(choice) = picker.current().cloned() else {
-                    return Vec::new();
+                    return;
                 };
-                match picker.kind {
-                    PickerKind::Provider => ProviderId::parse(&choice.value)
-                        .map_or_default(|provider| vec![AppAction::SwitchProvider(provider)]),
-                    PickerKind::Profile => vec![AppAction::SwitchProfile(choice.value)],
+                self.picker = None;
+                match kind {
+                    PickerKind::Provider => {
+                        if let Some(provider) = ProviderId::parse(&choice.value) {
+                            self.client.switch(Switch::Provider(provider));
+                        }
+                    }
+                    PickerKind::Profile => self.client.switch(Switch::Account(choice.value)),
                     PickerKind::Model => self.choose_model(&choice.value),
                     PickerKind::Mode => {
-                        ChatMode::parse(&choice.value).map_or_default(|mode| self.choose_mode(mode))
+                        if let Some(mode) = ChatMode::parse(&choice.value) {
+                            self.choose_mode(mode);
+                        }
                     }
                     PickerKind::Effort => self.choose_effort(&choice.value),
+                    PickerKind::Chats => self.client.open_chat(choice.value),
                 }
             }
-            _ => Vec::new(),
+            _ => {}
         }
     }
 
-    pub(super) fn handle_prompt_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+    pub(super) fn handle_prompt_key(&mut self, key: KeyEvent) {
         if key.modifiers.contains(KeyModifiers::CONTROL)
             || key.modifiers.contains(KeyModifiers::ALT)
         {
-            return Vec::new();
+            return;
         }
-        let Some(front) = self.prompts.front().cloned() else {
-            return Vec::new();
+        let Some(front) = self.client.prompts.front().cloned() else {
+            return;
         };
         // Any other key means the user is typing text: `y` in "why" must not approve.
         let navigates = matches!(
@@ -82,7 +94,7 @@ impl TuiApp {
         );
         if !navigates && (self.prompt_guard_active() || !answers_prompt(key.code, &front)) {
             self.prompt_shown_at = Some(Instant::now());
-            return Vec::new();
+            return;
         }
         match front {
             PendingPrompt::Permission(req) => self.handle_permission_key(key, &req),
@@ -90,85 +102,45 @@ impl TuiApp {
         }
     }
 
-    fn handle_permission_key(&mut self, key: KeyEvent, req: &PermissionRequest) -> Vec<AppAction> {
+    fn handle_permission_key(&mut self, key: KeyEvent, req: &PermissionRequest) {
         let total = req.options.len() + 1;
-        match key.code {
+        let reply = match key.code {
             KeyCode::Up => {
                 self.prompt_cursor = self.prompt_cursor.saturating_sub(1);
-                Vec::new()
+                return;
             }
             KeyCode::Down => {
                 if self.prompt_cursor + 1 < total {
                     self.prompt_cursor += 1;
                 }
-                Vec::new()
+                return;
             }
-            KeyCode::Esc | KeyCode::Char('n' | 'N') => self.answer_permission_deny(req),
-            KeyCode::Char('y' | 'Y') => {
-                parse_permission_choice("y", &req.options).map_or_default(|reply| {
-                    self.finish_permission(req, reply_option_id(reply, &req.options))
-                })
-            }
+            KeyCode::Esc | KeyCode::Char('n' | 'N') => Some(PermissionReply::Deny),
+            KeyCode::Char('y' | 'Y') => parse_permission_choice("y", &req.options),
             KeyCode::Char(ch) if ch.is_ascii_digit() => {
-                let raw = ch.to_string();
-                parse_permission_choice(&raw, &req.options).map_or_default(|reply| {
-                    self.finish_permission(req, reply_option_id(reply, &req.options))
-                })
+                parse_permission_choice(&ch.to_string(), &req.options)
             }
             KeyCode::Enter => {
-                if let Some(option) = req.options.get(self.prompt_cursor) {
-                    self.finish_permission(req, option.option_id.clone())
-                } else {
-                    self.answer_permission_deny(req)
-                }
+                let option = req.options.get(self.prompt_cursor);
+                Some(option.map_or(PermissionReply::Deny, |option| {
+                    PermissionReply::OptionId(option.option_id.clone())
+                }))
             }
-            _ => Vec::new(),
+            _ => None,
+        };
+        if let Some(reply) = reply {
+            let option_id = reply_option_id(reply, &req.options);
+            self.client.answer_permission(req, option_id);
         }
     }
 
-    fn finish_permission(&mut self, req: &PermissionRequest, option_id: String) -> Vec<AppAction> {
-        self.prompts.pop();
-        self.focus_front_prompt();
-        vec![AppAction::RespondPermission {
-            request_id: req.request_id.clone(),
-            option_id,
-        }]
-    }
-
-    fn answer_permission_deny(&mut self, req: &PermissionRequest) -> Vec<AppAction> {
-        let option_id = deny_option_id(&req.options);
-        self.finish_permission(req, option_id)
-    }
-
-    fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) -> Vec<AppAction> {
-        match key.code {
-            KeyCode::Char('y' | 'Y') => self.answer_plan(plan, true),
-            KeyCode::Esc | KeyCode::Char('n' | 'N') | KeyCode::Enter => {
-                self.answer_plan(plan, false)
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn answer_plan(&mut self, plan: &AgentPlan, accepted: bool) -> Vec<AppAction> {
-        self.prompts.pop();
-        self.focus_front_prompt();
-        let mut actions = vec![AppAction::RespondPlan {
-            request_id: plan.request_id.clone(),
-            accepted,
-        }];
-        if accepted {
-            if self.has_agent_mode {
-                actions.push(AppAction::LeavePlanMode);
-            }
-            if !self.is_working() && self.prompts.front().is_none() {
-                self.start_turn();
-                actions.push(AppAction::SendPrompt(String::from(PLAN_CONTINUE_PROMPT)));
-            } else {
-                self.plan_accepted = true;
-            }
-        }
-        actions
+    fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) {
+        let accepted = match key.code {
+            KeyCode::Char('y' | 'Y') => true,
+            KeyCode::Esc | KeyCode::Char('n' | 'N') | KeyCode::Enter => false,
+            _ => return,
+        };
+        self.client.answer_plan(&plan.request_id, accepted);
     }
 }
 

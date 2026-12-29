@@ -358,6 +358,7 @@ impl Chat {
             text,
             attachments,
             mode,
+            unasked: false,
         };
         cx.act_in(window, chat_key, action, move |this, answer, window, cx| {
             if let Err(error) = answer {

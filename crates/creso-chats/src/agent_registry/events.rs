@@ -9,8 +9,7 @@ use std::time::Duration;
 use crate::context::{Cx, ReadCx};
 use creso_agents::delegation::{self as runs, DelegationHost as _};
 use creso_agents::{
-    AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, QueuedPrompt,
-    SteerOutcome,
+    AgentEvent, AgentRunState, ChatMessageRole, LocalSessionId, QueuedPrompt, SteerOutcome,
 };
 
 use super::AgentRegistry;
@@ -52,8 +51,14 @@ impl AgentRegistry {
                 .archive_connections
                 .contains_key(&local_id)
             {
-                let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-                match Self::handle_archive_event(&canonical_cwd, local_id, event, mode, clock, cx) {
+                match Self::handle_archive_event(
+                    &canonical_cwd,
+                    local_id,
+                    event,
+                    &profiles,
+                    clock,
+                    cx,
+                ) {
                     Some(event) => event,
                     None => continue,
                 }
@@ -66,17 +71,19 @@ impl AgentRegistry {
                 event,
                 AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
             );
+            if matches!(event, AgentEvent::PermissionRequested { .. }) {
+                Self::allow_child_as_parent(&canonical_cwd, local_id, cx);
+            }
             let child_change = runs::child_change(RunHost(cx).book(), &event);
             let (effect, history, confirmed) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
                     .and_then(|rt| rt.session_mut(local_id));
-                let mode = if session.as_ref().is_some_and(|s| s.full_auto) {
-                    ApprovalMode::AutoApprove
-                } else {
-                    profiles.approval_mode_for_workspace(&canonical_cwd)
-                };
+                let mode = session.as_ref().map_or_else(
+                    || profiles.approval_mode_for_workspace(&canonical_cwd),
+                    |s| s.approval_mode(&canonical_cwd, &profiles),
+                );
                 let was_busy = session.as_ref().is_some_and(|s| s.run_state.is_busy());
                 let effect = reduce_agent_event(
                     session.as_deref_mut(),
@@ -138,6 +145,7 @@ impl AgentRegistry {
                 }
             }
             Effect::Connected => {
+                Self::set_on_connect(canonical_cwd, local_id, cx);
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
                 });
@@ -158,6 +166,7 @@ impl AgentRegistry {
                     .global::<Self>()
                     .hub
                     .respond_permission(local_id, request_id, option_id);
+                Self::note_allowed_child(canonical_cwd, local_id, cx);
             }
             Effect::AccountUpdated => Self::sync_account_hint(canonical_cwd, local_id, cx),
             Effect::TurnStarted => {
@@ -607,11 +616,14 @@ impl AgentRegistry {
             s.send_now = None;
             let place = s.prompt_queue.iter().position(|other| other.id == item.id);
             s.prompt_queue.remove(item.id);
-            place
+            let unasked = s.unasked_prompts.contains(&item.id);
+            s.next_is_queued(item.id);
+            place.map(|place| (place, unasked))
         });
         if !Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
-            let place = place.flatten().unwrap_or_default();
+            let (place, unasked) = place.flatten().unwrap_or_default();
             Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
+                s.mark_unasked(item.id, unasked);
                 s.prompt_queue.put_back(item, place);
             });
         }

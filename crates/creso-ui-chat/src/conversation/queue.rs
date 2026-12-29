@@ -13,9 +13,13 @@ use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
+    tooltip::Tooltip,
 };
 use creso_kit::prelude::FluentBuilder as _;
-use creso_kit::{App, Context, Div, IntoElement, ParentElement, Styled, div, px};
+use creso_kit::{
+    App, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, px,
+};
 use creso_ui_shared::actions::shortcut_text;
 
 impl AgentPanelView {
@@ -78,6 +82,18 @@ impl AgentPanelView {
         row.flex()
             .items_center()
             .gap_1p5()
+            .when(session.state.unasked_prompts.contains(&id), |row| {
+                let text = tr!("agents.queue.allows_everything");
+                let icon = Icon::new(LucideIcon::TriangleAlert).xsmall();
+                row.child(
+                    div()
+                        .id(("agent-queue-unasked", id))
+                        .flex_shrink_0()
+                        .text_color(theme.warning)
+                        .child(icon)
+                        .tooltip(move |window, cx| Tooltip::new(text).build(window, cx)),
+                )
+            })
             .child(
                 div()
                     .flex_1()

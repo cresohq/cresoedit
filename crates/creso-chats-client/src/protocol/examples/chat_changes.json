@@ -82,6 +82,7 @@
       "new": {
         "account_label": null,
         "api_key_choice": null,
+        "approval": null,
         "attachments": [],
         "background": {
           "cancelled": null,
@@ -149,6 +150,8 @@
         "title": "#1",
         "title_locked": false,
         "turn_started_at": null,
+        "unasked": null,
+        "unasked_prompts": [],
         "usage": {
           "cached_input_tokens": 0,
           "context_used_tokens": null,

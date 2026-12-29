@@ -195,7 +195,7 @@ pub(crate) fn parse_permission_choice(
 /// Returns the option ID to send when denying a permission request.
 ///
 /// Prefers the first `RejectOnce` option when supplied by the provider; otherwise returns an
-/// empty string, which cancels/denies the request in `AgentHub::respond_permission`.
+/// empty string, which cancels/denies the request.
 pub(crate) fn deny_option_id(options: &[PermissionOption]) -> String {
     options
         .iter()
@@ -203,51 +203,12 @@ pub(crate) fn deny_option_id(options: &[PermissionOption]) -> String {
         .map_or_default(|opt| opt.option_id.clone())
 }
 
-/// Resolves a [`PermissionReply`] into the wire `option_id` for `AgentHub::respond_permission`.
+/// Resolves a [`PermissionReply`] into the option ID to answer with.
 pub(crate) fn reply_option_id(reply: PermissionReply, options: &[PermissionOption]) -> String {
     match reply {
         PermissionReply::OptionId(id) => id,
         PermissionReply::Deny => deny_option_id(options),
     }
-}
-
-/// Returns the option ID to auto-approve under `--dangerously-skip-permissions`, or `None` when
-/// the request must still be confirmed by the user.
-///
-/// Safety rules:
-/// - Only auto-approves when there is a **unique** [`PermissionOptionKind::AllowOnce`] option.
-/// - Never picks `AllowAlways`, never guesses when options are empty/ambiguous, and never
-///   auto-approves requests with unrecognized option shapes.
-pub(crate) fn auto_approve_option_id(request: &PermissionRequest) -> Option<String> {
-    let allow_once = request
-        .options
-        .iter()
-        .filter(|opt| opt.kind == PermissionOptionKind::AllowOnce)
-        .collect::<Vec<_>>();
-    match allow_once.as_slice() {
-        [only] => Some(only.option_id.clone()),
-        _ => None,
-    }
-}
-
-/// Formats a sanitized single-line audit log entry for an auto-approved permission request.
-pub(crate) fn format_auto_approved_log(request: &PermissionRequest) -> String {
-    let mut detail = sanitize_line(&request.title);
-    if let Some(cmd) = request.command.as_deref().filter(|s| !s.is_empty()) {
-        let _ = write!(detail, " — cmd: {}", sanitize_line(cmd));
-    } else if let Some(path) = &request.file_path {
-        let _ = write!(
-            detail,
-            " — path: {}",
-            sanitize_line(&path.display().to_string())
-        );
-    } else if let Some(tool) = request.tool_name.as_deref().filter(|s| !s.is_empty()) {
-        let _ = write!(detail, " — tool: {}", sanitize_line(tool));
-    }
-    if request.crosses_sandbox_boundary {
-        detail.push_str(" [crosses sandbox boundary]");
-    }
-    format!("[auto-approved] {detail}")
 }
 
 const fn option_kind_label(kind: PermissionOptionKind) -> &'static str {

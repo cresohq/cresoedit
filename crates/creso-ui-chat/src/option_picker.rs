@@ -400,7 +400,11 @@ impl Chat {
         value: String,
         cx: &mut ChatContext<'_>,
     ) {
-        let action = ChatAction::SetOption { option_id, value };
+        let action = ChatAction::SetOption {
+            option_id,
+            value,
+            only_chat: false,
+        };
         cx.act(chat_key, action, |this, answer, cx| {
             if let Err(error) = answer {
                 this.report_error(error.text());

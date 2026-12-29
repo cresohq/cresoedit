@@ -137,6 +137,7 @@ fn a_message_the_turn_does_not_take_waits_and_is_not_refused() -> TestResult {
         text: "also this".into(),
         attachments: Vec::new(),
         mode: SendMode::Steer,
+        unasked: false,
     };
     stage.act(&mut client, &chat_id, steer)?;
     stage.exchange(&mut [&mut client])?;

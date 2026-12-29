@@ -74,6 +74,7 @@ fn chat(id: &str, texts: &[&str]) -> StoredChat {
         updated_at_secs: 1_700_000_000,
         opened_at_ms: 0,
         delegation: crate::ChatDelegation::Off,
+        approval: None,
     }
 }
 

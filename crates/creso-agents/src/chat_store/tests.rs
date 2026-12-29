@@ -44,6 +44,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         updated_at_secs: 0,
         opened_at_ms: 0,
         delegation: crate::ChatDelegation::Off,
+        approval: None,
     }
 }
 

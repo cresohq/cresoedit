@@ -26,7 +26,6 @@ creso-manager.workspace = true
 creso-pilot.workspace = true
 creso-ssh.workspace = true
 creso-ui.workspace = true
-tracing-appender.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 

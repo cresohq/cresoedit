@@ -245,7 +245,14 @@ fn say(
             }
             return Ok(());
         }
+        ToLogic::Terminal(changes) if changes.len() > 1 => {
+            for change in changes {
+                say(outgoing, ToLogic::Terminal(vec![change]), events)?;
+            }
+            return Ok(());
+        }
         ToLogic::Editor(_)
+        | ToLogic::Terminal(_)
         | ToLogic::Answer { .. }
         | ToLogic::Phone { .. }
         | ToLogic::Got(_)

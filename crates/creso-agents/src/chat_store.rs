@@ -142,6 +142,9 @@ pub struct StoredChat {
     /// Whether the user let this chat's agent delegate subtasks to other agents.
     #[serde(default, skip_serializing_if = "crate::ChatDelegation::is_off")]
     pub delegation: crate::ChatDelegation,
+    /// How this chat alone answers what its agent asks; `None`: like its project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<crate::ApprovalMode>,
 }
 
 impl StoredChat {

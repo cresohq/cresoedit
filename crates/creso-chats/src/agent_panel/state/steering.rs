@@ -32,6 +32,11 @@ impl AgentSessionState {
             .steer_finished(prompt_id, matches!(outcome, SteerOutcome::Injected));
         match outcome {
             SteerOutcome::Injected => {
+                // The turn allows no more than each of its messages does.
+                if !self.unasked_prompts.contains(&prompt.id) {
+                    self.unasked = None;
+                }
+                self.mark_unasked(prompt.id, false);
                 self.push_steered_message(prompt);
                 false
             }

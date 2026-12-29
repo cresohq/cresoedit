@@ -174,7 +174,7 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 
 ## The chat manager
 
-Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user. You do not have to set anything up. It ends on its own once no editor is open, no agent works or waits for your answer, and no message is planned.
+Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user. The terminal program [`cresocli`](cli.md) contains it as well (`cresocli --chat-manager`) and shows the same chats, so either program works without the other. You do not have to set anything up. It ends on its own once no editor and no `cresocli` is open, no agent works or waits for your answer, and no message is planned.
 
 - **If it ends unexpectedly,** CresoEdit starts it again at once and shows your saved chats. An answer that was being written is marked as interrupted; at most its last 15 seconds are missing.
 - **A message that may not have arrived** (CresoEdit or the manager ended while it was being sent) is never sent again by itself. The chat shows it with **Send again** and **It arrived**.
@@ -185,7 +185,7 @@ Agents and chats run in a program of their own without a window, `cresoedit --ch
 On macOS and Linux, an agent goes on working when you quit CresoEdit, when it is updated, or when the terminal it was started from is closed. When you open CresoEdit again, the chat shows everything that happened. On Windows, agents end with the last editor.
 
 - **Quitting while agents work** asks once: **Quit, Agents Go On** or **Stop and Quit**. Turn the question off under **Settings → Agents → Automation** (`confirm_quit_with_agents`); agents then go on.
-- **When an agent needs your answer** and no CresoEdit is open, a system notification says so. A click opens the chat. It waits a few seconds first, so a restart shows nothing. Turn it off with **Notify when an agent asks** (`notify_agent_questions`).
+- **When an agent needs your answer** and neither CresoEdit nor `cresocli` is open, a system notification says so. A click opens the chat in CresoEdit; without the app, it names the command that does. It waits a few seconds first, so a restart shows nothing. Turn it off with **Notify when an agent asks** (`notify_agent_questions`).
 - **Planned and queued messages** are sent at their time, also without an editor.
 - **Undo changes** works for these answers as well, as long as Local History is on.
 - **What is missing without an editor:** the tools and keys of extensions, and the project's environment, for an agent that starts then. The chat says so. An agent that was started with them keeps them. An agent in a place an extension provides, such as a sandbox, ends with the editor. In SSH projects, the login stays open as long as an agent works there.

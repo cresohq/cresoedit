@@ -158,6 +158,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
                 text: prompt.to_owned(),
                 attachments: Vec::new(),
                 mode: SendMode::Next,
+                unasked: false,
             };
             chats::act(chat, send, cx);
         }

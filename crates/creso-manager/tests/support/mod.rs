@@ -166,8 +166,12 @@ impl ClientProcess {
     }
 
     pub(crate) fn run(scene: &Scene, command: &mut Command) -> TestResult<Self> {
+        // Standalone probes speak the same version as Scene::connect, even
+        // when the application moves to a newer protocol.
         let mut child = command
             .env("PROBE_DIR", scene.folder())
+            .env("PROBE_PROTOCOL", "1")
+            .env("PROBE_RELEASE", "1.0.0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;

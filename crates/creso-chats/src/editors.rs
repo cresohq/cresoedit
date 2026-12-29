@@ -5,9 +5,13 @@
 //! ([`ForEditor`]). Every method here says what happens without an editor.
 
 mod asks;
+mod attach;
 mod environment;
 mod phones;
+mod terminals;
+pub(crate) use self::attach::{attach, attach_with};
 pub(crate) use self::phones::PhoneViews;
+pub(crate) use self::terminals::ReadTerminals;
 #[cfg(test)]
 mod tests;
 
@@ -29,7 +33,7 @@ use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{ClientId, Clients};
-use crate::context::{Cx, Host, ReadCx, Reads};
+use crate::context::{Host, ReadCx, Reads};
 use crate::phone::Phone;
 use crate::tools::Tools;
 
@@ -53,6 +57,8 @@ pub struct Editors {
     profiles_from: Option<(ClientId, u64)>,
     /// The number of the last profiles each editor sent.
     profile_numbers: BTreeMap<ClientId, u64>,
+    /// What the programs in terminals told. They are no editors.
+    terminals: BTreeMap<ClientId, EditorState>,
     asked: HashMap<u64, (ClientId, Sender<EditorAnswer>)>,
     questions: u64,
 }
@@ -410,6 +416,7 @@ impl dyn Host + '_ {
 
     /// An editor is gone. What it was asked stays without an answer.
     pub(crate) fn editor_left(&mut self, id: ClientId) {
+        self.terminal_left(id);
         if !self
             .try_global::<Editors>()
             .is_some_and(|e| e.list.contains_key(&id))
@@ -642,27 +649,4 @@ impl dyn Host + '_ {
             },
         }
     }
-}
-
-/// Adds the MCP servers and the guidance for delegation to `spec`.
-pub(crate) fn attach(
-    spec: &mut SessionLaunchSpec,
-    project: &Path,
-    run_cwd: &Path,
-    chat_id: &str,
-    cx: &Cx<'_>,
-) -> SessionMcp {
-    let delegates = AgentRegistry::chat_delegation_enabled(project, chat_id, cx);
-    let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id, delegates);
-    if mcp.delegation_tools.attached()
-        && let Some(guidance) = AgentRegistry::launch_guidance(spec.provider, cx)
-    {
-        spec.system_instructions = Some(guidance);
-        // Codex only applies it when it could read its own configuration, so its first
-        // message still carries the guidance; Claude always gets it.
-        if spec.provider == creso_agents::ProviderId::Claude {
-            mcp.delegation_tools = DelegationTools::Guided;
-        }
-    }
-    mcp
 }

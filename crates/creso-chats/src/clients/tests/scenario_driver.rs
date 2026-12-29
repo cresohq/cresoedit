@@ -182,6 +182,7 @@ impl AgentRegistry {
                 model: start.model,
                 prompt: prompt.map(ToOwned::to_owned),
                 title,
+                own: start.own,
                 ..StartChat::new(provider)
             },
         };
@@ -249,6 +250,7 @@ impl AgentRegistry {
             text: text.to_owned(),
             attachments: attachments.to_vec(),
             mode: SendMode::Next,
+            unasked: false,
         };
         act(project, id, send, cx).is_ok()
     }
@@ -330,7 +332,17 @@ impl AgentRegistry {
         value: String,
         cx: &mut Cx<'_>,
     ) -> Result<(), ChatError> {
-        act(project, id, ChatAction::SetOption { option_id, value }, cx).map(drop)
+        act(
+            project,
+            id,
+            ChatAction::SetOption {
+                option_id,
+                value,
+                only_chat: false,
+            },
+            cx,
+        )
+        .map(drop)
     }
 
     pub(crate) fn switch_session_provider(

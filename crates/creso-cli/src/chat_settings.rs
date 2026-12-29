@@ -1,20 +1,21 @@
 //! The mode, model, and reasoning effort of the running chat, without a terminal or an agent.
 //!
-//! What is shown always comes from what the agent reported. Changes are returned as
-//! [`SettingChange`]s that the caller sends to the agent.
+//! What is shown always comes from what the chat reported, which other programs change as well.
+//! Changes are returned as [`SettingChange`]s that the caller sends to it.
 
-use std::path::Path;
+use std::sync::Arc;
 
 use creso_agents::claude_mode::{
-    MODE_OPTION_ID, PLAN_MODE, PermissionChoice, claude_mode_for, claude_mode_option,
-    is_plan_active, offers_plan,
+    PLAN_MODE, PermissionChoice, claude_mode_for, claude_mode_option, is_plan_active, offers_plan,
 };
 use creso_agents::{
-    AgentHub, ApprovalMode, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo,
-    PermissionRequest, ProviderId, is_setting_error,
+    AgentRunState, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId,
+    is_setting_error,
 };
+use creso_chats_client::chat::ChatInfo;
+use creso_chats_client::protocol::{ChatAction, OwnStart};
+use creso_chats_client::words::ChatError;
 
-use crate::permissions::auto_approve_option_id;
 use crate::sanitize::sanitize_line;
 
 /// Shown when Full Auto is turned on.
@@ -116,32 +117,45 @@ pub(crate) fn no_plan_mode(provider: ProviderId) -> String {
     )
 }
 
-/// One change the agent has to be told about.
+/// One change the chat has to be told about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SettingChange {
-    /// The approval rules changed.
+    /// The approval rules changed. This ends a plan mode as well.
     Approval(ApprovalMode),
+    /// The agent plans first.
+    Plan,
     /// An option the agent reported gets another value.
     Option { id: String, value: String },
 }
 
-impl SettingChange {
-    /// Sends the change to the session `local_id`.
-    pub(crate) fn send(self, hub: &AgentHub, local_id: LocalSessionId) -> Result<(), String> {
-        match self {
-            Self::Approval(mode) => hub.set_approval_mode(local_id, mode),
-            Self::Option { id, value } => hub.set_config_option(local_id, id, value),
+impl From<SettingChange> for ChatAction {
+    fn from(change: SettingChange) -> Self {
+        match change {
+            SettingChange::Approval(mode) => Self::OwnApproval { mode },
+            SettingChange::Plan => Self::PlanMode { plan: true },
+            SettingChange::Option { id, value } => Self::SetOption {
+                option_id: id,
+                value,
+                only_chat: true,
+            },
         }
-        .map_err(|err| err.to_string())
     }
 }
 
-/// What follows from something the agent reported.
+/// What follows from something the chat reported.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Outcome {
     pub(crate) changes: Vec<SettingChange>,
     /// What the user has to know because it is not what they chose.
     pub(crate) notices: Vec<String>,
+}
+
+/// What was chosen while no agent could take it.
+#[derive(Debug, Default)]
+struct Waiting {
+    plan: bool,
+    model: Option<String>,
+    effort: Option<String>,
 }
 
 /// Mode, model, and effort of one chat.
@@ -150,131 +164,182 @@ pub(crate) struct ChatSettings {
     provider: ProviderId,
     /// The approval rules. In plan mode, the ones that apply once the plan is accepted.
     approval: ApprovalMode,
-    /// The approval rules the first session was started with.
-    launched: ApprovalMode,
     /// A mode that was chosen and that the agent has not confirmed yet.
     wanted: Option<ChatMode>,
+    /// The agent runs and told what it offers.
     connected: bool,
-    options: Vec<ConfigOption>,
-    models: Vec<ModelInfo>,
-    /// An effort chosen before the agent told which ones it has.
-    start_effort: Option<String>,
-    /// Options shown with their new value before the agent confirmed it, and their old value.
-    unconfirmed: Vec<(String, String)>,
-}
-
-impl Default for ChatSettings {
-    fn default() -> Self {
-        Self::new(ProviderId::Codex, ChatMode::Ask, None)
-    }
+    options: Arc<Vec<ConfigOption>>,
+    models: Arc<[ModelInfo]>,
+    waiting: Waiting,
+    /// The effort the chat was started with. The agent may not have it.
+    started_with: Option<String>,
+    /// The user chose another model, which may not have the effort in use.
+    model_changed: bool,
 }
 
 impl ChatSettings {
-    pub(crate) const fn new(
+    /// What was chosen for a chat that does not run yet. Without a `mode`, it keeps its own.
+    pub(crate) fn new(
         provider: ProviderId,
-        mode: ChatMode,
-        start_effort: Option<String>,
+        mode: Option<ChatMode>,
+        model: Option<String>,
+        effort: Option<String>,
     ) -> Self {
+        let plan = mode == Some(ChatMode::Plan);
         Self {
             provider,
-            approval: mode.approval(),
-            launched: mode.approval(),
-            wanted: match mode {
-                ChatMode::Plan => Some(ChatMode::Plan),
-                _ => None,
-            },
+            approval: mode.unwrap_or(ChatMode::Ask).approval(),
+            wanted: plan.then_some(ChatMode::Plan),
             connected: false,
-            options: Vec::new(),
-            models: Vec::new(),
-            start_effort,
-            unconfirmed: Vec::new(),
+            options: Arc::default(),
+            models: Arc::default(),
+            waiting: Waiting {
+                plan,
+                model,
+                effort,
+            },
+            started_with: None,
+            model_changed: false,
         }
     }
 
-    /// The approval rules a session of this chat starts with.
-    pub(crate) const fn approval(&self) -> ApprovalMode {
-        self.approval
+    /// The settings a new chat starts with: those chosen, or those of the chat before it.
+    pub(crate) fn start(&mut self) -> (Option<String>, OwnStart) {
+        let plan = self.plans();
+        let model = self.waiting.model.take();
+        let model = model.or_else(|| self.model_id().map(str::to_owned));
+        let effort = self.waiting.effort.take();
+        let effort = effort.or_else(|| self.effort_value().map(str::to_owned));
+        self.waiting.plan = false;
+        self.started_with.clone_from(&effort);
+        self.wanted = plan.then_some(ChatMode::Plan);
+        self.connected = false;
+        self.options = Arc::default();
+        self.models = Arc::default();
+        let own = OwnStart {
+            approval: Some(self.approval),
+            plan,
+            effort,
+            ..OwnStart::default()
+        };
+        (model, own)
     }
 
-    /// The approval rules for subagents: they never change files for a chat that only plans.
-    pub(crate) fn subagent_approval(&self) -> ApprovalMode {
-        if self.plans() {
-            ApprovalMode::Ask
-        } else {
-            self.approval
+    /// The chat did not start: the next one gets the same.
+    pub(crate) fn not_started(&mut self, model: Option<String>) {
+        self.waiting = Waiting {
+            plan: self.wanted == Some(ChatMode::Plan),
+            model,
+            effort: self.started_with.take(),
+        };
+    }
+
+    /// Another chat is shown, which has its own settings.
+    pub(crate) fn show(&mut self, provider: ProviderId) {
+        *self = Self::new(provider, None, None, None);
+    }
+
+    /// The chat that is opened first is one of `provider`. Returns what it cannot do.
+    pub(crate) fn adopt(&mut self, provider: ProviderId) -> Option<String> {
+        self.provider = provider;
+        if !self.waiting.plan || has_plan_mode(provider) {
+            return None;
         }
+        self.waiting.plan = false;
+        self.wanted = None;
+        Some(no_plan_mode(provider))
+    }
+
+    pub(crate) const fn provider(&self) -> ProviderId {
+        self.provider
     }
 
     /// Whether messages have to wait for the connection, because something chosen before it
     /// must apply to them.
-    pub(crate) fn holds_messages(&self) -> bool {
-        let changed = self.approval != self.launched;
-        !self.connected && (changed || self.wanted.is_some() || self.start_effort.is_some())
+    pub(crate) const fn holds_messages(&self) -> bool {
+        let waiting = &self.waiting;
+        !self.connected && (waiting.plan || waiting.model.is_some() || waiting.effort.is_some())
     }
 
-    /// The chat goes on with a new session, which reports its own models and options.
-    pub(crate) fn switch_to(&mut self, provider: ProviderId) {
-        self.wanted = self.plans().then_some(ChatMode::Plan);
-        self.provider = provider;
-        self.connected = false;
-        self.options.clear();
-        self.models.clear();
-        self.unconfirmed.clear();
+    pub(crate) const fn is_connected(&self) -> bool {
+        self.connected
     }
 
-    /// The session is connected and reported `models` and `options`.
-    pub(crate) fn connect(&mut self, models: &[ModelInfo], options: &[ConfigOption]) -> Outcome {
-        self.connected = true;
-        self.models = models.to_vec();
-        self.options = options.to_vec();
+    /// Takes over what is known about the chat, which answers its agent by `approval`.
+    pub(crate) fn follow(&mut self, info: &ChatInfo, approval: ApprovalMode) -> Outcome {
         let mut outcome = Outcome::default();
-        if self.wanted == Some(ChatMode::Plan) && !self.offers_plan() {
-            self.lose_plan(&mut outcome);
-        } else {
-            // The mode may have changed since the session was started.
-            outcome.changes.push(SettingChange::Approval(self.approval));
-            if self.wanted == Some(ChatMode::Plan) {
-                outcome
-                    .changes
-                    .push(option_change(MODE_OPTION_ID, PLAN_MODE));
+        let mut planned = self.plans();
+        self.approval = approval;
+        let is_other = self.provider != info.provider;
+        if is_other {
+            self.provider = info.provider;
+            self.wanted = None;
+            if planned && !has_plan_mode(self.provider) {
+                planned = false;
+                self.lose_plan(&mut outcome);
             }
         }
-        if let Some(effort) = self.start_effort.take() {
+        let connected = info.hub_connected
+            && match info.run_state {
+                AgentRunState::Connecting => false,
+                AgentRunState::Error => self.connected && !is_other,
+                _ => true,
+            };
+        let was_connected = std::mem::replace(&mut self.connected, connected);
+        let is_known =
+            Arc::ptr_eq(&self.options, &info.config_options) || self.options == info.config_options;
+        self.options = Arc::clone(&info.config_options);
+        self.models = Arc::clone(&info.models);
+        if connected && (!is_known || !was_connected) {
+            if (planned || self.wanted == Some(ChatMode::Plan)) && !self.offers_plan() {
+                self.lose_plan(&mut outcome);
+            }
+            if std::mem::take(&mut self.model_changed) {
+                self.keep_effort_valid(&mut outcome);
+            }
+        }
+        if connected && !was_connected {
+            self.connect(&mut outcome);
+        }
+        if self.wanted == Some(self.mode()) {
+            self.wanted = None;
+        }
+        outcome
+    }
+
+    /// Sets what was chosen before the agent told what it offers.
+    fn connect(&mut self, outcome: &mut Outcome) {
+        let waiting = std::mem::take(&mut self.waiting);
+        if waiting.plan && self.wanted == Some(ChatMode::Plan) {
+            outcome.changes.push(SettingChange::Plan);
+        }
+        if let Some(model) = waiting.model {
+            match self.set_model(&model) {
+                Ok(change) => outcome.changes.extend(change),
+                Err(message) => outcome.notices.push(message),
+            }
+        }
+        if let Some(effort) = waiting.effort {
             match self.set_effort(&effort) {
                 Ok(change) => outcome.changes.extend(change),
                 Err(message) => outcome.notices.push(message),
             }
         }
-        self.keep_effort_valid(&mut outcome);
-        outcome
-    }
-
-    /// The agent reported its options again.
-    pub(crate) fn observe(&mut self, options: &[ConfigOption]) -> Outcome {
-        let mut outcome = Outcome::default();
-        let planned = self.plan_active();
-        self.options = options.to_vec();
-        self.unconfirmed.clear();
-        if (planned || self.wanted == Some(ChatMode::Plan)) && !self.offers_plan() {
-            self.lose_plan(&mut outcome);
+        // The chat has it already, if its model does.
+        if let Some(effort) = self.started_with.take()
+            && let Err(message) = self.find_effort(&effort)
+        {
+            outcome.notices.push(message);
         }
-        if self.wanted == Some(self.mode()) {
-            self.wanted = None;
-        }
-        self.keep_effort_valid(&mut outcome);
-        outcome
     }
 
     /// Records an error of the agent. Returns whether it only says that a setting did not change.
-    pub(crate) fn note_error(&mut self, message: &str) -> bool {
-        if !is_setting_error(message) {
-            return false;
+    pub(crate) fn note_error(&mut self, error: &ChatError) -> bool {
+        let is_setting = matches!(error, ChatError::Message(message) if is_setting_error(message));
+        if is_setting {
+            self.wanted = None;
         }
-        self.wanted = None;
-        for (id, old) in std::mem::take(&mut self.unconfirmed) {
-            self.show_value(&id, old);
-        }
-        true
+        is_setting
     }
 
     fn lose_plan(&mut self, outcome: &mut Outcome) {
@@ -356,12 +421,12 @@ impl ChatSettings {
         }
     }
 
-    /// Switches to `mode`. Before the connection there is nothing to send yet.
+    /// Switches to `mode`. A plan mode waits until the agent is connected.
     pub(crate) fn set_mode(&mut self, mode: ChatMode) -> Result<Vec<SettingChange>, String> {
         if mode == ChatMode::Plan && !self.offers_plan() {
             return Err(no_plan_mode(self.provider));
         }
-        let leaves_plan = self.plan_active() || self.wanted == Some(ChatMode::Plan);
+        let before = self.approval;
         if mode != ChatMode::Plan {
             self.approval = mode.approval();
         } else if self.approval == ApprovalMode::AutoApprove {
@@ -369,36 +434,15 @@ impl ChatSettings {
             self.approval = ApprovalMode::Ask;
         }
         self.wanted = Some(mode).filter(|mode| *mode != self.mode());
-        if !self.connected {
-            return Ok(Vec::new());
+        self.waiting.plan = !self.connected && mode == ChatMode::Plan;
+        let mut changes = Vec::new();
+        if mode != ChatMode::Plan || self.approval != before {
+            changes.push(SettingChange::Approval(self.approval));
         }
-        let mut changes = vec![SettingChange::Approval(self.approval)];
-        if mode == ChatMode::Plan {
-            changes.push(option_change(MODE_OPTION_ID, PLAN_MODE));
-        } else if leaves_plan && let Some(option) = self.claude_mode() {
-            let value = claude_mode_for(self.approval, &option.choices);
-            changes.push(option_change(MODE_OPTION_ID, value));
+        if mode == ChatMode::Plan && self.connected {
+            changes.push(SettingChange::Plan);
         }
         Ok(changes)
-    }
-
-    /// The answer when the mode allows `request` without asking the user, by the editor's rules.
-    pub(crate) fn auto_answer(
-        &self,
-        request: &PermissionRequest,
-        cwd: &Path,
-        from_subagent: bool,
-    ) -> Option<String> {
-        let approval = if from_subagent {
-            self.subagent_approval()
-        } else {
-            self.approval
-        };
-        if !request.can_auto_approve(approval, Some(cwd)) {
-            return None;
-        }
-        // Allowing it once keeps a later switch back to Ask effective.
-        auto_approve_option_id(request).or_else(|| request.auto_approve_option())
     }
 
     // Model and effort
@@ -431,10 +475,11 @@ impl ChatSettings {
         ))
     }
 
-    /// Switches to the model `id`.
-    pub(crate) fn set_model(&mut self, wanted: &str) -> Result<SettingChange, String> {
+    /// Switches to the model `wanted`. `None` when it is applied once the agent is connected.
+    pub(crate) fn set_model(&mut self, wanted: &str) -> Result<Option<SettingChange>, String> {
         if !self.connected {
-            return Err(String::from(STILL_CONNECTING));
+            self.waiting.model = Some(wanted.to_owned());
+            return Ok(None);
         }
         let known = self.models.iter().find(|model| {
             model.id.eq_ignore_ascii_case(wanted) || model.display_name.eq_ignore_ascii_case(wanted)
@@ -453,7 +498,8 @@ impl ChatSettings {
         let id = self
             .option(ConfigOption::is_model_option)
             .map_or_else(|| String::from("model"), |option| option.id.clone());
-        Ok(self.change_option(id, value))
+        self.model_changed = true;
+        Ok(Some(self.change_option(id, value)))
     }
 
     /// Why there are no efforts to choose from.
@@ -516,30 +562,31 @@ impl ChatSettings {
     pub(crate) fn set_effort(&mut self, wanted: &str) -> Result<Option<SettingChange>, String> {
         let wanted = wanted.trim();
         if !self.connected {
-            self.start_effort = Some(wanted.to_owned());
+            self.waiting.effort = Some(wanted.to_owned());
             return Ok(None);
         }
+        let value = self.find_effort(wanted)?;
+        let id = self.effort_option().map(|option| option.id.clone());
+        Ok(id.map(|id| self.change_option(id, value)))
+    }
+
+    /// The value of the effort `wanted`, if the model in use has it.
+    fn find_effort(&self, wanted: &str) -> Result<String, String> {
         let efforts = self.efforts();
         if efforts.is_empty() {
             return Err(self.no_efforts());
         }
-        let value = efforts
-            .iter()
-            .find(|effort| {
-                effort.value.eq_ignore_ascii_case(wanted)
-                    || effort.label.eq_ignore_ascii_case(wanted)
-            })
-            .map(|effort| effort.value.clone());
-        let Some(value) = value else {
+        let found = efforts.iter().find(|effort| {
+            effort.value.eq_ignore_ascii_case(wanted) || effort.label.eq_ignore_ascii_case(wanted)
+        });
+        found.map(|effort| effort.value.clone()).ok_or_else(|| {
             let values: Vec<&str> = efforts.iter().map(|effort| effort.value.as_str()).collect();
-            return Err(format!(
+            format!(
                 "Unknown effort '{wanted}'. {} has: {}.",
                 self.model_or_agent(),
                 sanitize_line(&values.join(", "))
-            ));
-        };
-        let id = self.effort_option().map(|option| option.id.clone());
-        Ok(id.map(|id| self.change_option(id, value)))
+            )
+        })
     }
 
     pub(crate) fn model_or_agent(&self) -> String {
@@ -573,24 +620,13 @@ impl ChatSettings {
         }
     }
 
-    /// Shows the new value at once: not every agent reports its options after a change.
+    /// Shows the new value at once, until the chat reports it.
     fn change_option(&mut self, id: String, value: String) -> SettingChange {
-        if let Some(old) = self.show_value(&id, value.clone()) {
-            self.unconfirmed.push((id.clone(), old));
+        let options = Arc::make_mut(&mut self.options);
+        if let Some(option) = options.iter_mut().find(|option| option.id == id) {
+            option.current_value.clone_from(&value);
         }
         SettingChange::Option { id, value }
-    }
-
-    fn show_value(&mut self, id: &str, value: String) -> Option<String> {
-        let option = self.options.iter_mut().find(|option| option.id == id)?;
-        Some(std::mem::replace(&mut option.current_value, value))
-    }
-}
-
-fn option_change(id: &str, value: &str) -> SettingChange {
-    SettingChange::Option {
-        id: id.to_owned(),
-        value: value.to_owned(),
     }
 }
 

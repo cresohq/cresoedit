@@ -46,6 +46,27 @@ fn option_ids(provider: ProviderId, mode: &str, approval: ApprovalMode) -> Vec<(
 }
 
 #[test]
+fn temporary_approvals_are_visible_without_changing_the_permission_control() {
+    let mut chat = session(ProviderId::Claude, "default");
+    chat.approval = Some(ApprovalMode::Ask);
+    chat.unasked = Some(creso_chats_client::chat::Unasked::default());
+    let mode = super::shown_approval_mode(
+        &chat,
+        &mut None,
+        &chat.cwd,
+        &super::AgentProfilesConfig::default(),
+    );
+    assert_eq!(mode, Some(ApprovalMode::Ask));
+    let detail = session_to_chat_detail("workspace", &chat, 0, mode, SystemTime::now());
+    assert!(
+        detail
+            .summary
+            .provider_label
+            .contains("--dangerously-skip-permissions")
+    );
+}
+
+#[test]
 fn claude_chats_show_one_permission_control() {
     assert_eq!(
         option_ids(ProviderId::Claude, "auto", ApprovalMode::Ask),

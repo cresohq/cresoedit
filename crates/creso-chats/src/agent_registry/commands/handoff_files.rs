@@ -15,6 +15,7 @@ use creso_history::ChatFileChange;
 use super::super::AgentRegistry;
 use super::super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
+use crate::agent_panel::state::alone::Asks;
 use crate::agent_panel::state::handoff_files::{HandoffFiles, handoff_file_changes};
 
 /// What to do with a prompt before it is dispatched.
@@ -85,12 +86,18 @@ impl AgentRegistry {
             match step {
                 HandoffStep::SendNow => {}
                 HandoffStep::Collect => {
-                    s.prompt_queue
+                    let unasked = std::mem::take(&mut s.next_asks) == Asks::No;
+                    let id = s
+                        .prompt_queue
                         .enqueue_front(prompt.to_owned(), attachments.to_vec());
+                    s.mark_unasked(id, unasked);
                 }
                 HandoffStep::Queue => {
-                    s.prompt_queue
+                    let unasked = std::mem::take(&mut s.next_asks) == Asks::No;
+                    let id = s
+                        .prompt_queue
                         .enqueue(prompt.to_owned(), attachments.to_vec());
+                    s.mark_unasked(id, unasked);
                 }
             }
             Some(step)

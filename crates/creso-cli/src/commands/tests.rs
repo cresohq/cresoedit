@@ -67,7 +67,7 @@ fn an_unknown_command_names_the_similar_ones() {
         ("models", "/model, /mode"),
         ("efort", "/effort"),
         ("reviw", "/review"),
-        ("c", "/clear, /cancel"),
+        ("c", "/chats, /clear, /cancel"),
     ] {
         let hint = unknown_hint(word, &agent());
         assert!(

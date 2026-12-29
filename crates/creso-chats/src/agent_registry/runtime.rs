@@ -91,11 +91,20 @@ impl WorkspaceAgentRuntime {
         }
     }
 
-    /// Allocates a workspace-local chat identifier (`<provider>-<seq>`).
+    /// Allocates a workspace-local chat identifier (`<provider>-<ts>-<seq>`) that is unused in
+    /// this project (open, restoring, or archived).
     pub fn alloc_chat_id(&mut self, provider: ProviderId) -> String {
-        let seq = self.chat_seq;
-        self.chat_seq = self.chat_seq.saturating_add(1);
-        creso_agents::WorkspaceChatStore::next_chat_id(provider, seq)
+        loop {
+            let seq = self.chat_seq;
+            self.chat_seq = self.chat_seq.saturating_add(1);
+            let id = creso_agents::WorkspaceChatStore::next_chat_id(provider, seq);
+            let in_use = self.sessions.iter().any(|s| s.chat_id == id)
+                || self.restoring_chats.contains(&id)
+                || self.saved.archived_chats().iter().any(|c| c.id == id);
+            if !in_use {
+                return id;
+            }
+        }
     }
 
     /// True if at least one desktop editor window is currently displaying this workspace.

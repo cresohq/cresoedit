@@ -1,4 +1,9 @@
 {
+  "approval": [
+    {
+      "approval": "auto"
+    }
+  ],
   "archive": [
     {
       "archive": [

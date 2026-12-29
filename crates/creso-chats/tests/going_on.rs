@@ -24,6 +24,7 @@ fn plan(editor: &mut Editor, text: &str, after: Duration) -> TestResult {
         text: text.into(),
         attachments: Vec::new(),
         mode: SendMode::At(SystemTime::now() + after),
+        unasked: false,
     })?;
     editor.answer(number)??;
     Ok(())

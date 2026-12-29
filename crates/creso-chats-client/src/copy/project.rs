@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use creso_agents::{
-    AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, ProviderId, WAKEUP_GRACE,
+    AgentCommand, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, ProviderId,
+    WAKEUP_GRACE,
 };
 
 use super::{ChatCopy, ChatKey};
@@ -31,6 +32,9 @@ pub struct ProjectCopy {
     pub archive: Arc<[ArchivedChat]>,
     pub(super) commands: BTreeMap<ProviderId, Arc<[AgentCommand]>>,
     pub folder_exists: bool,
+    /// How its chats answer what their agents ask, unless they have a mode of their own. `None`
+    /// before the logic said so.
+    pub approval: Option<ApprovalMode>,
 }
 
 impl ProjectCopy {

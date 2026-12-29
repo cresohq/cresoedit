@@ -1,6 +1,6 @@
 //! What a chat offers and shows, and the simple changes both sides make alike.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -60,6 +60,9 @@ impl ChatInfo {
             rewinding: false,
             needs_history_handoff: false,
             full_auto: false,
+            approval: None,
+            unasked: None,
+            unasked_prompts: BTreeSet::new(),
             background: BackgroundWork::default(),
             opened_at_ms: 0,
             mcp: SessionMcp::default(),

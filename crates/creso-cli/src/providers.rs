@@ -1,11 +1,10 @@
-//! Read-only provider discovery, profile resolution, and launch-spec assembly.
+//! Read-only provider discovery, profile resolution, and what a new chat starts with.
 
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use creso_agents::{
-    ALL_PROVIDERS, AccountProfile, AgentProfilesConfig, ProviderId, SessionLaunchSpec, detect_clis,
-    resolve_binary,
+    ALL_PROVIDERS, AccountProfile, AgentProfilesConfig, ProviderId, detect_clis, resolve_binary,
 };
 
 use crate::args::ChatOptions;
@@ -119,14 +118,12 @@ pub(crate) fn resolve_profile(
     }
 }
 
-/// Builds a [`SessionLaunchSpec`] for `cresocli` using shared interactive defaults from
-/// `creso-agents`. The mode comes only from `opts`: without one, the chat asks, whatever the
-/// app's settings say.
-pub(crate) fn resolve_launch_spec(
+/// The agent of a new chat and the account it was asked to use. The manager would refuse the same,
+/// but only after the chat is on the screen.
+pub(crate) fn resolve_start(
     opts: &ChatOptions,
     profiles: &AgentProfilesConfig,
-    cwd: &Path,
-) -> Result<SessionLaunchSpec, String> {
+) -> Result<(ProviderId, Option<AccountProfile>), String> {
     let provider = opts.provider.unwrap_or(profiles.default_provider);
     if !profiles.is_provider_enabled(provider) {
         return Err(format!(
@@ -135,32 +132,22 @@ pub(crate) fn resolve_launch_spec(
             provider.as_str()
         ));
     }
-    let mode = opts.mode.unwrap_or(ChatMode::Ask);
-    if mode == ChatMode::Plan && !has_plan_mode(provider) {
+    if opts.mode == Some(ChatMode::Plan) && !has_plan_mode(provider) {
         return Err(no_plan_mode(provider));
     }
-    let profile = resolve_profile(profiles, provider, opts.profile.as_deref())?;
+    let requested = opts.profile.as_deref();
+    let profile = requested.map(|name| resolve_profile(profiles, provider, Some(name)));
     let custom = profiles
         .custom_binaries
         .get(&provider)
         .map(PathBuf::as_path);
-    let binary = resolve_binary(provider, custom).ok_or_else(|| {
-        format!(
+    if resolve_binary(provider, custom).is_none() {
+        return Err(format!(
             "{} CLI is not installed (run `cresocli --list-providers` to check)",
             provider.display_name()
-        )
-    })?;
-
-    let mut spec = SessionLaunchSpec::interactive(
-        provider,
-        binary,
-        profile,
-        cwd.to_path_buf(),
-        opts.model.clone(),
-        profiles,
-    );
-    spec.approval_mode = mode.approval();
-    Ok(spec)
+        ));
+    }
+    Ok((provider, profile.transpose()?.flatten()))
 }
 
 #[cfg(test)]

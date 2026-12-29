@@ -5,10 +5,8 @@ use std::sync::Arc;
 
 use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::{
-    EditorAnswer, EditorChange, EditorState, ForEditor, Question, SetupAnswer, ToLogic,
+    EditorAnswer, EditorChange, EditorState, Env, ForEditor, Question, SetupAnswer, ToLogic,
 };
-use creso_core::child_env::{is_private, is_same_name};
-use creso_core::search_path::enriched_path;
 use creso_kit::{App, BorrowAppContext as _, Global};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
@@ -30,24 +28,12 @@ pub(crate) struct Told {
 impl Global for Told {}
 
 /// The environment of this program. Agents get it although another program starts them.
-struct OwnEnvironment(Vec<(String, String)>);
+struct OwnEnvironment(Env);
 
 impl Global for OwnEnvironment {}
 
-/// The environment of this program, with the install folders in `PATH`. Blocks.
-pub(crate) fn own_environment() -> Vec<(String, String)> {
-    let variables = std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
-    // The tokens and the `AppImage` belong to this start of the editor alone.
-    let shared = |name: &str| !is_same_name(name, "PATH") && !is_private(name);
-    let mut variables: Vec<_> = variables.filter(|(name, _)| shared(name)).collect();
-    let path = enriched_path().to_string_lossy().into_owned();
-    variables.push((String::from("PATH"), path));
-    variables
-}
-
 /// Agents run in another program: from now on that one hears which environment they get.
-pub(crate) fn share_environment(variables: Vec<(String, String)>, cx: &mut App) {
+pub(crate) fn share_environment(variables: Env, cx: &mut App) {
     cx.set_global(OwnEnvironment(variables));
 }
 
@@ -61,7 +47,7 @@ fn state(cx: &App) -> EditorState {
     });
     state.moving = moving_folder::current(cx);
     if let Some(own) = cx.try_global::<OwnEnvironment>() {
-        state.environment.0.clone_from(&own.0);
+        state.environment.clone_from(&own.0);
         state.hosts = creso_ssh::registry::share_all();
     }
     state

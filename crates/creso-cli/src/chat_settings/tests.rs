@@ -1,9 +1,11 @@
-use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_agents::{
-    ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo, PermissionOption,
-    PermissionOptionKind, PermissionRequest, ProviderId,
+    AgentRunState, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId,
 };
+use creso_chats_client::chat::ChatInfo;
+use creso_chats_client::words::ChatError;
 
 use super::{ChatMode, ChatSettings, Outcome, SettingChange};
 
@@ -54,19 +56,57 @@ fn model(id: &str, name: &str, efforts: &[&str], default_effort: Option<&str>) -
     }
 }
 
+/// The agent of the chat runs and offers `options`.
+fn chat(provider: ProviderId, models: &[ModelInfo], options: &[ConfigOption]) -> ChatInfo {
+    let (id, title) = (String::from("a"), String::from("A"));
+    let mut info = ChatInfo::new(id, PathBuf::from("/tmp/project"), provider, title);
+    info.hub_connected = true;
+    info.run_state = AgentRunState::Idle;
+    info.models = models.into();
+    info.config_options = Arc::new(options.to_vec());
+    info
+}
+
+/// The chat reports this, and still approves as it was told to.
+fn hear(settings: &mut ChatSettings, info: &ChatInfo) -> Outcome {
+    let approval = settings.approval;
+    settings.follow(info, approval)
+}
+
+/// Another program or the agent changed the options.
+fn observe(settings: &mut ChatSettings, options: &[ConfigOption]) -> Outcome {
+    let info = chat(settings.provider, &settings.models.clone(), options);
+    hear(settings, &info)
+}
+
+fn refused(settings: &mut ChatSettings, message: &str) -> bool {
+    settings.note_error(&ChatError::Message(message.to_owned()))
+}
+
 fn claude(mode: ChatMode) -> (ChatSettings, Outcome) {
-    let mut settings = ChatSettings::new(ProviderId::Claude, mode, None);
+    let mut settings = ChatSettings::new(ProviderId::Claude, Some(mode), None, None);
     let models = [
         model("opus", "Opus 5.6", &[], None),
         model("haiku", "Haiku 5.5", &[], None),
     ];
-    let outcome = settings.connect(&models, &claude_options("default", CLAUDE_MODES));
+    let outcome = hear(
+        &mut settings,
+        &chat(
+            ProviderId::Claude,
+            &models,
+            &claude_options("default", CLAUDE_MODES),
+        ),
+    );
     (settings, outcome)
 }
 
 fn codex(effort: Option<&str>) -> (ChatSettings, Outcome) {
-    let mut settings =
-        ChatSettings::new(ProviderId::Codex, ChatMode::Ask, effort.map(str::to_owned));
+    let mut settings = ChatSettings::new(
+        ProviderId::Codex,
+        Some(ChatMode::Ask),
+        None,
+        effort.map(str::to_owned),
+    );
     let models = [
         model(
             "big",
@@ -86,34 +126,14 @@ fn codex(effort: Option<&str>) -> (ChatSettings, Outcome) {
             &["low", "medium", "high"],
         ),
     ];
-    let outcome = settings.connect(&models, &options);
+    let outcome = hear(&mut settings, &chat(ProviderId::Codex, &models, &options));
     (settings, outcome)
 }
 
 fn set(id: &str, value: &str) -> SettingChange {
-    super::option_change(id, value)
-}
-
-fn command_request(command: &str) -> PermissionRequest {
-    let option = |id: &str, kind| PermissionOption {
-        option_id: id.to_owned(),
-        label: id.to_owned(),
-        kind,
-    };
-    PermissionRequest {
-        request_id: String::from("p"),
-        title: String::from("Run"),
-        detail: String::new(),
-        tool_name: Some(String::from("Bash")),
-        command: Some(command.to_owned()),
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: vec![
-            option("always", PermissionOptionKind::AllowAlways),
-            option("once", PermissionOptionKind::AllowOnce),
-            option("no", PermissionOptionKind::RejectOnce),
-        ],
+    SettingChange::Option {
+        id: id.to_owned(),
+        value: value.to_owned(),
     }
 }
 
@@ -151,8 +171,8 @@ fn stepping_through_the_modes_never_reaches_full_auto() {
             vec![ChatMode::Auto, ChatMode::Ask, ChatMode::Auto],
         ),
     ] {
-        let mut settings = ChatSettings::new(provider, ChatMode::Ask, None);
-        settings.connect(&[], &options);
+        let mut settings = ChatSettings::new(provider, Some(ChatMode::Ask), None, None);
+        hear(&mut settings, &chat(provider, &[], &options));
         let mut mode = ChatMode::Ask;
         for expected in cycle {
             mode = settings.mode_after(mode);
@@ -166,27 +186,19 @@ fn stepping_through_the_modes_never_reaches_full_auto() {
 fn plan_is_only_active_once_claude_reports_it() -> Result<(), String> {
     let (mut settings, _) = claude(ChatMode::Ask);
     let changes = settings.set_mode(ChatMode::Plan)?;
-    assert_eq!(
-        changes,
-        [
-            SettingChange::Approval(ApprovalMode::Ask),
-            set("mode", "plan")
-        ]
-    );
+    assert_eq!(changes, [SettingChange::Plan]);
     assert_eq!(settings.mode(), ChatMode::Ask);
     assert_eq!(settings.pending_mode(), Some(ChatMode::Plan));
 
-    settings.observe(&claude_options("plan", CLAUDE_MODES));
+    observe(&mut settings, &claude_options("plan", CLAUDE_MODES));
     assert_eq!(settings.mode(), ChatMode::Plan);
     assert_eq!(settings.pending_mode(), None);
 
     let changes = settings.set_mode(ChatMode::Auto)?;
     assert_eq!(
         changes,
-        [
-            SettingChange::Approval(ApprovalMode::Auto),
-            set("mode", "auto")
-        ]
+        [SettingChange::Approval(ApprovalMode::Auto)],
+        "the chat leaves the plan mode itself"
     );
     Ok(())
 }
@@ -195,19 +207,25 @@ fn plan_is_only_active_once_claude_reports_it() -> Result<(), String> {
 fn a_refused_mode_is_not_shown_as_active() -> Result<(), String> {
     let (mut settings, _) = claude(ChatMode::Ask);
     settings.set_mode(ChatMode::Plan)?;
-    assert!(settings.note_error("Could not switch Claude Code to its 'plan' mode: refused"));
+    assert!(refused(
+        &mut settings,
+        "Could not switch Claude Code to its 'plan' mode: refused"
+    ));
     assert_eq!(settings.mode(), ChatMode::Ask);
     assert_eq!(settings.pending_mode(), None);
-    assert!(!settings.note_error("The network is down"));
+    assert!(!refused(&mut settings, "The network is down"));
     Ok(())
 }
 
 #[test]
 fn a_mode_claude_changed_itself_is_shown() {
     let (mut settings, _) = claude(ChatMode::Ask);
-    settings.observe(&claude_options("bypassPermissions", CLAUDE_MODES));
+    observe(
+        &mut settings,
+        &claude_options("bypassPermissions", CLAUDE_MODES),
+    );
     assert_eq!(settings.mode(), ChatMode::FullAuto);
-    settings.observe(&claude_options("auto", CLAUDE_MODES));
+    observe(&mut settings, &claude_options("auto", CLAUDE_MODES));
     assert_eq!(settings.mode(), ChatMode::Auto);
 }
 
@@ -215,13 +233,11 @@ fn a_mode_claude_changed_itself_is_shown() {
 fn planning_from_full_auto_does_not_return_to_it() -> Result<(), String> {
     let (mut settings, _) = claude(ChatMode::FullAuto);
     settings.set_mode(ChatMode::Plan)?;
-    assert_eq!(settings.approval(), ApprovalMode::Ask);
+    assert_eq!(settings.approval, ApprovalMode::Ask);
 
     let (mut settings, _) = claude(ChatMode::Auto);
     settings.set_mode(ChatMode::Plan)?;
-    assert_eq!(settings.approval(), ApprovalMode::Auto);
-    // Subagents ask as long as the chat only plans.
-    assert_eq!(settings.subagent_approval(), ApprovalMode::Ask);
+    assert_eq!(settings.approval, ApprovalMode::Auto);
     Ok(())
 }
 
@@ -229,17 +245,15 @@ fn planning_from_full_auto_does_not_return_to_it() -> Result<(), String> {
 fn a_switch_keeps_the_mode_unless_the_new_agent_does_not_have_it() -> Result<(), String> {
     for mode in [ChatMode::Ask, ChatMode::Auto, ChatMode::FullAuto] {
         let (mut settings, _) = claude(mode);
-        settings.switch_to(ProviderId::Codex);
-        let outcome = settings.connect(&[], &[]);
+        let outcome = hear(&mut settings, &chat(ProviderId::Codex, &[], &[]));
         assert_eq!(settings.mode(), mode);
         assert_eq!(outcome.notices, Vec::<String>::new());
     }
 
     let (mut settings, _) = claude(ChatMode::Auto);
     settings.set_mode(ChatMode::Plan)?;
-    settings.observe(&claude_options("plan", CLAUDE_MODES));
-    settings.switch_to(ProviderId::Codex);
-    let outcome = settings.connect(&[], &[]);
+    observe(&mut settings, &claude_options("plan", CLAUDE_MODES));
+    let outcome = hear(&mut settings, &chat(ProviderId::Codex, &[], &[]));
     assert_eq!(settings.mode(), ChatMode::Ask);
     assert_eq!(
         outcome.changes,
@@ -249,13 +263,6 @@ fn a_switch_keeps_the_mode_unless_the_new_agent_does_not_have_it() -> Result<(),
         outcome.notices,
         ["Codex has no plan mode. The chat is back in Ask."]
     );
-
-    // Another Claude account plans on.
-    let (mut settings, _) = claude(ChatMode::Ask);
-    settings.set_mode(ChatMode::Plan)?;
-    settings.switch_to(ProviderId::Claude);
-    let outcome = settings.connect(&[], &claude_options("default", CLAUDE_MODES));
-    assert!(outcome.changes.contains(&set("mode", "plan")));
     Ok(())
 }
 
@@ -263,8 +270,11 @@ fn a_switch_keeps_the_mode_unless_the_new_agent_does_not_have_it() -> Result<(),
 fn a_model_without_plan_mode_goes_back_to_ask() -> Result<(), String> {
     let (mut settings, _) = claude(ChatMode::Ask);
     settings.set_mode(ChatMode::Plan)?;
-    settings.observe(&claude_options("plan", CLAUDE_MODES));
-    let outcome = settings.observe(&claude_options("default", &["default", "auto"]));
+    observe(&mut settings, &claude_options("plan", CLAUDE_MODES));
+    let outcome = observe(
+        &mut settings,
+        &claude_options("default", &["default", "auto"]),
+    );
     assert_eq!(
         outcome.notices,
         ["Opus 5.6 has no plan mode. The chat is back in Ask."]
@@ -294,45 +304,25 @@ fn messages_wait_for_what_was_chosen_at_the_start() {
         (ChatMode::Plan, None, true),
         (ChatMode::Ask, Some("high"), true),
     ] {
-        let mut settings = ChatSettings::new(ProviderId::Claude, mode, effort.map(str::to_owned));
+        let mut settings = ChatSettings::new(
+            ProviderId::Claude,
+            Some(mode),
+            None,
+            effort.map(str::to_owned),
+        );
         assert_eq!(settings.holds_messages(), holds, "{mode:?} {effort:?}");
-        settings.connect(&[], &claude_options("default", CLAUDE_MODES));
+        hear(
+            &mut settings,
+            &chat(
+                ProviderId::Claude,
+                &[],
+                &claude_options("default", CLAUDE_MODES),
+            ),
+        );
         assert!(!settings.holds_messages());
     }
     let (_, outcome) = claude(ChatMode::Plan);
-    assert!(outcome.changes.contains(&set("mode", "plan")));
-}
-
-#[test]
-fn messages_wait_when_the_mode_changed_since_the_start() -> Result<(), String> {
-    let mut settings = ChatSettings::new(ProviderId::Codex, ChatMode::FullAuto, None);
-    settings.set_mode(ChatMode::Ask)?;
-    assert!(settings.holds_messages(), "Full Auto would still approve");
-    settings.set_mode(ChatMode::FullAuto)?;
-    assert!(!settings.holds_messages());
-    Ok(())
-}
-
-#[test]
-fn each_mode_approves_by_the_rules_of_the_editor() -> Result<(), String> {
-    let cwd = Path::new("/tmp/project");
-    let answer = |mode, command: &str| {
-        let settings = ChatSettings::new(ProviderId::Codex, mode, None);
-        settings.auto_answer(&command_request(command), cwd, false)
-    };
-    let once = Some(String::from("once"));
-    assert_eq!(answer(ChatMode::Ask, "ls"), None);
-    assert_eq!(answer(ChatMode::Auto, "ls"), once);
-    assert_eq!(answer(ChatMode::Auto, "rm -rf /"), None);
-    assert_eq!(answer(ChatMode::FullAuto, "rm -rf /"), once);
-
-    let (mut settings, _) = claude(ChatMode::Auto);
-    settings.set_mode(ChatMode::Plan)?;
-    assert_eq!(
-        settings.auto_answer(&command_request("ls"), cwd, true),
-        None
-    );
-    Ok(())
+    assert!(outcome.changes.contains(&SettingChange::Plan));
 }
 
 #[test]
@@ -353,7 +343,11 @@ fn the_effort_goes_through_the_option_of_the_provider() -> Result<(), String> {
     let (mut settings, _) = claude(ChatMode::Ask);
     assert_eq!(settings.set_effort("max")?, Some(set("effort", "max")));
     // Claude did not take it.
-    assert!(settings.note_error("Failed to update option 'effort': no"));
+    assert!(refused(
+        &mut settings,
+        "Failed to update option 'effort': no"
+    ));
+    observe(&mut settings, &claude_options("default", CLAUDE_MODES));
     assert_eq!(settings.effort_label().as_deref(), Some("high"));
     Ok(())
 }
@@ -367,8 +361,8 @@ fn an_effort_the_model_does_not_have_names_the_ones_it_has() {
             "Unknown effort 'extreme'. Big has: low, medium, high, xhigh."
         ))
     );
-    let mut settings = ChatSettings::new(ProviderId::Cursor, ChatMode::Ask, None);
-    settings.connect(&[], &[]);
+    let mut settings = ChatSettings::new(ProviderId::Cursor, Some(ChatMode::Ask), None, None);
+    hear(&mut settings, &chat(ProviderId::Cursor, &[], &[]));
     assert_eq!(
         settings.set_effort("high"),
         Err(String::from("Cursor has no effort levels."))
@@ -390,12 +384,12 @@ fn the_effort_chosen_at_the_start_is_checked_after_connecting() {
 fn a_model_change_shows_the_effort_that_really_applies() -> Result<(), String> {
     let (mut settings, _) = codex(None);
     settings.set_effort("xhigh")?;
-    assert_eq!(settings.set_model("Small")?, set("model", "small"));
+    assert_eq!(settings.set_model("Small")?, Some(set("model", "small")));
     let options = [
         option("model", "model", "small", &["big", "small"]),
         option("reasoning_effort", "thought_level", "xhigh", &["low"]),
     ];
-    let outcome = settings.observe(&options);
+    let outcome = observe(&mut settings, &options);
     assert_eq!(outcome.changes, [set("reasoning_effort", "low")]);
     assert_eq!(outcome.notices.len(), 1);
     assert_eq!(settings.effort_label().as_deref(), Some("low"));

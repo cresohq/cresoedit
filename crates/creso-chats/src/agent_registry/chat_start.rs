@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use creso_agents::ConfigOption;
-use creso_chats_client::protocol::StartTarget;
+use creso_chats_client::protocol::{Env, OwnStart, StartTarget};
 use creso_pilot::{PilotThinking, config_with_thinking, resolve_thinking};
 
 /// Model and thinking level chosen for a new chat (`None` = the workspace's preferred ones).
@@ -14,6 +14,10 @@ pub struct ChatStart {
     pub model: Option<String>,
     /// Thinking level to start with.
     pub thinking: Option<PilotThinking>,
+    /// What only this chat starts with.
+    pub own: OwnStart,
+    /// Environment of its agent besides the one of the project.
+    pub environment: Env,
 }
 
 /// Start config of a new chat: the workspace's `preferred` config with the chosen `thinking` in

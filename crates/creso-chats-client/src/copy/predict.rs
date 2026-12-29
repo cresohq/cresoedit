@@ -41,6 +41,7 @@ impl Prediction {
                 | ChatAction::AnswerPermission { .. }
                 | ChatAction::AnswerPlan { .. }
                 | ChatAction::SetOption { .. }
+                | ChatAction::OwnApproval { .. }
                 | ChatAction::SwitchProvider { .. }
                 | ChatAction::Rename { .. }
                 | ChatAction::Mark { .. }
@@ -84,7 +85,8 @@ impl ChatCopy {
                 text,
                 attachments,
                 mode,
-            } => self.show_sent(text, attachments, *mode, prediction.at),
+                unasked,
+            } => self.show_sent(text, attachments, (*mode, *unasked), prediction.at),
             ChatAction::EditQueued {
                 id,
                 text,
@@ -113,12 +115,15 @@ impl ChatCopy {
                     self.pending_plan = None;
                 }
             }
-            ChatAction::SetOption { option_id, value } => {
+            ChatAction::SetOption {
+                option_id, value, ..
+            } => {
                 let options = Arc::make_mut(&mut self.config_options);
                 if let Some(option) = options.iter_mut().find(|option| option.id == *option_id) {
                     option.current_value.clone_from(value);
                 }
             }
+            ChatAction::OwnApproval { mode } => self.approval = Some(*mode),
             ChatAction::SwitchProvider { provider } => self.provider = *provider,
             ChatAction::Rename { title } => {
                 self.title = clamp_chat_title(title);
@@ -135,7 +140,13 @@ impl ChatCopy {
     }
 
     /// A message the user sent: in the transcript, or where it waits.
-    fn show_sent(&mut self, text: &str, items: &[ContextAttachment], mode: SendMode, at: Clock) {
+    fn show_sent(
+        &mut self,
+        text: &str,
+        items: &[ContextAttachment],
+        (mode, unasked): (SendMode, bool),
+        at: Clock,
+    ) {
         let text = text.trim().to_owned();
         if text.is_empty() && items.is_empty() {
             return;
@@ -145,7 +156,10 @@ impl ChatCopy {
             return;
         }
         if self.run_state.is_busy() || self.rewinding || !self.prompt_queue.is_empty() {
-            self.prompt_queue.enqueue(text, items.to_vec());
+            let id = self.prompt_queue.enqueue(text, items.to_vec());
+            if unasked {
+                self.unasked_prompts.insert(id);
+            }
             return;
         }
         if self.is_read {
@@ -170,6 +184,7 @@ impl ChatCopy {
         }
         self.unconfirmed = self.unconfirmed.saturating_add(1);
         self.last_error = None;
+        self.unasked = unasked.then(Default::default);
         self.turn_started_at = Some(at.now);
         self.run_state = if self.hub_connected {
             AgentRunState::Working

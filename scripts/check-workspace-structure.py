@@ -23,8 +23,8 @@ for label, count, limit in [
         raise SystemExit(f"Lower the {label} limit to {count}")
 
 # Views talk to the chat logic only through commands and changes (creso-chats-client): it runs in
-# the chat manager, which is the app started in another way. creso-ui-agents runs it in the same
-# process for tests only.
+# the chat manager, which is the app or cresocli started in another way. creso-ui-agents runs it in
+# the same process for tests only.
 crates = src.parents[1]
 LOGIC = "creso-chats"
 
@@ -55,9 +55,9 @@ def dependents(crates: Path) -> dict[str, bool]:
 
 
 users = dependents(crates)
-if users != {"creso-app": False, "creso-ui-agents": True}:
+if users != {"creso-app": False, "creso-cli": False, "creso-ui-agents": True}:
     raise SystemExit(
-        f"Only creso-app and the tests of creso-ui-agents may use creso-chats, not {users}. "
+        f"Only creso-app, creso-cli, and the tests of creso-ui-agents may use creso-chats, not {users}. "
         "Read chats from the copy and change them with commands (creso-chats-client)."
     )
-print("Programs with the chat logic: the chat manager in creso-app")
+print("Programs with the chat logic: the chat manager in creso-app and creso-cli")

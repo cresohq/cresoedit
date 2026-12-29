@@ -53,6 +53,7 @@ impl AgentSessionState {
         self.model_restart = super::ModelRestart::default();
         self.supports_images = None;
         self.supports_steering = false;
+        self.end_of_agent();
         self.requeue_pending_steers();
         self.steered_turn = None;
         self.models = Arc::default();

@@ -12,5 +12,6 @@ mod scenario_driver;
     reason = "the same scenarios with another driver"
 )]
 mod scenarios;
+mod terminals;
 mod transcripts;
 mod windows;

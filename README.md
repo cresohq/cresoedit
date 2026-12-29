@@ -328,7 +328,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 
 ### `cresocli` for the terminal (Beta)
 
-`cresocli` starts an agent chat in a terminal on macOS and Linux, without the CresoEdit app or a display, for example over SSH. It uses the agent CLIs and accounts you already have. Install it in the app under **Settings → Application → Terminal Command**, with `brew install cresohq/tap/cresocli`, or as a download: [Agent chat in the terminal](docs/user/cli.md) describes all three, and what is still missing.
+`cresocli` starts an agent chat in a terminal on macOS and Linux, without the CresoEdit app or a display, for example over SSH. It uses the agent CLIs and accounts you already have, and shows the same chats as the app, live. Install it in the app under **Settings → Application → Terminal Command**, with `brew install cresohq/tap/cresocli`, or as a download: [Agent chat in the terminal](docs/user/cli.md) describes all three, and what is still missing.
 
 ## Keyboard shortcuts
 

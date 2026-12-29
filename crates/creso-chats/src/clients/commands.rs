@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AccountLogin, LocalSessionId};
-use creso_chats_client::protocol::{Answer, Command, StartChat, Transcript};
+use creso_chats_client::protocol::{Answer, Command, Env, StartChat, Transcript};
 use creso_chats_client::remote::RemoteChanges;
 use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
@@ -14,6 +14,7 @@ use super::{Asker, ClientId, Clients, actions, client, computers, late, schedule
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
 use crate::context::{Cx, Holds, Task};
+use crate::editors::ReadTerminals as _;
 use crate::history;
 use crate::model_catalog::ModelCatalog;
 use crate::phone::Phone;
@@ -67,7 +68,12 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
                 client.open.insert((project.clone(), viewer));
             }
             cx.project_shown(&project);
-            history::hand_to_editor(asker.client, &project, cx);
+            if !cx
+                .try_global::<Clients>()
+                .is_some_and(|c| c.is_terminal(asker.client))
+            {
+                history::hand_to_editor(asker.client, &project, cx);
+            }
             AgentRegistry::attach_window(&project, viewer_id(asker.client, viewer), cx);
         }
         Command::CloseProject { project, viewer } => {
@@ -107,13 +113,27 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             action,
         } => return actions::run(asker, &project, &chat_id, action, cx),
         Command::Start { project, chat } => return Some(start_chat(asker, &project, chat, cx)),
+        Command::LastUsed { project } => {
+            let used = AgentRegistry::last_used(&normalize_workspace_path(&project), cx);
+            return Some(Ok(Answer::Used(used)));
+        }
         Command::ReserveId { project, provider } => {
             let id = AgentRegistry::reserve_chat_id(&project, provider, cx);
             return Some(Ok(Answer::Chat(id)));
         }
         Command::Archive { project, chats } => {
+            // A terminal only discards an unused chat on exit. Another client may
+            // have started using it since the terminal last heard from us.
+            let unused_only = cx.global::<Clients>().is_terminal(asker.client);
             let chats = chats.iter().filter_map(|id| find(&project, id, cx).ok());
-            let chats: Vec<_> = chats.collect();
+            let chats: Vec<_> = chats
+                .filter(|id| {
+                    !unused_only
+                        || actions::session(&project, *id, cx).is_some_and(|chat| {
+                            chat.messages.is_empty() && !chat.has_waiting_content()
+                        })
+                })
+                .collect();
             let titles = AgentRegistry::archive_sessions(&project, &chats, cx);
             return Some(Ok(Answer::Titles(titles)));
         }
@@ -397,6 +417,10 @@ fn start_chat(
             option: thinking.option,
             value: thinking.value,
         }),
+        own: chat.own,
+        environment: Env(cx
+            .terminal_environment(asker.client, project)
+            .unwrap_or_default()),
     };
     let created = AgentRegistry::create_chat(
         project,

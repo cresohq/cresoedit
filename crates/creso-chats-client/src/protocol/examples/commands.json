@@ -136,6 +136,13 @@
       }
     }
   ],
+  "last_used": [
+    {
+      "last_used": {
+        "project": "/work/example"
+      }
+    }
+  ],
   "load": [
     {
       "load": {
@@ -341,6 +348,13 @@
       "start": {
         "chat": {
           "model": null,
+          "own": {
+            "approval": null,
+            "delegates": null,
+            "effort": null,
+            "folder": null,
+            "plan": false
+          },
           "profile_id": null,
           "prompt": null,
           "provider": "claude",
@@ -355,6 +369,13 @@
       "start": {
         "chat": {
           "model": "opus",
+          "own": {
+            "approval": null,
+            "delegates": null,
+            "effort": null,
+            "folder": null,
+            "plan": false
+          },
           "profile_id": "work",
           "prompt": "hello",
           "provider": "claude",
@@ -378,6 +399,27 @@
             "value": "high"
           },
           "title": "Greeting"
+        },
+        "project": "/work/example"
+      }
+    },
+    {
+      "start": {
+        "chat": {
+          "model": null,
+          "own": {
+            "approval": "auto",
+            "delegates": true,
+            "effort": "high",
+            "folder": "/project/part",
+            "plan": true
+          },
+          "profile_id": null,
+          "prompt": null,
+          "provider": "claude",
+          "target": null,
+          "thinking": null,
+          "title": null
         },
         "project": "/work/example"
       }

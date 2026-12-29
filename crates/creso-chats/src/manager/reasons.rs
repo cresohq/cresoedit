@@ -17,7 +17,7 @@ use super::asks::Asks;
 use super::awake::Awake;
 use super::thread::run_here;
 use crate::agent_registry::{AgentRegistry, Waiting, WorkKind};
-use crate::clients;
+use crate::clients::{self, Clients};
 use crate::history;
 use crate::phone::Phone;
 use crate::program::Program;
@@ -108,7 +108,10 @@ impl Working {
             let working = Rc::clone(self);
             self.awake
                 .look_at_end(work, cx.time(), move || working.look_soon());
-            let questions = registry.map_or_default(AgentRegistry::open_questions);
+            let mut questions = registry.map_or_default(AgentRegistry::open_questions);
+            if let Some(clients) = cx.try_global::<Clients>() {
+                questions.retain(|asks| !clients.in_terminal(&asks.project, &asks.chat_id));
+            }
             let wanted = settings.is_none_or(|settings| settings.notify_questions);
             let alone = !clients::is_any_shown(cx);
             let working = Rc::clone(self);

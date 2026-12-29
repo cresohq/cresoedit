@@ -18,7 +18,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 
 ## Workspace overview
 Library crates (no UI):
-- `creso-core`: editor and domain logic.
+- `creso-core`: editor and domain logic, and the log both programs write (`src/logging.rs`).
 - `creso-projects`: project manager, file-tree index, quick open, file watcher.
 - `creso-git`: Git engine. `creso-github`: GitHub through the `gh` CLI (parsing only, no own API client).
 - `creso-history`: local file history and undoing one agent turn's file changes.
@@ -43,7 +43,7 @@ UI and programs:
 - `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, chat panel, extensions, Git, Pilot, terminal.
 - `creso-ui-agents`: connects the editor to the chat manager. `src/link.rs` starts it, starts it again after a crash, and says again what this editor shows. `src/about.rs` tells it what it needs from the editor (settings, environment variables per project, MCP servers, SSH connections), `src/editor.rs` answers its questions, `src/wording.rs` words its codes, and `src/chats.rs` is what the other UI crates use: they read the copy and send commands. `src/away.rs` does the same for the chats of other computers; `chats::at` tells what is known about the computer a project is on. Only its tests run `creso-chats` inside the editor (`src/here.rs`, feature `test-support`); `scripts/check-workspace-structure.py` keeps every other view crate away from it.
 - `creso-ui-chat`: the chat panel. Its logic is written on `Chat`, which is any workspace that implements `ChatHost` (`src/host.rs`): what the chat needs from the window becomes a method there, never the workspace itself. `creso-ui/src/chat_host.rs` implements it, and the rest of `creso-ui` reaches the chat through `chat()` and `with_chat()`.
-- `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`.
+- `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`. It is a client of the chat manager like the editor and never runs an agent itself: `src/client.rs` holds the copy, the connection, and what the user wants, and both the terminal UI (`src/tui/`) and plain text (`src/session.rs`) show it. It contains the manager too (`cresocli --chat-manager`, `src/manager.rs`), so it works without the editor. `src/place.rs` finds the project of a chat. `tests/programs.rs` runs real programs with a scripted agent.
 - `creso-app`: thin binary entrypoint (`cresoedit`): the editor, or with `--chat-manager` the chat manager.
 
 UI kit (`kit/`, crates `creso-kit*`): engine, platform layers, renderers, controls, editor, and icons, grown out of GPUI, GPUI Fast, and GPUI Kit. Read [`kit/README.md`](kit/README.md) before you change it. It is normal code of this repository, with these differences:

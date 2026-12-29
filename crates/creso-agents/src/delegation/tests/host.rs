@@ -13,8 +13,9 @@ use crate::delegation::{
     SessionDelegation, Timer, on_timer,
 };
 use crate::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
-    LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ApprovalMode, ChatMessage, ChatMessageRole,
+    ConfigOption, LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo,
+    UsageSnapshot,
 };
 
 pub(in crate::delegation) const PROJECT: &str = "/repo";
@@ -25,6 +26,7 @@ pub(in crate::delegation) struct FakeSession {
     pub(in crate::delegation) provider: ProviderId,
     pub(in crate::delegation) hidden: bool,
     pub(in crate::delegation) full_auto: bool,
+    pub(in crate::delegation) approval: Option<ApprovalMode>,
     pub(in crate::delegation) turn_running: bool,
     pub(in crate::delegation) run_state: AgentRunState,
     pub(in crate::delegation) last_error: Option<String>,
@@ -46,6 +48,7 @@ impl FakeSession {
             provider,
             hidden: false,
             full_auto: false,
+            approval: None,
             turn_running: true,
             run_state: AgentRunState::Working,
             last_error: None,
@@ -94,6 +97,10 @@ impl DelegationSession for FakeSession {
     }
     fn full_auto(&self) -> bool {
         self.full_auto
+    }
+
+    fn approval(&self) -> Option<ApprovalMode> {
+        self.approval
     }
     fn is_remote(&self) -> bool {
         false
@@ -278,6 +285,7 @@ impl DelegationHost for FakeHost {
         let mut session = FakeSession::new(local_id, "", spec.provider);
         session.hidden = true;
         session.full_auto = child.full_auto;
+        session.approval = child.approval;
         self.sessions.push(session);
         self.prompts.push((local_id, child.prompt));
         Ok(local_id)

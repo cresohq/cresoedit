@@ -1,7 +1,9 @@
 //! Accessible, Claude-Code-inspired `ratatui` renderer with Creso branding.
 
 use std::fmt::Write as _;
+use std::time::Instant;
 
+use creso_agents::AgentRunState;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -12,9 +14,11 @@ use super::app::TuiApp;
 use super::overlays::{build_permission_lines, build_plan_lines, render_approval_overlay};
 use super::popup;
 use crate::chat_settings::ChatMode;
+use crate::client::Link;
 use crate::prompts::PendingPrompt;
 use crate::sanitize::sanitize_line;
 use crate::switching::compact_usage_badge;
+use crate::wording;
 
 pub(super) const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -34,10 +38,15 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
     let bottom_height = bottom_slot_height(app, area.width, area.height);
     // The transcript keeps four rows, the status line and the footer one each.
     let free = area.height.saturating_sub(bottom_height.saturating_add(6));
+    let waiting = waiting_lines(app);
+    let waiting_height = lines_wrapped_count(&waiting, area.width);
+    let waiting_height = u16::try_from(waiting_height).unwrap_or(free).min(free);
+    let free = free - waiting_height;
     let popup_height = popup::suggestions_height(&app.suggest.list, free);
 
     let chunks = Layout::vertical([
         Constraint::Min(4), // Scrollable transcript (includes welcome header)
+        Constraint::Length(waiting_height), // What waits, when something does
         Constraint::Length(popup_height), // Optional suggestions
         Constraint::Length(1), // Model and status above composer rule
         Constraint::Length(bottom_height), // Composer (hairline rules) OR approval overlay
@@ -47,6 +56,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
 
     let [
         transcript_area,
+        waiting_area,
         popup_area,
         meta_area,
         bottom_area,
@@ -57,37 +67,78 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
         chunks.get(2).copied().unwrap_or(area),
         chunks.get(3).copied().unwrap_or(area),
         chunks.get(4).copied().unwrap_or(area),
+        chunks.get(5).copied().unwrap_or(area),
     ];
 
     render_transcript(frame, transcript_area, app);
+    if waiting_height > 0 {
+        let waiting = Paragraph::new(waiting).wrap(Wrap { trim: false });
+        frame.render_widget(waiting, waiting_area);
+    }
     if popup_height > 0 {
         popup::render_suggestions(frame, popup_area, &app.suggest.list);
     } else {
         app.suggest.hide();
     }
     render_meta_bar(frame, meta_area, app);
-    if let Some(prompt) = app.prompts.front() {
+    if let Some(prompt) = app.client.prompts.front() {
         render_approval_overlay(
             frame,
             bottom_area,
             prompt,
             app.prompt_cursor,
             app.prompt_scroll,
-            app.prompts.waiting(),
+            app.client.prompts.waiting(),
         );
     } else if let Some(picker) = &app.picker {
         popup::render_picker(frame, bottom_area, picker);
     } else if let Some(notice) = &app.usage_limit_notice {
-        render_limit_overlay(frame, bottom_area, notice);
+        render_limit_overlay(frame, bottom_area, notice, app.goes_on_after_limit());
     } else {
         render_composer(frame, bottom_area, app);
     }
     frame.render_widget(Paragraph::new(footer_line(app)), footer_area);
 }
 
+/// What waits: this program for an older manager, and messages for the running answer.
+fn waiting_lines(app: &TuiApp) -> Vec<Line<'static>> {
+    /// More are only counted; `/queue` lists all of them.
+    const SHOWN: usize = 3;
+    let muted = Style::default().fg(TEXT_MUTED);
+    let mut lines = Vec::new();
+    if let Link::Waiting(report) = app.client.link() {
+        lines.push(Line::styled(
+            format!("  {}", wording::older_works(report)),
+            Style::default().fg(STATUS_WARN),
+        ));
+        lines.push(Line::styled(
+            "  You can write already. Ctrl+N stops them and goes on now.",
+            muted,
+        ));
+    }
+    let waiting = app.client.waiting();
+    let count = waiting.texts.len();
+    for text in waiting.texts.iter().take(SHOWN) {
+        // One row each, whatever the width: the line is cut at the edge.
+        let text: String = sanitize_line(text).chars().take(60).collect();
+        lines.push(Line::styled(format!("  ⧗ {text}"), muted));
+    }
+    if count > SHOWN {
+        let more = count - SHOWN;
+        lines.push(Line::styled(format!("  … and {more} more (/queue)"), muted));
+    }
+    if waiting.is_paused {
+        lines.push(Line::styled(
+            "  These may have been sent already. /queue send or /queue clear",
+            Style::default().fg(STATUS_WARN),
+        ));
+    }
+    lines
+}
+
 fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 {
     let max_bottom = total_height.saturating_sub(6).max(5);
-    if let Some(prompt) = app.prompts.front() {
+    if let Some(prompt) = app.client.prompts.front() {
         let inner_width = total_width.saturating_sub(2).max(1);
         let lines = match prompt {
             PendingPrompt::Permission(req) => build_permission_lines(req, 0),
@@ -102,7 +153,7 @@ fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 
         return popup::picker_height(picker).clamp(5, max_bottom);
     }
     if app.usage_limit_notice.is_some() {
-        return 5;
+        return 5 + u16::from(app.goes_on_after_limit());
     }
     let content_width = usize::from(total_width.saturating_sub(2)).max(1);
     let wrapped_rows = wrapped_line_count(&app.composer.text, content_width).clamp(1, 6);
@@ -113,22 +164,25 @@ fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 
 /// The model in use and its effort, as the agent reported them. Before that, the model the
 /// session was asked to start with.
 fn model_and_effort(app: &TuiApp) -> Option<String> {
-    let requested = || app.meta.model.as_deref().map(sanitize_line);
-    let model = app.settings.model_label().or_else(requested)?;
-    Some(match app.settings.effort_label() {
+    let requested = || app.model.as_deref().map(sanitize_line);
+    let model = app.client.settings.model_label().or_else(requested)?;
+    Some(match app.client.settings.effort_label() {
         Some(effort) => format!("{model} · {effort}"),
         None => model,
     })
 }
 
 fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
-    let cwd = shorten_home(&app.meta.cwd);
+    let cwd = shorten_home(&app.folder().display().to_string());
     let version = format!("v{}", creso_core::APP_VERSION);
-    let mut session_info = app.meta.provider.display_name().to_owned();
+    let mut session_info = app.client.settings.provider().display_name().to_owned();
     if let Some(model) = model_and_effort(app) {
         let _ = write!(session_info, " · {model}");
     }
-    let _ = write!(session_info, " · {}", app.meta.profile);
+    let profile = app.client.profile_label();
+    if !profile.is_empty() {
+        let _ = write!(session_info, " · {}", sanitize_line(profile));
+    }
 
     // Sculpted Creso "C" mark: peach -> terracotta -> deep crimson gradient.
     let c_top_left = Style::default().fg(Color::Rgb(218, 98, 62));
@@ -168,6 +222,18 @@ fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
     let entries = app
         .view
         .update(&app.items, area.width, app.show_thinking, app.spinner_tick);
+    // Who reads further up stays on the same lines while the answer grows or shrinks below.
+    if app.scroll_from_bottom > 0 && app.last_width == area.width {
+        if entries >= app.last_height {
+            app.scroll_from_bottom += entries - app.last_height;
+        } else {
+            app.scroll_from_bottom = app
+                .scroll_from_bottom
+                .saturating_sub(app.last_height - entries);
+        }
+    }
+    app.last_height = entries;
+    app.last_width = area.width;
     let visible = usize::from(area.height);
     let max_scroll = (header.len() + entries).saturating_sub(visible);
     // Scrolling past the start does not have to be scrolled back.
@@ -181,31 +247,22 @@ fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
 }
 
 fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let (dot, dot_color, status) = app.turn_started_at.map_or_else(
-        || {
-            if app.connected {
-                ("●", STATUS_OK, String::from("ready"))
-            } else {
-                ("○", STATUS_WARN, String::from("connecting…"))
-            }
-        },
-        |started| {
-            let spin = SPINNER
-                .get(app.spinner_tick % SPINNER.len())
-                .copied()
-                .unwrap_or("●");
-            (
-                spin,
-                STATUS_WARN,
-                format!("working {}s", started.elapsed().as_secs()),
-            )
-        },
-    );
+    let spin = SPINNER
+        .get(app.spinner_tick % SPINNER.len())
+        .copied()
+        .unwrap_or("●");
+    let (dot, dot_color, status) = match app.client.link() {
+        Link::Connecting => ("○", STATUS_WARN, String::from("connecting…")),
+        Link::Waiting(_) => ("○", STATUS_WARN, String::from("waiting…")),
+        Link::Again => (spin, STATUS_WARN, String::from("reconnecting…")),
+        Link::Down => ("✗", STATUS_ERR, String::from("not connected")),
+        Link::Up => activity(app, spin),
+    };
 
     let quota = app
-        .usage
-        .as_ref()
-        .and_then(compact_usage_badge)
+        .client
+        .chat()
+        .and_then(|chat| compact_usage_badge(&chat.usage))
         .map_or_default(|badge| format!("{badge}  ·  "));
     let right_text = format!("{quota}{dot} {status}  ·  /help ");
     let right_len = right_text.chars().count();
@@ -229,6 +286,23 @@ fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     spans.push(Span::styled(status, Style::default().fg(TEXT_SECONDARY)));
     spans.push(Span::styled("  ·  /help ", Style::default().fg(TEXT_MUTED)));
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+}
+
+/// What the agent does.
+fn activity(app: &TuiApp, spin: &'static str) -> (&'static str, Color, String) {
+    let Some(chat) = app.client.chat() else {
+        return ("○", STATUS_WARN, String::from("opening…"));
+    };
+    let working = |started: Instant| format!("working {}s", started.elapsed().as_secs());
+    match (chat.run_state, chat.turn_started_at) {
+        (AgentRunState::Connecting, None) => ("○", STATUS_WARN, String::from("connecting…")),
+        (AgentRunState::Error, _) => ("✗", STATUS_ERR, String::from("error")),
+        (_, started) if app.is_working() => {
+            let status = started.map_or_else(|| String::from("working"), working);
+            (spin, STATUS_WARN, status)
+        }
+        _ => ("●", STATUS_OK, String::from("ready")),
+    }
 }
 
 fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -322,8 +396,8 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     }
 }
 
-fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str) {
-    let lines = vec![
+fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str, goes_on: bool) {
+    let mut lines = vec![
         Line::from(Span::styled(
             sanitize_line(notice),
             Style::default()
@@ -343,6 +417,15 @@ fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str) {
             Span::styled("Dismiss", Style::default().fg(TEXT_SECONDARY)),
         ]),
     ];
+    if goes_on {
+        lines.push(Line::from(vec![
+            Span::styled("[c] ", Style::default().fg(TEXT_MUTED)),
+            Span::styled(
+                "Do not go on by itself when the limit is over",
+                Style::default().fg(TEXT_SECONDARY),
+            ),
+        ]));
+    }
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -366,7 +449,7 @@ fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str) {
 fn footer_line(app: &TuiApp) -> Line<'static> {
     let bold = |color| Style::default().fg(color).add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(TEXT_MUTED);
-    let mode = app.settings.mode();
+    let mode = app.client.settings.mode();
     let color = match mode {
         ChatMode::Ask => STATUS_WARN,
         ChatMode::Auto => STATUS_OK,
@@ -380,15 +463,15 @@ fn footer_line(app: &TuiApp) -> Line<'static> {
     if let Some(next) = app.deferred_mode {
         let next = format!(" → {} after your answer", next.label());
         spans.push(Span::styled(next, bold(TEXT_PRIMARY)));
-    } else if let Some(next) = app.settings.pending_mode() {
+    } else if let Some(next) = app.client.settings.pending_mode() {
         spans.push(Span::styled(format!(" → {}…", next.label()), muted));
     }
     if app.skip_permissions {
         spans.push(Span::styled("  ·  skip-permissions", bold(STATUS_ERR)));
     }
-    let agents_note = if app.active_subagents > 0 {
-        format!("  ·  agents: {}", app.active_subagents)
-    } else if app.delegation_enabled {
+    let agents_note = if app.active_subagents() > 0 {
+        format!("  ·  agents: {}", app.active_subagents())
+    } else if app.delegates() {
         String::from("  ·  delegate: on")
     } else {
         String::new()

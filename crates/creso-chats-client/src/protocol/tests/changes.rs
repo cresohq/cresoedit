@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
-    AgentCommand, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOptionChoice,
-    ModelInfo, PlanDecision, ProbedModels, ProviderId, ResetCredits, ResetOutcome, ToolCallInfo,
-    ToolCallStatus,
+    AgentCommand, AgentPlan, AgentRunState, ApprovalMode, ChatMessage, ChatMessageRole,
+    ConfigOptionChoice, ModelInfo, PlanDecision, ProbedModels, ProviderId, ResetCredits,
+    ResetOutcome, ToolCallInfo, ToolCallStatus,
 };
 
 use super::{TestResult, check, kinds, names};
@@ -185,7 +185,7 @@ fn archived() -> Result<creso_agents::ArchivedChat, serde_json::Error> {
 #[test]
 fn project_changes() -> TestResult {
     let kinds = kinds!(ProjectChange:
-        Closed Loaded Problems Chats Hidden Restoring Archive Commands FolderExists Select);
+        Closed Loaded Problems Chats Hidden Restoring Archive Commands FolderExists Approval Select);
     let examples = [
         ProjectChange::Closed,
         ProjectChange::Loaded {
@@ -233,6 +233,7 @@ fn project_changes() -> TestResult {
             .into(),
         },
         ProjectChange::FolderExists(false),
+        ProjectChange::Approval(ApprovalMode::Auto),
         ProjectChange::Select("claude-1700000000-1".into()),
     ];
     check("project_changes.json", &examples, &names(&kinds))

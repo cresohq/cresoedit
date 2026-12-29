@@ -12,8 +12,9 @@ use creso_agents::delegation::{
     SessionDelegation, Timer, on_timer,
 };
 use creso_agents::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
-    LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ApprovalMode, ChatMessage, ChatMessageRole,
+    ConfigOption, LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo,
+    UsageSnapshot,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
 
@@ -125,6 +126,7 @@ impl DelegationHost for RunHost<'_, '_> {
         let profile = spec.profile.clone();
         let model = spec.initial_model.clone();
         let cwd = spec.cwd.clone();
+        let writable = spec.access != creso_agents::SessionAccess::ReadOnly;
         let now = self.0.now();
         self.0.update_global::<AgentRegistry, _>(|reg, _| {
             let local_id = reg.hub.spawn_session(spec)?;
@@ -142,8 +144,16 @@ impl DelegationHost for RunHost<'_, '_> {
             state.turn_started_at = Some(now);
             state.ephemeral = true;
             state.full_auto = child.full_auto;
+            state.approval = child.approval;
             state.run_env = child.run_env;
-            state.prompt_queue.enqueue(child.prompt, Vec::new());
+            let prompt = state.prompt_queue.enqueue(child.prompt, Vec::new());
+            if writable
+                && runtime
+                    .session_by_chat_id(&child.parent_chat_id)
+                    .is_some_and(|parent| parent.unasked.is_some())
+            {
+                state.mark_unasked(prompt, true);
+            }
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, project.to_path_buf());
             Ok(local_id)
@@ -250,6 +260,10 @@ impl DelegationSession for AgentSessionState {
 
     fn full_auto(&self) -> bool {
         self.full_auto
+    }
+
+    fn approval(&self) -> Option<ApprovalMode> {
+        self.approval
     }
 
     fn is_remote(&self) -> bool {

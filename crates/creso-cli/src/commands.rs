@@ -13,6 +13,9 @@ pub(crate) enum CommandId {
     Model,
     Provider,
     Profile,
+    New,
+    Chats,
+    Queue,
     Usage,
     Delegate,
     Agents,
@@ -33,6 +36,7 @@ pub(crate) enum ValueKind {
     Provider,
     Profile,
     OnOff,
+    Queue,
 }
 
 /// One command of `cresocli`.
@@ -97,6 +101,19 @@ pub(crate) const COMMANDS: &[Command] = &[
         (" [name]", ValueKind::Profile),
         "Switch the account and hand the chat over",
     ),
+    command(CommandId::New, "new", NO_VALUE, "Start another chat"),
+    command(
+        CommandId::Chats,
+        "chats",
+        NO_VALUE,
+        "Search and open the saved chats of the project",
+    ),
+    command(
+        CommandId::Queue,
+        "queue",
+        (" [send|clear]", ValueKind::Queue),
+        "Show, send, or drop the waiting messages",
+    ),
     command(
         CommandId::Usage,
         "usage",
@@ -141,7 +158,12 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     Command {
         alias: Some("exit"),
-        ..command(CommandId::Quit, "quit", NO_VALUE, "End the chat")
+        ..command(
+            CommandId::Quit,
+            "quit",
+            NO_VALUE,
+            "Leave the chat; the agent goes on",
+        )
     },
 ];
 
@@ -162,7 +184,7 @@ pub(crate) const KEYS: &[(&str, &str)] = &[
     ("Ctrl+T", "Show or hide the agent's thinking"),
     ("Ctrl+L", "Clear the transcript view"),
     ("Esc", "Stop the answer, or close a list"),
-    ("Ctrl+C, Ctrl+D", "End the chat"),
+    ("Ctrl+C, Ctrl+D", "Leave the chat; the agent goes on"),
 ];
 
 impl Command {
@@ -309,13 +331,6 @@ pub(crate) fn parse_switch(value: &str) -> Option<bool> {
         "off" | "false" | "0" => Some(false),
         _ => None,
     }
-}
-
-/// Whether a turn that ended for `reason` simply finished.
-pub(crate) fn is_normal_end(reason: &str) -> bool {
-    ["end_turn", "completed"]
-        .iter()
-        .any(|normal| reason.eq_ignore_ascii_case(normal))
 }
 
 #[cfg(test)]

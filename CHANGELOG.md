@@ -18,6 +18,10 @@ announcement start with these bullets.
 
 - **Joplin** lets you create notes, notebooks and sub-notebooks, rename them, move notes between notebooks, and send notes or empty notebooks to the trash.
 
+- **The same chats in `cresocli` and the app, live:** a chat you start in the terminal appears in CresoEdit and on your phone by itself, and the other way round, with answers, tool calls, questions, and plans while they happen. You can write in any of them: messages share one queue, and a question is answered once ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#the-same-chats-in-the-app)).
+- **`cresocli` saves its chats:** `cresocli --continue` goes on with the latest one of the project, `/chats` searches and opens all of them, `/new` starts another, and `/queue` shows waiting messages. In a subfolder of a project the app knows, the chat belongs to that project.
+- **Agents go on when you close the terminal:** `cresocli` says so when it ends and names the way back to the chat.
+
 - `cresocli` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode). Thanks @triadwoozie for the contribution (#737).
 - `cresocli` now supports an explicit opt-in `--dangerously-skip-permissions` flag for a single run (prints a warning, auto-approves only unique allow-once requests, logs every approval, never writes desktop config, and still asks for plans and unrecognized requests). Thanks @triadwoozie for the contribution (#740).
 - `cresocli` can switch the provider, account, or model inside a chat with `/provider`, `/profile`, and `/model`, takes the conversation along, shows token use and quotas with `/usage`, and offers to switch when a usage limit is reached. Thanks @triadwoozie for the contribution (#738).

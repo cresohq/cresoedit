@@ -50,6 +50,7 @@ impl Chat {
                 self.agent_runtime(cx).map_or_default(|rt| {
                     rt.chats
                         .iter()
+                        .filter(|s| s.approval.is_none())
                         .filter_map(|s| {
                             s.pending_permission
                                 .clone()
@@ -73,6 +74,7 @@ impl Chat {
     }
 
     /// An approval mode picked in a chat's dropdown; a Claude chat in plan mode also leaves it.
+    /// It counts for the whole project, or only for a chat that has a mode of its own.
     pub(crate) fn choose_agent_approval_mode(
         &mut self,
         chat_key: ChatKey,
@@ -80,6 +82,11 @@ impl Chat {
         leave_plan: bool,
         cx: &mut ChatContext<'_>,
     ) {
+        let chat = self.agent_session(chat_key, cx);
+        if chat.is_some_and(|chat| chat.approval.is_some()) {
+            cx.act_or_say(chat_key, ChatAction::OwnApproval { mode });
+            return;
+        }
         self.set_agent_approval_mode(mode, cx);
         if leave_plan {
             Chat::set_claude_plan_mode(chat_key, false, cx);

@@ -193,6 +193,14 @@ fn subagents_get_the_chats_rights_but_never_more() -> Result<(), String> {
     );
     let full_auto: Vec<_> = host.sessions.iter().skip(1).map(|s| s.full_auto).collect();
     assert_eq!(full_auto, vec![false, true, false]);
+    for session in &mut host.sessions {
+        (session.full_auto, session.run_state) = (false, AgentRunState::Idle);
+        session.approval = Some(ApprovalMode::Auto);
+    }
+    host.settings.max_parallel = 5;
+    delegate(&mut host, "implement", false)?;
+    let mode = host.spawned.last().map(|spec| spec.approval_mode);
+    assert_eq!(mode, Some(ApprovalMode::Auto), "the chat has its own mode");
 
     // A subagent cannot delegate, even if it could call the tool.
     if let Some(child) = host.session_mut(project(), 101) {
@@ -213,7 +221,7 @@ fn subagents_get_the_chats_rights_but_never_more() -> Result<(), String> {
         answer(&reply)?.get("error"),
         Some(&json!("This chat cannot delegate subtasks."))
     );
-    assert_eq!(host.spawned.len(), 3);
+    assert_eq!(host.spawned.len(), 4);
     Ok(())
 }
 

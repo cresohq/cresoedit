@@ -142,6 +142,13 @@ impl ChatCopy {
         self.is_read
     }
 
+    /// The transcript as far as the logic confirmed it: what is in it stays.
+    #[must_use]
+    pub fn confirmed_messages(&self) -> &[Arc<ChatMessage>] {
+        let count = self.messages.len().saturating_sub(self.unconfirmed);
+        self.messages.get(..count).unwrap_or_default()
+    }
+
     /// How many messages the chat has, also when they are not here.
     #[must_use]
     pub const fn message_count(&self) -> usize {

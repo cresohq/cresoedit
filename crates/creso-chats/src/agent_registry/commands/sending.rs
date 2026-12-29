@@ -14,6 +14,7 @@ use creso_agents::{
 use creso_chats_client::store::StoreError;
 
 use crate::agent_panel::state::AgentSessionState;
+use crate::agent_panel::state::alone::Asks;
 use crate::agent_panel::state::sending::{Delivery, Outgoing};
 use crate::agent_registry::delegation::RunHost;
 use crate::agent_registry::runtime::normalize_workspace_path;
@@ -40,6 +41,10 @@ impl AgentRegistry {
         let note = runs::next_note(&RunHost(cx), &canonical_cwd, local_id);
         let now = cx.now();
         let started = Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
+            if author == ChatMessageRole::System {
+                s.next_asks = Asks::AsBefore;
+            }
+            s.begin_asking();
             if let Some(Err(error)) = s.target_folder() {
                 s.last_error = Some(error);
                 return None;

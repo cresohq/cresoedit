@@ -228,7 +228,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
 | `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
 | `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
-| `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no CresoEdit is open (macOS and Linux). A click opens the chat. |
+| `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no program shows its chats, neither CresoEdit nor [`cresocli`](cli.md) (macOS and Linux). In CresoEdit's notification, a click opens the chat; the one of `cresocli` names the command that does. |
 | `confirm_quit_with_agents` | `true` | **Ask before quitting while agents work**: agents [go on after you quit](agents.md#agents-go-on-while-cresoedit-is-closed) (macOS and Linux); the question lets you stop them instead. |
 | `agent_lower_priority` | `true` | **Run agents with lower priority**: agents, and the builds and tests they run, start with a slightly lower CPU priority than CresoEdit, so the window and the Remote Companion keep responding when the processor is busy. Applies to agents started from then on, not to agents on an SSH host. |
 | `routines_enabled` | `true` | **Routines**: prompts an agent runs on a schedule. Off stops running routines too. |

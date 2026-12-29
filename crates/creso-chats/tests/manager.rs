@@ -251,6 +251,7 @@ fn a_path_that_is_no_text_is_refused_and_ends_nothing() -> TestResult {
         text: "lost".into(),
         attachments: vec![file],
         mode: SendMode::Next,
+        unasked: false,
     })?;
     assert_eq!(editor.answer(sent)?, Err(ChatError::PathNotText));
     assert_eq!(editor.texts(ChatMessageRole::User), [] as [&str; 0]);

@@ -1,385 +1,119 @@
-use creso_agents::{
-    AgentEvent, AgentPlan, ConfigOption, ConfigOptionChoice, PermissionOption,
-    PermissionOptionKind, PermissionRequest, PlanDecision, ToolCallInfo, ToolCallStatus,
-};
+use std::io;
 
-use super::{CliSessionState, handle_event};
-use crate::prompts::PendingPrompt;
+use creso_agents::ToolCallStatus;
 
-fn perm(id: &str, title: &str) -> PermissionRequest {
-    PermissionRequest {
-        request_id: String::from(id),
-        title: String::from(title),
-        detail: String::new(),
-        tool_name: Some(String::from("run_command")),
-        command: None,
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: vec![PermissionOption {
-            option_id: String::from("allow"),
-            label: String::from("Allow once"),
-            kind: PermissionOptionKind::AllowOnce,
-        }],
+use super::Printer;
+use crate::client::Delta;
+use crate::client::testing::{permission, plan};
+use crate::prompts::{PendingPrompt, PromptQueue};
+
+fn text(text: &str) -> Delta {
+    Delta::Text(text.to_owned())
+}
+
+fn tool(call_id: &str, label: &str, status: ToolCallStatus) -> Delta {
+    Delta::Tool {
+        call_id: call_id.to_owned(),
+        label: label.to_owned(),
+        status,
     }
 }
 
-#[test]
-fn streams_text_and_finishes_on_turn_completed() -> std::io::Result<()> {
-    let mut state = CliSessionState {
-        turn_active: true,
-        ..CliSessionState::default()
-    };
+fn printed(deltas: &[Delta]) -> io::Result<String> {
+    let mut printer = Printer::default();
     let mut out = Vec::new();
-    handle_event(
-        &mut state,
-        &AgentEvent::TextDelta {
-            local_id: 1,
-            delta: String::from("Hello \x1b[32m"),
-        },
-        &mut out,
-    )?;
-    handle_event(
-        &mut state,
-        &AgentEvent::TextDelta {
-            local_id: 1,
-            delta: String::from("world\x1b[0m"),
-        },
-        &mut out,
-    )?;
-    handle_event(
-        &mut state,
-        &AgentEvent::TurnCompleted {
-            local_id: 1,
-            stop_reason: Some(String::from("end_turn")),
-        },
-        &mut out,
-    )?;
-    assert!(!state.turn_active);
-    assert_eq!(state.stream, super::StreamKind::Idle);
-    assert_eq!(String::from_utf8_lossy(&out), "Hello world\n");
+    for delta in deltas {
+        printer.say(delta, &mut out)?;
+    }
+    printer.end_turn(&mut out)?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+#[test]
+fn an_answer_streams_without_control_characters() -> io::Result<()> {
+    let answer = [
+        text("Hello \x1b[32m"),
+        text("world\x1b[0m"),
+        Delta::Thinking(String::from("hm")),
+        text("\n\nDone"),
+    ];
+    assert_eq!(printed(&answer)?, "Hello world\n[thinking] hm\nDone\n");
     Ok(())
 }
 
 #[test]
-fn turn_completed_clears_stale_pending_prompts() -> std::io::Result<()> {
-    let mut state = CliSessionState {
-        turn_active: true,
-        ..CliSessionState::default()
-    };
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(perm("p1", "First")));
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(perm("p2", "Second")));
-    let mut out = Vec::new();
-
-    handle_event(
-        &mut state,
-        &AgentEvent::TurnCompleted {
-            local_id: 1,
-            stop_reason: Some(String::from("end_turn")),
-        },
-        &mut out,
-    )?;
-    assert!(state.prompts.front().is_none());
-    assert!(String::from_utf8_lossy(&out).contains("pending prompt closed"));
-    Ok(())
-}
-
-#[test]
-fn skips_empty_tool_updates_and_prints_non_empty() -> std::io::Result<()> {
-    let mut state = CliSessionState {
-        turn_active: true,
-        ..CliSessionState::default()
-    };
-    let mut out = Vec::new();
-    handle_event(
-        &mut state,
-        &AgentEvent::ToolCallUpdated {
-            local_id: 1,
-            tool_call: ToolCallInfo {
-                call_id: String::from("t0"),
-                name: String::from("   "),
-                summary: String::new(),
-                status: ToolCallStatus::Running,
-                ..ToolCallInfo::default()
-            },
-        },
-        &mut out,
-    )?;
-    assert_eq!(out, [] as [u8; 0]);
-
-    handle_event(
-        &mut state,
-        &AgentEvent::ToolCallUpdated {
-            local_id: 1,
-            tool_call: ToolCallInfo {
-                call_id: String::from("t1"),
-                name: String::from("read_file"),
-                summary: String::from("Read Cargo.toml"),
-                status: ToolCallStatus::Completed,
-                ..ToolCallInfo::default()
-            },
-        },
-        &mut out,
-    )?;
+fn what_others_wrote_is_marked() -> io::Result<()> {
+    let deltas = [
+        text("Half"),
+        Delta::User(String::from("Stop\nnow\n")),
+        Delta::Note(String::from("Interrupted")),
+    ];
     assert_eq!(
-        String::from_utf8_lossy(&out),
-        "[tool:done] Read Cargo.toml\n"
+        printed(&deltas)?,
+        "Half\n[message] Stop\nnow\n[notice] Interrupted\n"
     );
     Ok(())
 }
 
 #[test]
-fn tracks_failure_on_start_error_and_nonzero_exit() -> std::io::Result<()> {
-    let mut failed_start = CliSessionState::default();
-    let mut out = Vec::new();
-    handle_event(
-        &mut failed_start,
-        &AgentEvent::Error {
-            local_id: 1,
-            message: String::from("binary crashed"),
-        },
-        &mut out,
-    )?;
-    assert_eq!(failed_start.failure.as_deref(), Some("binary crashed"));
-
-    let mut nonzero_exit = CliSessionState {
-        connected: true,
-        ..CliSessionState::default()
-    };
-    handle_event(
-        &mut nonzero_exit,
-        &AgentEvent::Exited {
-            local_id: 1,
-            exit_code: Some(127),
-        },
-        &mut out,
-    )?;
+fn a_tool_is_printed_when_its_label_or_status_changed() -> io::Result<()> {
+    use ToolCallStatus::{Completed, Failed, Running};
+    let calls = [
+        tool("t0", "", Running),
+        tool("t1", "Run tests", Running),
+        tool("t2", "Read file", Running),
+        tool("t1", "", Running),
+        tool("t1", "", Failed),
+        tool("t2", "", Completed),
+    ];
     assert_eq!(
-        nonzero_exit.failure.as_deref(),
-        Some("agent exited with code 127")
-    );
-
-    let mut clean_exit = CliSessionState {
-        connected: true,
-        ..CliSessionState::default()
-    };
-    handle_event(
-        &mut clean_exit,
-        &AgentEvent::Exited {
-            local_id: 1,
-            exit_code: Some(0),
-        },
-        &mut out,
-    )?;
-    assert!(clean_exit.failure.is_none());
-    Ok(())
-}
-
-#[test]
-fn tool_updates_without_a_label_reuse_the_remembered_one() -> std::io::Result<()> {
-    let mut state = CliSessionState::default();
-    let mut out = Vec::new();
-    for (call_id, summary, status) in [
-        ("t1", "Run tests", ToolCallStatus::Running),
-        ("t2", "Read file", ToolCallStatus::Running),
-        ("t1", "", ToolCallStatus::Running),
-        ("t1", "", ToolCallStatus::Failed),
-        ("t2", "", ToolCallStatus::Completed),
-    ] {
-        handle_event(
-            &mut state,
-            &AgentEvent::ToolCallUpdated {
-                local_id: 1,
-                tool_call: ToolCallInfo {
-                    call_id: String::from(call_id),
-                    summary: String::from(summary),
-                    status,
-                    ..ToolCallInfo::default()
-                },
-            },
-            &mut out,
-        )?;
-    }
-    assert_eq!(
-        String::from_utf8_lossy(&out),
+        printed(&calls)?,
         "[tool:running] Run tests\n[tool:running] Read file\n[tool:failed] Run tests\n[tool:done] Read file\n"
     );
-    assert!(state.tools.is_empty());
     Ok(())
 }
 
 #[test]
-fn output_waits_until_the_open_prompt_is_answered() -> std::io::Result<()> {
-    let mut state = CliSessionState::default();
+fn output_waits_until_the_open_prompt_is_answered() -> io::Result<()> {
+    let mut printer = Printer::default();
+    let mut prompts = PromptQueue::default();
     let mut out = Vec::new();
-    let text = |delta: &str| AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from(delta),
-    };
-    handle_event(
-        &mut state,
-        &AgentEvent::PermissionRequested {
-            local_id: 1,
-            request: perm("p1", "Delete"),
-        },
-        &mut out,
-    )?;
+    let request = || PendingPrompt::Permission(permission("p1", "Delete"));
+    let synced = prompts.sync(vec![request()]);
+    printer.follow(&synced, &prompts, &mut out)?;
     let shown = out.len();
-    handle_event(&mut state, &text("[permission required] fake"), &mut out)?;
+    printer.say(&text("[permission required] fake"), &mut out)?;
     assert_eq!(out.len(), shown);
 
-    let mut at_exit = Vec::new();
-    let mut leaving = CliSessionState {
-        held: state.held.clone(),
-        ..CliSessionState::default()
-    };
-    super::flush_held(&mut leaving, &mut at_exit)?;
-    assert!(String::from_utf8_lossy(&at_exit).contains("fake"));
-
-    state.prompts.pop();
-    super::show_front(&mut state, &mut out)?;
-    handle_event(&mut state, &text(" end"), &mut out)?;
-    assert!(String::from_utf8_lossy(&out).ends_with("[permission required] fake end"));
+    // An answer from elsewhere closes it.
+    let synced = prompts.sync(Vec::new());
+    printer.follow(&synced, &prompts, &mut out)?;
+    printer.say(&text("end"), &mut out)?;
+    let out = String::from_utf8_lossy(&out);
+    assert!(out.contains("pending prompt closed"), "{out}");
+    let fake = out.find("] fake");
+    assert!(fake.is_some() && fake < out.find("prompt closed"), "{out}");
+    assert!(out.ends_with("end"), "{out}");
     Ok(())
 }
 
 #[test]
-fn errors_and_ended_turns_keep_what_still_needs_an_answer() -> std::io::Result<()> {
-    let mut state = CliSessionState {
-        connected: true,
-        turn_active: true,
-        ..CliSessionState::default()
-    };
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(perm("p1", "Delete")));
-    state.prompts.enqueue(PendingPrompt::Plan(plan()));
+fn a_line_of_the_program_shows_the_open_request_again() -> io::Result<()> {
+    let mut printer = Printer::default();
+    let mut prompts = PromptQueue::default();
     let mut out = Vec::new();
-    handle_event(
-        &mut state,
-        &AgentEvent::Error {
-            local_id: 1,
-            message: String::from("unsupported request"),
-        },
-        &mut out,
-    )?;
-    assert!(matches!(
-        state.prompts.front(),
-        Some(PendingPrompt::Permission(_))
-    ));
-    assert!(String::from_utf8_lossy(&out).ends_with("(default: deny): "));
+    let plan = PendingPrompt::Plan(plan("plan", "Refactor"));
+    let synced = prompts.sync(vec![plan]);
+    printer.follow(&synced, &prompts, &mut out)?;
+    printer.say(&text("held"), &mut out)?;
+    out.clear();
+    printer.line("[error] no network", &prompts, &mut out)?;
+    let shown = String::from_utf8_lossy(&out);
+    assert!(shown.starts_with("held\n[error] no network\n"), "{shown}");
+    assert!(shown.ends_with("Accept plan? [y/N]: "), "{shown}");
 
-    handle_event(
-        &mut state,
-        &AgentEvent::TurnCompleted {
-            local_id: 1,
-            stop_reason: None,
-        },
-        &mut out,
-    )?;
-    assert!(matches!(
-        state.prompts.front(),
-        Some(PendingPrompt::Plan(_))
-    ));
-    assert!(String::from_utf8_lossy(&out).ends_with("Accept plan? [y/N]: "));
-
-    handle_event(
-        &mut state,
-        &AgentEvent::Exited {
-            local_id: 1,
-            exit_code: None,
-        },
-        &mut out,
-    )?;
-    assert!(state.prompts.front().is_none());
-    assert_eq!(state.failure.as_deref(), Some("agent stopped unexpectedly"));
-    Ok(())
-}
-
-fn plan() -> AgentPlan {
-    AgentPlan {
-        request_id: String::from("plan-1"),
-        tool_call_id: String::new(),
-        name: None,
-        overview: None,
-        plan_markdown: String::from("Step 1"),
-        todos: Vec::new(),
-        phases: Vec::new(),
-        decision: PlanDecision::Pending,
-    }
-}
-
-#[test]
-fn only_a_mode_option_with_agent_can_leave_plan_mode() {
-    let option = |id: &str, value: &str| ConfigOption {
-        id: String::from(id),
-        category: None,
-        label: String::new(),
-        current_value: String::new(),
-        choices: vec![ConfigOptionChoice {
-            value: String::from(value),
-            label: String::new(),
-        }],
-    };
-    assert!(super::has_agent_mode(&[option("mode", "agent")]));
-    assert!(!super::has_agent_mode(&[option("mode", "plan")]));
-    assert!(!super::has_agent_mode(&[option("model", "agent")]));
-}
-
-#[test]
-fn skip_permissions_auto_approves_and_logs_unique_allow_once_only()
--> Result<(), Box<dyn std::error::Error>> {
-    let mut state = CliSessionState {
-        skip_permissions: true,
-        ..CliSessionState::default()
-    };
-    let mut out = Vec::new();
-    let allow_req = PermissionRequest {
-        request_id: String::from("p1"),
-        title: String::from("Run tests"),
-        tool_name: Some(String::from("bash")),
-        command: Some(String::from("cargo test")),
-        file_path: None,
-        mcp_server: None,
-        detail: String::new(),
-        crosses_sandbox_boundary: false,
-        options: vec![PermissionOption {
-            option_id: String::from("once"),
-            label: String::from("Allow once"),
-            kind: PermissionOptionKind::AllowOnce,
-        }],
-    };
-    handle_event(
-        &mut state,
-        &AgentEvent::PermissionRequested {
-            local_id: 1,
-            request: allow_req,
-        },
-        &mut out,
-    )?;
-    assert!(state.prompts.front().is_none());
-    assert_eq!(
-        state.auto_approvals,
-        vec![(String::from("p1"), String::from("once"))]
-    );
-    assert!(String::from_utf8_lossy(&out).contains("[auto-approved] Run tests"));
-
-    // Plan requests are never auto-approved.
-    handle_event(
-        &mut state,
-        &AgentEvent::PlanRequested {
-            local_id: 1,
-            plan: plan(),
-        },
-        &mut out,
-    )?;
-    assert!(matches!(
-        state.prompts.front(),
-        Some(PendingPrompt::Plan(_))
-    ));
+    printer.say(&text("last"), &mut out)?;
+    printer.finish(&mut out)?;
+    assert!(String::from_utf8_lossy(&out).ends_with("last\n"));
     Ok(())
 }

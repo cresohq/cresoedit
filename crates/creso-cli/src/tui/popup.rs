@@ -60,7 +60,11 @@ pub(super) fn render_picker(frame: &mut Frame<'_>, area: Rect, picker: &PickerSt
         .map(|(label, detail)| (label.as_str(), detail.as_str()))
         .collect();
     let title = Span::styled(
-        picker.kind.title(),
+        if picker.search.is_empty() {
+            picker.kind.title().to_owned()
+        } else {
+            format!(" Search: {} ", sanitize_line(&picker.search))
+        },
         Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
     );
     render_rows(frame, area, &rows, Some(picker.selected), title, ACCENT);

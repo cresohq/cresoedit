@@ -257,14 +257,14 @@ impl AgentRegistry {
         Self::reschedule_usage_limit_timer(cx);
     }
 
-    /// The chats without a message in the projects that an editor shows. Nobody saves them, but
+    /// The chats without a message in the projects that a program shows. Nobody saves them, but
     /// the user may be typing in one.
     fn empty_chats(cx: &Cx<'_>) -> Vec<(PathBuf, StoredChat)> {
         let clients = cx.try_global::<Clients>();
         let (Some(registry), Some(clients)) = (cx.try_global::<Self>(), clients) else {
             return Vec::new();
         };
-        let open = clients.all_open();
+        let open = clients.all_shown();
         let shown = registry.workspaces.iter();
         let shown = shown.filter(|(path, _)| open.contains(*path));
         let empty = shown.flat_map(|(path, runtime)| {

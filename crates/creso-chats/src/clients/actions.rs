@@ -12,6 +12,7 @@ use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::account_switch::AccountSwitchOutcome;
 use crate::context::Cx;
+use crate::editors::ReadTerminals as _;
 use crate::words::ChatError;
 
 pub(super) fn session<'a>(
@@ -31,6 +32,26 @@ fn nothing(result: Result<(), ChatError>) -> Now {
     Some(result.map(|()| Answer::Nothing))
 }
 
+/// The session `action` is for. A chat that is being opened from the archive only answers what its
+/// agent asks.
+fn find_for(
+    project: &Path,
+    chat_id: &str,
+    action: &ChatAction,
+    cx: &Cx<'_>,
+) -> Result<LocalSessionId, ChatError> {
+    find(project, chat_id, cx).or_else(|error| {
+        let answers = matches!(
+            action,
+            ChatAction::AnswerPermission { .. } | ChatAction::AnswerPlan { .. }
+        );
+        let registry = cx.try_global::<AgentRegistry>().filter(|_| answers);
+        registry
+            .and_then(|registry| registry.archive_connection_id(project, chat_id))
+            .ok_or(error)
+    })
+}
+
 pub(super) fn run(
     asker: Asker,
     project: &Path,
@@ -38,20 +59,13 @@ pub(super) fn run(
     action: ChatAction,
     cx: &mut Cx<'_>,
 ) -> Now {
-    // A chat that is being opened from the archive only answers what its agent asks.
-    let id = match find(project, chat_id, cx) {
+    let id = match find_for(project, chat_id, &action, cx) {
         Ok(id) => id,
-        Err(error) => {
-            let restoring = cx.try_global::<AgentRegistry>();
-            let restoring = restoring.and_then(|reg| reg.archive_connection_id(project, chat_id));
-            match (restoring, &action) {
-                (Some(id), ChatAction::AnswerPermission { .. } | ChatAction::AnswerPlan { .. }) => {
-                    id
-                }
-                _ => return Some(Err(error)),
-            }
-        }
+        Err(error) => return Some(Err(error)),
     };
+    if matches!(action, ChatAction::Connect | ChatAction::Send { .. }) {
+        use_terminal(asker, project, id, cx);
+    }
     match action {
         ChatAction::Connect => {
             AgentRegistry::ensure_session_connected(project, id, cx);
@@ -60,7 +74,8 @@ pub(super) fn run(
             text,
             attachments,
             mode,
-        } => match send(project, id, text, attachments, mode, cx) {
+            unasked,
+        } => match send(project, id, text, attachments, (mode, unasked), cx) {
             Ok(answer) => {
                 asker.answer_saved(project, answer, cx);
                 return None;
@@ -150,20 +165,33 @@ fn run_settings(
     cx: &mut Cx<'_>,
 ) -> Now {
     match action {
-        ChatAction::SetOption { option_id, value } => {
+        ChatAction::SetOption {
+            option_id,
+            value,
+            only_chat,
+        } => {
+            let choice = (option_id, value);
             // A model or a thinking level of a chat without a CLI waits until it connects.
-            if !AgentRegistry::choose_option_while_dormant(project, id, &option_id, &value, cx) {
+            if !AgentRegistry::choose_option_while_dormant(project, id, &choice, only_chat, cx) {
                 let id = AgentRegistry::ensure_session_connected(project, id, cx);
-                let set = AgentRegistry::set_config_option(project, id, option_id, value, cx);
+                let set = AgentRegistry::set_option(project, id, choice, only_chat, cx);
                 return nothing(set.map_err(ChatError::from));
             }
+        }
+        ChatAction::OwnApproval { mode } => {
+            let set = AgentRegistry::set_own_approval(project, id, mode, cx);
+            if set.is_ok() && !cx.global::<super::Clients>().is_terminal(asker.client) {
+                AgentRegistry::allow_what_waits(project, id, mode, cx);
+            }
+            return nothing(set.map_err(ChatError::from));
         }
         ChatAction::PlanMode { plan } => {
             let set = AgentRegistry::set_claude_plan_mode(project, id, plan, cx);
             return nothing(set.map_err(ChatError::from));
         }
         ChatAction::SwitchAccount { profile_id } => {
-            let switched = AgentRegistry::switch_chat_account(project, id, &profile_id, cx);
+            let make_active = !cx.global::<super::Clients>().is_terminal(asker.client);
+            let switched = AgentRegistry::choose_account(project, id, &profile_id, make_active, cx);
             return Some(switched.map(|outcome| match outcome {
                 AccountSwitchOutcome::Unchanged { label } => Answer::Account {
                     label,
@@ -283,13 +311,22 @@ fn run_settings(
     done()
 }
 
+/// A chat that a terminal starts again runs in the environment of that terminal.
+fn use_terminal(asker: Asker, project: &Path, id: LocalSessionId, cx: &mut Cx<'_>) {
+    if session(project, id, cx).is_some_and(|chat| !chat.hub_connected)
+        && let Some(environment) = cx.terminal_environment(asker.client, project)
+    {
+        AgentRegistry::use_terminal_environment(project, id, environment, cx);
+    }
+}
+
 /// Sends a message, or keeps it until its time or the end of the running turn.
 fn send(
     project: &Path,
     id: LocalSessionId,
     text: String,
     attachments: Vec<ContextAttachment>,
-    mode: SendMode,
+    (mode, unasked): (SendMode, bool),
     cx: &mut Cx<'_>,
 ) -> Result<Answer, ChatError> {
     let refused = |id, cx: &Cx<'_>| {
@@ -312,7 +349,7 @@ fn send(
         return Ok(Answer::Nothing);
     }
     if session(project, id, cx).is_some_and(|chat| chat.run_state.is_busy()) {
-        AgentRegistry::queue_prompt(project, id, text, attachments, cx)
+        AgentRegistry::queue_prompt(project, id, text, attachments, unasked, cx)
             .ok_or(ChatError::ChatNotOpen)?;
         let queued = session(project, id, cx).filter(|chat| chat.can_steer());
         let queued = queued.and_then(|chat| chat.prompt_queue.iter().last());
@@ -322,6 +359,9 @@ fn send(
             AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
         }
         return Ok(Answer::Nothing);
+    }
+    if unasked {
+        AgentRegistry::next_is_unasked(project, id, cx);
     }
     if !AgentRegistry::dispatch_prompt_now(project, id, &text, &attachments, cx) {
         return refused(id, cx);

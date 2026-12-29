@@ -182,7 +182,20 @@ fn what_belongs_to_the_computer_itself_is_refused() -> TestResult {
     let without_text = ChatAction::SetAttachments {
         attachments: vec![without_text],
     };
+    let mut start = creso_chats_client::protocol::StartChat::new(creso_agents::ProviderId::Claude);
+    start.own.folder = Some("/another-project".into());
+    let bypass = ChatAction::Send {
+        text: "do it".into(),
+        mode: creso_chats_client::protocol::SendMode::Next,
+        attachments: Vec::new(),
+        unasked: true,
+    };
     let commands = [
+        Command::Start {
+            project: project.clone(),
+            chat: start,
+        },
+        host.chat(&chat_id, bypass),
         Command::StopWork,
         Command::KeyStored { stored: true },
         Command::SignInCode {
@@ -267,6 +280,7 @@ fn without_remote_approvals_a_computer_approves_nothing() -> TestResult {
     let set = |option: &str, value: &str| ChatAction::SetOption {
         option_id: option.into(),
         value: value.into(),
+        only_chat: false,
     };
     let plan = ChatAction::AnswerPlan {
         request_id: "plan".into(),
@@ -281,6 +295,12 @@ fn without_remote_approvals_a_computer_approves_nothing() -> TestResult {
         host.chat(&chat_id, answer("yes")),
         host.chat(&chat_id, plan),
         host.chat(&chat_id, set("mode", "bypassPermissions")),
+        host.chat(
+            &chat_id,
+            ChatAction::OwnApproval {
+                mode: ApprovalMode::AutoApprove,
+            },
+        ),
         Command::ApprovalMode {
             project: project.clone(),
             mode: ApprovalMode::AutoApprove,

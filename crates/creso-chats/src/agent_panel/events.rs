@@ -306,6 +306,12 @@ fn reduce_permission(
         };
     }
     if let Some(session) = session {
+        if let Some(option_id) = session.allow_unasked(&request) {
+            return Effect::Approve {
+                request_id: request.request_id,
+                option_id,
+            };
+        }
         session.ask_permission(request);
     }
     Effect::WaitForApproval
@@ -505,6 +511,7 @@ fn note_user_stop(session: &mut AgentSessionState) {
 
 pub(crate) fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
+    session.end_of_agent();
     session.settle_model_restart();
     session.send_now = None;
     session.end_background_work();

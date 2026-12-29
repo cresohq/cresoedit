@@ -48,7 +48,13 @@ impl AgentRegistry {
             Self::ensure_session_connected(cwd, local_id, cx);
             return;
         }
-        if !Self::choose_option_while_dormant(cwd, local_id, &option_id, &value, cx) {
+        if !Self::choose_option_while_dormant(
+            cwd,
+            local_id,
+            &(option_id.clone(), value.clone()),
+            false,
+            cx,
+        ) {
             let live_id = Self::ensure_session_connected(cwd, local_id, cx);
             let _ = Self::set_config_option(cwd, live_id, option_id, value, cx);
         }
@@ -114,8 +120,8 @@ impl AgentRegistry {
     pub fn choose_option_while_dormant(
         cwd: &Path,
         local_id: LocalSessionId,
-        option_id: &str,
-        value: &str,
+        (option_id, value): &(String, String),
+        only_chat: bool,
         cx: &mut Cx<'_>,
     ) -> bool {
         let canonical_cwd = normalize_workspace_path(cwd);
@@ -146,6 +152,9 @@ impl AgentRegistry {
         let Some((choice, session_cwd)) = chosen else {
             return false;
         };
+        if only_chat {
+            return true;
+        }
         let is_model = choice == DormantChoice::Model;
         Self::remember_provider_preference(
             &session_cwd,

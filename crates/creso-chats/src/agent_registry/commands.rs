@@ -24,6 +24,7 @@ use super::cli_cache::SharedCliState;
 use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
+use crate::agent_panel::state::alone::Asks;
 use crate::model_catalog::ModelCatalog;
 
 mod edits;
@@ -51,6 +52,7 @@ struct DormantConnectInfo {
     initial_model: Option<String>,
     initial_config: std::collections::BTreeMap<String, String>,
     full_auto: bool,
+    approval_mode: ApprovalMode,
     extra_env: Vec<(String, String)>,
     targeted: bool,
 }
@@ -107,11 +109,21 @@ impl AgentRegistry {
         }
         if let Some(target) = &start.target {
             spec.cwd = target.info.location()?.to_path_buf();
+        } else if let Some(folder) = &start.own.folder {
+            spec.cwd.clone_from(folder);
         }
-        spec.extra_env = cx.launch_environment(&canonical_cwd, &[]);
+        if let Some(approval) = start.own.approval {
+            spec.approval_mode = approval;
+        }
+        let run_cwd = start.own.folder.clone();
+        let run_cwd = run_cwd.unwrap_or_else(|| canonical_cwd.clone());
+        spec.extra_env = cx.launch_environment(&canonical_cwd, &start.environment.0);
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
-        let mcp =
-            Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);
+        let mcp = if target.is_none() && start.own.delegates == Some(true) {
+            crate::editors::attach_with(&mut spec, &canonical_cwd, &run_cwd, &chat_id, true, cx)
+        } else {
+            Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx)
+        };
 
         let now = cx.now();
         let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, cx| {
@@ -124,12 +136,13 @@ impl AgentRegistry {
             let mut state = AgentSessionState::new(
                 local_id,
                 chat_id.clone(),
-                canonical_cwd.clone(),
+                run_cwd,
                 provider,
                 profile.as_ref(),
                 initial_model,
                 title,
             );
+            state.start_alone(start.own, start.environment.0);
             if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
             }
@@ -207,6 +220,7 @@ impl AgentRegistry {
             initial_model: s.selected_model.clone(),
             initial_config: s.thought_config_overrides(),
             full_auto: s.full_auto,
+            approval_mode: s.approval_mode(canonical_cwd, profiles),
             extra_env: s.run_env.clone(),
             targeted: s.target.is_some(),
         })
@@ -258,6 +272,7 @@ impl AgentRegistry {
             initial_model,
             initial_config,
             full_auto,
+            approval_mode,
             extra_env,
             targeted,
         } = info;
@@ -286,12 +301,6 @@ impl AgentRegistry {
             profiles.preferred_config_for_workspace(&session_cwd, provider)
         } else {
             initial_config
-        };
-        let approval_mode = if full_auto {
-            ApprovalMode::AutoApprove
-        } else {
-            // Pilot and routines can run in a worktree of the chat's owning workspace.
-            profiles.approval_mode_for_workspace(&canonical_cwd)
         };
         let mut spec = SessionLaunchSpec {
             provider,
@@ -445,6 +454,9 @@ impl AgentRegistry {
         if !should_continue {
             return false;
         }
+        Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
+            s.next_asks = Asks::AsBefore;
+        });
         Self::dispatch_prompt_now(&canonical_cwd, local_id, PLAN_CONTINUE_PROMPT, &[], cx)
     }
 
@@ -457,6 +469,20 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         option_id: String,
         value: String,
+        cx: &mut Cx<'_>,
+    ) -> Result<(), creso_agents::AgentError> {
+        Self::set_option(cwd, local_id, (option_id, value), false, cx)
+    }
+
+    /// Like [`Self::set_config_option`]. With `only_chat` new chats do not start with it.
+    ///
+    /// # Errors
+    /// Returns an error if the agent hub cannot deliver the option change.
+    pub fn set_option(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        (option_id, value): (String, String),
+        only_chat: bool,
         cx: &mut Cx<'_>,
     ) -> Result<(), creso_agents::AgentError> {
         if !cx.has_global::<Self>() {
@@ -500,7 +526,7 @@ impl AgentRegistry {
                 )
             });
 
-        if let Some(provider) = provider {
+        if let Some(provider) = provider.filter(|_| !only_chat) {
             let is_thought = is_thought
                 || (!is_model
                     && ModelCatalog::thought_options(provider, selected_model.as_deref(), cx)

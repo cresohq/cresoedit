@@ -220,8 +220,11 @@ fn shown_approval_mode(
     root_path: &Path,
     profiles: &AgentProfilesConfig,
 ) -> Option<ApprovalMode> {
-    (session.provider == ProviderId::Claude && !session.full_auto)
-        .then(|| *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path)))
+    (session.provider == ProviderId::Claude && !session.full_auto).then(|| {
+        session.approval.unwrap_or_else(|| {
+            *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path))
+        })
+    })
 }
 
 fn hash_git_remote_state(git: Option<&GitOverviewDto>, hasher: &mut DefaultHasher) {
@@ -267,6 +270,7 @@ fn hash_session_remote_state(
 ) {
     session.chat_id.hash(hasher);
     session.provider.hash(hasher);
+    session.unasked.is_some().hash(hasher);
     session.profile_label.hash(hasher);
     session.title.hash(hasher);
     session.marked.hash(hasher);
@@ -452,7 +456,14 @@ fn session_to_chat_detail(
         chat_id: st.chat_id.clone(),
         workspace_id: workspace_id.to_owned(),
         provider: st.provider,
-        provider_label: st.provider.display_name().to_owned(),
+        provider_label: if st.unasked.is_some() {
+            format!(
+                "{} · --dangerously-skip-permissions",
+                st.provider.display_name()
+            )
+        } else {
+            st.provider.display_name().to_owned()
+        },
         profile_label: st.profile_label.clone(),
         title: st.title.clone(),
         marked: st.marked,

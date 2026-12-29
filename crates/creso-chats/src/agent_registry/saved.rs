@@ -39,6 +39,26 @@ pub struct SavedChats {
     problems: Arc<[StoreProblem]>,
 }
 
+impl AgentRegistry {
+    /// The open chats of a project that say something, and when each was used last.
+    pub(crate) fn last_used(project: &Path, cx: &ReadCx<'_>) -> Vec<(String, u64)> {
+        let registry = cx.try_global::<Self>();
+        let runtime = registry.and_then(|registry| registry.workspaces.get(project));
+        let Some((runtime, profiles)) = runtime.zip(cx.profiles()) else {
+            return Vec::new();
+        };
+        let chats = runtime.visible_sessions(profiles);
+        let chats = chats.filter(|chat| chat.has_persistable_content());
+        chats
+            .map(|chat| {
+                let used = runtime.saved.used_at(&chat.chat_id);
+                let used = used.unwrap_or(chat.opened_at_ms / 1000);
+                (chat.chat_id.clone(), used)
+            })
+            .collect()
+    }
+}
+
 impl SavedChats {
     /// Why the chats could not be loaded.
     #[must_use]
