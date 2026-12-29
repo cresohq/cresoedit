@@ -265,6 +265,27 @@ The views of the chats read a copy that the chat logic keeps up to date with cha
 
 An earlier series had scrolling back down at 2.39 before and 2.30 after: differences of this size are noise. Until the function order was recorded again, memory was 1 to 2 MiB higher in program code.
 
+### Chats in the chat manager (#769)
+
+Agents and chats run in a second process since then. Measured before and after on a Core Ultra 9 285K (7 alternating runs, medians with the smallest and largest value). Memory is that of the editor and the manager together, unless the row says otherwise:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Start to the first window, this repository, ms | 66 (64–70) | 70 (64–73) |
+| CPU time per second without any input, this repository, ms | 2.83 (2.64–2.95) | 2.79 (2.71–3.00) |
+| CPU time per typed key while a chat streams, ms | 4.07 (3.80–4.71) | 4.11 (3.79–5.05) |
+| CPU time per frame, scrolling up a long chat, ms | 1.94 (1.74–2.04) | 1.98 (1.87–2.07) |
+| End of a click on a chat to its first frame, ms | 2.7 (2.6–2.8) | 2.7 (2.7–2.8) |
+| CPU time per second of answer, one chat, ms | 49.7 (46.4–52.7) | **59.0 (56.0–67.7)** |
+| CPU time per second of answers, three chats, ms | 58.2 (55.4–63.1) | 61.6 (58.7–72.7) |
+| Memory without a project (PSS), MiB | 52.0 (48.1–52.6) | **64.3 (59.7–65.5)** |
+| Memory with this repository (PSS), MiB | 73.8 (71.5–75.3) | **84.4 (82.2–85.9)** |
+| The editor alone with this repository (PSS), MiB | 73.8 (71.5–75.3) | 72.5 (70.4–74.0) |
+| Memory with this repository and three long chats (PSS), MiB | 90.1 (88.2–92.1) | **107.5 (102.4–109.3)** |
+| Memory after three long chats were archived (PSS), MiB | 91.8 (86.6–94.7) | **109.5 (105.0–112.0)** |
+
+What the user waits for did not get slower. The second process costs about 11 to 12 MiB, and 15 to 18 MiB with long chats, because the editor keeps the chats it showed last as well. Every piece of an answer now crosses a connection, which costs about a fifth more CPU time while a chat streams. An earlier series of the same day had 68.5 before and 80.2 after for one chat, and 75.3 and 88.8 for three, so expect that for several chats too.
+
 ## Graphics memory, start, and frames on Linux
 
 Measured on an Intel graphics chip with Mesa, this repository open in a window of 1920×1080 (`scripts/bench-app.py`, 7 alternating runs, medians): graphics buffers 131 → 85 MiB, start 110 → 67 ms. One key press in the editor drew 3.8 frames and now draws 1.05.
