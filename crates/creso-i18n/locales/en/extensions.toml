@@ -204,6 +204,20 @@ open_with = "Open With"
 save_or_revert_the_changes_in = "Save or revert the changes in “{name}” before opening it as text."
 text_editor = "Text Editor"
 
+[organize]
+actions = "More Actions"
+new_book = "New Notebook"
+new_note = "New Note"
+new_sub = "New Sub-notebook"
+move = "Move Note…"
+move_here = "Move Note Here"
+moving = "Open the destination notebook’s ⋯ menu to move “{name}”."
+trash = "Move to Trash"
+confirm = "Move “{name}” to the trash?"
+empty_only = "Only empty notebooks can be moved to the trash here."
+save_first = "Save your edits or close the note before moving it to the trash."
+keep_edits = "This note was moved to the trash. Your edits are still open. Restore it before saving."
+
 [panel]
 clear_search = "Clear search"
 connect = "Connect"

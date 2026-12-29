@@ -412,6 +412,11 @@ impl Document {
             .map_or_else(|| self.untitled_name.clone(), ToOwned::to_owned)
     }
 
+    /// Updates the tab label of a pathless document without touching its edits or undo history.
+    pub fn rename_scratch(&mut self, name: String) {
+        self.untitled_name = name;
+    }
+
     /// Returns the active language for syntax highlighting.
     pub const fn language(&self) -> LanguageId {
         self.language

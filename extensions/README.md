@@ -157,6 +157,8 @@ Joplin is a regular `extension` with a document sidebar ([manifest](joplin/exten
 
 Pick a notebook or enter a search query and press Enter. Clicking a note opens its text as an editor tab. Saving follows the IDE setting **Instant autosave** (otherwise `⌘S`). Joplin Desktop must be running and handles sync. If the note text changed in Joplin since you opened it, CresoEdit reports a conflict and keeps your local edits in the tab.
 
+Use **New Notebook** and each entry's **⋯** menu to [organize notes and notebooks](../docs/user/extensions.md#organizing-joplin-notes).
+
 ## Develop local document providers
 
 A package is a directory whose name matches the `id` in `extension.toml`. That file names an executable inside the same package. Only install packages from sources you trust. Their programs run with your user permissions once you use the panel.

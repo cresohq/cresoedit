@@ -92,6 +92,7 @@ pub struct Extension {
     pub name: String,
     pub icon: ExtensionIcon,
     pub search_placeholder: Option<String>,
+    pub document_management: bool,
     pub credential_help: Option<String>,
     program: Program,
 }
@@ -117,6 +118,7 @@ impl Extension {
             name: manifest.name.clone(),
             icon: manifest.document_icon.unwrap_or_default(),
             search_placeholder: Some(placeholder),
+            document_management: manifest.document_management,
             credential_help: manifest.credential_help.clone(),
             program: Program::Contributions(runner),
         }
@@ -209,8 +211,18 @@ impl ExtensionStore {
         } else {
             None
         };
-        // Serialize saves across workspaces so revision checks see earlier edits.
-        let _save_guard = matches!(action, Action::Save { .. })
+        let managing = matches!(
+            action,
+            Action::Create { .. }
+                | Action::Rename { .. }
+                | Action::Move { .. }
+                | Action::Trash { .. }
+        );
+        if managing && !extension.document_management {
+            return Err(ExtensionError::InvalidResponse);
+        }
+        // Serialize writes across workspaces so revision checks see earlier edits.
+        let _save_guard = (managing || matches!(action, Action::Save { .. }))
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
         if let Program::Contributions(runner) = &extension.program {
             return crate::addons::NativeExtension::documents(runner, action, secret);
@@ -296,6 +308,7 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
         name: manifest.name,
         icon: manifest.icon,
         search_placeholder: manifest.search_placeholder,
+        document_management: false,
         credential_help: manifest.credential_help,
         program: Program::Installed(executable),
     })

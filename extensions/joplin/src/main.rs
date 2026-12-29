@@ -1,4 +1,4 @@
-//! Joplin: browse, search, open, and save Joplin Desktop notes from the document sidebar.
+//! Browse, edit and organize Joplin Desktop notes from the document sidebar.
 //!
 //! A regular `kind = "extension"` package. CresoEdit sends the Web Clipper token the user
 //! entered (`credential_help` in the manifest) with every document request.
@@ -45,6 +45,15 @@ fn documents(action: Action, secret: Option<Secret>) -> Result<Response, JoplinE
         Action::Save {
             id, revision, text, ..
         } => joplin.save(&id, &revision, &text),
+        Action::Create {
+            parent,
+            kind,
+            title,
+            ..
+        } => joplin.create(parent.as_deref(), kind, &title),
+        Action::Rename { item, title, .. } => joplin.rename(&item, &title),
+        Action::Move { item, parent, .. } => joplin.move_note(&item, &parent),
+        Action::Trash { item, .. } => joplin.trash(&item),
         _ => Err(JoplinError::UnsupportedAction),
     }
 }

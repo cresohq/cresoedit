@@ -273,6 +273,21 @@ impl NativeExtension {
         secret: Option<String>,
     ) -> Result<Response, ExtensionError> {
         let expected: fn(&Response) -> bool = match &action {
+            Action::Create {
+                kind: crate::protocol::ItemKind::Document,
+                ..
+            } => {
+                |result| matches!(result, Response::Created { item } if item.kind == crate::protocol::ItemKind::Document)
+            }
+            Action::Create {
+                kind: crate::protocol::ItemKind::Folder,
+                ..
+            } => {
+                |result| matches!(result, Response::Created { item } if item.kind == crate::protocol::ItemKind::Folder)
+            }
+            Action::Rename { .. } | Action::Move { .. } | Action::Trash { .. } => {
+                |result| matches!(result, Response::Changed)
+            }
             Action::List { .. } => |result: &Response| matches!(result, Response::List { .. }),
             Action::Open { .. } => |result: &Response| matches!(result, Response::Document { .. }),
             Action::Save { .. } => |result: &Response| matches!(result, Response::Saved { .. }),
@@ -346,6 +361,8 @@ fn valid_document_response(response: &Response) -> bool {
         !text.trim().is_empty() && text.len() <= 1024 && !text.chars().any(char::is_control)
     };
     match response {
+        Response::Created { item } => field(&item.id) && field(&item.label),
+        Response::Changed => true,
         Response::List { items, .. } => {
             let mut ids = std::collections::HashSet::new();
             items.len() <= 256
@@ -369,6 +386,18 @@ fn valid_document_response(response: &Response) -> bool {
 mod tests {
     use super::*;
     use crate::protocol::{Item, ItemKind};
+
+    #[test]
+    fn new_entries_must_be_safe_to_list_and_open() {
+        let created = |id, title| {
+            valid_document_response(&Response::Created {
+                item: Item::new(id, title, ItemKind::Document),
+            })
+        };
+        assert!(created("123", "Draft"));
+        assert!(!created("", "Draft"));
+        assert!(!created("123", "Draft\nTitle"));
+    }
 
     #[test]
     fn listings_are_bounded_and_unambiguous() {

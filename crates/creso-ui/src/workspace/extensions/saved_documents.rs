@@ -11,6 +11,7 @@ use creso_core::{Document, DocumentId, LineEnding};
 use creso_kit::{App, Context, Global, Subscription, Window};
 
 use super::ExtensionDocument;
+use super::management::Change;
 use crate::workspace::CresoWorkspace;
 
 /// What a save sent to the extension. Edits typed while the save runs are not part of it.
@@ -43,13 +44,26 @@ struct SavedDocument {
 }
 
 /// The save being announced. Weak, so the text is freed once every window has seen it.
-struct LatestSave(Weak<SavedDocument>);
+struct LatestSave(Weak<Update>);
+
+enum Update {
+    Text(SavedDocument),
+    Sidebar(String, Change),
+}
 
 impl Global for LatestSave {}
 
 /// Tells every window that the extension stored `sent` as `revision`.
 pub(super) fn announce(sent: SentDocument, revision: String, cx: &mut App) {
-    let saved = Rc::new(SavedDocument { sent, revision });
+    broadcast(Update::Text(SavedDocument { sent, revision }), cx);
+}
+
+pub(super) fn announce_change(provider: String, change: Change, cx: &mut App) {
+    broadcast(Update::Sidebar(provider, change), cx);
+}
+
+fn broadcast(update: Update, cx: &mut App) {
+    let saved = Rc::new(update);
     cx.set_global(LatestSave(Rc::downgrade(&saved)));
     // Effects run in order: the windows are notified first.
     cx.defer(move |_| drop(saved));
@@ -63,7 +77,12 @@ pub(in crate::workspace) fn watch_saved_documents(
     cx.observe_global_in::<LatestSave>(window, |ws, window, cx| {
         let latest = cx.try_global::<LatestSave>();
         if let Some(saved) = latest.and_then(|latest| latest.0.upgrade()) {
-            show_saved_document(ws, &saved, window, cx);
+            match saved.as_ref() {
+                Update::Text(doc) => show_saved_document(ws, doc, window, cx),
+                Update::Sidebar(provider, change) => {
+                    super::management::show_sidebar_change(ws, provider, change, window, cx);
+                }
+            }
         }
     })
 }

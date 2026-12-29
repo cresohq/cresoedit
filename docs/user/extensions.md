@@ -44,6 +44,16 @@ Formatting also needs the file's language pack. When it is missing, Format Docum
 
 On Windows, native extensions need a Windows package (`windows-x86_64`); the catalog marks extensions without one as **Not available on this platform**. The extensions from CresoEdit itself have one. A community extension may be published without one. The Windows package (`cresoedit-X.Y.Z-windows-x86_64.zip`) ships Color Picker in its `addons` folder; a development build does not. The PDF Viewer keeps its copy of PDFium as `creso-pdfium-<hash>.dll` in your temporary folder and reuses it on later starts.
 
+### Organizing Joplin notes
+
+With the Joplin extension 2.1.0 or later, connect to Joplin Desktop using the token from its Web Clipper settings. Leave Joplin Desktop running.
+
+- Clear any search and click **New Notebook** at the top of the sidebar to create a top-level notebook.
+- Open **⋯** beside a notebook and choose **New Note** or **New Sub-notebook**. Enter a title and press Enter. A new note opens for editing.
+- Choose **Rename** from the **⋯** menu beside a note or notebook. Renaming a note keeps its open tabs and edits.
+- Choose **Move Note…** beside a note, then **⋯ → Move Note Here** beside the destination notebook. **Cancel** leaves the note where it was.
+- Choose **Move to Trash** and confirm. Save any pending changes first. Only empty notebooks can be trashed here. Restore items in Joplin Desktop.
+
 ## Extension settings
 
 Extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Values are saved in `config.toml` under `extension_settings` (see the `settings` topic).

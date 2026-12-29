@@ -72,6 +72,38 @@ pub enum Action {
         /// Full document text.
         text: String,
     },
+    /// Create a folder or an empty document. Requires `document_management`.
+    #[non_exhaustive]
+    Create {
+        /// Destination folder. Only folders can be created at the root.
+        parent: Option<String>,
+        /// Kind of entry to create.
+        kind: ItemKind,
+        /// Name entered by the user.
+        title: String,
+    },
+    /// Change the name only. Requires `document_management`.
+    #[non_exhaustive]
+    Rename {
+        /// Entry as last listed.
+        item: Item,
+        /// New name.
+        title: String,
+    },
+    /// Move a document into a folder. Requires `document_management`.
+    #[non_exhaustive]
+    Move {
+        /// Document as last listed.
+        item: Item,
+        /// Destination folder id.
+        parent: String,
+    },
+    /// Move a document or empty folder to the trash. Requires `document_management`.
+    #[non_exhaustive]
+    Trash {
+        /// Entry confirmed by the user.
+        item: Item,
+    },
 }
 
 /// Response to a single request.
@@ -82,6 +114,13 @@ pub enum Action {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Response {
+    /// Acknowledgement of [`Action::Create`].
+    Created {
+        /// The new entry, including its assigned id.
+        item: Item,
+    },
+    /// Acknowledgement of a rename, move or trash request.
+    Changed,
     /// Listing page.
     List {
         /// Entries for this page.
@@ -132,6 +171,36 @@ pub struct Item {
 }
 
 impl Action {
+    /// [`Action::Create`] in a folder, or a root folder.
+    pub fn create(parent: Option<String>, kind: ItemKind, title: impl Into<String>) -> Self {
+        Self::Create {
+            parent,
+            kind,
+            title: title.into(),
+        }
+    }
+
+    /// [`Action::Rename`] an existing entry.
+    pub fn rename(item: Item, title: impl Into<String>) -> Self {
+        Self::Rename {
+            item,
+            title: title.into(),
+        }
+    }
+
+    /// [`Action::Move`] a document into a folder.
+    pub fn move_document(item: Item, parent: impl Into<String>) -> Self {
+        Self::Move {
+            item,
+            parent: parent.into(),
+        }
+    }
+
+    /// [`Action::Trash`] an existing entry.
+    pub const fn trash(item: Item) -> Self {
+        Self::Trash { item }
+    }
+
     /// [`Action::List`]: page `page` of the children of `parent` matching `query`.
     pub fn list(parent: Option<String>, query: impl Into<String>, page: u32) -> Self {
         Self::List {
