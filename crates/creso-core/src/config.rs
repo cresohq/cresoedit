@@ -253,6 +253,8 @@ pub struct AppConfig {
     pub continue_after_usage_limit: bool,
     /// Whether a chat handed to a new agent session lists the files it already changed.
     pub handoff_changed_files: bool,
+    /// Whether local agents start with a slightly lower CPU priority than CresoEdit.
+    pub agent_lower_priority: bool,
     /// Whether Routines (prompts an agent runs on a schedule) are on.
     pub routines_enabled: bool,
     /// Whether CresoEdit exposes its built-in read-only MCP server to started agent chats.
@@ -462,6 +464,7 @@ impl Default for AppConfig {
             planned_messages_enabled: true,
             continue_after_usage_limit: true,
             handoff_changed_files: true,
+            agent_lower_priority: true,
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_setup_changes: false,

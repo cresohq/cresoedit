@@ -141,6 +141,10 @@ What a new Mac does on its own:
 
 On battery the computer sleeps as usual, and a sleeping computer cannot be woken from the phone.
 
+## While agents use the whole processor
+
+The phone keeps getting updates while agents build and test. CresoEdit starts agents with a slightly lower CPU priority than its own (**Settings → Agents → Run agents with lower priority**, on by default). On a Mac it also asks the system not to slow it down in the background (App Nap) while the Companion is on and a device is paired, or while agents work, also on battery.
+
 ## Linux firewall
 
 Many Linux distributions block incoming connections. If the QR code opens a page that hangs, allow the port: `sudo ufw allow 4789/tcp`, or `sudo firewall-cmd --add-port=4789/tcp --permanent && sudo firewall-cmd --reload`. In LAN mode, **Settings → Remote** detects an active `ufw` or `firewalld` and shows the command to copy with a **Recheck** button.

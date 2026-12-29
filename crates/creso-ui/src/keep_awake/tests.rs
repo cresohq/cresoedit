@@ -10,11 +10,20 @@ use super::KeepAwake;
 use crate::agent_registry::AgentRegistry;
 use creso_chats::agent_panel::state::AgentSessionState;
 
+/// Starts on a system that slows down no program.
 fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
+    start_on(false, mode, cx);
+}
+
+fn start_on(can_nap: bool, mode: KeepAwakeMode, cx: &TestAppContext) {
     cx.update(|cx| {
         AgentRegistry::init(&[], &mut cx.chats());
-        KeepAwake::init(mode, cx);
+        KeepAwake::start(mode, can_nap, cx);
     });
+}
+
+fn held_off_nap(cx: &TestAppContext) -> bool {
+    cx.update(|cx| cx.global::<KeepAwake>().nap_guard.is_some())
 }
 
 fn awake(cx: &TestAppContext) -> bool {
@@ -111,4 +120,48 @@ fn the_pilot_is_followed_once_its_runner_exists(cx: &TestAppContext) {
     cx.run_until_parked();
     assert!(follows_work(cx), "the runners are followed anew");
     assert!(!awake(cx));
+}
+
+#[creso_kit::test]
+fn working_agents_hold_off_app_nap_whatever_the_setting_says(cx: &TestAppContext) {
+    start_on(true, KeepAwakeMode::Off, cx);
+    assert!(!held_off_nap(cx));
+    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    assert!(held_off_nap(cx) && !awake(cx));
+    cx.update(|cx| set_chat(cx, |_| {}));
+    assert!(!held_off_nap(cx));
+}
+
+#[creso_kit::test]
+fn the_companion_holds_off_app_nap_only_with_a_paired_device(cx: &TestAppContext) {
+    start_on(true, KeepAwakeMode::Off, cx);
+    for (serving, paired) in [(true, false), (true, true), (false, true), (true, true)] {
+        cx.update(|cx| {
+            KeepAwake::set_companion_serving(serving, cx);
+            KeepAwake::set_companion_paired(paired, cx);
+        });
+        assert_eq!(
+            held_off_nap(cx),
+            serving && paired,
+            "serving: {serving}, paired: {paired}"
+        );
+        assert_eq!(follows_work(cx), !(serving && paired));
+    }
+    // The last device is removed while an agent works.
+    cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
+    cx.update(|cx| KeepAwake::set_companion_paired(false, cx));
+    assert!(held_off_nap(cx));
+    cx.update(|cx| set_chat(cx, |_| {}));
+    assert!(!held_off_nap(cx));
+}
+
+#[creso_kit::test]
+fn systems_without_app_nap_follow_nothing_for_it(cx: &TestAppContext) {
+    start_on(false, KeepAwakeMode::Off, cx);
+    cx.update(|cx| {
+        KeepAwake::set_companion_serving(true, cx);
+        KeepAwake::set_companion_paired(true, cx);
+        set_chat(cx, |chat| chat.run_state = AgentRunState::Working);
+    });
+    assert!(!held_off_nap(cx) && !follows_work(cx));
 }

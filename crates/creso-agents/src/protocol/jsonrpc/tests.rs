@@ -215,7 +215,13 @@ fn writes_one_line_per_message_and_flushes_to_subprocess() -> Result<(), Box<dyn
 #[test]
 fn build_command_strips_appimage_vars_and_keeps_overrides() {
     let overrides = [(String::from("CRESO_AGENT_KEEP"), String::from("ok"))];
-    let cmd = build_command(Path::new("agent"), &["--acp"], Path::new("."), &overrides);
+    let cmd = build_command(
+        Path::new("agent"),
+        &["--acp"],
+        Path::new("."),
+        &overrides,
+        CpuPriority::Inherited,
+    );
     let envs: HashMap<_, _> = cmd.get_envs().collect();
     for var in creso_core::child_env::APPIMAGE_VARS {
         assert_eq!(

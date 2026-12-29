@@ -1,6 +1,6 @@
 use super::controls::button_group;
 use super::section::SettingsSection;
-use super::{agent_picker, ai_workspace, chat_tips, handoff_files, message_times};
+use super::{agent_picker, agent_priority, ai_workspace, chat_tips, handoff_files, message_times};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
@@ -84,6 +84,9 @@ impl CresoWorkspace {
         );
         section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
             handoff_files::render_handoff_files_setting_row(self, label, cx)
+        });
+        section.row(agent_priority::LABEL, agent_priority::KEYWORDS, |label| {
+            agent_priority::render_agent_priority_setting_row(self, label, cx)
         });
         let automation = section.finish(muted);
         super::section::settings_page([
