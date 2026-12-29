@@ -4,15 +4,15 @@ use crate::{
     dialog::{ANIMATION_DURATION, Dialog, DialogMotion},
     input::WeakInputState,
     native_menu::FallbackMenuOverlay,
-    tooltip::tooltip_renderer,
+    tooltip::{TooltipOwner, TooltipOwnerSlot, tooltip_renderer},
     touch_selection::WindowTouchSelectionOverlay,
     window_border,
 };
 use gpui::{
-    App, AppContext, Bounds, Context, DispatchPhase, ElementId, Entity, FocusHandle,
-    GlobalElementId, InteractiveElement, IntoElement, MouseDownEvent, MouseMoveEvent,
-    ParentElement as _, Pixels, Render, RenderOnce, Styled, Subscription, WeakEntity,
-    WeakFocusHandle, Window, canvas, div, prelude::FluentBuilder as _,
+    App, AppContext, Bounds, Context, DispatchPhase, ElementId, Entity, EntityId, FocusHandle,
+    InteractiveElement, IntoElement, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels,
+    Render, RenderOnce, Styled, Subscription, WeakEntity, WeakFocusHandle, Window, canvas, div,
+    prelude::FluentBuilder as _,
 };
 use gpui_base::{TextSelection, TextSelectionScopeId, motion::Presence};
 use std::{cell::Cell, rc::Rc};
@@ -90,8 +90,8 @@ pub(crate) struct WindowState {
     pub(crate) active_dialogs: Vec<ActiveDialog>,
     pub(super) focused_input: Option<WeakInputState>,
     pub(crate) tooltip_overlay: Entity<gpui_base::TooltipOverlay>,
-    tooltip_hovered_trigger: Option<GlobalElementId>,
-    tooltip_trigger_lifetime: std::rc::Weak<()>,
+    /// The [`TooltipOwner`] of the hovered tooltip trigger.
+    tooltip_owner: Option<EntityId>,
     /// Bounds of the tooltip trigger last pressed, whose tooltip stays
     /// dismissed until the pointer moves outside them.
     tooltip_pressed_trigger: Option<Bounds<Pixels>>,
@@ -161,8 +161,7 @@ impl WindowState {
             focused_input: None,
             tooltip_overlay: cx
                 .new(|_| gpui_base::TooltipOverlay::new().render_with(tooltip_renderer())),
-            tooltip_hovered_trigger: None,
-            tooltip_trigger_lifetime: std::rc::Weak::new(),
+            tooltip_owner: None,
             tooltip_pressed_trigger: None,
             native_menu_overlay: cx.new(|_| FallbackMenuOverlay::new()),
             touch_selection_overlay: cx.new(|cx| WindowTouchSelectionOverlay::new(window, cx)),
@@ -582,59 +581,60 @@ impl WindowState {
         Some(root.read(cx).tooltip_overlay.clone())
     }
 
+    /// Makes the trigger that keeps its owner in `slot` the current one when
+    /// it is `hovered`, and lets go of it when it no longer is.
+    ///
     /// Only the current trigger may request a hide. Hover listeners run in
     /// reverse paint order, so a new trigger can enter before the old one leaves.
     pub(crate) fn tooltip_overlay_for_trigger(
-        trigger: &GlobalElementId,
-        lifetime: std::rc::Weak<()>,
+        slot: &TooltipOwnerSlot,
         hovered: bool,
         window: &Window,
         cx: &mut App,
     ) -> Option<Entity<gpui_base::TooltipOverlay>> {
-        Self::entity(window, cx)?.update(cx, |state, _| {
-            if hovered {
-                state.tooltip_hovered_trigger = Some(trigger.clone());
-                state.tooltip_trigger_lifetime = lifetime;
-            } else if state.tooltip_hovered_trigger.as_ref() == Some(trigger) {
-                state.tooltip_hovered_trigger = None;
-                state.tooltip_trigger_lifetime = std::rc::Weak::new();
-            } else {
-                return None;
-            }
+        let entity = Self::entity(window, cx)?;
+        if !hovered {
+            let owner = slot.take()?.entity_id();
+            return entity.update(cx, |state, _| {
+                (state.tooltip_owner == Some(owner)).then(|| {
+                    state.tooltip_owner = None;
+                    state.tooltip_overlay.clone()
+                })
+            });
+        }
+        let owner = cx.new(|_| TooltipOwner);
+        let id = owner.entity_id();
+        let state = entity.downgrade();
+        // The frame that no longer contains the trigger drops its element
+        // state and the owner with it, whichever views that frame builds. A
+        // cached view drawn again keeps both.
+        cx.observe_release(&owner, move |_, cx| {
+            Self::tooltip_owner_released(&state, id, cx)
+        })
+        .detach();
+        slot.replace(Some(owner));
+        entity.update(cx, |state, _| {
+            state.tooltip_owner = Some(id);
             Some(state.tooltip_overlay.clone())
         })
     }
 
-    /// Hides the tooltip once its hovered trigger has left the tree.
+    /// Hides the tooltip of a trigger that went away while it was hovered.
     ///
-    /// Only reads the window state unless the tooltip has to be hidden:
-    /// this runs on every Root render while a trigger is hovered.
-    fn dismiss_removed_tooltip(state: &Entity<Self>, window: &mut Window, cx: &mut App) {
-        let Some(trigger) = state.read(cx).tooltip_hovered_trigger.clone() else {
+    /// Only reads the window state after an ordinary leave: an update would
+    /// render every view that reads it again.
+    fn tooltip_owner_released(state: &WeakEntity<Self>, owner: EntityId, cx: &mut App) {
+        let Some(state) = state.upgrade() else {
             return;
         };
-        let state = state.downgrade();
-        // Defer until GPUI has retained this frame's element states and dropped
-        // absent ones. A reused cached subtree keeps its trigger alive.
-        window.defer(cx, move |_, cx| {
-            let Some(state) = state.upgrade() else {
-                return;
-            };
-            let removed = {
-                let state = state.read(cx);
-                state.tooltip_hovered_trigger.as_ref() == Some(&trigger)
-                    && state.tooltip_trigger_lifetime.upgrade().is_none()
-            };
-            if !removed {
-                return;
-            }
-            state.update(cx, |state, cx| {
-                state.tooltip_hovered_trigger = None;
-                state.tooltip_trigger_lifetime = std::rc::Weak::new();
-                state
-                    .tooltip_overlay
-                    .update(cx, |overlay, cx| overlay.hide(cx));
-            });
+        if state.read(cx).tooltip_owner != Some(owner) {
+            return;
+        }
+        state.update(cx, |state, cx| {
+            state.tooltip_owner = None;
+            state
+                .tooltip_overlay
+                .update(cx, |overlay, cx| overlay.hide(cx));
         });
     }
 
@@ -717,7 +717,6 @@ impl WindowState {
 
 impl gpui_base::RootPlugin for WindowStateHost {
     fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        WindowState::dismiss_removed_tooltip(&self.state, window, cx);
         window.set_rem_size(cx.theme().font_size);
         let scope = self.state.read(cx).active_text_selection_scope();
         TextSelection::activate_scope(scope, window, cx);

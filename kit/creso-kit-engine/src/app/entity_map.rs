@@ -82,7 +82,7 @@ impl AccessedEntities {
 #[doc(hidden)]
 pub(crate) struct EntityRefCounts {
     pub(crate) counts: SlotMap<EntityId, AtomicUsize>,
-    dropped_entity_ids: Vec<EntityId>,
+    pub(crate) dropped_entity_ids: Vec<EntityId>,
     #[cfg(any(test, gpui_leak_detection))]
     leak_detector: LeakDetector,
 }
