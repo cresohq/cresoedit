@@ -12,7 +12,8 @@ still missing.
 
 ## TestFlight and the App Store
 
-Version 1.0.1 was the first build sent to App Store Connect and was submitted to the App Store review on 2026-12-27.
+Version 1.0.1 was the first build sent to App Store Connect and was submitted to the App Store review on 2026-12-27;
+it has been in the [App Store](https://apps.apple.com/app/id6852706717) since 2026-12-29.
 After the approval the maintainer releases it by hand; [docs/releasing.md](../docs/releasing.md#the-iphone-app) has
 the steps, also for the next versions. It is offered everywhere except in China mainland, where Apple asks for filings
 about generated content and a security assessment.

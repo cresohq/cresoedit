@@ -42,7 +42,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). It is not open to everyone in an app store yet. On Android, you get it as a [tester on Google Play](#get-the-android-app-as-a-tester); for the iPhone, [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode).
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
 **Settings → Remote** links to both under **Pair a Phone or Browser**.
 
@@ -75,7 +75,7 @@ Behind an HTTPS reverse proxy, the app accepts the certificates the phone's brow
 
 ## Talk to your agents: Live
 
-Live needs version 1.1.0 or newer of the phone app and CresoEdit 4.6.0 or newer on the computer. The app from Apple (version 1.0.1) does not have it yet; on an iPhone, only an app that you [build from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) has it.
+Live needs version 1.1.0 or newer of the phone app and CresoEdit 4.6.0 or newer on the computer. The app in the App Store (version 1.0.1) does not have it yet; on an iPhone, only an app that you [build from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) has it.
 
 In the phone app you can call your computer and talk to it, for example on a walk: ask what your agents are doing, give them work, and answer their questions. One of your own agents holds the conversation, so any provider works, with your existing account. It costs what a chat with that agent costs.
 

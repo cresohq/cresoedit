@@ -123,7 +123,7 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 **Private by design.** The Companion is off by default and opens no port until you enable it. Pairing codes expire after two minutes and work once, each device gets its own token (CresoEdit stores only its hash), and you can revoke devices at any time. Use it on your Wi-Fi, or behind an HTTPS reverse proxy (`nginx`, `tailscale serve`) as an installable web app. See the [Remote Companion guide](docs/remote-companion.md).
 
-**Also as a native app.** There is a [phone app for Android and iPhone](docs/user/remote-companion.md#phone-app-for-android-and-iphone). The Android app is now in testing on Google Play, and anyone can take part: [join the tester group](https://groups.google.com/g/cresoedit-android-testers/about), then [opt in and install the app](https://play.google.com/apps/testing/dev.creso.edit). [More about the test](docs/user/remote-companion.md#get-the-android-app-as-a-tester).
+**Also as a native app.** There is a [phone app for Android and iPhone](docs/user/remote-companion.md#phone-app-for-android-and-iphone). The iPhone app is free in the [App Store](https://apps.apple.com/app/id6852706717). The Android app is in testing on Google Play, and anyone can take part: [join the tester group](https://groups.google.com/g/cresoedit-android-testers/about), then [opt in and install the app](https://play.google.com/apps/testing/dev.creso.edit). [More about the test](docs/user/remote-companion.md#get-the-android-app-as-a-tester).
 
 ## Editor
 
