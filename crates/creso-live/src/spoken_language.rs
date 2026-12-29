@@ -148,8 +148,8 @@ const FREQUENT: &[(Option<Language>, &[&str])] = &[
         None,
         &[
             "de", "het", "een", "en", "is", "van", "niet", "zijn", "voor", "met", "op", "dat",
-            "maar", "ook", "naar", "wordt", "nog", "je", "te", "of", "in", "kunt", "heb", "dit",
-            "deze", "er", "aan", "nu", "geen", "alle",
+            "maar", "ook", "naar", "wordt", "nog", "je", "te", "of", "kunt", "heb", "dit", "deze",
+            "er", "aan", "nu", "geen",
         ],
     ),
     // Polish
@@ -189,9 +189,9 @@ const FREQUENT: &[(Option<Language>, &[&str])] = &[
     (
         None,
         &[
-            "och", "og", "att", "at", "det", "den", "de", "är", "er", "som", "på", "för", "inte",
-            "ikke", "en", "ett", "et", "av", "af", "har", "til", "till", "i", "med", "jeg", "jag",
-            "du", "men", "nu", "alla", "alle", "om", "der",
+            "och", "og", "att", "det", "de", "är", "er", "som", "på", "för", "inte", "ikke", "en",
+            "ett", "et", "av", "af", "har", "til", "till", "i", "med", "jeg", "jag", "du", "men",
+            "nu", "alla",
         ],
     ),
     // Turkish
