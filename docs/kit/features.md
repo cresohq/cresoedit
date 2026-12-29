@@ -546,7 +546,7 @@ the sources; do not edit it by hand.
 | `component::input` | `RangeDecoration` | creso-ui/workspace |
 | `component::input` | `RangeDecorationCollection` | creso-ui/workspace |
 | `component::input` | `Redo` | creso-ui-shared/actions, creso-ui/menu, creso-ui/sidebar, creso-ui/split_view, creso-ui/workspace |
-| `component::input` | `Rope` | creso-ui/agent_panel, creso-ui/color_preview, creso-ui/completion, creso-ui/editor_urls, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/snippets, creso-ui/symbol_navigation |
+| `component::input` | `Rope` | creso-ui/agent_panel, creso-ui/color_preview, creso-ui/completion, creso-ui/editor_urls, creso-ui/file_find, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/snippets, creso-ui/symbol_navigation |
 | `component::input` | `RopeExt` | creso-ui/breadcrumbs, creso-ui/completion, creso-ui/creso_mcp, creso-ui/editor_urls, creso-ui/file_find, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/minimap, creso-ui/sidebar, creso-ui/snippets, creso-ui/symbol_navigation, creso-ui/workspace |
 | `component::input` | `RopeExt::char_at` | creso-ui/inline_edit |
 | `component::input` | `RopeExt::line_end_offset` | creso-ui/editor_urls, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/workspace |
