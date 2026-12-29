@@ -21,6 +21,10 @@ jobs:
   # The maintainer's Mac checks `main` and pull requests from branches of this repository. Pull
   # requests from forks run on GitHub's.
   lint:
+    # pull-request-closed.yml joins this group to stop the job.
+    concurrency:
+      group: ci-lint-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +46,10 @@ jobs:
 
   test:
     if: github.event_name == 'pull_request'
+    # pull-request-closed.yml joins this group to stop the job.
+    concurrency:
+      group: ci-test-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
