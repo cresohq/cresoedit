@@ -1,11 +1,11 @@
 //! The `cresocli` the app installs into a folder of the user, and any other one it finds.
 //!
 //! The app never overwrites, shadows, or removes a `cresocli` it did not install. A small record
-//! names the file it installed: only that one can be removed. `cresocli update` keeps the file at
-//! its place, so the record stays true.
+//! names the file it installed and its content: only that one can be removed. `cresocli update`
+//! renews the record together with the file ([`ManagedCli::apply_update`]).
 
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -17,9 +17,10 @@ use creso_core::tool_install::read_output;
 use semver::Version;
 use tracing::{info, warn};
 
-use super::{cli_package, put_program};
+use super::{apply_cli_update, cli_package, put_program};
 use crate::UpdateError;
 use crate::apply::not_writable;
+use crate::checksum::Hasher;
 use crate::release::{Package, Release, fetch_release};
 use crate::verify::fetch_verified;
 
@@ -63,10 +64,14 @@ pub struct PathHint {
     pub file: &'static str,
     /// The line to add to it.
     pub line: &'static str,
+    /// Whether the shell reads that file only when the user logs in.
+    pub at_login: bool,
+    /// Whether the folder is known to be missing; `false` when the shell could not be asked.
+    pub certain: bool,
 }
 
 impl PathHint {
-    fn for_shell(shell: &OsStr) -> Self {
+    fn for_shell(shell: &OsStr, certain: bool) -> Self {
         let export = r#"export PATH="$HOME/.local/bin:$PATH""#;
         let (file, line) = match Path::new(shell).file_name().and_then(OsStr::to_str) {
             Some("zsh") => ("~/.zshrc", export),
@@ -76,7 +81,12 @@ impl PathHint {
             Some("fish") => ("~/.config/fish/config.fish", "fish_add_path ~/.local/bin"),
             _ => ("~/.profile", export),
         };
-        Self { file, line }
+        Self {
+            file,
+            line,
+            at_login: file == "~/.profile" && !cfg!(target_os = "macos"),
+            certain,
+        }
     }
 }
 
@@ -129,12 +139,15 @@ impl ManagedCli {
         folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>,
         shell: &OsStr,
     ) -> CliReport {
-        let Some(path) = self.find(folders) else {
+        // Whether the shell answered matters when something is installed ([`Self::install`]).
+        let (Some(path), _) = self.find(folders) else {
             return CliReport::default();
         };
         let in_folder = path == self.program;
-        let path_hint =
-            (in_folder && !self.terminal_finds_it(folders)).then(|| PathHint::for_shell(shell));
+        let path_hint = in_folder
+            .then(|| self.terminal_finds_it(folders))
+            .filter(|finds| *finds != Some(true))
+            .map(|finds| PathHint::for_shell(shell, finds.is_some()));
         CliReport {
             cli: Some(FoundCli {
                 version: version_of(&path),
@@ -145,37 +158,54 @@ impl ManagedCli {
         }
     }
 
-    /// The installed `cresocli`. Anything at the place of the app's own one counts, whether it
-    /// can be started or not.
-    fn find(&self, folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>) -> Option<PathBuf> {
-        if fs::symlink_metadata(&self.program).is_ok() {
-            return Some(self.program.clone());
+    /// The installed `cresocli`, and whether every folder is known in which one could be. Anything
+    /// at the place of the app's own one counts, whether it can be started or not.
+    fn find(
+        &self,
+        folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>,
+    ) -> (Option<PathBuf>, bool) {
+        match fs::symlink_metadata(&self.program) {
+            // The user deleted it: a file that appears there later is not the app's.
+            Err(err) if err.kind() == io::ErrorKind::NotFound => self.forget(),
+            Err(err) if err.kind() == io::ErrorKind::NotADirectory => {}
+            _ => return (Some(self.program.clone()), true),
         }
-        // The user deleted it: a file that appears there later is not the app's.
-        self.forget();
         let first_in = |dirs: &[PathBuf]| {
             dirs.iter()
                 .map(|dir| dir.join(PROGRAM))
                 .find(|path| path.is_absolute() && is_program(path))
         };
-        first_in(&folders.known)
-            .or_else(|| first_in(&folders.process))
-            .or_else(|| first_in(&(folders.terminal)()?))
+        if let Some(path) = first_in(&folders.known).or_else(|| first_in(&folders.process)) {
+            return (Some(path), true);
+        }
+        let terminal = (folders.terminal)();
+        (terminal.as_deref().and_then(first_in), terminal.is_some())
     }
 
-    fn terminal_finds_it(&self, folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>) -> bool {
+    /// Whether the user's terminal looks in the app's folder; `None` when that is not known.
+    fn terminal_finds_it(
+        &self,
+        folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>,
+    ) -> Option<bool> {
         let folder = self.program.parent();
         let lists = |dirs: &[PathBuf]| dirs.iter().any(|dir| Some(dir.as_path()) == folder);
-        lists(&folders.process) || (folders.terminal)().is_some_and(|dirs| lists(&dirs))
+        if lists(&folders.process) {
+            return Some(true);
+        }
+        (folders.terminal)().map(|dirs| lists(&dirs))
     }
 
     /// Downloads the `cresocli` of the release `version`, checks it, and installs it. Blocking.
     ///
+    /// `anyway` installs even if the user's shell does not say where else one could be.
+    ///
     /// # Errors
-    /// [`UpdateError::CliExists`] when there is one already, [`UpdateError::NoPackage`] when the
+    /// [`UpdateError::CliExists`] when there is one already, [`UpdateError::PathUnknown`] when
+    /// that cannot be ruled out (unless `anyway`), [`UpdateError::NoPackage`] when the
     /// release has none for this computer, and when a step fails. Nothing is changed then.
-    pub fn install(&self, version: &Version) -> Result<(), UpdateError> {
-        let installed = self.install_with(&folders(), version, fetch_release, fetch_verified);
+    pub fn install(&self, version: &Version, anyway: bool) -> Result<(), UpdateError> {
+        let installed =
+            self.install_with(&folders(), version, anyway, fetch_release, fetch_verified);
         // The folder may be new.
         search_path::invalidate();
         installed.inspect(|()| info!(%version, "Installed cresocli"))
@@ -185,18 +215,20 @@ impl ManagedCli {
         &self,
         folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>,
         version: &Version,
+        anyway: bool,
         release: impl FnOnce(&Version) -> Result<Release, UpdateError>,
         fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
     ) -> Result<(), UpdateError> {
-        if let Some(path) = self.find(folders) {
-            return Err(UpdateError::CliExists(path));
+        match self.find(folders) {
+            (Some(path), _) => return Err(UpdateError::CliExists(path)),
+            (None, false) if !anyway => return Err(UpdateError::PathUnknown),
+            _ => {}
         }
         let package = cli_package(&release(version)?).ok_or(UpdateError::NoPackage)?;
         let folder = self.program.parent().unwrap_or_else(|| Path::new("/"));
         let new_folders = create_folders(folder)?;
         let result = put_program(&package, version, &self.program, fetch, |new| {
-            // Unlike a rename, a link never replaces what appeared there in the meantime.
-            fs::hard_link(new, &self.program)
+            place_new(new, &self.program)
         })
         .map_err(|err| match err {
             UpdateError::Io(err) if err.kind() == io::ErrorKind::AlreadyExists => {
@@ -216,19 +248,49 @@ impl ManagedCli {
         result
     }
 
-    /// Removes the `cresocli` the app installed, and nothing else. Does nothing when there is
-    /// none, or when the file there is not the app's. Blocking.
+    /// [`apply_cli_update`] for `cresocli update`: a program the app installed stays the app's.
+    ///
+    /// # Errors
+    /// As [`apply_cli_update`].
+    pub fn apply_update(
+        &self,
+        package: &Package,
+        version: &Version,
+        program: &Path,
+    ) -> Result<(), UpdateError> {
+        self.keep_ours(program, || apply_cli_update(package, version, program))
+    }
+
+    /// Runs `change`, which replaces `program`, and renews the record if that is the app's file.
+    fn keep_ours(
+        &self,
+        program: &Path,
+        change: impl FnOnce() -> Result<(), UpdateError>,
+    ) -> Result<(), UpdateError> {
+        let same = self.program.canonicalize().is_ok_and(|own| own == program);
+        let ours = same && self.is_ours();
+        change()?;
+        if ours && let Err(err) = self.remember() {
+            // The update itself worked. The app just no longer offers to remove the program.
+            warn!(%err, "Could not renew the record of the installed cresocli");
+        }
+        Ok(())
+    }
+
+    /// Removes the `cresocli` the app installed, and nothing else. `false` when there is none, or
+    /// when the file there is not the app's. Blocking.
     ///
     /// # Errors
     /// When the file cannot be deleted.
-    pub fn remove(&self) -> Result<(), UpdateError> {
-        if self.is_ours() {
+    pub fn remove(&self) -> Result<bool, UpdateError> {
+        let ours = self.is_ours();
+        if ours {
             fs::remove_file(&self.program)
                 .map_err(|err| not_writable(err.into(), self.program.parent()))?;
             self.forget();
             info!("Removed cresocli");
         }
-        Ok(())
+        Ok(ours)
     }
 
     /// Whether the app installed the file that is there now.
@@ -236,25 +298,38 @@ impl ManagedCli {
         if !fs::symlink_metadata(&self.program).is_ok_and(|file| file.is_file()) {
             return false;
         }
-        match fs::read(&self.record) {
-            Ok(record) => record == self.program.as_os_str().as_encoded_bytes(),
+        let record = match fs::read(&self.record) {
+            Ok(record) => record,
             Err(err) => {
                 if err.kind() != io::ErrorKind::NotFound {
                     warn!(%err, "Could not read the record of the installed cresocli");
                 }
+                return false;
+            }
+        };
+        match self.describe() {
+            Ok(now) => now == record,
+            Err(err) => {
+                warn!(%err, "Could not read the installed cresocli");
                 false
             }
         }
+    }
+
+    /// What the record says about the file: its checksum and its path.
+    fn describe(&self) -> io::Result<Vec<u8>> {
+        let mut hasher = Hasher::default();
+        hasher.update(&fs::read(&self.program)?);
+        let mut text = hasher.finish().to_vec();
+        text.extend_from_slice(self.program.as_os_str().as_encoded_bytes());
+        Ok(text)
     }
 
     fn remember(&self) -> Result<(), UpdateError> {
         if let Some(folder) = self.record.parent() {
             fs::create_dir_all(folder)?;
         }
-        Ok(fs::write(
-            &self.record,
-            self.program.as_os_str().as_encoded_bytes(),
-        )?)
+        Ok(fs::write(&self.record, self.describe()?)?)
     }
 
     fn forget(&self) {
@@ -264,6 +339,30 @@ impl ManagedCli {
             warn!(%err, "Could not delete the record of the installed cresocli");
         }
     }
+}
+
+/// Puts the file `new` at `place`. Unlike a rename, this never replaces what appeared there in the
+/// meantime.
+fn place_new(new: &Path, place: &Path) -> io::Result<()> {
+    match fs::hard_link(new, place) {
+        Err(err) if err.kind() != io::ErrorKind::AlreadyExists => copy_new(new, place),
+        linked => linked,
+    }
+}
+
+/// [`place_new`] for file systems without hard links.
+fn copy_new(new: &Path, place: &Path) -> io::Result<()> {
+    let mut source = fs::File::open(new)?;
+    let mut target = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(place)?;
+    io::copy(&mut source, &mut target)
+        .and_then(|_| target.set_permissions(Permissions::from_mode(0o755)))
+        .and_then(|()| target.sync_all())
+        .inspect_err(|_| {
+            let _ = fs::remove_file(place);
+        })
 }
 
 /// Creates `folder` and returns the folders that were missing, the innermost first.

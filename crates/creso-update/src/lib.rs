@@ -78,6 +78,9 @@ pub enum UpdateError {
     /// A `cresocli` is there already, and it stays as it is.
     #[error("{0} is there already. Nothing was changed.")]
     CliExists(PathBuf),
+    /// The user's shell does not say in which folders another `cresocli` could be.
+    #[error("The shell did not name its PATH, so another cresocli may be installed.")]
+    PathUnknown,
     /// The downloaded archive does not contain CresoEdit.
     #[error("The downloaded archive is not a CresoEdit package: {0}")]
     Archive(String),

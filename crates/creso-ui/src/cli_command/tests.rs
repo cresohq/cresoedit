@@ -77,6 +77,8 @@ fn the_path_hint_names_folder_file_and_line() {
     report.path_hint = Some(PathHint {
         file: "~/.zshrc",
         line: "export PATH=x",
+        at_login: false,
+        certain: true,
     });
     let (text, line) = path_hint(&report).unwrap_or_default();
     assert!(text.starts_with("/opt/tools "), "{text}");
@@ -99,9 +101,13 @@ fn says_why_a_change_failed() {
         UpdateError::NotWritable("/opt/tools".into()),
     );
     assert!(text.starts_with("Could not remove"), "{text}");
+    assert!(!text.contains("Update it"), "{text}");
+    // Somebody replaced the file meanwhile: nothing was removed, and nobody says so.
+    let kept = outcome(Activity::Removing, &Ok(false), &report(None, false));
+    assert!(kept.is_some_and(|text| text.is_ok_and(|text| text.contains("/opt/tools"))));
     // Looking alone tells nobody anything.
     assert_eq!(
-        outcome(Activity::Looking, &Ok(()), &CliReport::default()),
+        outcome(Activity::Looking, &Ok(true), &CliReport::default()),
         None
     );
 }

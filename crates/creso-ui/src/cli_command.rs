@@ -38,6 +38,9 @@ pub(crate) struct CliCommand {
     pub(crate) report: Option<CliReport>,
     /// Why the last installation or removal failed.
     pub(crate) error: Option<String>,
+    /// The last installation stopped because another `cresocli` cannot be ruled out. The user may
+    /// go on.
+    pub(crate) unsure: bool,
     looked_at: Option<Instant>,
     /// Counts what was started, so that a search an installation overtook is ignored.
     ticket: u64,
@@ -59,6 +62,7 @@ impl CliCommand {
         self.activity = activity;
         if activity != Activity::Looking {
             self.error = None;
+            self.unsure = false;
         }
         self.ticket += 1;
         Some(self.ticket)
@@ -72,6 +76,7 @@ impl CliCommand {
         // What went wrong earlier no longer matters once something else is installed.
         let same = self.report.as_ref() == Some(&report);
         self.error = error.or_else(|| self.error.take().filter(|_| same));
+        self.unsure &= self.error.is_some();
         self.activity = Activity::None;
         self.report = Some(report);
         self.looked_at = Some(Instant::now());
@@ -100,7 +105,7 @@ pub(crate) fn place() -> String {
 /// time.
 pub(crate) fn look(always: bool, cx: &mut App) {
     if always || cx.default_global::<CliCommand>().is_stale() {
-        run(Activity::Looking, |_| Ok(()), cx);
+        run(Activity::Looking, |_| Ok(true), cx);
     }
 }
 
@@ -113,16 +118,17 @@ pub(crate) fn redraw_settings(cx: &mut Context<'_, CresoWorkspace>) -> Subscript
     })
 }
 
-/// Downloads and installs the `cresocli` of this version.
-pub(crate) fn install(cx: &mut App) {
+/// Downloads and installs the `cresocli` of this version. `anyway`: even if another one cannot be
+/// ruled out.
+pub(crate) fn install(anyway: bool, cx: &mut App) {
     run(
         Activity::Installing,
-        |cli| {
+        move |cli| {
             let version = Version::parse(APP_VERSION).map_err(|_| UpdateError::NoPackage)?;
-            match cli.install(&version) {
+            match cli.install(&version, anyway) {
                 // Not a failure: the report says where it is.
-                Err(UpdateError::CliExists(_)) => Ok(()),
-                other => other,
+                Err(UpdateError::CliExists(_)) => Ok(false),
+                other => other.map(|()| true),
             }
         },
         cx,
@@ -141,13 +147,13 @@ pub(crate) fn show_and_install(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     workspace.open_settings_at(SettingsCategory::Application, window, cx);
-    install(cx);
+    install(false, cx);
 }
 
-/// Runs `change` on the background executor, then looks at what is there.
+/// Runs `change`, which returns whether it changed something, on the background executor, then looks at what is there.
 fn run(
     activity: Activity,
-    change: impl FnOnce(&ManagedCli) -> Result<(), UpdateError> + Send + 'static,
+    change: impl FnOnce(&ManagedCli) -> Result<bool, UpdateError> + Send + 'static,
     cx: &mut App,
 ) {
     let Some(ticket) = cx.default_global::<CliCommand>().begin(activity) else {
@@ -166,9 +172,11 @@ fn run(
         cx.update(|cx| {
             let message = outcome(activity, &result, &report);
             let error = message.clone().and_then(Result::err);
-            let taken = cx
-                .default_global::<CliCommand>()
-                .finish(ticket, report, error);
+            let state = cx.default_global::<CliCommand>();
+            let taken = state.finish(ticket, report, error);
+            if taken && matches!(result, Err(UpdateError::PathUnknown)) {
+                state.unsure = true;
+            }
             if let Err(err) = &result {
                 tracing::warn!(?activity, %err, "Could not change the cresocli command");
             }
@@ -184,13 +192,17 @@ fn run(
 /// What to tell the user after `activity`: `Ok` for information, `Err` for an error.
 fn outcome(
     activity: Activity,
-    result: &Result<(), UpdateError>,
+    result: &Result<bool, UpdateError>,
     report: &CliReport,
 ) -> Option<Result<String, String>> {
     match (activity, result) {
         (Activity::None | Activity::Looking, _) => None,
-        (Activity::Installing, Ok(())) => Some(Ok(status(report))),
-        (Activity::Removing, Ok(())) => Some(Ok(tr!("settings.cli_command.removed").to_owned())),
+        (Activity::Installing, Ok(_)) | (Activity::Removing, Ok(false)) => Some(Ok(status(report))),
+        (Activity::Removing, Ok(true)) => Some(Ok(tr!("settings.cli_command.removed").to_owned())),
+        (Activity::Removing, Err(UpdateError::NotWritable(folder))) => Some(Err(tr!(
+            "settings.cli_command.no_permission_to_remove",
+            folder = compact_home_path(folder)
+        ))),
         (Activity::Removing, Err(err)) => {
             Some(Err(tr!("settings.cli_command.could_not_remove", err)))
         }
@@ -207,6 +219,7 @@ fn install_error(err: &UpdateError) -> String {
             "settings.cli_command.no_permission",
             folder = compact_home_path(folder)
         ),
+        UpdateError::PathUnknown => tr!("settings.cli_command.path_unknown").to_owned(),
         err => tr!("settings.cli_command.could_not_install", err),
     }
 }
@@ -229,11 +242,12 @@ pub(crate) fn status(report: &CliReport) -> String {
 pub(crate) fn path_hint(report: &CliReport) -> Option<(String, &'static str)> {
     let hint = report.path_hint?;
     let folder = report.cli.as_ref()?.path.parent().map(Path::to_path_buf)?;
-    let text = tr!(
-        "settings.cli_command.not_in_path",
-        folder = compact_home_path(&folder),
-        file = hint.file
-    );
+    let (folder, file) = (compact_home_path(&folder), hint.file);
+    let text = match (hint.certain, hint.at_login) {
+        (false, _) => tr!("settings.cli_command.maybe_not_in_path", folder, file),
+        (true, false) => tr!("settings.cli_command.not_in_path", folder, file),
+        (true, true) => tr!("settings.cli_command.not_in_path_login", folder, file),
+    };
     Some((text, hint.line))
 }
 

@@ -12,10 +12,10 @@
 
 In CresoEdit on Linux or macOS, open **Settings → Application → Terminal Command** and choose **Install** next to **"cresocli" command**, or run **Install the "cresocli" Terminal Command** from the command palette (`>` in Quick Open). CresoEdit downloads the `cresocli` of its own version from GitHub, checks it against its checksum, and puts it into `~/.local/bin`, without `sudo`.
 
-- **`PATH`:** if your terminal does not look in `~/.local/bin`, the page shows the line to add and the file it belongs in. Open a new terminal afterwards.
-- **Already installed:** if there is a `cresocli` from Homebrew, Cargo, a package, or by hand, the page shows its version and place, and CresoEdit leaves it alone.
+- **`PATH`:** if your terminal does not look in `~/.local/bin`, the page shows the line to add and the file it belongs in. Open a new terminal afterwards. If you started CresoEdit itself from a terminal, the page notices the change only after a restart of CresoEdit.
+- **Already installed:** if there is a `cresocli` from Homebrew, Cargo, a package, or by hand, the page shows its version and place, and CresoEdit leaves it alone. If your shell does not tell CresoEdit its `PATH`, the page says so, and you decide with **Install Anyway**.
 - **Update:** run [`cresocli update`](#updates). An update of the app does not update it.
-- **Remove:** choose **Remove** in the same place. This deletes only the program; your chats and settings stay.
+- **Remove:** choose **Remove** in the same place. This deletes only the program; your chats and settings stay. If you replaced the file by hand, CresoEdit no longer treats it as its own and does not offer this.
 - **If it fails:** without internet, with a wrong checksum, or without permission to write to the folder, nothing changes and the page says why. "Not available" means that the release of your CresoEdit version has no `cresocli` for this computer.
 
 This is not the `cresoedit` command, which opens files and folders in the editor.

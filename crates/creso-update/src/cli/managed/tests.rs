@@ -51,8 +51,13 @@ impl Computer {
         &self,
         fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
     ) -> Result<(), UpdateError> {
-        self.cli
-            .install_with(&self.folders(&[]), &VERSION, |_| Ok(release(true)), fetch)
+        self.cli.install_with(
+            &self.folders(&[]),
+            &VERSION,
+            false,
+            |_| Ok(release(true)),
+            fetch,
+        )
     }
 
     fn install_5_0_0(&self) -> Result<(), UpdateError> {
@@ -125,19 +130,21 @@ fn installs_and_removes_only_its_own_file() -> TestResult {
     let real = program.canonicalize()?;
     assert_eq!(
         CliInstall::detect(&program, None),
-        CliInstall::Standalone(real)
+        CliInstall::Standalone(real.clone())
     );
     // It puts a new file there, which is still the app's.
     let new = computer.path("home/.local/bin/new");
     write_program(&new, "5.1.0")?;
-    fs::rename(new, &program)?;
+    computer
+        .cli
+        .keep_ours(&real, || Ok(fs::rename(new, &program)?))?;
     let updated = computer.look(&[]).cli.ok_or("not found")?;
     assert_eq!(updated.version, Some(Version::new(5, 1, 0)));
     assert!(updated.by_app);
 
     fs::write(computer.path("home/.local/bin/other"), "")?;
     fs::write(computer.path("state/chats"), "")?;
-    computer.cli.remove()?;
+    assert!(computer.cli.remove()?);
     assert_eq!(computer.look(&[]), CliReport::default());
     assert!(computer.path("home/.local/bin/other").exists());
     assert!(computer.path("state/chats").exists());
@@ -165,6 +172,7 @@ fn finds_every_other_installation_and_leaves_it_alone() -> TestResult {
         let result = computer.cli.install_with(
             &computer.folders(&["only-in-terminal"]),
             &VERSION,
+            false,
             |_| Err(UpdateError::RateLimited),
             |_, _| Ok(()),
         );
@@ -172,7 +180,9 @@ fn finds_every_other_installation_and_leaves_it_alone() -> TestResult {
             matches!(&result, Err(UpdateError::CliExists(found)) if *found == path),
             "{place}: {result:?}"
         );
-        computer.cli.remove()?;
+        assert!(!computer.cli.remove()?, "{place}");
+        let update = computer.cli.keep_ours(&path.canonicalize()?, || Ok(()));
+        assert!(update.is_ok(), "{place}: {update:?}");
         assert_eq!(computer.files()?, before, "{place}");
     }
     Ok(())
@@ -188,6 +198,15 @@ fn a_file_the_user_put_there_later_is_not_the_apps() -> TestResult {
     write_program(program, "5.0.0")?;
     assert!(computer.look(&[]).cli.is_some_and(|cli| !cli.by_app));
     computer.cli.remove()?;
+    assert!(program.exists());
+
+    // Not even when the app did not look in between.
+    fs::remove_file(program)?;
+    computer.look(&[]);
+    computer.install_5_0_0()?;
+    write_program(program, "5.0.1")?;
+    assert!(computer.look(&[]).cli.is_some_and(|cli| !cli.by_app));
+    assert!(!computer.cli.remove()?);
     assert!(program.exists());
 
     // Neither is a link in place of the app's file, even one that leads nowhere.
@@ -206,7 +225,7 @@ fn says_how_to_reach_a_folder_the_terminal_does_not_know() -> TestResult {
     let computer = Computer::new()?;
     computer.install_5_0_0()?;
     let hint = computer.look(&["bin"]).path_hint.ok_or("no hint")?;
-    assert_eq!(hint.file, "~/.zshrc");
+    assert_eq!((hint.file, hint.certain), ("~/.zshrc", true));
     assert_eq!(computer.look(&["home/.local/bin"]).path_hint, None);
     // Whoever has it elsewhere needs no advice about this folder.
     computer.cli.remove()?;
@@ -228,7 +247,7 @@ fn says_how_to_reach_a_folder_the_terminal_does_not_know() -> TestResult {
         ),
         ("/bin/dash", "~/.profile", "export PATH="),
     ] {
-        let hint = PathHint::for_shell(OsStr::new(shell));
+        let hint = PathHint::for_shell(OsStr::new(shell), true);
         assert_eq!(hint.file, file, "{shell}");
         assert!(hint.line.starts_with(start), "{shell}: {}", hint.line);
         assert!(hint.line.contains(FOLDER), "{shell}: {}", hint.line);
@@ -261,6 +280,7 @@ fn a_failed_installation_changes_nothing() -> TestResult {
         let result = computer.cli.install_with(
             &computer.folders(&[]),
             &VERSION,
+            false,
             |_| release,
             |_, _| {
                 fetched.set(true);
@@ -357,5 +377,49 @@ fn an_installation_that_cannot_be_recorded_is_taken_back() -> TestResult {
     let before = computer.files()?;
     assert!(computer.install_5_0_0().is_err());
     assert_eq!(computer.files()?, before);
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_does_not_answer_leaves_the_decision_to_the_user() -> TestResult {
+    let computer = Computer::new()?;
+    let folders = Folders {
+        known: Vec::new(),
+        process: Vec::new(),
+        terminal: || None,
+    };
+    let install = |anyway| {
+        computer.cli.install_with(
+            &folders,
+            &VERSION,
+            anyway,
+            |_| Ok(release(true)),
+            |_, archive| write_archive(archive, "5.0.0"),
+        )
+    };
+    let before = computer.files()?;
+    let result = install(false);
+    assert!(
+        matches!(result, Err(UpdateError::PathUnknown)),
+        "{result:?}"
+    );
+    assert_eq!(computer.files()?, before);
+    install(true)?;
+    let report = computer.cli.look_in(&folders, OsStr::new("zsh"));
+    assert_eq!(report.path_hint.map(|hint| hint.certain), Some(false));
+    Ok(())
+}
+
+#[test]
+fn a_copy_replaces_nothing_either() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let (new, place) = (dir.path().join("new"), dir.path().join("place"));
+    fs::write(&new, "program")?;
+    copy_new(&new, &place)?;
+    assert!(is_program(&place));
+    fs::write(&place, "of somebody else")?;
+    let again = copy_new(&new, &place).map_err(|err| err.kind());
+    assert_eq!(again, Err(io::ErrorKind::AlreadyExists));
+    assert_eq!(fs::read_to_string(&place)?, "of somebody else");
     Ok(())
 }

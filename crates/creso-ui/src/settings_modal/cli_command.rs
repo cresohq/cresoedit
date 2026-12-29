@@ -55,11 +55,17 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
     if matches!(activity, Activity::None | Activity::Looking) {
         match report.map(|report| report.cli.as_ref()) {
             Some(None) => {
+                let unsure = state.is_some_and(|state| state.unsure);
+                let label = if unsure {
+                    tr!("settings.cli_command.install_anyway")
+                } else {
+                    tr!("common.install")
+                };
                 actions = actions.child(CresoWorkspace::render_step_button(
                     "settings-install-cresocli",
-                    tr!("common.install"),
+                    label,
                     cx,
-                    |_, _, cx| install(cx),
+                    move |_, _, cx| install(unsure, cx),
                 ));
             }
             Some(Some(cli)) if cli.by_app => {
