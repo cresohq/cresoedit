@@ -138,6 +138,7 @@ build() {
         grep -E '(error|e): |FAILED|went wrong' "$log" | head -40 >&2 || true
         fail "could not build the app. Everything Xcode printed is in $log"
     fi
+    name_app_group "$archive/Products/Applications/CresoEdit.app"
     python3 -I "$ROOT_DIR/scripts/check-ios-app.py" "$archive/Products/Applications/CresoEdit.app"
     if [ "$1" = unsigned ]; then
         echo "Built $archive (not signed)"
@@ -155,6 +156,19 @@ build() {
     # For readable crash reports; App Store Connect gets them with the app.
     rm -rf -- "$BUILD_DIR/export"
     echo "Signed $OUT_DIR/$name.ipa. Nothing was sent to Apple."
+}
+
+# The archive is built without a signature, and only a signature can say which app group the app and its
+# extension belong to: exporting keeps what it finds. "-" is no identity, so this needs no credentials.
+name_app_group() {
+    local bundle group rights="$BUILD_DIR/AppGroup.entitlements"
+    for bundle in "$1/PlugIns/CresoEditShare.appex" "$1"; do
+        group="$(plutil -extract CresoAppGroup raw "$bundle/Info.plist")" || fail "$(basename "$bundle") names no app group."
+        sed "s/\$(CRESO_APP_GROUP)/$group/" "$ROOT_DIR/mobile/iosApp/AppGroup.entitlements" >"$rights"
+        codesign --force --sign - --generate-entitlement-der --entitlements "$rights" "$bundle" >>"$BUILD_DIR/archive.log" 2>&1 ||
+            fail "could not add the app group to $(basename "$bundle"). See $BUILD_DIR/archive.log"
+    done
+    rm -f -- "$rights"
 }
 
 export_signed() {

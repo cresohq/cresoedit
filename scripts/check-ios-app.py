@@ -3,8 +3,8 @@
 seen without one. Run on a Mac with Xcode, by scripts/ios-release.sh.
 
     python3 -I scripts/check-ios-app.py <CresoEdit.app>
-        Info.plist, export compliance, and the privacy manifest compared with the APIs that the
-        binary really uses.
+        Info.plist, export compliance, the app group, and the privacy manifest compared with the APIs
+        that the binary really uses, for the app and its share extension.
     python3 -I scripts/check-ios-app.py --signed <CresoEdit.app>
         The same, and that it is signed for App Store Connect. The team comes from CRESO_APPLE_TEAM.
 """
@@ -24,6 +24,10 @@ spec.loader.exec_module(mobile)
 Problem = mobile.Problem
 
 BUNDLE_ID = "dev.creso.edit"
+# The share extension. It hands over what other apps share through the app group.
+EXTENSION = "CresoEditShare.appex"
+EXTENSION_ID = f"{BUNDLE_ID}.share"
+APP_GROUP = f"group.{BUNDLE_ID}"
 # https://developer.apple.com/news/upcoming-requirements/ (iOS 26 SDK since April 28, 2026).
 OLDEST_SDK = 26
 TEXTS = (
@@ -81,19 +85,26 @@ def check_privacy(manifest, used):
             raise Problem(f"PrivacyInfo.xcprivacy declares {category}, but the app does not use it")
 
 
-def check_info(info, version):
+def check_identity(info, bundle_id, version):
+    """What the app and its extension have in common."""
     name, code = version
     found = (info.get("CFBundleIdentifier"), info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
-    if found != (BUNDLE_ID, name, str(code)):
-        raise Problem(f"expected {BUNDLE_ID} {name} ({code}), the app is {found[0]} {found[1]} ({found[2]})")
+    if found != (bundle_id, name, str(code)):
+        raise Problem(f"expected {bundle_id} {name} ({code}), found {found[0]} {found[1]} ({found[2]})")
+    sdk = re.fullmatch(r"iphoneos(\d+)\.\d+", info.get("DTSDKName", ""))
+    if not sdk or int(sdk[1]) < OLDEST_SDK:
+        raise Problem(f"Apple takes only apps built with the iOS {OLDEST_SDK} SDK or newer, not {info.get('DTSDKName')}: update Xcode")
+    if info.get("CresoAppGroup") != APP_GROUP:
+        raise Problem(f"Info.plist of {bundle_id} does not name the app group {APP_GROUP} (CresoAppGroup)")
+
+
+def check_info(info, version):
+    check_identity(info, BUNDLE_ID, version)
     if info.get("ITSAppUsesNonExemptEncryption") is not False:
         raise Problem("Info.plist does not answer the question about encryption (ITSAppUsesNonExemptEncryption)")
     for key in TEXTS:
         if not str(info.get(key, "")).strip():
             raise Problem(f"Info.plist does not say why the app asks ({key})")
-    sdk = re.fullmatch(r"iphoneos(\d+)\.\d+", info.get("DTSDKName", ""))
-    if not sdk or int(sdk[1]) < OLDEST_SDK:
-        raise Problem(f"Apple takes only apps built with the iOS {OLDEST_SDK} SDK or newer, not {info.get('DTSDKName')}: update Xcode")
     for key in ("UILaunchScreen", "UISupportedInterfaceOrientations"):
         if not info.get(key):
             raise Problem(f"Info.plist has no {key}")
@@ -101,14 +112,36 @@ def check_info(info, version):
         raise Problem("the app has no icon")
 
 
-def check_signature(entitlements, profile, authorities, team):
+def check_extension_info(info, app, version):
+    check_identity(info, EXTENSION_ID, version)
+    extension = info.get("NSExtension", {})
+    if extension.get("NSExtensionPointIdentifier") != "com.apple.share-services":
+        raise Problem("the extension is none for the share sheet")
+    # Apple refuses an extension that is in every share sheet.
+    if not isinstance(extension.get("NSExtensionAttributes", {}).get("NSExtensionActivationRule"), dict):
+        raise Problem("the share extension does not say what it takes (NSExtensionActivationRule)")
+    schemes = [scheme for kind in app.get("CFBundleURLTypes", []) for scheme in kind.get("CFBundleURLSchemes", [])]
+    if not info.get("CresoAppScheme") or info["CresoAppScheme"] not in schemes:
+        raise Problem("the share extension cannot open the app: its CresoAppScheme is no URL scheme of the app")
+
+
+def check_rights(entitlements, bundle_id):
+    """The app and its extension share one folder, and nothing else: the access tokens are in the Keychain of the app."""
+    if entitlements.get("com.apple.security.application-groups") != [APP_GROUP]:
+        raise Problem(f"the signature of {bundle_id} does not name the app group {APP_GROUP} alone")
+    own = entitlements.get("application-identifier")
+    if any(group != own for group in entitlements.get("keychain-access-groups", [])):
+        raise Problem(f"{bundle_id} shares its Keychain (keychain-access-groups)")
+
+
+def check_signature(entitlements, profile, authorities, team, bundle_id=BUNDLE_ID):
     if not authorities or not authorities[0].startswith(("Apple Distribution", "iPhone Distribution")):
-        raise Problem("the app is not signed with a distribution certificate")
-    expected = f"{team}.{BUNDLE_ID}"
+        raise Problem(f"{bundle_id} is not signed with a distribution certificate")
+    expected = f"{team}.{bundle_id}"
     if entitlements.get("application-identifier") != expected:
-        raise Problem("the signature does not name the app and the team (application-identifier)")
+        raise Problem(f"the signature does not name {bundle_id} and the team (application-identifier)")
     if entitlements.get("get-task-allow"):
-        raise Problem("the app is signed for development (get-task-allow)")
+        raise Problem(f"{bundle_id} is signed for development (get-task-allow)")
     if "ProvisionedDevices" in profile or profile.get("ProvisionsAllDevices"):
         raise Problem("the provisioning profile is not one for App Store Connect")
     if profile.get("Entitlements", {}).get("application-identifier") != expected:
@@ -129,31 +162,50 @@ def read_plist(path):
     return plistlib.loads(path.read_bytes())
 
 
-def check_app(app, signed):
-    info = read_plist(app / "Info.plist")
-    check_info(info, mobile.current_version())
-    binary = app / info["CFBundleExecutable"]
-    # Each would need its own privacy manifest and signature.
-    extra = [path.name for folder in ("Frameworks", "PlugIns") if (app / folder).is_dir() for path in (app / folder).iterdir()]
-    if extra:
-        raise Problem(f"unexpected code inside the app: {', '.join(sorted(extra))}")
+def inside(folder):
+    """Code in `folder` that is signed on its own."""
+    return sorted(path.name for name in ("Frameworks", "PlugIns") if (folder / name).is_dir() for path in (folder / name).iterdir())
+
+
+def check_bundle(folder, info, team):
+    """The binary, the privacy manifest, and the signature of the app or of its extension."""
+    bundle_id = info["CFBundleIdentifier"]
+    binary = folder / info["CFBundleExecutable"]
     if output("lipo", "-archs", str(binary))[0].split() != [b"arm64"]:
-        raise Problem("the app is not built for arm64 alone")
+        raise Problem(f"{bundle_id} is not built for arm64 alone")
     imports = output("nm", "-u", str(binary))[0].decode()
     methods = output("otool", "-v", "-s", "__TEXT", "__objc_methname", str(binary))[0].decode()
     used = used_categories(used_names(imports, methods))
-    check_privacy(read_plist(app / "PrivacyInfo.xcprivacy"), used)
+    check_privacy(read_plist(folder / "PrivacyInfo.xcprivacy"), used)
     for category, apis in used.items():
-        print(f"{category}: {', '.join(apis)}")
+        print(f"{bundle_id}: {category}: {', '.join(apis)}")
+    entitlements = plistlib.loads(output("codesign", "-d", "--entitlements", "-", "--xml", str(folder))[0] or plistlib.dumps({}))
+    check_rights(entitlements, bundle_id)
+    if team:
+        authorities = re.findall(r"^Authority=(.*)$", output("codesign", "-d", "--verbose=2", str(folder))[1].decode(), re.MULTILINE)
+        profile = plistlib.loads(output("security", "cms", "-D", "-i", str(folder / "embedded.mobileprovision"))[0])
+        check_signature(entitlements, profile, authorities, team, bundle_id)
+
+
+def check_app(app, signed):
+    version = mobile.current_version()
+    info = read_plist(app / "Info.plist")
+    check_info(info, version)
+    if inside(app) != [EXTENSION]:
+        raise Problem(f"expected only {EXTENSION} inside the app, found: {', '.join(inside(app)) or 'nothing'}")
+    extension = app / "PlugIns" / EXTENSION
+    extension_info = read_plist(extension / "Info.plist")
+    check_extension_info(extension_info, info, version)
+    if inside(extension):
+        raise Problem(f"unexpected code inside the share extension: {', '.join(inside(extension))}")
+    team = None
     if signed:
         team = os.environ.get("CRESO_APPLE_TEAM")
         if not team:
             raise Problem("CRESO_APPLE_TEAM is not set")
         output("codesign", "--verify", "--strict", "--deep", str(app))
-        entitlements = plistlib.loads(output("codesign", "-d", "--entitlements", "-", "--xml", str(app))[0])
-        authorities = re.findall(r"^Authority=(.*)$", output("codesign", "-d", "--verbose=2", str(app))[1].decode(), re.MULTILINE)
-        profile = plistlib.loads(output("security", "cms", "-D", "-i", str(app / "embedded.mobileprovision"))[0])
-        check_signature(entitlements, profile, authorities, team)
+    check_bundle(app, info, team)
+    check_bundle(extension, extension_info, team)
     print(f"The {'signed ' if signed else ''}iPhone app {info['CFBundleShortVersionString']} ({info['CFBundleVersion']}) is complete.")
 
 

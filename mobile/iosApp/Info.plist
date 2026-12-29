@@ -20,6 +20,21 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- The share extension opens the app with it. The address says nothing, so other apps gain nothing from it. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Where the share extension leaves the content for the app. -->
+	<key>CresoAppGroup</key>
+	<string>$(CRESO_APP_GROUP)</string>
 	<!-- Compose needs it to draw with more than 60 frames per second. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

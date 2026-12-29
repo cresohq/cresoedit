@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Of the app and of its share extension. Never add keychain-access-groups here: the access tokens
+	  belong to the app alone, and the extension must not be able to read them.
+	-->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(CRESO_APP_GROUP)</string>
+	</array>
+</dict>
+</plist>

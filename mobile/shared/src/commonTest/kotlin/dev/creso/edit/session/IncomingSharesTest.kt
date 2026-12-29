@@ -219,13 +219,15 @@ class IncomingSharesTest {
     @Test
     fun cancellingDropsTheContentEvenWhileItIsRead() = test { phone, _ ->
         val slow = CompletableDeferred<AttachedImage?>()
-        phone.incoming.receive("Old", listOf(suspend { slow.await() }))
+        var read = 0
+        phone.incoming.receive("Old", listOf(suspend { slow.await() })) { read += 1 }
         runCurrent()
-        assertEquals(true, phone.incoming.current?.isReading)
+        assertEquals(true to 0, phone.incoming.current?.isReading to read)
         phone.incoming.cancel()
         phone.incoming.receive("New")
         slow.complete(photo)
         runCurrent()
+        assertEquals(1, read, "the source is told that it may delete the images")
         val shared = assertNotNull(phone.incoming.current)
         assertEquals(Triple("New", 0, false), Triple(shared.text, shared.images.size, shared.isReading))
         phone.incoming.cancel()

@@ -23,6 +23,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
 | `androidApp` | Entry point and the Android implementations of `platform` |
 | `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
+| `iosApp/CresoEditShare` | The share extension: CresoEdit in the share sheet of other apps, in Swift |
 | `store` | Texts, review notes, and the test list for the App Store |
 
 Rules:
@@ -34,6 +35,10 @@ Rules:
   keeps the microphone, the sound, and its own connection until it ends.
 - Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
 - Tokens go into `SecretStore` only: never into settings, logs, or backups.
+- The share extension of the iPhone app runs outside of the app, with little memory. It only copies the shared content
+  into the folder of the app group (`ShareFolder.swift`) and opens the app, which takes the content over and deletes it
+  (`SharedInbox.kt`). It has no Compose code, no access to the tokens, and no connection. Never give the two a
+  Keychain group in common.
 
 ## Building for Android
 
@@ -86,7 +91,8 @@ runs on iOS 16 and newer.
   Open the Simulator app to see it. The simulator reaches the Mac it runs on at `127.0.0.1:4789`.
 - **On a real iPhone:** put `DEVELOPMENT_TEAM = <your team ID>` into `mobile/iosApp/Local.xcconfig`, which Git
   ignores. A free Apple account is enough for your own phone. Its team cannot use `dev.creso.edit`: add
-  `CRESO_BUNDLE_ID = <an ID of your own>` there as well. Then choose the phone in Xcode and press Run.
+  `CRESO_BUNDLE_ID = <an ID of your own>` there as well. The IDs of the share extension and of the app group follow
+  from it, and a free account may use both. Then choose the phone in Xcode and press Run.
 
 The debug app has its own ID (`dev.creso.edit.debug`) and installs next to a release app.
 
@@ -106,6 +112,7 @@ cd mobile
 ./gradlew :shared:testAndroidHostTest :androidApp:lintDebug   # runs on the computer, no emulator
 ./gradlew :shared:iosSimulatorArm64Test                       # needs a Mac with an iOS simulator
 ./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
+../scripts/test-share-extension.sh                            # needs a Mac with Xcode, no simulator
 ```
 
 CI (`.github/workflows/mobile.yml`) runs them when this folder, `crates/creso-remote`, or a license text that the app shows changed.

@@ -33,7 +33,7 @@ IPHONE_RELEASES = "mobile/iosApp/releases.txt"
 # Texts from outside mobile/ that the app shows (mobile/shared/build.gradle.kts).
 SHOWN_IN_THE_APP = ("LICENSE", "licenses/Lucide.txt")
 # Files that change nothing in an installed app.
-NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|store/.*|iosApp/releases\.txt|shared/src/[a-zA-Z]*Test/.*)")
+NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|store/.*|iosApp/releases\.txt|iosApp/[a-zA-Z]*Tests/.*|shared/src/[a-zA-Z]*Test/.*)")
 ONLY_THE_IPHONE_APP = re.compile(r"mobile/(shared/src/iosMain|iosApp)/.*")
 
 

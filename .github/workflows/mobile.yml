@@ -8,6 +8,7 @@ on:
       - 'mobile/**'
       - 'crates/creso-remote/**'
       - 'scripts/build-android.sh'
+      - 'scripts/test-share-extension.sh'
       # The app shows copies of these.
       - 'LICENSE'
       - 'licenses/Lucide.txt'
@@ -63,6 +64,8 @@ jobs:
           ./mobile/gradlew --project-dir mobile
           :shared:iosSimulatorArm64Test
           :shared:compileKotlinIosArm64
+      - name: Test the share extension
+        run: ./scripts/test-share-extension.sh
       - name: Build the app for the simulator
         run: >-
           xcodebuild build -quiet

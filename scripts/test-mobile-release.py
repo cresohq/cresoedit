@@ -65,9 +65,9 @@ class VersionTests(unittest.TestCase):
             "mobile/README.md", "mobile/CHANGELOG.md", "mobile/release-certificate.sha256",
             "mobile/shared/src/commonTest/kotlin/ATest.kt", "mobile/shared/src/androidHostTest/kotlin/B.kt",
             "mobile/shared/src/iosTest/kotlin/C.kt", "mobile/store/en-US/description.txt", "mobile/iosApp/releases.txt",
-            "crates/creso-remote/src/lib.rs",
+            "mobile/iosApp/CresoEditShareTests/ShareTests.swift", "crates/creso-remote/src/lib.rs",
         ]
-        iphone = ["mobile/shared/src/iosMain/kotlin/D.kt", "mobile/iosApp/Info.plist"]
+        iphone = ["mobile/shared/src/iosMain/kotlin/D.kt", "mobile/iosApp/Info.plist", "mobile/iosApp/CresoEditShare/ShareFolder.swift"]
         # Nobody has the iPhone app before its first release.
         self.assertEqual(mobile.app_files(app + other + iphone, iphone=False), app)
         self.assertEqual(mobile.app_files(app + other + iphone, iphone=True), app + iphone)

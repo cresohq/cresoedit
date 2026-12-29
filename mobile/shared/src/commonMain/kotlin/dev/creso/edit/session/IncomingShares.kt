@@ -49,9 +49,10 @@ class IncomingShares(private val scope: CoroutineScope, private val toasts: Toas
 
     /**
      * Takes [text] and [pictures] from another app. Each picture is read when it is its turn and
-     * gives `null` when it is none. What was shared before and still waits is kept.
+     * gives `null` when it is none. What was shared before and still waits is kept. [onRead] is
+     * called when no picture is read any more, also after [cancel].
      */
-    fun receive(text: String, pictures: List<suspend () -> AttachedImage?> = emptyList()) {
+    fun receive(text: String, pictures: List<suspend () -> AttachedImage?> = emptyList(), onRead: () -> Unit = {}) {
         val shared = current ?: SharedContent().also { current = it }
         val problems = mutableListOf<String>()
         val joined = joinDraft(shared.text, text.trim())
@@ -70,6 +71,7 @@ class IncomingShares(private val scope: CoroutineScope, private val toasts: Toas
                     else -> tooMany = true
                 }
             }
+            onRead()
             shared.reading -= 1
             if (current !== shared) return@launch
             if (unreadable) problems += ImageLimits.UNREADABLE

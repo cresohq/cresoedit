@@ -5,8 +5,12 @@ CURRENT_PROJECT_VERSION = 3
 
 // The debug app installs next to the release app, so testing never touches its data.
 CRESO_BUNDLE_ID = dev.creso.edit
-PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = $(CRESO_BUNDLE_ID).debug
-PRODUCT_BUNDLE_IDENTIFIER[config=Release] = $(CRESO_BUNDLE_ID)
+CRESO_APP_ID[config=Debug] = $(CRESO_BUNDLE_ID).debug
+CRESO_APP_ID[config=Release] = $(CRESO_BUNDLE_ID)
+PRODUCT_BUNDLE_IDENTIFIER = $(CRESO_APP_ID)
+
+// The folder that the share extension and the app have in common.
+CRESO_APP_GROUP = group.$(CRESO_APP_ID)
 
 // Your own signing team, needed on a real iPhone only: DEVELOPMENT_TEAM = ABCDE12345
 // Local.xcconfig is ignored by Git.
