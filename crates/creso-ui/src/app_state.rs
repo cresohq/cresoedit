@@ -4,6 +4,7 @@
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
 mod config_sync;
+mod display_failure;
 mod open_windows;
 mod placement;
 mod profiles_sync;
@@ -125,7 +126,11 @@ pub(crate) fn bootstrap(
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
     let has_previous_session = !saved_session.windows.is_empty();
-    let notice = StartupNotice::pick(loaded.notice, creso_core::take_pending_crash_notice());
+    let notice = StartupNotice::pick(
+        loaded.notice,
+        creso_core::take_pending_crash_notice(),
+        creso_core::take_display_lost(),
+    );
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
     let bound_shortcuts = bind_initial_keys(
@@ -176,6 +181,7 @@ pub(crate) fn bootstrap(
     // Loads user themes on the background executor, then refreshes open windows.
     watch_themes_app(cx).detach();
     init_app_services(cx);
+    display_failure::watch(cx);
 
     cx.spawn(async move |cx| {
         let restored = restore_saved_windows(saved_session, cx).await;

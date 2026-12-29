@@ -204,6 +204,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Changes from outside | Edit, rename, and delete an open file in a terminal, with and without unsaved changes. | |
 | Local History | List, comparison, and restore of an earlier version; undo the changes of one agent message; delete what is stored. | [Restoring](../user/local-history.md#restoring-an-earlier-version) [Undoing an agent message](../user/local-history.md#undoing-an-agent-message) [Settings](../user/local-history.md#settings) [Local History](../user/settings.md#local-history) `command:files_show_local_history` `setting:local_history.enabled` `setting:local_history.keep_days` `setting:local_history.max_size_mb` |
 | Folders of the app | Settings, themes, and logs are where the table says. | [Where files are kept](../user/getting-started.md#where-cresoedit-keeps-its-files) |
+| Display trouble | End the compositor (or the X server) of a test session with unsaved text: CresoEdit closes, and the next start brings the text back and says why in the status bar. Unplug and plug a monitor, change the scale, suspend and resume: the window goes on. | [When the display fails](../user/getting-started.md#when-the-display-fails) |
 
 ## Window
 

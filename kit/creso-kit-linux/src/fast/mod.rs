@@ -10,6 +10,7 @@
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) mod composition;
+pub(crate) mod display_failure;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) mod popup_host;
 #[cfg(feature = "wayland")]

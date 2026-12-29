@@ -3,14 +3,12 @@
 //! The input and raw handles of the surfaces popups are drawn in on Wayland
 //! (`fast::popup_host::wayland`).
 
-use std::{cell::RefMut, ffi::c_void};
+use std::cell::RefMut;
 
-use anyhow::Context as _;
 use std::collections::HashMap;
 use wayland_backend::client::ObjectId;
-use wayland_client::{Proxy, protocol::wl_surface};
 
-use crate::linux::wayland::window::{RawWindow, WaylandWindowStatePtr};
+use crate::linux::wayland::window::WaylandWindowStatePtr;
 use crate::linux::{WaylandClientState, WaylandClientStatePtr, get_window};
 use gpui::{Pixels, Point};
 
@@ -91,7 +89,6 @@ pub(crate) fn forget_input_surfaces(
     state: &mut WaylandClientState,
     closed_window: &WaylandWindowStatePtr,
 ) {
-    crate::fast::popup_host::wayland::window_closed(closed_window);
     state
         .fast_composition_input_surfaces
         .surfaces
@@ -108,14 +105,4 @@ impl WaylandClientStatePtr {
     }
 }
 
-pub(crate) fn raw_window(surface: &wl_surface::WlSurface) -> anyhow::Result<RawWindow> {
-    Ok(RawWindow {
-        window: surface.id().as_ptr().cast::<c_void>(),
-        display: surface
-            .backend()
-            .upgrade()
-            .context("Wayland connection closed")?
-            .display_ptr()
-            .cast::<c_void>(),
-    })
-}
+pub(crate) use super::wayland_raw_window::raw_window;

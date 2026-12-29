@@ -352,6 +352,7 @@ impl AtlasBackend for WgpuAtlasTextures {
         size: Size<DevicePixels>,
         bytes: &[u8],
     ) -> Result<AtlasTile> {
+        crate::fast::atlas::check_length(size, kind, bytes)?;
         let tile = self
             .allocate(size, kind, is_image)
             .context("failed to allocate")?;

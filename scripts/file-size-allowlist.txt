@@ -9,7 +9,7 @@
 # The UI kit: files that came from upstream with their size (kit/README.md).
 kit/creso-kit-apple/src/fast/layers/tests.rs 1010
 kit/creso-kit-apple/src/metal_atlas.rs 845
-kit/creso-kit-apple/src/metal_renderer.rs 1465
+kit/creso-kit-apple/src/metal_renderer.rs 1462
 kit/creso-kit-apple/src/text_system.rs 1149
 kit/creso-kit-base/src/dialog.rs 897
 kit/creso-kit-base/src/input/base/a11y_text.rs 804
@@ -54,7 +54,7 @@ kit/creso-kit-component/src/theme/color.rs 894
 kit/creso-kit-component/src/theme/mod.rs 908
 kit/creso-kit-component/src/theme/schema.rs 966
 kit/creso-kit-component/src/tooltip.rs 1195
-kit/creso-kit-d3d11/src/directx_renderer.rs 1980
+kit/creso-kit-d3d11/src/directx_renderer.rs 1977
 kit/creso-kit-d3d11/src/fast/atlas_pool.rs 1608
 kit/creso-kit-d3d11/src/fast/layers/tests.rs 2043
 kit/creso-kit-d3d11/src/fast/partial.rs 1543
@@ -66,9 +66,9 @@ kit/creso-kit-engine/src/color.rs 998
 kit/creso-kit-engine/src/element.rs 1010
 kit/creso-kit-engine/src/elements/animation.rs 1139
 kit/creso-kit-engine/src/elements/div.rs 6042
-kit/creso-kit-engine/src/elements/img.rs 982
+kit/creso-kit-engine/src/elements/img.rs 980
 kit/creso-kit-engine/src/elements/list.rs 4256
-kit/creso-kit-engine/src/elements/text.rs 1063
+kit/creso-kit-engine/src/elements/text.rs 1061
 kit/creso-kit-engine/src/elements/uniform_list.rs 1053
 kit/creso-kit-engine/src/fast/bounds_tree.rs 1382
 kit/creso-kit-engine/src/fast/dependencies.rs 1611
@@ -97,7 +97,7 @@ kit/creso-kit-engine/src/key_dispatch.rs 2088
 kit/creso-kit-engine/src/keymap.rs 1136
 kit/creso-kit-engine/src/keymap/context.rs 871
 kit/creso-kit-engine/src/path_winding.rs 882
-kit/creso-kit-engine/src/platform.rs 3795
+kit/creso-kit-engine/src/platform.rs 3756
 kit/creso-kit-engine/src/profiler.rs 2076
 kit/creso-kit-engine/src/profiler/hang.rs 1902
 kit/creso-kit-engine/src/profiler/journal.rs 3598
@@ -112,12 +112,12 @@ kit/creso-kit-engine/src/text_system/line_layout.rs 1373
 kit/creso-kit-engine/src/text_system/line_wrapper.rs 2176
 kit/creso-kit-engine/src/window.rs 11516
 kit/creso-kit-engine/src/window/a11y.rs 947
-kit/creso-kit-linux/src/linux/platform.rs 1931
-kit/creso-kit-linux/src/linux/wayland/client.rs 3468
-kit/creso-kit-linux/src/linux/wayland/window.rs 2041
-kit/creso-kit-linux/src/linux/x11/client.rs 3187
+kit/creso-kit-linux/src/linux/platform.rs 1851
+kit/creso-kit-linux/src/linux/wayland/client.rs 3437
+kit/creso-kit-linux/src/linux/wayland/window.rs 2023
+kit/creso-kit-linux/src/linux/x11/client.rs 3159
 kit/creso-kit-linux/src/linux/x11/clipboard.rs 1279
-kit/creso-kit-linux/src/linux/x11/window.rs 1906
+kit/creso-kit-linux/src/linux/x11/window.rs 1904
 kit/creso-kit-macos/src/keyboard.rs 1505
 kit/creso-kit-macos/src/platform.rs 1441
 kit/creso-kit-macos/src/window.rs 3860
@@ -126,17 +126,17 @@ kit/creso-kit-scheduler/src/test_scheduler.rs 895
 kit/creso-kit-scheduler/src/tests.rs 1167
 kit/creso-kit-sum-tree/src/cursor.rs 845
 kit/creso-kit-sum-tree/src/sum_tree.rs 1914
-kit/creso-kit-wgpu/src/cosmic_text_system.rs 1995
+kit/creso-kit-wgpu/src/cosmic_text_system.rs 1994
 kit/creso-kit-wgpu/src/fast/dynamic_textures.rs 1079
 kit/creso-kit-wgpu/src/fast/frame.rs 807
 kit/creso-kit-wgpu/src/fast/layers/tests.rs 1135
 kit/creso-kit-wgpu/src/wgpu_context.rs 840
-kit/creso-kit-wgpu/src/wgpu_renderer.rs 1427
+kit/creso-kit-wgpu/src/wgpu_renderer.rs 1309
 kit/creso-kit-windows/src/direct_write.rs 2585
 kit/creso-kit-windows/src/events.rs 2018
 kit/creso-kit-windows/src/fast/frame_schedule.rs 1286
 kit/creso-kit-windows/src/fast/popup_host/mod.rs 957
-kit/creso-kit-windows/src/platform.rs 1893
+kit/creso-kit-windows/src/platform.rs 1885
 kit/creso-kit-windows/src/window.rs 1923
 kit/creso-kit/tests/integration/input/completions.rs 2113
 kit/creso-kit/tests/integration/input/editor.rs 1042

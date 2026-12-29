@@ -386,14 +386,9 @@ impl MetalRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) {
-        let layer = match &self.layer {
-            Some(l) => l.clone(),
-            None => {
-                log::error!(
-                    "draw() called on headless renderer - use render_scene_to_image() instead"
-                );
-                return;
-            }
+        let Some(layer) = self.layer.clone() else {
+            log::error!("draw() called on headless renderer - use render_scene_to_image() instead");
+            return;
         };
         // A frame presented with the window's resize transaction first waits for
         // the frames already committed, so none drawn at an older size is
@@ -405,10 +400,10 @@ impl MetalRenderer {
             flush.waitUntilCompleted();
         }
         let Some(drawable) = layer.nextDrawable() else {
-            log::error!(
-                "failed to retrieve next drawable, drawable size: {:?}",
+            self.fast_missed_present.log_failure(format_args!(
+                "no drawable of size {:?}",
                 layer.drawableSize()
-            );
+            ));
             crate::fast::missed_present::no_drawable(&self.fast_missed_present, &layer);
             return;
         };
@@ -424,10 +419,12 @@ impl MetalRenderer {
         let command_buffer = match self.render_frame(scene, &drawable.texture(), viewport_size) {
             Ok(command_buffer) => command_buffer,
             Err(error) => {
-                log::error!("failed to render: {error:#}");
-                return;
+                return self
+                    .fast_missed_present
+                    .log_failure(format_args!("{error:#}"));
             }
         };
+        self.fast_missed_present.drawn();
 
         if self.presents_with_transaction {
             command_buffer.commit();

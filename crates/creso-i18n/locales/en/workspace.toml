@@ -16,6 +16,12 @@ file_list_labels = "File list labels: {value}"
 keymap_preset = "Keymap preset: {preset}"
 shortcut_style = "Shortcut style: {style}"
 
+[display_failure]
+cresoedit_cannot_draw_its_windows = "CresoEdit cannot draw its windows"
+cresoedit_had_to_close = "CresoEdit had to close"
+the_connection_to_the_display_ended = "The connection to the display ended. Your unsaved text is backed up and comes back when you open CresoEdit again."
+the_graphics_card_does_not_respond = "The graphics card does not respond. CresoEdit keeps trying, and your unsaved text is backed up. If the windows stay empty, restart CresoEdit."
+
 [documents]
 could_not_open_file = "Could not open file: {err}"
 drag_a_sidebar_file_or_another = "Drag a sidebar file or another tab to an edge to split the editor"
@@ -129,6 +135,7 @@ cresoedit_recovered_from_a_crash = "CresoEdit recovered from a crash."
 log_level_set_to_restart_cresoedit = "Log level set to {level}. Restart CresoEdit to apply."
 project_folder_not_found = "Project folder not found: {missing}"
 saving_took_too_long_nothing_was = "Saving took too long. Nothing was closed."
+the_display_connection_ended = "CresoEdit closed because the connection to the display ended."
 
 [linux]
 no_terminal_emulator_found_set = "No terminal emulator found. Set $TERMINAL to the command of your terminal."

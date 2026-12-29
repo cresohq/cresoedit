@@ -30,7 +30,7 @@ pub struct WgpuContext {
 /// produced it has been dropped for recovery.
 #[derive(Default)]
 pub struct DeviceErrorState {
-    lost: AtomicBool,
+    pub(crate) lost: AtomicBool,
     last_error: Mutex<(u64, Option<String>)>,
 }
 

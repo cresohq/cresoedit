@@ -43,6 +43,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Display problems no longer crash CresoEdit:** it goes on when the graphics driver restarts, a monitor goes away, the scale changes, a window has no size, a font or picture is damaged, or the clipboard holds something unusable. On Linux, a program that is slow to take a large copied text no longer freezes the windows. If no graphics device can draw the windows, or the connection to the display ends, your unsaved text is backed up at once, a desktop notification says so, and CresoEdit keeps trying or closes in an orderly way. After closing, the next start brings your text back and says what happened ([what to expect](https://github.com/cresohq/cresoedit/blob/main/docs/user/getting-started.md#when-the-display-fails)).
 - **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.
 - **No crash when an agent's models are unknown:** clicking **Model** in a chat that is not connected ended CresoEdit when the models could not be fetched, for example because the agent's CLI is not installed. The list now says that there are no models.
 - **Dictating while a reply is read aloud:** the voice now stops as soon as you start a dictation, in whatever chat or window it reads, instead of talking over you. A reply that is read on your phone goes on.

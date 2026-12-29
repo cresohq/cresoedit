@@ -9,9 +9,9 @@ use crate::{
 };
 use anyhow::{Result, anyhow};
 
+use crate::fast::misc::log_once::log_once;
 use futures::Future;
 use gpui_scheduler::Instant;
-use gpui_util::ResultExt;
 use image::{ImageError, ImageFormat};
 use std::{
     fs,
@@ -448,16 +448,14 @@ impl Element for Img {
                         .object_fit
                         .get_bounds(bounds, data.size(layout_state.frame_index));
                     let corner_radii = style.corner_radii.to_pixels(window.rem_size());
-                    window
-                        .paint_image(
-                            bounds,
-                            new_bounds,
-                            corner_radii,
-                            data,
-                            layout_state.frame_index,
-                            self.style.grayscale,
-                        )
-                        .log_err();
+                    log_once(window.paint_image(
+                        bounds,
+                        new_bounds,
+                        corner_radii,
+                        data,
+                        layout_state.frame_index,
+                        self.style.grayscale,
+                    ));
                 } else if let Some(replacement) = &mut layout_state.replacement {
                     replacement.paint(window, cx);
                 }
