@@ -17,8 +17,11 @@ use crate::app_state::AppState;
 use super::{linux, sparkle::sparkle_paths};
 
 mod links;
+#[cfg(test)]
+mod section;
 
-const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
+/// The notes of this version, empty while the changelog has none (see `build.rs`).
+const NOTES: &str = include_str!(concat!(env!("OUT_DIR"), "/release-notes.md"));
 
 pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
     let task = cx.background_executor().spawn(async move {
@@ -58,7 +61,8 @@ fn is_packaged_build() -> bool {
 
 fn open_release_notes(window: &mut Window, cx: &mut App) {
     let notes = SharedString::from(links::link_github_refs(
-        release_notes(CHANGELOG, APP_VERSION)
+        Some(NOTES)
+            .filter(|notes| !notes.is_empty())
             .unwrap_or_else(|| tr!("updater.release_notes.read_the_release_notes_using_the")),
     ));
     let version = SharedString::from(tr!(
@@ -155,16 +159,9 @@ fn release_version(version: &str) -> Option<(u64, u64, u64)> {
     ))
 }
 
-fn release_notes<'a>(changelog: &'a str, version: &str) -> Option<&'a str> {
-    changelog.split("\n## ").skip(1).find_map(|section| {
-        let (heading, body) = section.split_once('\n')?;
-        let body = body.trim();
-        (heading.trim_end() == version && !body.is_empty()).then_some(body)
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use super::section::release_notes;
     use super::*;
 
     #[test]
