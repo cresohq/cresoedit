@@ -54,7 +54,16 @@ pub(crate) enum TaskState<T> {
     /// A task whose real handle is delivered later by another thread (see
     /// [`Task::rendezvous`]). Once delivered, polling replaces this state
     /// with the delivered task's state.
-    Rendezvous(RendezvousReceiver<T>),
+    /// Behind a trait object, because only dedicated threads need its code and
+    /// every output type would compile it.
+    Rendezvous(Box<dyn TaskReceiver<T>>),
+}
+
+/// The consumer's half of a [`Task::rendezvous`] pair.
+pub(crate) trait TaskReceiver<T>: Send + Sync {
+    fn poll_take(&self, cx: &mut Context) -> Poll<Task<T>>;
+    fn is_ready(&self) -> bool;
+    fn detach(self: Box<Self>);
 }
 
 /// State shared between the two halves of a [`Task::rendezvous`] pair.
@@ -71,11 +80,11 @@ enum RendezvousState<T> {
     Taken,
 }
 
-pub(crate) struct RendezvousReceiver<T> {
+struct RendezvousReceiver<T> {
     shared: Arc<parking_lot::Mutex<RendezvousState<T>>>,
 }
 
-impl<T> RendezvousReceiver<T> {
+impl<T: Send> TaskReceiver<T> for RendezvousReceiver<T> {
     fn poll_take(&self, cx: &mut Context) -> Poll<Task<T>> {
         let mut state = self.shared.lock();
         match std::mem::replace(&mut *state, RendezvousState::Taken) {
@@ -100,7 +109,7 @@ impl<T> RendezvousReceiver<T> {
         }
     }
 
-    fn detach(self) {
+    fn detach(self: Box<Self>) {
         let mut state = self.shared.lock();
         match std::mem::replace(&mut *state, RendezvousState::Detached) {
             RendezvousState::Delivered(task) => {
@@ -182,12 +191,15 @@ impl<T> Task<T> {
     /// sender, typically from another thread. Until delivery the task is
     /// pending; afterwards it behaves exactly like the delivered task.
     /// Dropping or detaching the task before delivery is honored on delivery.
-    pub(crate) fn rendezvous() -> (Self, RendezvousSender<T>) {
+    pub(crate) fn rendezvous() -> (Self, RendezvousSender<T>)
+    where
+        T: Send + 'static,
+    {
         let shared = Arc::new(parking_lot::Mutex::new(RendezvousState::Pending(None)));
         (
-            Task(TaskState::Rendezvous(RendezvousReceiver {
+            Task(TaskState::Rendezvous(Box::new(RendezvousReceiver {
                 shared: shared.clone(),
-            })),
+            }))),
             RendezvousSender { shared },
         )
     }
@@ -286,7 +298,7 @@ enum FallibleTaskState<T> {
     },
 
     /// Mirror of [`TaskState::Rendezvous`] for fallible tasks.
-    Rendezvous(RendezvousReceiver<T>),
+    Rendezvous(Box<dyn TaskReceiver<T>>),
 }
 
 impl<T: 'static> Future for FallibleTask<T> {
