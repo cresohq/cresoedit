@@ -54,6 +54,7 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
                 AgentPanelView::refresh_chat_search(&panel, cx);
                 // The archived chat may have been scrolled: do not keep what it was drawn from.
                 let _ = window.update(cx, |_, window, _| window.drop_scroll_layers());
+                crate::memory::release_soon(cx);
             }
             if panel.read(cx).is_visible() {
                 cx.notify(panel.entity_id());

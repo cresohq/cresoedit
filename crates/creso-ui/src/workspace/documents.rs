@@ -626,6 +626,7 @@ impl CresoWorkspace {
         self.saves.forget(doc_id);
         self.forget_unsaved(doc_id, cx);
         self.forget_closed_tab_selection(doc_id);
+        crate::memory::release_soon(cx);
         if self.modal.pending_close == Some(doc_id) {
             self.modal.pending_close = None;
         }

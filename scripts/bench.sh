@@ -150,6 +150,17 @@ fi
 
 BIN_PATH="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/release/${BIN_NAME}"
 
+# Builds the program as the packages have it: on Linux with its functions in the order of their use.
+build_release() {
+    local linker=()
+    if [ "$(uname -s)" = Linux ]; then
+        linker=(-C linker="${ROOT_DIR}/scripts/link-ordered.py")
+    fi
+    # Without elements, `"${linker[@]}"` is an error in the old Bash of macOS.
+    cargo rustc --release --manifest-path "${ROOT_DIR}/Cargo.toml" --package creso-app \
+        --bin "${BIN_NAME}" -- ${linker[@]+"${linker[@]}"}
+}
+
 now_ms() {
     python3 -c 'import time; print(int(time.time() * 1000))'
 }
@@ -367,7 +378,7 @@ echo "    runs=${RUNS} settle=${SETTLE_SECS}s idle=${IDLE_SAMPLE_SECS}s"
 
 if [ "${SKIP_BUILD}" -eq 0 ]; then
     echo "==> Building release (${BIN_NAME})..."
-    cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}"
+    build_release
 else
     if [ ! -x "${BIN_PATH}" ]; then
         echo "ERROR: missing ${BIN_PATH} (build first or drop --skip-build)" >&2

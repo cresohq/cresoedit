@@ -35,7 +35,7 @@ fn measure(text: &str) -> Pixels {
 fn rows(wrapper: &TextWrapper) -> Vec<(usize, u32, Vec<Range<usize>>)> {
     wrapper
         .iter_lines()
-        .map(|line| (line.len(), line.indent, line.wrapped_lines.to_vec()))
+        .map(|line| (line.len(), line.indent, line.rows().collect::<Vec<_>>()))
         .collect()
 }
 
@@ -999,7 +999,7 @@ fn turning_wrapping_on_leaves_every_line_to_wrap(cx: &mut TestAppContext) {
         // Until wrapped, a line's rows are estimated from its length, cut at characters.
         let mut line_start = 0;
         for line in wrapper.iter_lines() {
-            let rows = &line.wrapped_lines;
+            let rows: Vec<_> = line.rows().collect();
             assert_eq!(rows.first().map(|row| row.start), Some(0));
             assert_eq!(rows.last().map(|row| row.end), Some(line.len()));
             for pair in rows.windows(2) {
@@ -1042,7 +1042,7 @@ fn positions_in_lines_not_wrapped_yet_are_characters(cx: &mut TestAppContext) {
         for row in 0..wrapper.len() {
             let line = wrapper.wrap_row_to_buffer_line(row);
             let local_row = row - wrapper.buffer_line_to_first_wrap_row(line);
-            let range = wrapper.line(line).unwrap().wrapped_lines[local_row].clone();
+            let range = wrapper.line(line).unwrap().row(local_row).unwrap();
             for column in [0, range.len()] {
                 let offset =
                     wrapper.display_point_to_offset(WrapDisplayPoint::new(row, local_row, column));

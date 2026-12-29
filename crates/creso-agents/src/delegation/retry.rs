@@ -188,6 +188,7 @@ mod tests {
             profile: None,
             model: None,
             roles: vec![String::from("review")],
+            effort: None,
         }
     }
 

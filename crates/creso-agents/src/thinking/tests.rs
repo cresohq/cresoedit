@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use creso_agents::{ConfigOption, ConfigOptionChoice};
+use creso_core::thinking::ThinkingLevel;
 
 use super::{
-    PilotThinking, config_with_thinking, model_thought_options, resolve_thinking, thinking_choices,
+    ThinkingChoice, config_with_thinking, keep_model_efforts, menu_choices, model_thought_options,
+    resolve_thinking, thinking_choices,
 };
+use crate::{ConfigOption, ConfigOptionChoice};
 
 fn option(id: &str, category: Option<&str>, values: &[&str]) -> ConfigOption {
     ConfigOption {
@@ -22,8 +24,8 @@ fn option(id: &str, category: Option<&str>, values: &[&str]) -> ConfigOption {
     }
 }
 
-fn level(option: &str, value: &str) -> PilotThinking {
-    PilotThinking {
+fn level(option: &str, value: &str) -> ThinkingLevel {
+    ThinkingLevel {
         option: option.to_owned(),
         value: value.to_owned(),
     }
@@ -131,6 +133,38 @@ fn thinking_round_trips_through_json() -> Result<(), serde_json::Error> {
     let thinking = level("reasoning_effort", "high");
     let json = serde_json::to_string(&thinking)?;
     assert_eq!(json, r#"{"option":"reasoning_effort","value":"high"}"#);
-    assert_eq!(serde_json::from_str::<PilotThinking>(&json)?, thinking);
+    assert_eq!(serde_json::from_str::<ThinkingLevel>(&json)?, thinking);
     Ok(())
+}
+
+#[test]
+fn saved_levels_stay_selectable() {
+    let known = vec![ThinkingChoice {
+        thinking: level("effort", "low"),
+        label: String::from("Low"),
+    }];
+    let choices = menu_choices(known.clone(), Some(&level("effort", "max")));
+    let labels: Vec<_> = choices
+        .iter()
+        .map(|c| c.as_ref().map(|c| c.label.as_str()))
+        .collect();
+    assert_eq!(labels, [None, Some("Low"), Some("Max")]);
+    assert_eq!(menu_choices(known, Some(&level("effort", "low"))).len(), 2);
+}
+
+#[test]
+fn a_models_own_efforts_limit_the_levels() {
+    let all = [option("effort", None, &["low", "medium", "high"])];
+    let efforts = |values: &[&str]| option("", None, values).choices;
+    for (listed, left) in [
+        (&["medium", "high", "xhigh"][..], &["medium", "high"][..]),
+        (&["none"], &["low", "medium", "high"]),
+        (&[], &["low", "medium", "high"]),
+    ] {
+        let mut options = all.clone();
+        keep_model_efforts(&mut options, &efforts(listed));
+        let choices = thinking_choices(&options);
+        let values: Vec<_> = choices.iter().map(|c| c.thinking.value.as_str()).collect();
+        assert_eq!(values, left, "{listed:?}");
+    }
 }

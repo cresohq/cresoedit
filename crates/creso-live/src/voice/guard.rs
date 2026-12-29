@@ -2,7 +2,8 @@
 //!
 //! The voice program knows nothing about CresoEdit and would keep its memory after a crash of the
 //! editor. This small process in between notices that its input closed, whatever the reason, and
-//! ends the voice. On Linux and Windows the voice also ends when this process itself is killed.
+//! ends the voice. The voice also ends when this process itself is killed, for example by
+//! `killall cresoedit`, because both have the same name.
 
 #[cfg(windows)]
 mod job;
@@ -41,8 +42,10 @@ pub fn run_voice_guard_if_requested() -> Option<u8> {
     let program = args.next()?;
     #[cfg(target_os = "linux")]
     let command = Ok(tied::voice_command(&program, args));
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     let command = voice_command(program.as_ref(), args);
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let command = watched_voice_command(program.as_ref(), args);
     let ended = command.and_then(|command| guard(command, io::stdin()));
     Some(ended.map_or_else(|err| failed(&err), |()| 0))
 }
@@ -64,7 +67,46 @@ fn voice_command(program: &Path, args: impl Iterator<Item = OsString>) -> io::Re
     command
         .args(args)
         .current_dir(folder)
-        .env_remove("GGML_BACKEND_PATH");
+        .env_remove("GGML_BACKEND_PATH")
+        .stdin(Stdio::null());
+    Ok(command)
+}
+
+/// Becomes the voice, and leaves a process behind that ends it once the input closes.
+///
+/// The voice keeps the process ID of the shell, which is `$$` in the process left behind too.
+#[cfg(all(unix, any(test, not(target_os = "linux"))))]
+const WATCHED_VOICE: &str = r#"
+exec 3<&0 </dev/null
+{ read -r closed <&3; kill -9 $$; } >/dev/null 2>&1 &
+exec 3<&-
+exec "$@"
+"#;
+
+/// The voice, tied to the guard on systems that cannot end a process together with its parent.
+///
+/// Only the guard holds the other end of the input, so it closes however the guard ends.
+#[cfg(all(unix, any(test, not(target_os = "linux"))))]
+fn watched_voice_command(
+    program: &Path,
+    args: impl Iterator<Item = OsString>,
+) -> io::Result<Command> {
+    let voice = voice_command(program, args)?;
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", WATCHED_VOICE, "sh"])
+        .arg(voice.get_program())
+        .args(voice.get_args())
+        .stdin(Stdio::piped());
+    if let Some(folder) = voice.get_current_dir() {
+        command.current_dir(folder);
+    }
+    for (name, value) in voice.get_envs() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     Ok(command)
 }
 
@@ -72,10 +114,7 @@ fn voice_command(program: &Path, args: impl Iterator<Item = OsString>) -> io::Re
 pub(super) fn device_list(program: &Path) -> io::Result<String> {
     let args = ["--model", "-", "--codec", "-", "--device", "?"].map(OsString::from);
     let mut command = voice_command(program, args.into_iter())?;
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+    command.stdout(Stdio::null()).stderr(Stdio::piped());
     creso_core::child_env::hide_console(&mut command);
     output_within(command, LIST_TIMEOUT)
 }
@@ -100,7 +139,6 @@ fn output_within(mut command: Command, limit: Duration) -> io::Result<String> {
 }
 
 fn guard(mut command: Command, mut input: impl Read + Send + 'static) -> io::Result<()> {
-    command.stdin(Stdio::null());
     creso_core::child_env::hide_console(&mut command);
     let mut child = command.spawn()?;
     // Without it, the voice still ends with the editor, just not when this process is killed.
@@ -176,82 +214,4 @@ mod tied {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use std::error::Error;
-    use std::io;
-    use std::path::{Path, PathBuf};
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-
-    use super::{guard, output_within, voice_command};
-
-    /// Input that stays open for a while, as while the editor runs.
-    struct OpenFor(Duration);
-
-    impl io::Read for OpenFor {
-        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-            std::thread::sleep(self.0);
-            Ok(0)
-        }
-    }
-
-    #[test]
-    fn the_voice_ends_with_the_editor() {
-        let started = Instant::now();
-        let mut voice = Command::new("sleep");
-        voice.arg("60");
-        assert!(guard(voice, OpenFor(Duration::from_millis(50))).is_ok());
-        assert!(started.elapsed() < Duration::from_secs(20));
-    }
-
-    #[test]
-    fn the_guard_ends_with_the_voice() {
-        let forever = OpenFor(Duration::from_secs(30));
-        assert!(guard(Command::new("true"), forever).is_err());
-        assert!(guard(Command::new("/no/such/voice"), io::empty()).is_err());
-    }
-
-    #[test]
-    fn a_program_that_hangs_is_not_waited_for() -> io::Result<()> {
-        let shell = |script: &str| {
-            let mut command = Command::new("sh");
-            command.args(["-c", script]).stderr(Stdio::piped());
-            command
-        };
-        let limit = Duration::from_secs(20);
-        assert_eq!(output_within(shell("echo CPU >&2"), limit)?, "CPU\n");
-        let much = output_within(shell("head -c 200000 /dev/zero >&2"), limit)?;
-        assert_eq!(much.len(), 200_000);
-        let started = Instant::now();
-        let hanging = output_within(shell("exec sleep 60"), Duration::from_millis(50));
-        assert_eq!(
-            hanging.map_err(|err| err.kind()),
-            Err(io::ErrorKind::TimedOut)
-        );
-        assert!(started.elapsed() < limit);
-        Ok(())
-    }
-
-    #[test]
-    fn the_voice_never_runs_in_the_current_folder() -> Result<(), Box<dyn Error>> {
-        let folder = tempfile::tempdir()?;
-        let folder = folder.path().canonicalize()?;
-        let program = folder.join("voice");
-        std::os::unix::fs::symlink("/bin/sh", &program)?;
-        // The same program, named from the current folder.
-        let up: PathBuf = std::env::current_dir()?
-            .components()
-            .skip(1)
-            .map(|_| "..")
-            .collect();
-        let relative = up.join(program.strip_prefix("/")?);
-        assert!(relative.is_relative());
-        for program in [program, relative] {
-            let args = ["-c", "pwd -P"].map(Into::into);
-            let output = voice_command(&program, args.into_iter())?.output()?;
-            let seen = String::from_utf8(output.stdout)?;
-            assert_eq!(Path::new(seen.trim_end()), folder);
-        }
-        Ok(())
-    }
-}
+mod tests;

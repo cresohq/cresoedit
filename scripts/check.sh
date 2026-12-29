@@ -174,6 +174,7 @@ lint_sources() {
     python3 -I scripts/test-bench.py
     python3 -I scripts/test-bench-editors.py >/dev/null
     python3 -I scripts/test-bench-app.py
+    python3 -I scripts/test-function-order.py
 
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh

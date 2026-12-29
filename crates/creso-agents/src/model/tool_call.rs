@@ -199,6 +199,29 @@ impl PermissionRequest {
         }
     }
 
+    /// The option an automatic approval picks: one that lasts for the session, so the agent does
+    /// not ask again, else one for this call only.
+    pub fn auto_approve_option(&self) -> Option<String> {
+        let of_kind =
+            |kind: PermissionOptionKind| self.options.iter().find(|option| option.kind == kind);
+        let once = of_kind(PermissionOptionKind::AllowOnce);
+        // Keep a later switch to Auto or disabling the built-in MCP server effective.
+        let only_once = self.crosses_sandbox_boundary || self.is_builtin_cresoedit_mcp();
+        once.filter(|_| only_once)
+            .or_else(|| of_kind(PermissionOptionKind::AllowAlways))
+            .or(once)
+            .or_else(|| self.options.first())
+            .map(|option| option.option_id.clone())
+    }
+
+    /// Whether this asks to accept a plan and leave plan mode (Claude Code sends that as a
+    /// permission request whose options name the mode to go on in).
+    pub fn is_plan_approval(&self) -> bool {
+        self.options
+            .iter()
+            .any(|option| option.option_id.starts_with("exit-plan"))
+    }
+
     /// Evaluates whether this request is safe to approve automatically in [`ApprovalMode::Auto`](super::ApprovalMode::Auto).
     ///
     /// Decides strictly on the structured tool kind (`tool_name`), extracted `command`, and

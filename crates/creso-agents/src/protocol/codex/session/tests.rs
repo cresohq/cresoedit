@@ -107,17 +107,41 @@ fn unattended_runs_with_full_access_and_never_asks() {
 }
 
 #[test]
+fn an_effort_the_model_lacks_falls_back() {
+    let mut spec = launch_spec(ProviderId::Codex, "codex", "/tmp");
+    for (offers, wanted, used) in [
+        (&["low", "medium", "high"][..], "low", "low"),
+        (&["medium", "high"], "low", "medium"),
+        (&["high", "xhigh"], "low", "xhigh"),
+        (&[], "low", "low"),
+    ] {
+        let models = parse_codex_models(&json!({ "data": [{
+            "id": "m",
+            "supportedReasoningEfforts": offers
+                .iter()
+                .map(|effort| json!({ "reasoningEffort": effort }))
+                .collect::<Vec<_>>(),
+            "defaultReasoningEffort": "xhigh",
+        }]}));
+        spec.initial_config
+            .insert(String::from("reasoning_effort"), wanted.to_owned());
+        let effort = resolve_codex_initial_effort(&spec, &models, "m");
+        assert_eq!(effort, used, "{offers:?}");
+    }
+}
+
+#[test]
 fn initial_effort_prefers_saved_reasoning_value() {
     let mut spec = launch_spec(ProviderId::Codex, "codex", "/tmp");
-    assert_eq!(resolve_codex_initial_effort(&spec), "medium");
+    assert_eq!(resolve_codex_initial_effort(&spec, &[], ""), "medium");
     spec.initial_config
         .insert(String::from("reasoning_effort"), String::from("high"));
-    assert_eq!(resolve_codex_initial_effort(&spec), "high");
+    assert_eq!(resolve_codex_initial_effort(&spec, &[], ""), "high");
     spec.initial_config
         .insert(String::from("reasoning_effort"), String::from("turbo"));
-    assert_eq!(resolve_codex_initial_effort(&spec), "medium");
+    assert_eq!(resolve_codex_initial_effort(&spec, &[], ""), "medium");
     spec.oneshot_text = true;
-    assert_eq!(resolve_codex_initial_effort(&spec), "low");
+    assert_eq!(resolve_codex_initial_effort(&spec, &[], ""), "low");
 }
 
 #[test]

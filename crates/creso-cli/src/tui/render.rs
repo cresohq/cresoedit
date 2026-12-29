@@ -1,46 +1,45 @@
 //! Accessible, Claude-Code-inspired `ratatui` renderer with Creso branding.
 
-use creso_agents::ToolCallStatus;
+use std::fmt::Write as _;
+
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, List, ListItem, Paragraph, Wrap};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
 
-use super::app::{TranscriptItem, TuiApp};
+use super::app::TuiApp;
 use super::overlays::{build_permission_lines, build_plan_lines, render_approval_overlay};
-use super::picker::PickerState;
+use super::popup;
+use crate::chat_settings::ChatMode;
 use crate::prompts::PendingPrompt;
 use crate::sanitize::sanitize_line;
 use crate::switching::compact_usage_badge;
 
-const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+pub(super) const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 // Uses terminal default foreground for body text so both dark and light terminals stay readable.
 pub(super) const ACCENT: Color = Color::Rgb(92, 210, 200);
 pub(super) const TEXT_PRIMARY: Color = Color::Reset;
 pub(super) const TEXT_SECONDARY: Color = Color::Rgb(150, 158, 174);
 pub(super) const TEXT_MUTED: Color = Color::Rgb(124, 134, 152);
-const RULE_COLOR: Color = Color::Rgb(84, 92, 108);
+pub(super) const RULE_COLOR: Color = Color::Rgb(84, 92, 108);
 pub(super) const STATUS_OK: Color = Color::Rgb(76, 178, 118);
 pub(super) const STATUS_WARN: Color = Color::Rgb(220, 162, 62);
 pub(super) const STATUS_ERR: Color = Color::Rgb(224, 88, 104);
 
 /// Draws the entire TUI frame.
-pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
+pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
     let area = frame.area();
-    let slash = app.matching_slash_commands();
     let bottom_height = bottom_slot_height(app, area.width, area.height);
-    let popup_height = if slash.is_empty() {
-        0
-    } else {
-        u16::try_from(slash.len().min(6) + 2).unwrap_or(8)
-    };
+    // The transcript keeps four rows, the status line and the footer one each.
+    let free = area.height.saturating_sub(bottom_height.saturating_add(6));
+    let popup_height = popup::suggestions_height(&app.suggest.list, free);
 
     let chunks = Layout::vertical([
         Constraint::Min(4), // Scrollable transcript (includes welcome header)
-        Constraint::Length(popup_height), // Optional slash autocomplete popup
-        Constraint::Length(1), // Right-aligned status line above composer rule
+        Constraint::Length(popup_height), // Optional suggestions
+        Constraint::Length(1), // Model and status above composer rule
         Constraint::Length(bottom_height), // Composer (hairline rules) OR approval overlay
         Constraint::Length(1), // Footer mode & hint line
     ])
@@ -61,8 +60,10 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
     ];
 
     render_transcript(frame, transcript_area, app);
-    if !slash.is_empty() {
-        render_slash_popup(frame, popup_area, &slash, app.slash_selected);
+    if popup_height > 0 {
+        popup::render_suggestions(frame, popup_area, &app.suggest.list);
+    } else {
+        app.suggest.hide();
     }
     render_meta_bar(frame, meta_area, app);
     if let Some(prompt) = app.prompts.front() {
@@ -75,13 +76,13 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
             app.prompts.waiting(),
         );
     } else if let Some(picker) = &app.picker {
-        render_picker_overlay(frame, bottom_area, picker);
+        popup::render_picker(frame, bottom_area, picker);
     } else if let Some(notice) = &app.usage_limit_notice {
         render_limit_overlay(frame, bottom_area, notice);
     } else {
         render_composer(frame, bottom_area, app);
     }
-    render_footer(frame, footer_area, app);
+    frame.render_widget(Paragraph::new(footer_line(app)), footer_area);
 }
 
 fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 {
@@ -98,9 +99,7 @@ fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 
             .clamp(7, max_bottom);
     }
     if let Some(picker) = &app.picker {
-        return u16::try_from(picker.items.len().min(10) + 2)
-            .unwrap_or(8)
-            .clamp(5, max_bottom);
+        return popup::picker_height(picker).clamp(5, max_bottom);
     }
     if app.usage_limit_notice.is_some() {
         return 5;
@@ -111,15 +110,25 @@ fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 
     u16::try_from(wrapped_rows + 2).unwrap_or(3)
 }
 
+/// The model in use and its effort, as the agent reported them. Before that, the model the
+/// session was asked to start with.
+fn model_and_effort(app: &TuiApp) -> Option<String> {
+    let requested = || app.meta.model.as_deref().map(sanitize_line);
+    let model = app.settings.model_label().or_else(requested)?;
+    Some(match app.settings.effort_label() {
+        Some(effort) => format!("{model} · {effort}"),
+        None => model,
+    })
+}
+
 fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
     let cwd = shorten_home(&app.meta.cwd);
     let version = format!("v{}", creso_core::APP_VERSION);
-    let session_info = format!(
-        "{} · {} · {}",
-        app.meta.provider.display_name(),
-        app.meta.model,
-        app.meta.profile
-    );
+    let mut session_info = app.meta.provider.display_name().to_owned();
+    if let Some(model) = model_and_effort(app) {
+        let _ = write!(session_info, " · {model}");
+    }
+    let _ = write!(session_info, " · {}", app.meta.profile);
 
     // Sculpted Creso "C" mark: peach -> terracotta -> deep crimson gradient.
     let c_top_left = Style::default().fg(Color::Rgb(218, 98, 62));
@@ -154,149 +163,21 @@ fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
     ]
 }
 
-fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let mut lines: Vec<Line<'_>> = welcome_lines(app);
-    for item in &app.items {
-        append_item_lines(&mut lines, item, app.show_thinking, app.spinner_tick);
-    }
-
-    // Count wrapped lines so the newest output stays visible when long lines wrap.
-    let total_lines = lines_wrapped_count(&lines, area.width.max(1));
-    let paragraph = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false });
+fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
+    let header = welcome_lines(app);
+    let entries = app
+        .view
+        .update(&app.items, area.width, app.show_thinking, app.spinner_tick);
     let visible = usize::from(area.height);
-    let max_scroll = total_lines.saturating_sub(visible);
-    let from_bottom = app.scroll_from_bottom.min(max_scroll);
-    let top = max_scroll.saturating_sub(from_bottom);
-    let scroll_y = u16::try_from(top).unwrap_or(u16::MAX);
-
-    frame.render_widget(paragraph.scroll((scroll_y, 0)), area);
-}
-
-fn append_item_lines<'a>(
-    lines: &mut Vec<Line<'a>>,
-    item: &'a TranscriptItem,
-    show_thinking: bool,
-    spinner_tick: usize,
-) {
-    match item {
-        TranscriptItem::User(msg) => {
-            lines.push(Line::from(""));
-            for (idx, line) in msg.split('\n').enumerate() {
-                let prefix = if idx == 0 { "❯ " } else { "  " };
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        prefix,
-                        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        line.to_owned(),
-                        Style::default()
-                            .fg(TEXT_PRIMARY)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                ]));
-            }
-        }
-        TranscriptItem::Assistant(text) => {
-            lines.push(Line::from(""));
-            for (idx, line) in text.split('\n').enumerate() {
-                let prefix = if idx == 0 { "● " } else { "  " };
-                lines.push(Line::from(vec![
-                    Span::styled(prefix, Style::default().fg(TEXT_PRIMARY)),
-                    Span::styled(line.to_owned(), Style::default().fg(TEXT_PRIMARY)),
-                ]));
-            }
-        }
-        TranscriptItem::Thinking(text) => {
-            if !show_thinking {
-                return;
-            }
-            lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled(
-                "  · thinking",
-                Style::default()
-                    .fg(TEXT_MUTED)
-                    .add_modifier(Modifier::ITALIC),
-            )));
-            for line in text.split('\n') {
-                lines.push(Line::from(Span::styled(
-                    format!("    {line}"),
-                    Style::default().fg(TEXT_MUTED),
-                )));
-            }
-        }
-        TranscriptItem::Tool { label, status, .. } => {
-            let (icon, color) = match status {
-                ToolCallStatus::Pending => ("○", TEXT_MUTED),
-                ToolCallStatus::Running => (
-                    SPINNER
-                        .get(spinner_tick % SPINNER.len())
-                        .copied()
-                        .unwrap_or("●"),
-                    STATUS_WARN,
-                ),
-                ToolCallStatus::Completed => ("●", STATUS_OK),
-                ToolCallStatus::Failed => ("✗", STATUS_ERR),
-            };
-            lines.push(Line::from(vec![
-                Span::styled(format!("{icon} "), Style::default().fg(color)),
-                Span::styled(label.clone(), Style::default().fg(TEXT_SECONDARY)),
-            ]));
-        }
-        TranscriptItem::Notice(msg) => {
-            lines.push(Line::from(vec![
-                Span::styled("  · ", Style::default().fg(TEXT_MUTED)),
-                Span::styled(msg.clone(), Style::default().fg(TEXT_SECONDARY)),
-            ]));
-        }
-        TranscriptItem::Error(msg) => {
-            lines.push(Line::from(vec![
-                Span::styled("✗ ", Style::default().fg(STATUS_ERR)),
-                Span::styled(msg.clone(), Style::default().fg(STATUS_ERR)),
-            ]));
-        }
-    }
-}
-
-fn render_slash_popup(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    matches: &[(&'static str, &'static str)],
-    selected: usize,
-) {
-    let items: Vec<ListItem<'_>> = matches
-        .iter()
-        .enumerate()
-        .map(|(idx, (cmd, desc))| {
-            let cmd_style = if idx == selected {
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(TEXT_PRIMARY)
-            };
-            let desc_style = if idx == selected {
-                Style::default().fg(TEXT_SECONDARY)
-            } else {
-                Style::default().fg(TEXT_MUTED)
-            };
-            ListItem::new(Line::from(vec![
-                Span::styled(if idx == selected { "› " } else { "  " }, cmd_style),
-                Span::styled(format!("{cmd:<12}"), cmd_style),
-                Span::styled(*desc, desc_style),
-            ]))
-        })
-        .collect();
-    let list = List::new(items).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(RULE_COLOR))
-            .title(Span::styled(
-                " Commands ",
-                Style::default().fg(TEXT_SECONDARY),
-            )),
-    );
-    frame.render_widget(Clear, area);
-    frame.render_widget(list, area);
+    let max_scroll = (header.len() + entries).saturating_sub(visible);
+    // Scrolling past the start does not have to be scrolled back.
+    app.scroll_from_bottom = app.scroll_from_bottom.min(max_scroll);
+    let top = max_scroll - app.scroll_from_bottom;
+    let first = top.saturating_sub(header.len());
+    let last = (top + visible).saturating_sub(header.len());
+    let mut lines: Vec<Line<'_>> = header.into_iter().skip(top).take(visible).collect();
+    lines.extend(app.view.lines(first..last));
+    frame.render_widget(Paragraph::new(Text::from(lines)), area);
 }
 
 fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -328,8 +209,16 @@ fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .map_or_default(|badge| format!("{badge}  ·  "));
     let right_text = format!("{quota}{dot} {status}  ·  /help ");
     let right_len = right_text.chars().count();
-    let pad = usize::from(area.width).saturating_sub(right_len);
-    let mut spans = vec![Span::raw(" ".repeat(pad))];
+    let free = usize::from(area.width).saturating_sub(right_len);
+    // Two columns stay empty between both sides.
+    let left: String = model_and_effort(app)
+        .unwrap_or_default()
+        .chars()
+        .take(free.saturating_sub(4))
+        .collect();
+    let left = Span::styled(format!("  {left}"), Style::default().fg(TEXT_SECONDARY));
+    let pad = free.saturating_sub(left.width());
+    let mut spans = vec![left, Span::raw(" ".repeat(pad))];
     if !quota.is_empty() {
         spans.push(Span::styled(quota, Style::default().fg(TEXT_MUTED)));
     }
@@ -433,44 +322,6 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     }
 }
 
-fn render_picker_overlay(frame: &mut Frame<'_>, area: Rect, picker: &PickerState) {
-    let items: Vec<ListItem<'_>> = picker
-        .items
-        .iter()
-        .enumerate()
-        .map(|(idx, opt)| {
-            let selected = idx == picker.selected;
-            let label_style = if selected {
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(TEXT_PRIMARY)
-            };
-            let detail_style = if selected {
-                Style::default().fg(TEXT_SECONDARY)
-            } else {
-                Style::default().fg(TEXT_MUTED)
-            };
-            ListItem::new(Line::from(vec![
-                Span::styled(if selected { "❯ " } else { "  " }, label_style),
-                Span::styled(format!("{:<20}", sanitize_line(&opt.label)), label_style),
-                Span::styled(sanitize_line(&opt.detail), detail_style),
-            ]))
-        })
-        .collect();
-    let list = List::new(items).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(ACCENT))
-            .title(Span::styled(
-                picker.kind.title(),
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-            )),
-    );
-    frame.render_widget(Clear, area);
-    frame.render_widget(list, area);
-}
-
 fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str) {
     let lines = vec![
         Line::from(Span::styled(
@@ -511,17 +362,30 @@ fn render_limit_overlay(frame: &mut Frame<'_>, area: Rect, notice: &str) {
     );
 }
 
-fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let thinking_state = if app.show_thinking { "on" } else { "off" };
-    let (mode_label, mode_color, mode_hint) = if app.skip_permissions {
-        (
-            "▸ skip-permissions ",
-            STATUS_ERR,
-            "(auto-approves allow-once; plans ask)",
-        )
-    } else {
-        ("▸ ask mode ", STATUS_WARN, "(every tool asks)")
+/// The mode that is really active first, so it stays visible in a narrow terminal.
+fn footer_line(app: &TuiApp) -> Line<'static> {
+    let bold = |color| Style::default().fg(color).add_modifier(Modifier::BOLD);
+    let muted = Style::default().fg(TEXT_MUTED);
+    let mode = app.settings.mode();
+    let color = match mode {
+        ChatMode::Ask => STATUS_WARN,
+        ChatMode::Auto => STATUS_OK,
+        ChatMode::Plan => ACCENT,
+        ChatMode::FullAuto => STATUS_ERR,
     };
+    let mut spans = vec![Span::styled(format!("▸ {}", mode.label()), bold(color))];
+    if mode == ChatMode::FullAuto {
+        spans.push(Span::styled(" (approves everything)", bold(color)));
+    }
+    if let Some(next) = app.deferred_mode {
+        let next = format!(" → {} after your answer", next.label());
+        spans.push(Span::styled(next, bold(TEXT_PRIMARY)));
+    } else if let Some(next) = app.settings.pending_mode() {
+        spans.push(Span::styled(format!(" → {}…", next.label()), muted));
+    }
+    if app.skip_permissions {
+        spans.push(Span::styled("  ·  skip-permissions", bold(STATUS_ERR)));
+    }
     let agents_note = if app.active_subagents > 0 {
         format!("  ·  agents: {}", app.active_subagents)
     } else if app.delegation_enabled {
@@ -529,19 +393,14 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     } else {
         String::new()
     };
-    let line = Line::from(vec![
-        Span::styled(
-            mode_label,
-            Style::default().fg(mode_color).add_modifier(Modifier::BOLD),
+    let thinking = if app.show_thinking { "on" } else { "off" };
+    spans.push(Span::styled(
+        format!(
+            "  ·  Shift+Tab mode{agents_note}  ·  Ctrl+T thinking: {thinking}  ·  Esc cancel  ·  Ctrl+C quit"
         ),
-        Span::styled(
-            format!(
-                "{mode_hint}{agents_note}  ·  Ctrl+T thinking: {thinking_state}  ·  Esc cancel  ·  Ctrl+C quit"
-            ),
-            Style::default().fg(TEXT_MUTED),
-        ),
-    ]);
-    frame.render_widget(Paragraph::new(line), area);
+        muted,
+    ));
+    Line::from(spans)
 }
 
 fn shorten_home(path: &str) -> String {

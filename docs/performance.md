@@ -58,7 +58,8 @@ Forward through jumps (`go_back_and_forward_through_jumps`,
 after the sidebar hides, config notices, Settings opening the config file,
 Workspace Profiles, the Environment Manager, onboarding, shortcuts, the todo
 explorer, terminal find, Creso Pilot manual tests, outside changes without a
-project, the outline setting, and the fit of chat tabs, the diff header, and the
+project, that a closed tab frees its editor
+(`a_closed_tab_does_not_keep_its_editor`), the outline setting, and the fit of chat tabs, the diff header, and the
 top row of the agent dock.
 
 The script builds Tables, the Hex Editor, the SDK `perf_status` and `todo_lint`
@@ -238,6 +239,19 @@ It needs `sway`, `wtype`, `grim`, `dbus-daemon`, `dbus-send`, and `git`. All sce
 - **Failures.** After typing, the file has to contain exactly the typed text and then its old content; CPU time counts until it does. A failed measurement is shown as `failed` with the number of runs, its reason is listed below the table, and the script ends with exit code 1.
 - **Reading the table.** Each value is the median with the smallest and largest value. A change is bold when the values of the two builds do not overlap. With five runs that happens by chance about once in 100 rows, so repeat a surprising result. Pass the same program twice to see the noise of your machine.
 - The archive buttons are clicked at fixed places (`CHAT_ARCHIVE_BUTTONS`). If a change moves them, `chats` and `long-chats` fail and say so.
+
+## Memory on Linux: function order and freed memory
+
+**Function order (x86-64).** Of about 93,000 functions in the program, one session runs fewer than 12,000. The kernel loads program code in blocks, so functions in use that are spread over the whole file bring most of the unused code into memory with them. Release builds therefore place them next to each other: `scripts/link-ordered.py` runs as the linker of `package-linux.sh`, `bench.sh`, and `try-build.sh` and passes lld the order in `scripts/function-order/used.txt`. Debug builds and a plain `cargo build --release` do not use it, nor do ARM builds, which do not link with lld.
+
+- To build such a program yourself: `cargo rustc --release -p creso-app --bin cresoedit -- -C linker="$PWD/scripts/link-ordered.py"`. Cargo does not notice a new list by itself; it links again when the code changed.
+- The list holds hashes of readable function names. New functions stay where the linker puts them, and entries without a function are skipped, so an old list only saves less memory.
+- Record a new list before a release and after large changes of the UI or the kit: `python3 -I scripts/record-function-order.py`. It builds a program with symbols, uses it in the headless session of `bench-app.py`, and notes every function at its first call. After the build it takes about two minutes. It needs x86-64 Linux and the tools of `bench-app.py`; commit the changed `used.txt`.
+- Compare memory with programs that were built the same way. One with and one without the order differ by more than most changes.
+
+**Freed memory.** glibc keeps freed memory for every thread that allocated it. Whoever ends work that needed a lot of memory calls `crate::memory::release_soon` in `creso-ui`: two seconds after the last call, a background task gives the free pages back (`malloc_trim`). This happens after the start, after the symbol index was built, after closing a tab, and after archiving a chat. Do not call it from a timer or for small things. The number of glibc's arenas is not limited, because threads then wait for each other: with two arenas, a broad search in this repository took more than three times as long.
+
+**Closed editors.** A strong `Entity<InputState>` in a closure or a global keeps the whole text and its line data after the tab is closed. Capture a weak handle in menu builders and callbacks that an element or window keeps.
 
 ## Memory under terminal load (1.4.0)
 

@@ -1,6 +1,6 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 use crate::root::WindowState;
-use gpui::{App, Entity, FocusHandle, Focusable as _, Window};
+use gpui::{App, Entity, EntityId, FocusHandle, Focusable as _, WeakEntity, Window};
 use ropey::Rope;
 
 use super::overlay;
@@ -23,6 +23,35 @@ pub enum AnyInputState {
     Textarea(Entity<TextareaState>),
     /// A source-code [`crate::input::Editor`] state.
     Editor(Entity<EditorState>),
+}
+
+/// An [`AnyInputState`] that does not keep the input alive: a closed editor must take its text
+/// with it, and it is not drawn again to say that it lost the focus.
+#[derive(Debug, Clone)]
+pub(crate) enum WeakInputState {
+    Input(WeakEntity<InputState>),
+    Textarea(WeakEntity<TextareaState>),
+    Editor(WeakEntity<EditorState>),
+}
+
+impl WeakInputState {
+    fn entity_id(&self) -> EntityId {
+        match self {
+            Self::Input(state) => state.entity_id(),
+            Self::Textarea(state) => state.entity_id(),
+            Self::Editor(state) => state.entity_id(),
+        }
+    }
+
+    /// The input, unless it is gone.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn upgrade(&self) -> Option<AnyInputState> {
+        match self {
+            Self::Input(state) => state.upgrade().map(AnyInputState::Input),
+            Self::Textarea(state) => state.upgrade().map(AnyInputState::Textarea),
+            Self::Editor(state) => state.upgrade().map(AnyInputState::Editor),
+        }
+    }
 }
 
 /// The three states the [`crate::input::Input`] element can render.
@@ -272,6 +301,14 @@ impl AnyInputState {
             Self::Editor(state) => state.focus_handle(cx),
         }
     }
+
+    fn downgrade(&self) -> WeakInputState {
+        match self {
+            Self::Input(state) => WeakInputState::Input(state.downgrade()),
+            Self::Textarea(state) => WeakInputState::Textarea(state.downgrade()),
+            Self::Editor(state) => WeakInputState::Editor(state.downgrade()),
+        }
+    }
 }
 
 impl From<Entity<InputState>> for AnyInputState {
@@ -301,18 +338,23 @@ pub(super) fn sync_focused_input_registry(
 ) {
     let state = state.into();
     let focused = state.focus_handle(cx).is_focused(window);
+    let state = state.downgrade();
+    let is_registered = |root: &WindowState| {
+        let registered = root.focused_input.as_ref();
+        registered.is_some_and(|input| input.entity_id() == state.entity_id())
+    };
     // Every input syncs as it renders; only one that gains or loses focus
     // changes the registry, and notifying the window state otherwise would
     // draw the whole window again on every frame an input renders in.
-    let unchanged = WindowState::try_read(window, cx)
-        .is_some_and(|root| (root.focused_input.as_ref() == Some(&state)) == focused);
+    let unchanged =
+        WindowState::try_read(window, cx).is_some_and(|root| is_registered(root) == focused);
     if unchanged {
         return;
     }
     WindowState::try_update(window, cx, |root, _, cx| {
         if focused {
             root.focused_input = Some(state.clone());
-        } else if root.focused_input.as_ref() == Some(&state) {
+        } else if is_registered(root) {
             root.focused_input = None;
         }
         cx.notify();

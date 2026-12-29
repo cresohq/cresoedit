@@ -96,6 +96,13 @@ pub struct ModelInfo {
     pub description: Option<String>,
     /// Whether the provider marks this as the default model.
     pub is_default: bool,
+    /// Reasoning efforts this model takes, when the provider lists them per model. Only known
+    /// while the agent runs, so it is neither saved nor sent anywhere.
+    #[serde(skip)]
+    pub efforts: Vec<ConfigOptionChoice>,
+    /// The effort in [`Self::efforts`] the provider recommends for this model.
+    #[serde(skip)]
+    pub default_effort: Option<String>,
 }
 
 /// Single selectable option inside a dynamic [`ConfigOption`].

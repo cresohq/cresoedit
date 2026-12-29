@@ -15,6 +15,10 @@ announcement start with these bullets.
 - `cresocli` can switch the provider, account, or model inside a chat with `/provider`, `/profile`, and `/model`, takes the conversation along, shows token use and quotas with `/usage`, and offers to switch when a usage limit is reached. Thanks @triadwoozie for the contribution (#738).
 - `cresocli --delegate` lets the agent hand subtasks to the agents allowed under Settings → Delegation, asks you about their permissions in the same chat, and lists them with `/agents`. Thanks @triadwoozie for the contribution (#739).
 - `cresocli config` shows and changes accounts, providers, default models, and delegation from the terminal, so you can set up `cresocli` without the app. An open app takes the changes over and keeps its own.
+- **Modes and effort in `cresocli`:** choose **Ask**, **Auto**, **Plan** (Claude Code), or **Full Auto** with `/mode`, `Shift+Tab`, or `--mode`, and the reasoning effort with `/effort` or `--effort`. The active mode, the model, and its effort are always visible ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#modes)).
+- **Suggestions for everything in `cresocli`:** `/` also lists the agent's own commands and skills, commands suggest their values, and `@` suggests project files. `Enter` only runs what you typed or highlighted; a mistyped command shows similar ones.
+- **Reasoning effort per delegation agent:** under **Settings → AI → Delegation**, choose an effort next to each agent's model, for example low for searches and high for reviews. You can add the same account and model twice with different efforts; the subagent card names the effort.
+- **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
 
 ### Changes
 
@@ -24,6 +28,8 @@ announcement start with these bullets.
 
 ### Performance
 
+- **Much less memory on Linux:** the parts of the program that are in use now lie next to each other, and memory that is no longer needed goes back to the system after the start, after a project was indexed, and after you close a tab or archive a chat. On a PC with an Intel graphics card, CresoEdit needed 66 instead of 110 MiB with its own source code open and 48 instead of 91 MiB without a project. The first part applies to the x86_64 packages.
+- **Less memory for large files:** what the editor stores for each line is about a third smaller. A 10 MB file open on Linux needs 112 instead of 181 MiB, together with the change above.
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
 - **Less graphics memory after scrolling in large windows:** three seconds after the last scroll, a window gives back the memory it used to scroll smoothly. On Linux, that is about 32 MB after scrolling a Markdown preview in a 4K window. Archiving a chat does the same at once.
 - **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
@@ -33,6 +39,8 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
+- **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.
 - **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
   - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.
@@ -44,6 +52,7 @@ announcement start with these bullets.
   - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
 - **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
+- **The voice of Live no longer stays in memory on a Mac:** when CresoEdit was ended by name, for example with `killall cresoedit`, its voice program kept running with its model loaded. It now ends too.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0

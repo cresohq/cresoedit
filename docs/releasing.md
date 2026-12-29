@@ -11,14 +11,15 @@ A stable app release follows this order:
 1. [Extension list empty](#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
 2. [Branch cleanup](#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
 3. [User docs](#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
-4. [Signing rehearsal](#rehearse-the-signed-cresocli-build): run **CLI Packages** with `macos=signed` on `main` and wait until it is green, before anything is tagged.
-5. [Changelog](#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
-6. [Phone app](#phone-app-releases): when `python3 -I scripts/mobile-release.py state` says that it changed, release it under its own version before publishing the desktop draft. Its GitHub release stays a draft while the Android app is only for testers on Google Play. Sending the Android app to Google (uploading or submitting anything in the Play Console) and the iPhone app to Apple (`scripts/ios-release.sh upload`, reviews) is not part of a release: the user allows each separately.
-7. Tag and push the release commit.
-8. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `cresocli` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
-9. Check that the draft has every file, then publish it.
-10. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `cresocli` formula, and posts the announcement. Check that it is green; do failed steps by hand.
-11. [Website](#update-the-website): end the report with the blog post and copy recommendation.
+4. [Function order](performance.md#memory-on-linux-function-order-and-freed-memory): on x86-64 Linux, record it with `python3 -I scripts/record-function-order.py` and commit `scripts/function-order/used.txt`. Skip this step when no such computer is at hand; an older list only saves less memory.
+5. [Signing rehearsal](#rehearse-the-signed-cresocli-build): run **CLI Packages** with `macos=signed` on `main` and wait until it is green, before anything is tagged.
+6. [Changelog](#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
+7. [Phone app](#phone-app-releases): when `python3 -I scripts/mobile-release.py state` says that it changed, release it under its own version before publishing the desktop draft. Its GitHub release stays a draft while the Android app is only for testers on Google Play. Sending the Android app to Google (uploading or submitting anything in the Play Console) and the iPhone app to Apple (`scripts/ios-release.sh upload`, reviews) is not part of a release: the user allows each separately.
+8. Tag and push the release commit.
+9. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `cresocli` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
+10. Check that the draft has every file, then publish it.
+11. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `cresocli` formula, and posts the announcement. Check that it is green; do failed steps by hand.
+12. [Website](#update-the-website): end the report with the blog post and copy recommendation.
 
 ## Local app bundle
 

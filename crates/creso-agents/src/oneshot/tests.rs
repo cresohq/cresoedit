@@ -6,6 +6,8 @@ fn model(id: &str, display: &str, is_default: bool) -> ModelInfo {
         display_name: String::from(display),
         description: None,
         is_default,
+        efforts: Vec::new(),
+        default_effort: None,
     }
 }
 

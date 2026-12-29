@@ -54,7 +54,9 @@ use std::path::{Path, PathBuf};
 use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 use creso_pilot::FleetEvent;
 
-pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice, live_catalog_menu};
+pub use creso_ui_agents::model_catalog::{
+    ModelCatalog, ModelChoice, known_catalog_menu, live_catalog_menu,
+};
 pub use follow::Follow;
 pub use indicator::PilotIndicator;
 pub use project::PilotProject;

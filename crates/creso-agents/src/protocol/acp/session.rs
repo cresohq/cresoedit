@@ -41,7 +41,7 @@ use crate::{
 
 use claude_mode::{change_approval_mode, observe_current_mode, resync_claude_mode};
 use load::{LoadReplay, STDERR_TAIL_LINES};
-use options::set_acp_config_option;
+use options::{is_outdated_report, set_acp_config_option};
 use setup::{SetupFailure, initialize_acp_session};
 use steer::steer_acp_prompt;
 use tasks::{
@@ -84,6 +84,8 @@ struct AcpEventLoopState {
     server: Option<ServerChat>,
     /// Claude Code's permission mode, for Claude chats.
     claude_mode: Option<ClaudeModeSync>,
+    /// Place of the last answer that listed the options, see [`is_outdated_report`].
+    options_at: u64,
     /// MCP tool names of open tool calls, for permission requests that leave them out.
     announced_tools: AnnouncedTools,
     /// Hidden context the next message still has to carry.
@@ -204,7 +206,10 @@ fn run_acp_event_loop(
                     break;
                 }
             }
-            SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+            SessionInput::Rpc(IncomingRpc::Notification { method, params, at }) => {
+                if is_outdated_report(&params, at, state.options_at) {
+                    continue;
+                }
                 handle_acp_notification(
                     local_id,
                     &session.remote_id,

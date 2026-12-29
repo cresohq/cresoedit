@@ -350,3 +350,31 @@ fn an_error_codex_recovers_from_does_not_fail_the_turn() {
         matches!(error(false), Some(AgentEvent::Error { message, .. }) if message == "stream disconnected")
     );
 }
+
+#[test]
+fn models_carry_the_efforts_the_server_lists_for_them() {
+    let models = parse_codex_models(&serde_json::json!({ "data": [
+        {
+            "id": "gpt-big",
+            "supportedReasoningEfforts": [
+                { "reasoningEffort": "low", "description": "Fast" },
+                { "reasoningEffort": "xhigh" },
+                { "description": "no value" },
+            ],
+            "defaultReasoningEffort": "low",
+        },
+        { "id": "gpt-plain" },
+    ]}));
+    let efforts: Vec<Vec<(&str, &str)>> = models
+        .iter()
+        .map(|model| {
+            let efforts = model.efforts.iter();
+            efforts
+                .map(|effort| (effort.value.as_str(), effort.label.as_str()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(efforts, [vec![("low", "Low"), ("xhigh", "Xhigh")], vec![]]);
+    let defaults: Vec<_> = models.iter().map(|m| m.default_effort.as_deref()).collect();
+    assert_eq!(defaults, [Some("low"), None]);
+}

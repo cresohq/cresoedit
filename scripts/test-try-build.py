@@ -70,7 +70,7 @@ class TryBuildTests(unittest.TestCase):
     def test_linux_reaches_the_build(self):
         result, called = self.run_script("Linux")
         self.assertEqual(result.returncode, 42, result.stderr)
-        self.assertIn("cargo build", called)
+        self.assertIn("cargo rustc", called)
         self.assertNotIn("Started", result.stdout)
 
 

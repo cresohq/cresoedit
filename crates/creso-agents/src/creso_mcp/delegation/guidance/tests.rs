@@ -14,6 +14,7 @@ fn target(provider: ProviderId, roles: &[&str]) -> ResolvedTarget {
         profile: None,
         model: None,
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        effort: None,
     }
 }
 

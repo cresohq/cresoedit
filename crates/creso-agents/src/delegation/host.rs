@@ -12,8 +12,8 @@ use creso_core::agent_delegation::AgentDelegationSettings;
 
 use super::{DelegationBook, DelegationKnowledge, SessionDelegation};
 use crate::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, LocalSessionId, PermissionRequest,
-    ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ConfigOption, LocalSessionId,
+    PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 
 /// A timer the host runs for the delegation logic. When it fires, the host calls
@@ -124,6 +124,9 @@ pub trait DelegationHost {
     fn profiles(&self) -> Option<&AgentProfilesConfig>;
     /// The CLI of `provider`, when it is installed.
     fn binary(&self, provider: ProviderId) -> Option<PathBuf>;
+    /// Effort options `provider` reported for `model` (`None`: its default model), from what is
+    /// already known: never starts a CLI. Empty while nothing is known.
+    fn thought_options(&self, provider: ProviderId, model: Option<&str>) -> Vec<ConfigOption>;
     /// Environment for a CLI in `project`, with a chat's `own` variables.
     fn launch_env(&self, project: &Path, own: &[(String, String)]) -> Vec<(String, String)>;
 

@@ -50,7 +50,8 @@ fn usage_limit_detection_and_formatting_work() {
 }
 
 #[test]
-fn switch_spec_always_enforces_ask_approval_mode() -> Result<(), Box<dyn std::error::Error>> {
+fn a_switch_keeps_the_mode_of_the_chat_and_ignores_the_apps()
+-> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let bin = dir.path().join("fake-codex");
     std::fs::write(&bin, "#!/bin/sh\n")?;
@@ -63,7 +64,10 @@ fn switch_spec_always_enforces_ask_approval_mode() -> Result<(), Box<dyn std::er
     let mut profiles = AgentProfilesConfig::default();
     profiles.approval_mode = ApprovalMode::AutoApprove;
     profiles.custom_binaries.insert(ProviderId::Codex, bin);
-    let spec = build_switch_spec(&profiles, dir.path(), ProviderId::Codex, None, None)?;
-    assert_eq!(spec.approval_mode, ApprovalMode::Ask);
+    for approval in [ApprovalMode::Ask, ApprovalMode::Auto] {
+        let codex = ProviderId::Codex;
+        let spec = build_switch_spec(&profiles, dir.path(), codex, None, None, approval)?;
+        assert_eq!(spec.approval_mode, approval);
+    }
     Ok(())
 }

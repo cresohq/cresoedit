@@ -7,7 +7,6 @@ use creso_agents::{
 };
 use creso_kit::{BorrowAppContext, Window};
 
-use super::events::pick_auto_approve_option;
 use super::{Chat, ChatContext};
 use creso_ui_agents::agent_registry::AgentRegistry;
 use creso_ui_agents::agent_registry::account_switch::AccountSwitchOutcome;
@@ -45,7 +44,7 @@ impl Chat {
                 });
             for (local_id, cwd, req) in pending {
                 let allowed = req.can_auto_approve(mode, Some(&cwd));
-                if allowed && let Some(opt_id) = pick_auto_approve_option(&req) {
+                if allowed && let Some(opt_id) = req.auto_approve_option() {
                     self.respond_agent_permission(local_id, req.request_id, opt_id, cx);
                 }
             }

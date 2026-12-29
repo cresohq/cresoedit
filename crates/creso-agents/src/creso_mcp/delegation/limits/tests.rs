@@ -8,6 +8,7 @@ fn target(provider: ProviderId, profile: Option<&str>) -> ResolvedTarget {
         profile: profile.map(|id| profile_for(provider, id)),
         model: None,
         roles: Vec::new(),
+        effort: None,
     }
 }
 

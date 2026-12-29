@@ -40,7 +40,7 @@ impl TuiApp {
                 self.queue_permission(&request);
                 Vec::new()
             }
-            Some((request, false)) => self.handle_permission_requested(&request),
+            Some((request, false)) => self.handle_permission_requested(&request, true),
             None => Vec::new(),
         }
     }

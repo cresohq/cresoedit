@@ -1,12 +1,14 @@
 //! How events of a subagent session reach the delegating chat, and how that chat's actions
 //! (Stop, closing the chat) reach the subagent.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+use tracing::info;
 
 use super::ChildLink;
 use super::book::DelegationBook;
-use super::card::mirror_call;
+use super::card::{mirror_call, rename_launch};
 use super::control::release_session;
 use super::finish::finish;
 use super::host::{DelegationHost, DelegationSession, Timer};
@@ -20,6 +22,8 @@ use crate::{
 /// What a subagent event changed that the delegating chat shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChildChange {
+    /// The session is connected, with these effort options (id and current value).
+    Connected(BTreeMap<String, String>),
     /// A tool call started or changed.
     ToolCall(String),
     /// The subagent asks for permission.
@@ -33,6 +37,13 @@ pub fn child_change(book: Option<&DelegationBook>, event: &AgentEvent) -> Option
         return None;
     }
     match event {
+        AgentEvent::Connected { config_options, .. } => {
+            let efforts = config_options
+                .iter()
+                .filter(|option| option.is_thought_option() && !option.is_model_option())
+                .map(|option| (option.id.clone(), option.current_value.clone()));
+            Some(ChildChange::Connected(efforts.collect()))
+        }
         AgentEvent::ToolCallUpdated { tool_call, .. } => {
             Some(ChildChange::ToolCall(tool_call.call_id.clone()))
         }
@@ -71,6 +82,10 @@ pub fn mirror_child_change<H: DelegationHost>(
     };
     let parent_chat_id = link.parent_chat_id.clone();
     match change {
+        ChildChange::Connected(efforts) => {
+            let run_id = link.run_id;
+            confirm_effort(host, project, local_id, run_id, efforts);
+        }
         ChildChange::ToolCall(call_id) => {
             let mirrored = child
                 .messages()
@@ -97,6 +112,41 @@ pub fn mirror_child_change<H: DelegationHost>(
                 show(parent, request);
             }
         }
+    }
+}
+
+/// Stops naming the effort of run `run_id` when its session did not take it: `efforts` are the
+/// session's effort options, and it runs with the provider's default.
+fn confirm_effort<H: DelegationHost>(
+    host: &mut H,
+    project: &Path,
+    local_id: LocalSessionId,
+    run_id: u64,
+    efforts: &BTreeMap<String, String>,
+) {
+    let refused = host
+        .book()
+        .and_then(|book| book.run(run_id))
+        .and_then(|run| run.target.effort.as_ref())
+        .is_some_and(|effort| efforts.get(&effort.option) != Some(&effort.value));
+    if !refused {
+        return;
+    }
+    let Some(run) = host.book_mut().run_mut(run_id) else {
+        return;
+    };
+    run.target.effort = None;
+    let agent = run.target.label();
+    let chat_id = run.parent_chat_id.clone();
+    let launch_call_id = run.launch_call_id.clone();
+    info!(run_id, agent = %agent, "The subagent runs with the provider's default effort");
+    if let Some(parent) = host.chat_mut(project, &chat_id) {
+        rename_launch(parent.messages_mut(), &launch_call_id, &agent);
+    }
+    if let Some(child) = host.session_mut(project, local_id)
+        && let Some(link) = child.delegation_mut().child.as_mut()
+    {
+        link.agent = agent;
     }
 }
 

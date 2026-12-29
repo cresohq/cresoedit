@@ -1526,12 +1526,16 @@ dependencies = [
  "async-signal",
  "creso-agents",
  "creso-core",
+ "creso-projects",
  "creso-update",
  "crossterm",
  "futures-util",
+ "markdown",
+ "proptest",
  "ratatui",
  "serde_json",
  "tempfile",
+ "unicode-width",
 ]
 
 [[package]]

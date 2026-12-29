@@ -33,6 +33,7 @@ mod server_http;
 mod test_fixtures;
 #[cfg(all(test, unix))]
 mod test_support;
+pub mod thinking;
 mod workspace_trust;
 
 pub use chat_store::{
@@ -54,7 +55,8 @@ pub use custom_server::{
     LM_STUDIO_BASE_URL, ServerCheck, ServerModel, check_server, custom_server_profile_id,
     normalize_base_url, supports_custom_server,
 };
-pub use error::AgentError;
+pub(crate) use error::option_error;
+pub use error::{AgentError, is_setting_error};
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{
     ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, PLAN_CONTINUE_PROMPT, SessionAccess,

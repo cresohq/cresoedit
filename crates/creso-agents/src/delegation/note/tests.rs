@@ -12,6 +12,7 @@ fn targets() -> Vec<ResolvedTarget> {
         profile: None,
         model: None,
         roles: vec![String::from("review")],
+        effort: None,
     }]
 }
 

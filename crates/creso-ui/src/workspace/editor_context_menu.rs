@@ -79,8 +79,12 @@ pub(crate) fn with_editor_context_menu(
         .and_then(Document::path)
         .is_some();
     let markdown_preview = workspace.markdown_preview_action(pane_id, doc_id);
-    let state = slot.state.clone();
+    // Weak: the editor keeps this menu, so a strong handle would keep a closed editor for good.
+    let state = slot.state.downgrade();
     editor.context_menu(move |menu, _, cx| {
+        let Some(state) = state.upgrade() else {
+            return menu;
+        };
         let state = state.read(cx);
         if let Some(row) = gutter_row(state.context_menu_hit()) {
             return gutter_path_menu(menu, doc_id, row, has_path);

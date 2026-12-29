@@ -2,6 +2,7 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use super::*;
+use crate::thinking::ThinkingLevel;
 use crate::{ConfigFileSync, WriteOutcome};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -52,7 +53,7 @@ from_the_future = { a = 1 }
 enabled = false # for now
 speed = "ludicrous"
 targets = [
-    { provider = "claude", model = "opus", roles = ["review"], effort = "high" },
+    { provider = "claude", model = "opus", roles = ["review"], mood = "high" },
     { provider = "codex", budget = 5 },
     { provider = 7, shape = "unknown" },
 ]
@@ -72,7 +73,7 @@ fn comments_and_entries_of_newer_versions_stay() -> TestResult {
         "# my settings\ntheme_id = \"creso-paper\" # bright\nfrom_the_future = { a = 1 }",
         "enabled = true # for now",
         "speed = \"ludicrous\"",
-        "effort = \"high\"",
+        "mood = \"high\"",
         "budget = 5",
         "shape = \"unknown\"",
     ] {
@@ -92,7 +93,7 @@ fn comments_and_entries_of_newer_versions_stay() -> TestResult {
         settings.targets.remove(0);
     })?;
     let text = fs::read_to_string(&path)?;
-    assert!(!text.contains("effort"), "{text}");
+    assert!(!text.contains("mood"), "{text}");
     assert!(text.contains("budget = 5") && text.contains("shape = \"unknown\""));
     Ok(())
 }
@@ -102,8 +103,8 @@ fn entries_this_version_does_not_list_stay_until_their_agent_is_removed() -> Tes
     let (_dir, path) = file(
         r#"[agent_delegation]
 targets = [
-    { provider = "claude", effort = "low" },
-    { provider = "claude", effort = "high" },
+    { provider = "claude", mood = "low" },
+    { provider = "claude", mood = "high" },
     "a name",
 ]
 "#,
@@ -121,6 +122,41 @@ targets = [
     let text = fs::read_to_string(&path)?;
     assert!(!text.contains("claude"), "{text}");
     assert!(text.contains("\"codex\"") && text.contains("\"a name\""));
+    Ok(())
+}
+
+#[test]
+fn agents_that_differ_only_in_effort_are_edited_apart() -> TestResult {
+    let (_dir, path) = file(
+        r#"[agent_delegation]
+targets = [
+    { provider = "claude", mood = "a", effort = { option = "effort", value = "low" } },
+    { provider = "claude", mood = "b", effort = { option = "effort", value = "high" } },
+]
+"#,
+    )?;
+    let expected = edit(&path, |settings| {
+        for target in &mut settings.targets {
+            target.toggle_role("fast");
+        }
+        settings.targets.remove(0);
+    })?;
+    let read = AppConfig::load_checked(&path)?.config.agent_delegation;
+    assert_eq!(read, expected);
+    assert_eq!(
+        read.targets
+            .first()
+            .and_then(|target| target.effort.as_ref()),
+        Some(&ThinkingLevel {
+            option: "effort".into(),
+            value: "high".into(),
+        })
+    );
+    let text = fs::read_to_string(&path)?;
+    assert!(
+        text.contains("mood = \"b\"") && !text.contains("mood = \"a\""),
+        "{text}"
+    );
     Ok(())
 }
 

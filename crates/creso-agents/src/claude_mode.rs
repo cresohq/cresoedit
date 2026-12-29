@@ -10,6 +10,10 @@ use crate::{ApprovalMode, ConfigOption, ConfigOptionChoice, ProviderId};
 
 /// ACP config option ID of Claude Code's permission mode.
 pub const MODE_OPTION_ID: &str = "mode";
+/// Start of the error that tells that Claude Code did not take a mode.
+pub(crate) const MODE_ERROR: &str = "Could not switch Claude Code to its";
+/// Start of the error that tells that Claude Code keeps another mode than the one it should have.
+pub(crate) const MODE_STUCK: &str = "Claude Code stays in its";
 /// Claude Code's plan mode value.
 pub const PLAN_MODE: &str = "plan";
 /// Claude Code's mode that asks before every change.

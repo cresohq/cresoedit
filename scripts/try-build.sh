@@ -78,7 +78,8 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 
 echo "==> Building release binary ($(git log -1 --format='%h %s'))..."
-cargo build --locked --release --package creso-app --bin cresoedit
+cargo rustc --locked --release --package creso-app --bin cresoedit -- \
+    -C linker="$root_dir/scripts/link-ordered.py"
 binary="$target_dir/release/cresoedit"
 
 mkdir -p "$try_dir"

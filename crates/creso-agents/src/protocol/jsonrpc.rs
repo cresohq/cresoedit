@@ -26,6 +26,8 @@ pub(crate) enum IncomingRpc {
         method: String,
         /// JSON parameter payload.
         params: Value,
+        /// Its place in the agent's output, see [`JsonRpcProcess::call_at`].
+        at: u64,
     },
     /// Server-initiated request (has `id`, expects a JSON-RPC response — e.g. approval prompt).
     ServerRequest {
@@ -52,11 +54,14 @@ pub(crate) enum IncomingRpc {
     Exited(Option<i32>),
 }
 
+/// The result of a request and its place in the agent's output.
+type Answer = Result<(Value, u64), AgentError>;
+
 /// Where the stdout reader delivers the response to an outstanding request.
 #[derive(Debug)]
 enum Waiter {
     /// A thread blocks on the matching [`PendingCall`].
-    Blocking(mpsc::SyncSender<Result<Value, AgentError>>),
+    Blocking(mpsc::SyncSender<Answer>),
     /// The response is queued on the incoming stream as [`IncomingRpc::Response`].
     Ordered,
 }
@@ -67,12 +72,12 @@ type PendingMap = Arc<Mutex<HashMap<u64, Waiter>>>;
 pub(super) struct PendingCall {
     id: u64,
     method: String,
-    receiver: mpsc::Receiver<Result<Value, AgentError>>,
+    receiver: mpsc::Receiver<Answer>,
     pending: PendingMap,
 }
 
 impl PendingCall {
-    pub(super) fn wait(self, timeout: Duration) -> Result<Value, AgentError> {
+    fn wait(self, timeout: Duration) -> Answer {
         match self.receiver.recv_timeout(timeout) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => Err(AgentError::Timeout(self.method.clone())),
@@ -218,6 +223,19 @@ impl JsonRpcProcess {
         params: &Value,
         timeout: Duration,
     ) -> Result<Value, AgentError> {
+        self.call_at(method, params, timeout)
+            .map(|(result, _)| result)
+    }
+
+    /// Like [`Self::call`], and returns the place of the answer in the agent's output as well.
+    ///
+    /// Notifications wait on the incoming stream while a call blocks. One with a lower place was
+    /// written before the answer, so it can report something the answer already replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError`] on I/O failure, timeout, or JSON-RPC error response.
+    pub(super) fn call_at(&self, method: &str, params: &Value, timeout: Duration) -> Answer {
         let (tx, receiver) = mpsc::sync_channel(1);
         let id = self.send_request(method, params, Waiter::Blocking(tx))?;
         PendingCall {
@@ -403,7 +421,7 @@ fn read_stdout_loop<R: std::io::Read>(
     pending: &PendingMap,
     incoming_tx: &Sender<IncomingRpc>,
 ) {
-    for raw_line in lossy_lines(stdout) {
+    for (at, raw_line) in (1_u64..).zip(lossy_lines(stdout)) {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() {
             continue;
@@ -434,6 +452,7 @@ fn read_stdout_loop<R: std::io::Read>(
                 let _ = incoming_tx.send_blocking(IncomingRpc::Notification {
                     method: method.to_owned(),
                     params,
+                    at,
                 });
             }
             (None, Some(resp_id)) => {
@@ -462,7 +481,11 @@ fn read_stdout_loop<R: std::io::Read>(
                         .and_then(|mut guard| guard.remove(&numeric_id));
                     match waiter {
                         Some(Waiter::Blocking(waiter)) => {
-                            let _ = waiter.send(outcome.map_err(AgentError::Protocol));
+                            let _ = waiter.send(
+                                outcome
+                                    .map(|result| (result, at))
+                                    .map_err(AgentError::Protocol),
+                            );
                         }
                         Some(Waiter::Ordered) => {
                             let _ = incoming_tx.send_blocking(IncomingRpc::Response {
