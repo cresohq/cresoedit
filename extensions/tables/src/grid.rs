@@ -1,10 +1,10 @@
 //! A mirror of the authoritative buffer, with an incremental record index.
 use crate::table::{self, Delimiter, Table};
-use creso_core::Rope;
 use creso_extension_api::editors::{
     self, Align, CellText, Changed, Column, Effect, Layout, Prompt, Row, Rows, RowsParams,
     Shortcut, TextUpdate, Tool,
 };
+use ropey::Rope;
 use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

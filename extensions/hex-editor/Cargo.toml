@@ -1,6 +1,6 @@
 [package]
 name = "creso-hex-editor"
-version = "1.0.4"
+version = "1.0.5"
 edition.workspace = true
 license.workspace = true
 publish = false
@@ -10,14 +10,12 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-creso-core.workspace = true
-creso-ssh.workspace = true
-creso-extension-api.workspace = true
+creso-extension-api = { workspace = true, features = ["files"] }
 serde.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-creso-extensions.workspace = true
+creso-extension-api = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

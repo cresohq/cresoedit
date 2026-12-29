@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use winsafe::co;
 
-use crate::sharing;
+use super::{rename, retry_transient};
 
 /// `ERROR_ACCESS_DENIED`: what a save reports when the old or the new file could not be moved.
 const ACCESS_DENIED: i32 = 5;
@@ -127,7 +127,7 @@ fn claim_backup(backup_name: impl Fn(u32) -> PathBuf) -> io::Result<PathBuf> {
 
 /// Removes the backup this save created.
 fn remove_own(backup: &Path) {
-    if let Err(err) = sharing::retry_transient(|| fs::remove_file(backup)) {
+    if let Err(err) = retry_transient(|| fs::remove_file(backup)) {
         tracing::warn!(path = %backup.display(), %err, "Could not remove the backup of a saved file");
     }
 }
@@ -156,7 +156,7 @@ fn restore(path: &Path, backup: &Path) -> io::Result<()> {
         remove_own(backup);
         return Ok(());
     }
-    sharing::rename(backup, path).map_err(|err| {
+    rename(backup, path).map_err(|err| {
         tracing::error!(path = %path.display(), backup = %backup.display(), %err, "The previous version of a saved file stays under its backup name");
         io::Error::new(
             err.kind(),

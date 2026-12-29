@@ -66,6 +66,13 @@ releases packages for every platform. The
 manifest, every capability, packaging, and publishing. The `examples/` folder of this crate has a
 complete extension for each kind of contribution.
 
+## Optional features
+
+- `files`: saves the user's files the way CresoEdit does, crash-safe and with their permissions,
+  links and attributes kept.
+- `testing`: starts your program in a test and talks to it like CresoEdit, including unsaved edits
+  that come back after a crash. For `[dev-dependencies]`.
+
 ## Versions
 
 The crate version follows [semver](https://semver.org) for the Rust API of this crate. It is

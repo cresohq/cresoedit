@@ -5,7 +5,7 @@ mod properties;
 
 use super::encode::encode_field;
 use super::*;
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Every row's values.
 pub(super) fn rows(table: &Table, rope: &Rope) -> Vec<Vec<String>> {

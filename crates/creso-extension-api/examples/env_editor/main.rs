@@ -4,7 +4,7 @@
 //!   Delete clears it. Enter or the **Add Variable** button adds a row below the cursor.
 //! - Comments and blank lines stay where they are and are not editable.
 //! - Undo and redo keep whole snapshots: `.env` files are small.
-//! - The extension reads and writes the file itself; CresoEdit only draws the rows it asks for.
+//! - The extension reads and writes the file itself, with the SDK's crash-safe save; CresoEdit only draws the rows it asks for.
 
 use std::collections::HashMap;
 
@@ -12,6 +12,7 @@ use creso_extension_api::editors::{
     self, CellText, Changed, Column, Effect, Input, InputParams, Layout, OpenParams, Row, Rows,
     RowsParams, SaveParams, Selection, Style, Tone, Tool, method,
 };
+use creso_extension_api::files;
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 use serde::Serialize;
 
@@ -266,7 +267,7 @@ impl EnvEditor {
             method::SAVE => {
                 let save: SaveParams = params(request)?;
                 let path = save.path.unwrap_or_else(|| file.path.clone());
-                std::fs::write(&path, serialize(&file.lines))
+                files::atomic_write(path.as_ref(), serialize(&file.lines).as_bytes())
                     .map_err(|error| Reply::Error(error.to_string()))?;
                 file.path = path;
                 file.saved = file.lines.clone();

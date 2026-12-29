@@ -11,7 +11,6 @@ use std::path::Path;
 use crate::hex::{
     BYTES_PER_ROW, HexBuffer, HexCursor, HexError, HexPane, offset_digits, printable, row_count,
 };
-use creso_core::FileKind;
 use creso_extension_api::editors::{
     Align, Cell, CellText, Changed, Column, Layout, Prompt, Row, Selection, Shortcut, Style, Tone,
     Tool,
@@ -187,7 +186,7 @@ impl HexDoc {
             },
         );
         text.push_str(" · ");
-        text.push_str(&FileKind::format_byte_size(len));
+        text.push_str(&format_byte_size(len));
         text
     }
 
@@ -316,6 +315,19 @@ fn toggle(id: &str, label: &str, tooltip: &str, toggled: bool, disabled: bool) -
         .with_tooltip(tooltip)
         .with_toggled(toggled)
         .with_disabled(disabled)
+}
+
+/// `bytes` in the largest fitting unit with one decimal place (`1.5 KB`).
+pub(crate) fn format_byte_size(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    let (value, unit) = match bytes {
+        0..KIB => return format!("{bytes} B"),
+        KIB..0x10_0000 => (bytes, "KB"),
+        0x10_0000..0x4000_0000 => (bytes / KIB, "MB"),
+        _ => (bytes / KIB / KIB, "GB"),
+    };
+    // `value` counts 1024ths of the unit.
+    format!("{}.{} {unit}", value / KIB, (value % KIB) * 10 / KIB)
 }
 
 /// The cell of byte `offset` in `pane`.

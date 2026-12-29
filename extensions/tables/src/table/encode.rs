@@ -56,7 +56,7 @@ pub(crate) fn block_to_tsv(rows: &[Vec<String>]) -> String {
 /// with [`block_to_tsv`] pastes back unchanged, also from a single column. A final line break
 /// does not add an empty row.
 pub(crate) fn parse_clipboard(text: &str) -> Vec<Vec<String>> {
-    let rope = creso_core::Rope::from_str(text);
+    let rope = ropey::Rope::from_str(text);
     if let Ok(table) = Table::parse(&rope, Delimiter::Tab) {
         return (0..table.row_count())
             .map(|row| {

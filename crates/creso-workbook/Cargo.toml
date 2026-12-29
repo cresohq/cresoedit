@@ -11,8 +11,7 @@ workspace = true
 
 [dependencies]
 calamine.workspace = true
-creso-core.workspace = true
-creso-ssh.workspace = true
+creso-extension-api = { workspace = true, features = ["files"] }
 quick-xml.workspace = true
 thiserror.workspace = true
 zip.workspace = true

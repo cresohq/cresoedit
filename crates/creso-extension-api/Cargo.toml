@@ -24,7 +24,7 @@ include = [
 ]
 
 [package.metadata.docs.rs]
-features = ["schema"]
+features = ["files", "schema", "testing"]
 
 [lints]
 workspace = true
@@ -33,7 +33,30 @@ workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 schemars = { version = "1", optional = true }
+tempfile = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, optional = true, features = ["fs"] }
+xattr = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = { version = "0.1", optional = true }
+winsafe = { version = "0.0.29", default-features = false, optional = true, features = ["kernel"] }
+
+[[example]]
+name = "env_editor"
+required-features = ["files"]
+
+[dev-dependencies]
+# Tests and examples use every feature an extension can turn on.
+creso-extension-api = { path = ".", features = ["files", "testing"] }
+tempfile.workspace = true
 
 [features]
+# Crash-safe saving of the user's files (the `files` module).
+files = ["dep:rustix", "dep:tracing", "dep:winapi-util", "dep:winsafe", "dep:xattr"]
+# A host that runs an extension program in its tests (the `testing` module).
+testing = ["dep:tempfile"]
 # JSON schema of the protocol types. CresoEdit's tests pin it to catch protocol changes.
 schema = ["dep:schemars"]

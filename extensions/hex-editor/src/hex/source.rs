@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use super::HexError;
+use creso_extension_api::files::is_remote;
 
 /// Size, modification time, and (on Unix) identity of a file, to notice other programs'
 /// changes.
@@ -65,7 +66,7 @@ impl FileSource {
     /// # Errors
     /// Fails for remote paths, paths that are not regular files, and I/O errors.
     pub(crate) fn open(path: &Path) -> Result<Arc<Self>, HexError> {
-        if creso_ssh::is_remote(path) {
+        if is_remote(path) {
             return Err(HexError::Remote);
         }
         let file = File::open(path)?;

@@ -104,7 +104,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 
 ## Build in a separate repository
 
-The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
+The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency. Its optional features `files` ([saving files](#saving-files)) and `testing` ([testing your extension](#testing-your-extension)) add a few small crates.
 
 ```toml
 creso-extension-api = "1.0.0"
@@ -498,10 +498,22 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 
 1. When `OpenParams.recovery` is true, opt in by returning a stable `Layout.recovery_format` such as `grid.v1`. Omit it otherwise. Change the format name when replay semantics change. The same window, extension ID, editor ID and format must match to restore a tab.
 2. With each successful edit, undo or redo, return `Effect.recovery` as `{"type":"record","context":...}`. The host keeps the original `InputParams` and your context, up to 8 KiB of JSON. Capture the state needed to interpret the input, such as the active sheet and filter or the byte offset and insert mode. Skip navigation and failed edits. The host reserves 16 KiB of the 4 MiB request for recovery framing on large inputs.
-3. Use atomic saves. The host retains the original file handle and records successful save boundaries for undo. A successful `editor.reload` starts a new journal. Return `{"type":"reset"}` when an input explicitly discards all edits and reloads the file.
+3. [Save atomically](#saving-files). The host retains the original file handle and records successful save boundaries for undo. A successful `editor.reload` starts a new journal. Return `{"type":"reset"}` when an input explicitly discards all edits and reloads the file.
 4. On recovery, `editor.open` supplies the original file or a private temporary copy if it was replaced. Open it immediately and retain its contents or file descriptor. The host then sends ordered batches of up to 256 steps via `editor.restore`. Apply each `RestoreStep::Edit` in memory. Treat `Saved` as a history marker. If it contains a path, adopt that file for future conflict checks. **Never write files, change the clipboard or repeat external actions during restore.** Reject inconsistent edits. Return the resulting layout, including the same format, after each batch.
 
 The host discards failed handles and retains the journal for a retry. If another program replaced or removed the saved version, use **Save As** to keep both versions. If the original bytes were rewritten in place, the host refuses to apply edits to different content. See the [Hex Editor](../extensions/hex-editor/src/recovery.rs) and [Creso Tables](../extensions/tables/src/workbook/recovery.rs) examples.
+
+### Saving files
+
+An editor that owns its file must not write into it directly: a crash or a full disk would leave half a file, and recovery needs the original bytes (**After v4.6.0**). The SDK has the save CresoEdit itself uses for text files. Turn on its `files` feature:
+
+```toml
+creso-extension-api = { version = "1.2.0", features = ["files"] }
+```
+
+[`files::atomic_write`](../crates/creso-extension-api/src/files.rs) writes a temporary file next to the target and swaps it in. The file keeps its permissions, owner, extended attributes and other hard links, and a symlink stays a link. A read-only or locked file is refused with a `SaveError` whose text you can return as the error of `editor.save`. `atomic_write_with` streams the content, `atomic_create_with` never replaces anything. `files::is_remote` recognizes paths on SSH hosts, which an extension cannot open. Env Editor saves this way.
+
+Whether the file changed since you read it is yours to check first (see `Layout.own_save_conflicts`), or leave it to CresoEdit.
 
 ### Canvas editors
 
@@ -815,6 +827,34 @@ secrets = true                      # stored tokens or passwords
 Each key is optional and takes `true`, `false` (the same as leaving it out), a reason of at most 100 bytes on one line, or a list of 1 to 8 entries of at most 64 bytes each. An empty `[capabilities]` table says the extension needs nothing beyond the opened document; without the table, CresoEdit says the extension does not declare what it can do. Only native packages may declare capabilities.
 
 The declaration is information, not a sandbox: native extensions run with your user permissions, and the dialog says so. CresoEdit adds what it can tell from the manifest itself: `credential_help` and settings of type `secret` imply `secrets`, marked **(not declared)** when the table does not list it. An update is never installed silently when it adds a capability, a new entry (for example another program), or `true` where entries were listed, when it drops the `[capabilities]` table, or when it turns a package that ran no native code into a native one: CresoEdit asks again and marks what changed. A first declaration by an extension that had none only narrows what it said before, so it does not ask.
+
+## Testing your extension
+
+Unit tests can call your `Service` directly or run it with `session::serve_io`. To test the program you ship, use the SDK's test host (**After v4.6.0**): it starts the executable, does the handshake and speaks the session protocol like CresoEdit, with the same checks, message limits and transfers in parts. No CresoEdit is needed. Turn it on for tests:
+
+```toml
+[dev-dependencies]
+creso-extension-api = { version = "1.2.0", features = ["testing"] }
+```
+
+```rust
+use creso_extension_api::editors::{Input, Selection};
+use creso_extension_api::testing::TestEditors;
+
+#[test]
+fn edits_survive_a_crash() -> Result<(), Box<dyn std::error::Error>> {
+    let editors = TestEditors::new(env!("CARGO_BIN_EXE_my-extension")).with_recovery();
+    let (document, _) = editors.open("grid", "tests/data.csv")?;
+    document.input(Input::text("a"), Selection::default(), 10)?;
+    let recovery = document.recovery().ok_or("no recovery")?;
+    editors.kill();
+    let (_, layout) = editors.reopen("grid", "tests/data.csv", &recovery)?;
+    assert!(layout.dirty);
+    Ok(())
+}
+```
+
+`with_text_buffer` and `with_canvas` match `text_buffer = true` and `surface = "canvas"` of the manifest. [`TestSession`](../crates/creso-extension-api/src/testing/session.rs) sends any request, for views, language tools and commands, and collects dialogs and notifications. The test host does not limit memory or message rates, does not read `extension.toml`, and passes on the whole environment, so also try the extension once in CresoEdit.
 
 ## Compatibility
 

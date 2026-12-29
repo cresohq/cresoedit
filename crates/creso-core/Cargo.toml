@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+creso-extension-api = { workspace = true, features = ["files"] }
 creso-ssh.workspace = true
 dirs.workspace = true
 image.workspace = true
@@ -27,7 +28,6 @@ zip.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
-xattr.workspace = true
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 # Keep computer awake: a safe wrapper around the systems' sleep block.
