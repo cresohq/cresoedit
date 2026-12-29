@@ -25,7 +25,8 @@ Library crates (no UI):
 - `creso-pilot`: Creso Pilot logic (queue, provider fallback, state machine, prompt).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs.
-- `creso-chats`: the logic that runs agents and chats: registry, turns, queue, permissions and plans, limits, archive, saving. Commands go in, changes come out through `Host` (`src/context.rs`), which also provides the state, the clock, and tasks. What only an editor has (open files, dialogs, extensions, history, Pilot) is in `src/host.rs`, where every call says what happens without an editor. Errors and notices are codes in `src/words.rs`; `creso-ui-agents/src/wording.rs` turns them into text, and no logic compares text. Views read the state in place and change it only through named functions of `AgentRegistry`, never with `with_session_mut`. The scenarios in `src/scenarios/` play an agent against a clock of their own and run twice: here and, on GPUI, in `creso-ui-agents`.
+- `creso-chats`: the logic that runs agents and chats: registry, turns, queue, permissions and plans, limits, archive, saving. Programs that show chats are its clients (`src/clients.rs`): they send commands and get changes, found by comparing the state with what the client already has. `Host` (`src/context.rs`) provides the state, the clock, and tasks. What only an editor has (open files, dialogs, extensions, history, Pilot) is in `src/host.rs`, where every call says what happens without an editor. Errors and notices are codes in `src/words.rs`, and no logic compares text. The scenarios in `src/scenarios/` play an agent against a clock of their own and run three times: here directly, here through commands and changes, and on GPUI in `creso-ui-agents`.
+- `creso-chats-client`: what a program needs to show chats that other code runs. `protocol/` has the commands, answers, and changes: plain data, each kind with a JSON example (`src/protocol/examples/`, write them again with `CRESO_UPDATE_PROTOCOL=1 cargo test -p creso-chats-client protocol`). `copy/` has the copy that views read. What the user just did shows in it at once (`copy/predict.rs`) and is taken back when the logic refuses.
 - `creso-i18n`: every interface text (`locales/<language>/<area>.toml`); used by the UI crates only.
 - `creso-extensions`: native extensions and catalog. `creso-extension-api`: the extension SDK, published on crates.io with its own version under `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL).
 - `creso-workbook`: Excel workbooks for the Tables extension.
@@ -39,7 +40,7 @@ Library crates (no UI):
 
 UI and programs:
 - `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, chat panel, extensions, Git, Pilot, terminal.
-- `creso-ui-agents`: connects `creso-chats` to the editor: implements its host on GPUI (`src/editor.rs`) and words its codes.
+- `creso-ui-agents`: runs `creso-chats` inside the editor and is the only crate with views that may depend on it (`scripts/check-workspace-structure.py`). `src/editor.rs` implements its host on GPUI, `src/logic.rs` starts and stops it, `src/wording.rs` words its codes, and `src/chats.rs` is what the other UI crates use: they read the copy and send commands.
 - `creso-ui-chat`: the chat panel. Its logic is written on `Chat`, which is any workspace that implements `ChatHost` (`src/host.rs`): what the chat needs from the window becomes a method there, never the workspace itself. `creso-ui/src/chat_host.rs` implements it, and the rest of `creso-ui` reaches the chat through `chat()` and `with_chat()`.
 - `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`.
 - `creso-app`: thin binary entrypoint (`cresoedit`).
@@ -58,6 +59,11 @@ Outside the Cargo workspace:
 - **Strict crate boundaries**:
   - Library crates (list above) must **never** depend on `creso-kit*`.
   - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
+- **Views talk to the chat logic only through commands and changes**, as if it ran in another process:
+  - Name a chat by project and `chat_id`, or by its `ChatKey` in the copy. `local_id` stays inside `creso-chats`.
+  - A new thing the user can do is a `ChatAction` or `Command`, handled in `creso-chats/src/clients/`, with an answer that says whether it was done. Join small steps that belong together into one. If the user expects to see it at once, predict it in `copy/predict.rs`.
+  - New data for views goes into `ChatInfo` or a change and must be complete without shared pointers. An `Arc` may only save a comparison or a copy.
+  - Send only what changed, never on a timer, and keep nothing for a slow client without a limit. Keys and environment variables get a `Debug` that hides them.
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
   - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.

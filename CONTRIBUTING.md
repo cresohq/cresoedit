@@ -53,6 +53,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-agents` | Agent hub, ACP/Codex protocols, chats, profiles, CLI manager |
 | `creso-extensions`, `creso-extension-api` | Extensions, signed catalog, editor API |
 | `creso-chats` | Agents and chats without UI: sessions, turns, queues, accounts, limits, archive, saving |
+| `creso-chats-client` | How programs that show chats talk to `creso-chats`: commands, changes, and their copy of the chats |
 | `creso-speech` | Whisper dictation, model downloads |
 | `creso-live` | Live calls: spoken conversation between the phone app and an agent |
 | `creso-remote` | Remote Companion server and embedded web app |

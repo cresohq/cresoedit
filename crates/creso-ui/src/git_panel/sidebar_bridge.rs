@@ -2,7 +2,7 @@ use creso_core::GitSettings;
 use creso_kit::{Context, WeakEntity, Window};
 
 use super::GitPanelSection;
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, commit_message};
 use creso_ui_git::git_panel::host::GitPanelAction::{
     AbortOperation, Amend, CancelDiscard, CancelGitRemoteOperation, CheckoutOurs, CheckoutTheirs,
     CommitWithPost, ConfirmGitDiscard, ConfirmGitStashDrop, ContinueMerge, ContinueRebase,
@@ -43,7 +43,7 @@ fn dispatch_action(
         CommitWithPost(root, post) => ws.git_commit_with_post_async(root, post, window, cx),
         ContinueMerge(root) => ws.git_continue_merge_async(root, window, cx),
         ContinueRebase(root) => ws.git_continue_rebase_async(root, window, cx),
-        GenerateCommitMessage(root) => ws.git_generate_commit_message_async(root, window, cx),
+        GenerateCommitMessage(root) => commit_message::generate(ws, root, window, cx),
         OpenCommit(root, rev, subject) => ws.git_open_commit_async(root, rev, subject, window, cx),
         OpenConflict(root, path) => {
             crate::workspace::merge_conflicts::open_conflict(ws, &root, &path, window, cx);
