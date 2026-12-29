@@ -99,8 +99,8 @@ fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &
     .detach();
 }
 
-/// Applies the app-wide services of `config` (Remote Companion, Creso Pilot, routines, keeping the
-/// computer awake, the MCP server).
+/// Applies the app-wide services of `config` (Remote Companion, Creso Pilot, routines, the CPU
+/// priority of agents, keeping the computer awake, the MCP server).
 pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     crate::interface_language::apply(&config.language, cx);
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
@@ -112,6 +112,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     creso_ui_chat::live_voice::set_voice_speed(config.voice_speed, cx);
     crate::pilot::PilotHub::apply_setting(config.ai_workspace.pilot, cx);
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
+    creso_agents::cpu_priority::set_lowered(config.agent_lower_priority);
     crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);
     crate::creso_mcp::apply_setting(crate::creso_mcp::groups_from_config(config), cx);
 }

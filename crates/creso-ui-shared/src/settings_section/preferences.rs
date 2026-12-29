@@ -118,6 +118,7 @@ preferences! {
     planned_messages_enabled => tr_key!("settings.shared.planned_messages"),
     continue_after_usage_limit => tr_key!("settings.shared.continue_after_usage_limit"),
     handoff_changed_files => tr_key!("settings.shared.tell_the_new_agent_which_files"),
+    agent_lower_priority => tr_key!("settings.shared.run_agents_with_lower_priority"),
     language => tr_key!("settings.shared.interface_language"),
     keep_awake => tr_key!("settings.shared.keep_computer_awake"),
     auto_check_updates => tr_key!("settings.shared.check_for_updates_automatically"),

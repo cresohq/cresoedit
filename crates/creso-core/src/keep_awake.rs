@@ -12,6 +12,9 @@ pub use blocker::SleepBlocker;
 
 use serde::{Deserialize, Serialize};
 
+/// Shown in the system's diagnostics while CresoEdit holds off App Nap on macOS.
+pub const NAP_REASON: &str = "Agents work or a phone is paired";
+
 /// When CresoEdit keeps the computer awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

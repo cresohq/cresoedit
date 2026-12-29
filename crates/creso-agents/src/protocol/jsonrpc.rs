@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tracing::{debug, trace, warn};
 
 use crate::AgentError;
+use crate::cpu_priority::CpuPriority;
 use crate::lossy_lines::lossy_lines;
 use creso_core::search_path::enriched_path;
 
@@ -132,7 +133,14 @@ impl JsonRpcProcess {
         cwd: &Path,
         env_overrides: &[(String, String)],
     ) -> Result<(Self, Receiver<IncomingRpc>), AgentError> {
-        let mut cmd = match crate::remote::agent_command(binary, args, cwd, env_overrides) {
+        let remote = crate::remote::agent_command(binary, args, cwd, env_overrides);
+        // `ssh` only carries the connection to an agent on another computer.
+        let priority = if remote.is_some() {
+            CpuPriority::Inherited
+        } else {
+            CpuPriority::of_agents()
+        };
+        let mut cmd = match remote {
             Some(remote) => {
                 let mut cmd = remote?;
                 cmd.stdin(Stdio::piped())
@@ -143,11 +151,13 @@ impl JsonRpcProcess {
                 std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
                 cmd
             }
-            None => build_command(binary, args, cwd, env_overrides),
+            None => build_command(binary, args, cwd, env_overrides, priority),
         };
         let mut child = cmd.spawn()?;
         // Both commands above make the child the leader of a new process group.
         let group = cfg!(unix).then(|| child.id());
+        #[cfg(unix)]
+        priority.apply_to_group(child.id());
         let stdin = child.stdin.take();
         let stdout = child
             .stdout
@@ -509,10 +519,10 @@ fn build_command(
     args: &[&str],
     cwd: &Path,
     env_overrides: &[(String, String)],
+    priority: CpuPriority,
 ) -> Command {
     let mut cmd = Command::new(binary);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
+    priority.set_creation_flags(&mut cmd);
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
         .current_dir(cwd)

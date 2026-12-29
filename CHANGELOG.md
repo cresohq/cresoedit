@@ -44,6 +44,7 @@ announcement start with these bullets.
 - **Less memory with a project open:** the list of symbols behind **Go to Symbol**, **Go to Definition**, and the completion menu is stored more compactly. With CresoEdit's own source code open (about 69,000 symbols), CresoEdit needs about 10 MB less memory on Linux. The results are the same.
 - **Smaller app:** CresoEdit no longer contains two versions of its WebAssembly engine, or code for image formats it never opened. On Linux, the program is about 9 MB smaller and needs about 10 MB less memory. Your extensions, language packs, and image formats work as before.
 - **Smaller again:** code that the program contained hundreds of times is now there once, and it no longer carries two versions of the library for desktop services. On Linux, the program file is 88 instead of 96 MiB. Everything works as before.
+- **CresoEdit and the phone app keep responding while agents use the whole processor:** agents, and the builds and tests they run, now start with a slightly lower CPU priority than CresoEdit. Turn it off under **Settings → Agents → Run agents with lower priority**. On a Mac, CresoEdit also no longer slows down in the background while agents work or a phone is paired.
 
 ### Fixes
 

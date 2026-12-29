@@ -4,6 +4,12 @@ could_not_load_models = "无法加载模型：{err}"
 reported_no_models = "{provider} 未返回任何模型"
 small_fast_model = "小型快速模型"
 
+[agent_priority]
+applies_to_agents_started_from_now = "适用于此后启动的智能体。没有其他程序争用处理器时，速度与之前相同。不影响 SSH 主机上的智能体。"
+keeps_cresoedit_responsive = "处理器繁忙时，智能体及其运行的构建和测试会让 CresoEdit 优先（默认开启）"
+lower_priority_off = "以较低优先级运行智能体：关（适用于此后启动的智能体）"
+lower_priority_on = "以较低优先级运行智能体：开（适用于此后启动的智能体）"
+
 [agent_setup]
 a_new_server_runs_as_a = "新服务器会在新对话中以你的权限作为程序运行（默认关闭）"
 agent_setup_changes_off = "智能体更改设置：关"
@@ -588,6 +594,7 @@ recover_unsaved_edits = "恢复未保存的编辑"
 remote = "远程"
 remote_companion = "Remote Companion"
 routines = "例行任务"
+run_agents_with_lower_priority = "以较低优先级运行智能体"
 save_server = "保存服务器"
 show_sidebar = "显示侧边栏"
 show_whitespace = "显示空白字符"

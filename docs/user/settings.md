@@ -228,6 +228,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
 | `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
 | `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
+| `agent_lower_priority` | `true` | **Run agents with lower priority**: agents, and the builds and tests they run, start with a slightly lower CPU priority than CresoEdit, so the window and the Remote Companion keep responding when the processor is busy. Applies to agents started from then on, not to agents on an SSH host. |
 | `routines_enabled` | `true` | **Routines**: prompts an agent runs on a schedule. Off stops running routines too. |
 
 ### Models and agents

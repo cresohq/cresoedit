@@ -102,6 +102,7 @@ pub const SECTIONS: &[SettingsSection] = &[
             "planned_messages_enabled",
             "continue_after_usage_limit",
             "handoff_changed_files",
+            "agent_lower_priority",
             "routines_enabled",
             "agent_file_mentions",
             "agent_message_times",
