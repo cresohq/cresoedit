@@ -489,44 +489,19 @@ class PackageTests(unittest.TestCase):
             package = publisher["read_entry"](archive.with_suffix(".json"))
             self.assertEqual(package.extra_assets(root / "extra"), [])
 
-    def test_tables_packages_need_their_executable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            manifest = SCRIPTS.parent / "extensions/tables/extension.toml"
-            with self.assertRaises(ValueError):
-                packager["package"](manifest, None, None, root / "out")
-            native = root / "plugin"
-            native.write_bytes(b"\x7fELF")
-            archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith(f"creso.tables-{tomllib.loads(manifest.read_text())['version']}-"))
-            with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
-
-    def test_github_stars_packages_need_their_executable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            manifest = SCRIPTS.parent / "extensions/github-stars/extension.toml"
-            with self.assertRaises(ValueError):
-                packager["package"](manifest, None, None, root / "out")
-            native = root / "plugin"
-            native.write_bytes(b"\x7fELF")
-            archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith(f"creso.github-stars-{tomllib.loads(manifest.read_text())['version']}-"))
-            with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
-
-    def test_hex_editor_packages_need_their_executable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            manifest = SCRIPTS.parent / "extensions/hex-editor/extension.toml"
-            with self.assertRaises(ValueError):
-                packager["package"](manifest, None, None, root / "out")
-            native = root / "plugin"
-            native.write_bytes(b"\x7fELF")
-            archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith(f"creso.hex-editor-{tomllib.loads(manifest.read_text())['version']}-"))
-            with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
+    def test_native_packages_need_their_executable(self):
+        for name in ("tables", "github-stars", "hex-editor"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                manifest = SCRIPTS.parent / f"crates/creso-extensions/tests/fixtures/manifests/{name}.toml"
+                with self.assertRaises(ValueError):
+                    packager["package"](manifest, None, None, root / "out")
+                native = root / "plugin"
+                native.write_bytes(b"\x7fELF")
+                archive = packager["package"](manifest, None, native, root / "out")
+                self.assertTrue(archive.name.startswith(f"creso.{name}-{tomllib.loads(manifest.read_text())['version']}-"))
+                with zipfile.ZipFile(archive) as package_file:
+                    self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 
 
 if __name__ == "__main__":

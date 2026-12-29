@@ -65,28 +65,21 @@ mod tests {
     use super::*;
 
     fn request(id: u64, method: &str, params: Value) -> HostMessage {
-        HostMessage::Request {
-            id,
-            method: method.into(),
-            deadline_ms: 1000,
-            handle: Some(Handle(1)),
-            revision: Some(2),
-            params,
-        }
+        HostMessage::request(id, method, 1000, params).with_resource(Some(Handle(1)), Some(2))
     }
 
     #[test]
     fn counts_stored_text_and_forgets_released_handles() -> Result<(), Box<dyn Error>> {
         let messages = [
-            HostMessage::Hello {
-                api_version: VERSION,
-                purpose: "statistics".into(),
-                capabilities: vec!["words".into()],
-                settings: creso_extension_api::settings::Settings::new(),
-            },
+            HostMessage::hello(
+                VERSION,
+                "statistics",
+                vec!["words".into()],
+                creso_extension_api::settings::Settings::new(),
+            ),
             request(1, "set-text", json!({"text": "Hello Rust\nworld"})),
             request(2, "count", Value::Null),
-            HostMessage::Release { handle: Handle(1) },
+            HostMessage::release(Handle(1)),
             request(3, "count", Value::Null),
         ];
         let mut input = Vec::new();

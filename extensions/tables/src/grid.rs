@@ -1,10 +1,10 @@
 //! A mirror of the authoritative buffer, with an incremental record index.
 use crate::table::{self, Delimiter, Table};
-use creso_core::Rope;
 use creso_extension_api::editors::{
     self, Align, CellText, Changed, Column, Effect, Layout, Prompt, Row, Rows, RowsParams,
     Shortcut, TextUpdate, Tool,
 };
+use ropey::Rope;
 use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -266,8 +266,8 @@ impl Grid {
             .unwrap_or(0)
             .min(editors::MAX_ROWS);
         let end = start.saturating_add(count).min(self.count().max(1));
-        // Return a prefix for very wide rows. Even JSON control escapes fit the frame.
-        let mut budget = creso_extension_api::session::MAX_LINE - 4096;
+        // Return a prefix for very wide rows. Even JSON control escapes fit the answer.
+        let mut budget = creso_extension_api::session::MAX_REPLY - 4096;
         let rows = (start..end)
             .map(|index| {
                 let Some(row) = self.source(index) else {

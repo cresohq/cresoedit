@@ -8,27 +8,20 @@ use serde_json::json;
 use super::*;
 
 fn request(id: u64, method: &str, revision: u64, params: Value) -> HostMessage {
-    HostMessage::Request {
-        id,
-        method: method.into(),
-        deadline_ms: 10_000,
-        handle: Some(Handle(1)),
-        revision: Some(revision),
-        params,
-    }
+    HostMessage::request(id, method, 10_000, params).with_resource(Some(Handle(1)), Some(revision))
 }
 
 /// Runs a session with the given requests and returns the reports in order.
 fn run(requests: Vec<HostMessage>) -> Result<Vec<Value>, Box<dyn Error>> {
-    let mut messages = vec![HostMessage::Hello {
-        api_version: VERSION,
-        purpose: session::PURPOSE.into(),
-        capabilities: vec![
+    let mut messages = vec![HostMessage::hello(
+        VERSION,
+        session::PURPOSE,
+        vec![
             language::CAPABILITY.into(),
             language::HOVER_CAPABILITY.into(),
         ],
-        settings: creso_extension_api::settings::Settings::new(),
-    }];
+        creso_extension_api::settings::Settings::new(),
+    )];
     messages.extend(requests);
     let mut input = Vec::new();
     for message in &messages {

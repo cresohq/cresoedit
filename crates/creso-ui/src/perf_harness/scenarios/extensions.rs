@@ -5,7 +5,7 @@ use super::*;
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_unused_extension(cx: &mut TestAppContext) {
-    let _fixture = Fixture::install(&[Extension::Tables]);
+    let _fixture = Fixture::install(&[Extension::CsvTable]);
     let name = "typing_unused_extension";
     let h = Harness::boot(name, OpenFile::Main, cx);
     assert_eq!(
@@ -64,7 +64,7 @@ fn editing_extension_grid(cx: &mut TestAppContext) {
 }
 
 fn grid(cx: &mut TestAppContext, edit: bool) {
-    let _fixture = Fixture::install(&[Extension::Tables]);
+    let _fixture = Fixture::install(&[Extension::CsvTable]);
     let name = if edit {
         "editing_extension_grid"
     } else {

@@ -28,7 +28,7 @@ fn reply(value: &impl serde::Serialize) -> Result<Reply, String> {
     if serde_json::to_vec(&encoded)
         .map_err(|e| e.to_string())?
         .len()
-        > session::MAX_LINE - 4096
+        > session::MAX_REPLY - 4096
     {
         return Err(
             "This result is too large for one editor request. Try a smaller selection.".into(),
@@ -143,7 +143,7 @@ fn transfer(
     pending: &mut HashMap<Handle, String>,
 ) -> Result<Reply, String> {
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    if json.len() <= session::MAX_LINE - 4096 {
+    if json.len() <= session::MAX_REPLY - 4096 {
         return serde_json::from_str(&json)
             .map(Reply::Value)
             .map_err(|e| e.to_string());

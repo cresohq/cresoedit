@@ -1,44 +1,19 @@
-//! The actual binary behind CresoEdit's editor runtime: tiles, edits, dialogs answered as
+//! The actual binary behind the SDK's test host: tiles, edits, dialogs answered as
 //! input, saving, and unsaved edits that survive a restart of the extension (#387).
-use std::{fs, sync::Arc};
-
 use creso_extension_api::dialog::{Answer, Response};
-use creso_extensions::{
-    editors::{
-        CanvasPoint, Changed, EditorContribution, Effect, ExtensionEditors, Input, Modifiers,
-        OpenDocument, PointerAction, Selection, Surface, TileRequest,
-    },
-    session::{SessionProgram, SessionRegistry},
+use creso_extension_api::editors::{
+    CanvasPoint, Changed, Effect, Input, Modifiers, PointerAction, Selection,
 };
+use creso_extension_api::testing::{TestDocument, TestEditors};
 use image::{Rgb, RgbImage};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-const ID: &str = "creso.image-editor";
-
-fn editors(registry: &Arc<SessionRegistry>) -> std::io::Result<ExtensionEditors> {
-    Ok(ExtensionEditors::new(
-        4,
-        ID,
-        SessionProgram::from_binary(fs::read(env!("CARGO_BIN_EXE_creso-image-editor"))?),
-        &[EditorContribution {
-            id: "image".into(),
-            title: "Image Editor".into(),
-            extensions: vec!["png".into(), "jpg".into(), "jpeg".into()],
-            text_buffer: false,
-            binary: false,
-            default: false,
-            surface: Surface::Canvas,
-        }],
-        Arc::clone(registry),
-    )
-    .with_recovery(true))
+fn editors() -> TestEditors {
+    TestEditors::new(env!("CARGO_BIN_EXE_creso-image-editor")).with_canvas()
 }
 
-fn input(
-    doc: &OpenDocument,
-    input: Input,
-) -> Result<creso_extensions::editors::Effect, Box<dyn std::error::Error>> {
+fn input(doc: &TestDocument, input: Input) -> Result<Effect, Box<dyn std::error::Error>> {
     Ok(doc.input(input, Selection::default(), 0)?)
 }
 
@@ -67,8 +42,7 @@ fn edits_draw_tiles_and_survive_a_restart() -> TestResult {
     let path = dir.path().join("photo.png");
     white(&path)?;
     let path = path.to_str().ok_or("path")?;
-    let registry = Arc::default();
-    let editors = editors(&registry)?;
+    let editors = editors().with_recovery();
     let (doc, layout) = editors.open("image", path)?;
     let canvas = layout.canvas.ok_or("canvas")?;
     assert_eq!((canvas.width, canvas.height), (64, 32));
@@ -84,17 +58,10 @@ fn edits_draw_tiles_and_survive_a_restart() -> TestResult {
     assert!(drag.canvas.is_some_and(|canvas| canvas.redraw.is_empty()));
     let done = input(&doc, pointer(PointerAction::Up, 30.0, 20.0))?;
     assert_eq!(done.dirty, Some(true));
-    let tile = doc.tile(TileRequest {
-        page: 0,
-        scale: 1.0,
-        x: 0,
-        y: 0,
-        width: 64,
-        height: 32,
-    })?;
-    let at = |x: usize, y: usize| tile.bgra.get((y * 64 + x) * 4..(y * 64 + x) * 4 + 4);
+    let tile = doc.tile(0, 1.0, (0, 0), (64, 32))?;
+    let at = |x: usize, y: usize| tile.bytes.get((y * 64 + x) * 4..(y * 64 + x) * 4 + 4);
     assert_eq!(at(60, 30), Some(&[255, 255, 255, 255][..]));
-    let [blue, green, red, _] = at(17, 4).ok_or("pixel")?.try_into()?;
+    let [red, green, blue, _] = at(17, 4).ok_or("pixel")?.try_into()?;
     assert!(
         red > 200 && green < 120 && blue < 120,
         "red stroke: {red} {green} {blue}"
@@ -117,9 +84,9 @@ fn edits_draw_tiles_and_survive_a_restart() -> TestResult {
     assert_eq!((canvas.width, canvas.height), (32, 16));
 
     // Updating or refreshing the extension stops it; the edits come back.
-    registry.stop_extension(ID);
-    assert!(!doc.is_running());
-    let (doc, layout) = editors.reopen("image", path, Some(&recovery))?;
+    editors.kill();
+    assert!(!doc.session().is_running());
+    let (doc, layout) = editors.reopen("image", path, &recovery)?;
     assert!(layout.dirty);
     let canvas = layout.canvas.ok_or("canvas")?;
     assert_eq!((canvas.width, canvas.height), (32, 16));
@@ -134,8 +101,7 @@ fn crop_rotate_and_save_as_keep_the_original() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("photo.png");
     white(&path)?;
-    let registry = Arc::default();
-    let editors = editors(&registry)?.with_recovery(false);
+    let editors = editors();
     let (doc, _) = editors.open("image", path.to_str().ok_or("path")?)?;
     input(&doc, command("crop"))?;
     input(&doc, pointer(PointerAction::Down, 64.0, 32.0))?;

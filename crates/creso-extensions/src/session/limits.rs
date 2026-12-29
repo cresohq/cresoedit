@@ -8,27 +8,13 @@
 
 use std::time::{Duration, Instant};
 
-use creso_extension_api::extension::EVENT_CAPABILITY;
-use creso_extension_api::session::{MAX_LINE, MAX_NOTIFY, MAX_NOTIFY_RATE};
+use creso_extension_api::session::{MAX_NOTIFY, MAX_NOTIFY_RATE};
 
 /// Most refresh requests per second and extension, over all of its views. Each view is limited
 /// further to one render per 500 ms by [`crate::views::RefreshGate`].
 pub const MAX_REFRESHES_PER_SECOND: u32 = 20;
 /// Most dialogs and progress updates per second and extension.
 pub const MAX_EFFECTS_PER_SECOND: u32 = 50;
-/// Largest reply (the encoded line) that is delivered. A larger one fails its request with an
-/// error; above [`creso_extension_api::session::MAX_LINE`] the session stops.
-pub const MAX_REPLY: usize = 2 * 1024 * 1024;
-
-/// Largest answer to `method` in bytes. A command may return a whole document, which JSON makes
-/// longer, so it gets the full line.
-pub(super) fn reply_limit(method: &str) -> usize {
-    if method == EVENT_CAPABILITY {
-        MAX_LINE
-    } else {
-        MAX_REPLY
-    }
-}
 /// Time above a rate after which the session stops instead of dropping messages.
 pub const FLOOD_LIMIT: Duration = Duration::from_secs(10);
 /// Shortest time between two log entries of the same kind.

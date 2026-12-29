@@ -85,8 +85,7 @@ fn ids(files: &mut ChatFiles) -> TestResult<Vec<String>> {
     Ok(list.chats.into_iter().map(|chat| chat.id).collect())
 }
 
-/// Every file below `dir` with its bytes.
-/// Every file but the lock, which Windows lets nobody read.
+/// Every file below `dir` with its bytes, but the lock, which Windows lets nobody read.
 fn contents(dir: &Path) -> TestResult<BTreeMap<PathBuf, Vec<u8>>> {
     let mut files = BTreeMap::new();
     let mut open = vec![dir.to_path_buf()];

@@ -104,7 +104,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 
 ## Build in a separate repository
 
-The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
+The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency. Its optional features `files` ([saving files](#saving-files)) and `testing` ([testing your extension](#testing-your-extension)) add a few small crates.
 
 ```toml
 creso-extension-api = "1.0.0"
@@ -184,7 +184,7 @@ A selection can contain up to 32 KiB of UTF-8. An empty selection represents the
 
 **Opening files.** Every command can answer with `Effect::OpenFile { path, line, column }`. The path is relative to the project folder or absolute, and must stay inside the project. `line` and `column` count from 1 and are optional.
 
-**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
+**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 2 MiB (`session::MAX_REPLY`), write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
 
 The host shows a command in Quick Open, menus and tooltips as `<extension name>: <label>`. A command `label = "SQLite: Show"` of the extension "SQLite Browser" appears as "SQLite Browser: SQLite: Show", so leave the extension name out of your labels. Status buttons use `status_label` as written.
 
@@ -453,7 +453,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/env_editor
 ```
 
-Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, press Enter for a new row, undo, and save. The [Hex Editor](../extensions/hex-editor/src/main.rs) is a larger example: it moves its own cursor, paints a selection that runs across rows, and has Find and Go to Offset prompts.
+Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, add a variable, undo, and save. [Byte Editor](../crates/creso-extension-api/examples/byte_editor/main.rs) opens binary files of any size, has a Go to Offset prompt, and restores unsaved edits after a crash. The [Hex Editor](../extensions/hex-editor/src/main.rs) is a larger example: it moves its own cursor and paints a selection that runs across rows.
 
 Declare up to 16 `[[editors]]`:
 
@@ -484,11 +484,11 @@ Files with a matching extension open in the first default editor; files that loo
 
 CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment. Answer `editor.rows` with `Reply::encode(&rows)`: it writes the JSON straight from the typed rows instead of building a `serde_json::Value` first, which is several times faster for a page of thousands of styled cells.
 
-**Input.** Without `own_navigation`, CresoEdit moves the cursor and selection itself (arrows, Page Up/Down, Home/End, Shift to select, clicks and drags) and sends `select` only when the layout sets `selection_events`. With it, those keys go to the package, a drag arrives as `drag` with the cell under the pointer, select all as `select_all`, and `visible_rows` says how many rows a page holds. CresoEdit draws the cursor cell and a rectangular selection between `anchor` and `cursor`; a package with another kind of selection leaves `anchor` empty and paints its selection with cell styles. Typed text arrives as `text`, other keys as `key` with modifiers, toolbar buttons as `command`, and Copy, Cut, Paste, Undo and Redo as their own inputs. Every other shortcut, such as Save, stays with CresoEdit. `read_only` documents get no editing input.
+**Input.** Without `own_navigation`, CresoEdit moves the cursor and selection itself (arrows, Page Up/Down, Home/End, Shift to select, clicks and drags) and sends `select` only when the layout sets `selection_events`. A mouse click arrives as `click` in every layout, not as `select`. With it, those keys go to the package, a drag arrives as `drag` with the cell under the pointer, select all as `select_all`, and `visible_rows` says how many rows a page holds. CresoEdit draws the cursor cell and a rectangular selection between `anchor` and `cursor`; a package with another kind of selection leaves `anchor` empty and paints its selection with cell styles. Typed text arrives as `text`, other keys as `key` with modifiers, toolbar buttons as `command`, and Copy, Cut, Paste, Undo and Redo as their own inputs. Every other shortcut, such as Save, stays with CresoEdit. `read_only` documents get no editing input.
 
 **Prompts.** A toolbar button with a `prompt` opens a text field under the toolbar instead of sending `command`. Enter sends `submit` with the button's id, the text, and `backwards` when Shift was held; the field closes unless `keep_open` is set, and Escape closes it. The `prompt_message` of the answer shows next to the field (`No results`, `At 0x1F`). A prompt can claim the `find` or `go_to` shortcut (⌘F and ⌘G, Ctrl elsewhere) while the tab has focus; without one, those keys keep their usual meaning. The `edit` shortcut opens the selected cell with Enter, F2 or a double click. Typing starts a replacement. Set `CellText.edit_text` to prefill the field with a different value from the displayed `text`. For example, [Creso Tables](../extensions/tables/src/workbook.rs) displays a cached result of `8` and edits `=A1*2`. Both values must be single lines of at most 1024 bytes. The deadline for `submit`, `command`, `answer`, `copy` and `cut` is one minute. Other inputs have ten seconds.
 
-**Wide rows.** If the requested page would exceed the 4 MiB frame limit, return as many complete rows as fit, starting at the requested offset. The host asks for the remaining rows until the page is full or the extension returns an empty list.
+**Wide rows.** If the requested page would exceed the 2 MiB limit for a reply, return as many complete rows as fit, starting at the requested offset. The host asks for the remaining rows until the page is full or the extension returns an empty list.
 
 **Saving.** CresoEdit tracks the dirty flag the package reports. By default the host checks the size and modification time before an in-place save. Set `own_save_conflicts` only if the package checks for external changes itself and protects unsaved edits on conflict. Every save names the path to write. After Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
 
@@ -498,10 +498,22 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 
 1. When `OpenParams.recovery` is true, opt in by returning a stable `Layout.recovery_format` such as `grid.v1`. Omit it otherwise. Change the format name when replay semantics change. The same window, extension ID, editor ID and format must match to restore a tab.
 2. With each successful edit, undo or redo, return `Effect.recovery` as `{"type":"record","context":...}`. The host keeps the original `InputParams` and your context, up to 8 KiB of JSON. Capture the state needed to interpret the input, such as the active sheet and filter or the byte offset and insert mode. Skip navigation and failed edits. The host reserves 16 KiB of the 4 MiB request for recovery framing on large inputs.
-3. Use atomic saves. The host retains the original file handle and records successful save boundaries for undo. A successful `editor.reload` starts a new journal. Return `{"type":"reset"}` when an input explicitly discards all edits and reloads the file.
+3. [Save atomically](#saving-files). The host retains the original file handle and records successful save boundaries for undo. A successful `editor.reload` starts a new journal. Return `{"type":"reset"}` when an input explicitly discards all edits and reloads the file.
 4. On recovery, `editor.open` supplies the original file or a private temporary copy if it was replaced. Open it immediately and retain its contents or file descriptor. The host then sends ordered batches of up to 256 steps via `editor.restore`. Apply each `RestoreStep::Edit` in memory. Treat `Saved` as a history marker. If it contains a path, adopt that file for future conflict checks. **Never write files, change the clipboard or repeat external actions during restore.** Reject inconsistent edits. Return the resulting layout, including the same format, after each batch.
 
 The host discards failed handles and retains the journal for a retry. If another program replaced or removed the saved version, use **Save As** to keep both versions. If the original bytes were rewritten in place, the host refuses to apply edits to different content. See the [Hex Editor](../extensions/hex-editor/src/recovery.rs) and [Creso Tables](../extensions/tables/src/workbook/recovery.rs) examples.
+
+### Saving files
+
+An editor that owns its file must not write into it directly: a crash or a full disk would leave half a file, and recovery needs the original bytes (**After v4.6.0**). The SDK has the save CresoEdit itself uses for text files. Turn on its `files` feature:
+
+```toml
+creso-extension-api = { version = "1.2.0", features = ["files"] }
+```
+
+[`files::atomic_write`](../crates/creso-extension-api/src/files.rs) writes a temporary file next to the target and swaps it in. The file keeps its permissions, owner, extended attributes and other hard links, and a symlink stays a link. A read-only or locked file is refused with a `SaveError` whose text you can return as the error of `editor.save`. `atomic_write_with` streams the content, `atomic_create_with` never replaces anything. `files::is_remote` recognizes paths on SSH hosts, which an extension cannot open. Env Editor saves this way.
+
+Whether the file changed since you read it is yours to check first (see `Layout.own_save_conflicts`), or leave it to CresoEdit.
 
 ### Canvas editors
 
@@ -539,7 +551,7 @@ An editor can ask about one open document with `Context::show_for(handle, dialog
 
 ### Text buffer editors
 
-Use this mode for another view of a local text file. [Creso Tables](../extensions/tables/src/main.rs) uses it for CSV and TSV. Add the following entry to a native extension manifest.
+Use this mode for another view of a local text file. [CSV Table](../crates/creso-extension-api/examples/csv_table/main.rs) is a small complete example, and [Creso Tables](../extensions/tables/src/main.rs) uses the mode for CSV and TSV. Add the following entry to a native extension manifest.
 
 ```toml
 [[editors]]
@@ -554,7 +566,7 @@ Choose **Open With → Table** to see the current unsaved buffer. **Edit as Text
 
 1. On `editor.open`, return a provisional layout with at least one column. The path is a hint. Read the text from `editor.text` including for a file already open with unsaved edits.
 2. Apply each `TextUpdate` to a local copy. Clear it on `reset`. Each replacement is a half-open **UTF-8 byte range** relative to the result of the preceding replacement. A snapshot can span several requests with the same revision. Reply with an empty `Effect` until `last`, then return the new layout and mark changed rows. A fresh snapshot can also follow a reload or a large edit.
-3. Answer `editor.rows` from that copy. If the rows would exceed the 4 MiB message limit, send a prefix. The host asks for the remainder until the page is full or you return no rows.
+3. Answer `editor.rows` from that copy. If the rows would exceed the 2 MiB limit for a reply, send a prefix. The host asks for the remainder until the page is full or you return no rows.
 4. On `editor.input`, propose one undo step by returning an `Effect` with a `transaction`. Use the latest complete revision. All ranges refer to **the same original text**, in increasing order with distinct starts and no overlap. The host rejects the whole transaction if the revision changed, any range splits a character or exceeds the buffer, or the edit count falls outside 1–1024. Use the chunk protocol below for large replies.
 5. Wait for the next `editor.text` to update your copy. Undo, redo, save and reload go through the text editor. Changes from undo and redo also arrive through `editor.text`. Never return a transaction in response to that method.
 
@@ -568,7 +580,7 @@ For example, replacing both digits in `A1,B2` in one undo step on revision 7 tak
 
 If JSON escaping makes a cell submission exceed the line limit, the host sends the serialized `InputParams` as ordered `editor.input-part` requests using the same fragment format as large replies. Reset the upload at offset zero, acknowledge intermediate parts with JSON null, and process only the complete request. Return the usual input effect for the final part.
 
-**Large replies.** Serialize the complete `editor.input` effect or cell string as JSON (64 MiB maximum). When it exceeds a session line, return `editors::transfer::part(&json, 0)` instead. Each part carries `offset`, `total` and `chunk`. Offsets and totals count UTF-8 bytes of the original JSON. Each fragment ends at the last character boundary within 1 MiB. Keep the reply on that handle until the host requests the last part via `editor.chunk` with the next byte offset as its numeric parameter. Discard abandoned transfers on the next input or release. The host assembles and decodes the complete response off the UI thread. A gap, duplicate, inconsistent total, timeout or stale revision leaves the buffer untouched.
+**Large replies.** Serialize the complete `editor.input` effect or cell string as JSON (64 MiB maximum). When it exceeds the 2 MiB limit for a reply, return `editors::transfer::part(&json, 0)` instead. Each part carries `offset`, `total` and `chunk`. Offsets and totals count UTF-8 bytes of the original JSON. Each fragment ends at the last character boundary within 1 MiB. Keep the reply on that handle until the host requests the last part via `editor.chunk` with the next byte offset as its numeric parameter. Discard abandoned transfers on the next input or release. The host assembles and decodes the complete response off the UI thread. A gap, duplicate, inconsistent total, timeout or stale revision leaves the buffer untouched.
 
 **Returning from text.** With `Layout.preserve_view`, the host requests `editor.view` with `[selection, top_row]` before releasing the handle. Return an opaque string of up to 64 KiB. After the new handle accepts its initial snapshot, `editor.resume` receives this string and returns `[effect, top_row]` including the restored layout and selection. Tables keeps sort order in the text, matches records by content and duplicate occurrence, and reports a reset when the rows no longer match.
 
@@ -815,6 +827,34 @@ secrets = true                      # stored tokens or passwords
 Each key is optional and takes `true`, `false` (the same as leaving it out), a reason of at most 100 bytes on one line, or a list of 1 to 8 entries of at most 64 bytes each. An empty `[capabilities]` table says the extension needs nothing beyond the opened document; without the table, CresoEdit says the extension does not declare what it can do. Only native packages may declare capabilities.
 
 The declaration is information, not a sandbox: native extensions run with your user permissions, and the dialog says so. CresoEdit adds what it can tell from the manifest itself: `credential_help` and settings of type `secret` imply `secrets`, marked **(not declared)** when the table does not list it. An update is never installed silently when it adds a capability, a new entry (for example another program), or `true` where entries were listed, when it drops the `[capabilities]` table, or when it turns a package that ran no native code into a native one: CresoEdit asks again and marks what changed. A first declaration by an extension that had none only narrows what it said before, so it does not ask.
+
+## Testing your extension
+
+Unit tests can call your `Service` directly or run it with `session::serve_io`. To test the program you ship, use the SDK's test host (**After v4.6.0**): it starts the executable, does the handshake and speaks the session protocol like CresoEdit, with the same checks, message limits and transfers in parts. No CresoEdit is needed. Turn it on for tests:
+
+```toml
+[dev-dependencies]
+creso-extension-api = { version = "1.2.0", features = ["testing"] }
+```
+
+```rust
+use creso_extension_api::editors::{Input, Selection};
+use creso_extension_api::testing::TestEditors;
+
+#[test]
+fn edits_survive_a_crash() -> Result<(), Box<dyn std::error::Error>> {
+    let editors = TestEditors::new(env!("CARGO_BIN_EXE_my-extension")).with_recovery();
+    let (document, _) = editors.open("grid", "tests/data.csv")?;
+    document.input(Input::text("a"), Selection::default(), 10)?;
+    let recovery = document.recovery().ok_or("no recovery")?;
+    editors.kill();
+    let (_, layout) = editors.reopen("grid", "tests/data.csv", &recovery)?;
+    assert!(layout.dirty);
+    Ok(())
+}
+```
+
+`with_text_buffer` and `with_canvas` match `text_buffer = true` and `surface = "canvas"` of the manifest. [`TestSession`](../crates/creso-extension-api/src/testing/session.rs) sends any request, for views, language tools and commands, and collects dialogs and notifications. The test host does not limit memory or message rates, does not read `extension.toml`, and passes on the whole environment, so also try the extension once in CresoEdit.
 
 ## Compatibility
 

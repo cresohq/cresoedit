@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use super::parse::parse_chunks;
 use super::query::parse_number;
 use super::{Delimiter, Table, rope_slice};
-use creso_core::Rope;
+use ropey::Rope;
 
 /// How much of the text the delimiter guess reads.
 const SAMPLE_BYTES: usize = 64 * 1024;

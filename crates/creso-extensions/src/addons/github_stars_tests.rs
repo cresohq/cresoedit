@@ -3,7 +3,7 @@ use super::tests::archive;
 use super::{AddonError, AddonKind, AddonRuntime, GITHUB_STARS};
 
 /// The current package: a session extension with a status view.
-const MANIFEST: &str = include_str!("../../../../extensions/github-stars/extension.toml");
+const MANIFEST: &str = include_str!("../../tests/fixtures/manifests/github-stars.toml");
 
 #[test]
 fn github_stars_is_a_regular_extension_with_a_status_view() -> Result<(), AddonError> {

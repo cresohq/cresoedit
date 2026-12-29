@@ -37,11 +37,8 @@ fn searching_filters_and_counts_matches() -> Result<(), Box<dyn Error>> {
     // 99999, 999990 to 999999 and 199999 to 899999.
     assert_eq!(page.total, 19);
     assert_eq!(ids.first(), Some(&"99999"));
-    assert!(
-        rows(&mut browser, "records", 0, 10, "nothing")
-            .rows
-            .is_empty()
-    );
+    let none = rows(&mut browser, "records", 0, 10, "nothing");
+    assert_eq!(none.rows, []);
     Ok(())
 }
 
@@ -50,10 +47,7 @@ fn models_stay_within_the_limits_and_follow_the_selection() -> Result<(), Box<dy
     let mut browser = Browser::default();
     ViewModel::Panel(Box::new(browser.records_model())).validate()?;
     ViewModel::Panel(Box::new(browser.tasks_model())).validate()?;
-    let select = browser.event(EventParams::new(
-        "records",
-        PanelEvent::Select { row: "42".into() },
-    ));
+    let select = browser.event(EventParams::new("records", PanelEvent::select("42")));
     assert!(select.refresh);
     let model = browser.records_model();
     assert_eq!(model.selected.as_deref(), Some("42"));
@@ -62,47 +56,38 @@ fn models_stay_within_the_limits_and_follow_the_selection() -> Result<(), Box<dy
 }
 
 #[test]
-fn the_form_adds_tasks_and_rows_can_be_marked_done() -> Result<(), Box<dyn Error>> {
+fn the_form_adds_tasks_and_rows_can_be_marked_done() {
     let mut browser = Browser::default();
     let submit = |browser: &mut Browser, title: &str| {
         browser.event(EventParams::new(
             "tasks",
-            PanelEvent::Submit {
-                values: [
+            PanelEvent::submit(
+                [
                     ("title".to_owned(), Value::from(title)),
                     ("priority".to_owned(), Value::from("high")),
                 ]
                 .into(),
-            },
+            ),
         ))
     };
     assert!(!submit(&mut browser, "  ").refresh);
     assert!(submit(&mut browser, "Write docs").refresh);
     assert_eq!(browser.tasks_model().total, 1);
-    browser.event(EventParams::new(
-        "tasks",
-        PanelEvent::Select { row: "0".into() },
-    ));
+    browser.event(EventParams::new("tasks", PanelEvent::select("0")));
     let page = rows(&mut browser, "tasks", 0, 10, "");
     assert_eq!(page.rows.first().map(|row| row.tone), Some(Tone::Success));
-    browser.event(EventParams::new(
-        "tasks",
-        PanelEvent::Action {
-            action: "clear".into(),
-        },
-    ));
+    browser.event(EventParams::new("tasks", PanelEvent::action("clear")));
     assert_eq!(browser.tasks_model().total, 0);
-    Ok(())
 }
 
 fn submit(query: &mut query::Query, table: &str, filter: &str) -> Activation {
-    query.event(PanelEvent::Submit {
-        values: [
+    query.event(PanelEvent::submit(
+        [
             ("table".to_owned(), Value::from(table)),
             ("filter".to_owned(), Value::from(filter)),
         ]
         .into(),
-    })
+    ))
 }
 
 #[test]
@@ -115,9 +100,7 @@ fn a_query_shows_a_bounded_table_and_drives_the_open_tab() -> Result<(), Box<dyn
         answer.action,
         Some(HostAction::EditorInput {
             path: "/work/app/sample.browse".into(),
-            input: editors::Input::Command {
-                id: "table:records".into()
-            },
+            input: editors::Input::command("table:records"),
         })
     );
     let model = query.model();
@@ -147,28 +130,18 @@ fn a_query_shows_a_bounded_table_and_drives_the_open_tab() -> Result<(), Box<dyn
 fn without_a_local_project_the_panel_does_not_name_a_file() {
     let mut query = query::Query::default();
     assert_eq!(submit(&mut query, "states", "").action, None);
-    assert!(
-        query
-            .event(PanelEvent::Action {
-                action: "open".into()
-            })
-            .message
-            .is_some()
-    );
+    assert!(query.event(PanelEvent::action("open")).message.is_some());
     let remote = query::Query::in_project(Some("ssh://host/work".into()));
     assert_eq!(remote.model().actions.len(), 1);
 }
 
 #[test]
-fn the_grid_switches_tables_by_command() -> Result<(), Box<dyn Error>> {
+fn the_grid_switches_tables_by_command() {
     let mut grid = grid::Grid::default();
     assert_eq!(grid.layout().rows, 1_000_000);
     let params = |id: &str| {
-        editors::InputParams::new(
-            editors::Input::Command { id: id.into() },
-            editors::Selection::default(),
-        )
-        .with_visible_rows(20)
+        editors::InputParams::new(editors::Input::command(id), editors::Selection::default())
+            .with_visible_rows(20)
     };
     let effect = grid.input(&params("table:states"));
     assert_eq!(effect.layout.map(|layout| layout.rows), Some(5));
@@ -178,5 +151,4 @@ fn the_grid_switches_tables_by_command() -> Result<(), Box<dyn Error>> {
     );
     let rows = grid.rows(&editors::RowsParams::new(3, 10));
     assert_eq!(rows.rows.len(), 2);
-    Ok(())
 }

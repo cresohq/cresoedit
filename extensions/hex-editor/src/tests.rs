@@ -6,7 +6,7 @@ use creso_extension_api::editors::{
     Cell, Changed, Effect, Input, InputParams, Modifiers, Selection, Tone,
 };
 
-use crate::doc::{HexDoc, cell_of, offset_of, tool};
+use crate::doc::{HexDoc, cell_of, format_byte_size, offset_of, tool};
 use crate::save;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
@@ -325,4 +325,18 @@ fn pages_are_answered_as_compact_encoded_json() -> Result {
             .contains(r#"{"text":"00","style":{"color":"muted"}}"#)
     );
     Ok(())
+}
+
+#[test]
+fn sizes_use_the_largest_fitting_unit() {
+    for (bytes, text) in [
+        (0, "0 B"),
+        (1023, "1023 B"),
+        (1536, "1.5 KB"),
+        (1024 * 1024 - 1, "1023.9 KB"),
+        (2 * 1024 * 1024, "2.0 MB"),
+        (5 * 1024 * 1024 * 1024, "5.0 GB"),
+    ] {
+        assert_eq!(format_byte_size(bytes), text);
+    }
 }

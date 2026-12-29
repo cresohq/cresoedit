@@ -110,12 +110,7 @@ mod tests {
     #[test]
     fn the_flow_passes_its_state_in_the_token() -> Result<(), &'static str> {
         assert!(matches!(dialog(start()), Some(Dialog::Pick(_))));
-        let picked = reply(
-            "pick",
-            Response::Picked {
-                ids: vec!["hi".into()],
-            },
-        );
+        let picked = reply("pick", Response::picked(vec!["hi".into()]));
         let Some(Dialog::Input(form)) = dialog(picked) else {
             return Err("expected the form");
         };
@@ -123,12 +118,10 @@ mod tests {
         let submit = |name: &str| {
             reply(
                 "name:hi",
-                Response::Submitted {
-                    values: BTreeMap::from([
-                        ("name".to_owned(), json!(name)),
-                        ("loud".to_owned(), json!(true)),
-                    ]),
-                },
+                Response::submitted(BTreeMap::from([
+                    ("name".to_owned(), json!(name)),
+                    ("loud".to_owned(), json!(true)),
+                ])),
             )
         };
         let Some(Dialog::Input(again)) = dialog(submit(" ")) else {
@@ -146,7 +139,7 @@ mod tests {
         };
         assert_eq!(done.text, "HI, ADA!");
         assert!(matches!(
-            dialog(reply("again", Response::Button { id: "again".into() })),
+            dialog(reply("again", Response::button("again"))),
             Some(Dialog::Pick(_))
         ));
         assert!(matches!(reply("pick", Response::Cancelled), Effect::None));

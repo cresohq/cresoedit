@@ -1605,6 +1605,7 @@ dependencies = [
 name = "creso-core"
 version = "4.6.0"
 dependencies = [
+ "creso-extension-api",
  "creso-ssh",
  "dirs 6.0.0",
  "getrandom 0.4.3",
@@ -1628,7 +1629,6 @@ dependencies = [
  "winapi-util",
  "windows 0.62.2",
  "winsafe",
- "xattr",
  "zbus",
  "zip",
 ]
@@ -1637,9 +1637,16 @@ dependencies = [
 name = "creso-extension-api"
 version = "1.2.0"
 dependencies = [
+ "creso-extension-api",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",
+ "tempfile",
+ "tracing",
+ "winapi-util",
+ "winsafe",
+ "xattr",
 ]
 
 [[package]]
@@ -1712,12 +1719,9 @@ dependencies = [
 
 [[package]]
 name = "creso-hex-editor"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
- "creso-core",
  "creso-extension-api",
- "creso-extensions",
- "creso-ssh",
  "proptest",
  "serde",
  "serde_json",
@@ -1759,7 +1763,6 @@ name = "creso-image-editor"
 version = "2.0.3"
 dependencies = [
  "creso-extension-api",
- "creso-extensions",
  "image",
  "num-traits",
  "serde",
@@ -2293,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pdf-viewer"
-version = "2.0.4"
+version = "2.0.5"
 dependencies = [
  "creso-extension-api",
  "pdfium-render",
@@ -2424,11 +2427,9 @@ dependencies = [
 
 [[package]]
 name = "creso-tables"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
- "creso-core",
  "creso-extension-api",
- "creso-extensions",
  "creso-workbook",
  "proptest",
  "ropey",
@@ -2508,7 +2509,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tree-sitter",
- "zip",
 ]
 
 [[package]]
@@ -2685,8 +2685,7 @@ version = "4.6.0"
 dependencies = [
  "calamine",
  "cfb",
- "creso-core",
- "creso-ssh",
+ "creso-extension-api",
  "proptest",
  "quick-xml 0.42.0",
  "tempfile",

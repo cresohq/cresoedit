@@ -2,7 +2,7 @@ use super::{Book, WIDTH};
 use crate::table;
 use creso_extension_api::{
     editors::{self, Cell, Effect, Input, InputParams, Selection},
-    session::MAX_LINE,
+    session::{MAX_LINE, MAX_REPLY},
 };
 use creso_workbook::{LookToggle, cellref};
 use std::ops::RangeInclusive;
@@ -96,7 +96,7 @@ impl Book {
         let block = self.block()?;
         block.check(0)?;
         let mut values = Vec::new();
-        let mut budget = MAX_LINE;
+        let mut budget = MAX_REPLY;
         for index in block.rows.clone() {
             let row = self.source(index).ok_or("Missing row")?;
             let mut cells = Vec::new();
@@ -113,7 +113,7 @@ impl Book {
         }
         let text = table::block_to_tsv(&values);
         // Reserve room for the layout, status, and frame before mutating on Cut.
-        if serde_json::to_vec(&text).map_err(|e| e.to_string())?.len() > MAX_LINE - 128 * 1024 {
+        if serde_json::to_vec(&text).map_err(|e| e.to_string())?.len() > MAX_REPLY - 128 * 1024 {
             return Err(LIMIT.into());
         }
         let mut effect = if cut {

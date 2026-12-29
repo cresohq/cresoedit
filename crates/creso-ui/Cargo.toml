@@ -80,4 +80,3 @@ creso-kit = { workspace = true, features = ["test-support"] }
 tracing-subscriber.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
-zip.workspace = true

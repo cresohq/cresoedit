@@ -25,6 +25,15 @@ test = false
 doc = false
 bench = false
 
+# Custom editor with file recovery and a text buffer for the tests of both hosts
+# (`tests/editor_hosts.rs`).
+[[bin]]
+name = "creso-fake-lines-extension"
+path = "tests/support/fake_lines.rs"
+test = false
+doc = false
+bench = false
+
 # Language tool that reports every `TODO` for the language tool tests
 # (`tests/language_tools_runtime.rs`).
 [[bin]]
@@ -74,8 +83,8 @@ rustix.workspace = true
 [dev-dependencies]
 # The integration tests extract executables into a temp directory instead of the user's cache.
 creso-extensions = { path = ".", features = ["test-support"] }
-# Pins the JSON schema of the general extension API (`addons/extension/compat`).
-creso-extension-api = { workspace = true, features = ["schema"] }
+# `schema` pins the JSON schema of the general extension API (`addons/extension/compat`).
+creso-extension-api = { workspace = true, features = ["schema", "testing"] }
 proptest.workspace = true
 wasm-encoder = "0.254"
 # The features tree-sitter turns on in the app, so the sandbox is tested as it ships.

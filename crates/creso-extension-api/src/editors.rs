@@ -28,6 +28,8 @@
 //! the tab's unsaved marker. Every request carries the document's revision, so the host drops
 //! rows that belong to an older one.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 pub mod transfer;
@@ -46,6 +48,13 @@ pub const MAX_TEXT: usize = 1024;
 pub const MAX_TOOLS: usize = 32;
 /// Longest [`Effect::clipboard`] text in bytes.
 pub const MAX_CLIPBOARD: usize = 8 * 1024 * 1024;
+
+/// Time the host allows for opening, reloading, restoring and saving a file, for text updates and
+/// full cells, and for the inputs named at [`Input::deadline`].
+pub const FILE_DEADLINE: Duration = Duration::from_secs(60);
+/// Time the host allows for rows, tiles and every other input. An editor that needs longer should
+/// answer early and finish later.
+pub const QUICK_DEADLINE: Duration = Duration::from_secs(10);
 
 /// Request methods of the capability.
 pub mod method {

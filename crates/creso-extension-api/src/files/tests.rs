@@ -7,10 +7,9 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{
-    ATOMIC_SAVE_TEMP_MARKER, Commit, atomic_write, atomic_write_with, create_temp_named, sync_dir,
-    temp_file_name,
+    ATOMIC_SAVE_TEMP_MARKER, Commit, SaveError, atomic_write, atomic_write_with, create_temp_named,
+    sync_dir, temp_file_name,
 };
-use crate::CoreError;
 
 #[cfg(unix)]
 mod unix;
@@ -18,7 +17,7 @@ mod unix;
 mod windows;
 
 /// Names of leftover `.creso-tmp-` siblings in `dir`.
-pub(in crate::document) fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+pub(in crate::files) fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
@@ -40,7 +39,7 @@ fn failed_write_leaves_the_original_and_no_temp_file() -> Result<(), Box<dyn Err
         Err(std::io::Error::other("disk full"))
     });
 
-    assert!(matches!(result, Err(CoreError::Io(_))));
+    assert!(matches!(result, Err(SaveError::Io(_))));
     assert_eq!(fs::read_to_string(&path)?, "original");
     assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
     Ok(())

@@ -87,6 +87,10 @@ class InstallMacosTests(unittest.TestCase):
         shutil.copy("/bin/cat", program)
         subprocess.run(["codesign", "--force", "--sign", "-", str(program)], check=True, capture_output=True)
         with subprocess.Popen([str(program)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as running:
+            # macOS kills a program whose file is gone before it has started completely.
+            running.stdin.write("up")
+            running.stdin.flush()
+            self.assertEqual(running.stdout.read(2), "up")
             result = self.run_script(IDENTITY="ID")
             self.assertIsNone(running.poll())
             output, _ = running.communicate("still here", timeout=10)

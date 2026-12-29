@@ -250,7 +250,7 @@ fn lists_contributions_in_plain_language() -> Result<(), AddonError> {
 #[test]
 fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
     let joplin = parse_manifest(include_str!(
-        "../../../../../extensions/joplin/extension.toml"
+        "../../../tests/fixtures/manifests/joplin.toml"
     ))?;
     let lines = joplin.capability_report().lines();
     assert!(
@@ -264,21 +264,21 @@ fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
             .any(|line| line.starts_with("Uses stored secrets"))
     );
     let image = parse_manifest(include_str!(
-        "../../../../../extensions/image-editor/extension.toml"
+        "../../../tests/fixtures/manifests/image-editor.toml"
     ))?;
     assert_eq!(
         image.capability_report().lines(),
         ["Reads or writes other files: writes copies where you choose with Save As…"]
     );
     let pdf = parse_manifest(include_str!(
-        "../../../../../extensions/pdf-viewer/extension.toml"
+        "../../../tests/fixtures/manifests/pdf-viewer.toml"
     ))?;
     assert_eq!(
         pdf.capability_report().lines(),
         image.capability_report().lines()
     );
     let stars = parse_manifest(include_str!(
-        "../../../../../extensions/github-stars/extension.toml"
+        "../../../tests/fixtures/manifests/github-stars.toml"
     ))?;
     assert!(
         stars
@@ -288,9 +288,9 @@ fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
             .any(|line| line.starts_with("Starts other programs: gh"))
     );
     for text in [
-        include_str!("../../../../../extensions/hex-editor/extension.toml"),
-        include_str!("../../../../../extensions/tables/extension.toml"),
-        include_str!("../../../../../extensions/color-picker/extension.toml"),
+        include_str!("../../../tests/fixtures/manifests/hex-editor.toml"),
+        include_str!("../../../tests/fixtures/manifests/tables.toml"),
+        include_str!("../../../tests/fixtures/manifests/color-picker.toml"),
         include_str!("../../../../creso-extension-api/template/extension.toml"),
     ] {
         let manifest = parse_manifest(text)?;

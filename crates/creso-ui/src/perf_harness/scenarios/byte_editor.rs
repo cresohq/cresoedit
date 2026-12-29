@@ -1,29 +1,29 @@
-//! The Hex Editor on a binary file: paging through it and overwriting bytes.
+//! A binary file in an extension tab: paging through it and overwriting bytes.
 use super::extension_fixture::{Extension, Fixture, wait};
 use super::extension_steps::{position, rows_ready, scroll_page, stop_and_wait, type_and_wait};
 use super::*;
 
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
-fn scrolling_a_hex_editor(cx: &mut TestAppContext) {
-    hex(cx, false);
+fn scrolling_a_byte_editor(cx: &mut TestAppContext) {
+    bytes(cx, false);
 }
 
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
-fn editing_a_hex_editor(cx: &mut TestAppContext) {
-    hex(cx, true);
+fn editing_a_byte_editor(cx: &mut TestAppContext) {
+    bytes(cx, true);
 }
 
-fn hex(cx: &mut TestAppContext, edit: bool) {
-    let _fixture = Fixture::install(&[Extension::Hex]);
+fn bytes(cx: &mut TestAppContext, edit: bool) {
+    let _fixture = Fixture::install(&[Extension::ByteEditor]);
     let name = if edit {
-        "editing_a_hex_editor"
+        "editing_a_byte_editor"
     } else {
-        "scrolling_a_hex_editor"
+        "scrolling_a_byte_editor"
     };
     let h = Harness::boot(name, OpenFile::Binary, cx);
-    wait(cx, "the hex editor", || rows_ready(&h, cx, 0));
+    wait(cx, "the byte editor", || rows_ready(&h, cx, 0));
     h.focus_editor(cx);
     let counts = h.measure(cx, |cx, _| {
         for _ in 0..10 {
@@ -47,6 +47,6 @@ fn hex(cx: &mut TestAppContext, edit: bool) {
     } else {
         assert!(position(&h, cx).0 > 0);
     }
-    stop_and_wait(&h, cx, &["creso.hex-editor"]);
+    stop_and_wait(&h, cx, &["example.byte-editor"]);
     check(name, &counts);
 }

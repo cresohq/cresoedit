@@ -2,7 +2,7 @@
 
 use super::parse::parse_chunks;
 use super::{MAX_PATCH_BYTES, Table, rope_slice};
-use creso_core::Rope;
+use ropey::Rope;
 
 impl Table {
     /// Follows one edit that replaced the bytes `start..old_end` with what is now

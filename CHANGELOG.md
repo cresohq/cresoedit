@@ -57,6 +57,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **More links open with ⌘Click / Ctrl+Click:** web addresses in Jira tables and Jira links (`|https://…|`), with umlauts, or with characters such as `[]` and `{}` showed the tooltip, but clicking them did nothing. They now open.
 - **Display problems no longer crash CresoEdit:** it goes on when the graphics driver restarts, a monitor goes away, the scale changes, a window has no size, a font or picture is damaged, or the clipboard holds something unusable. On Linux, a program that is slow to take a large copied text no longer freezes the windows. If no graphics device can draw the windows, or the connection to the display ends, your unsaved text is backed up at once, a desktop notification says so, and CresoEdit keeps trying or closes in an orderly way. After closing, the next start brings your text back and says what happened ([what to expect](https://github.com/cresohq/cresoedit/blob/main/docs/user/getting-started.md#when-the-display-fails)).
 - **Settings in a small window with a large interface zoom:** the search field moves to a row of its own instead of shrinking to a few pixels, and page names on the left stay on one line, shortened with `…` when they do not fit.
 - **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.
@@ -75,6 +76,7 @@ announcement start with these bullets.
   - Creso Pilot says when its results, manual tests, or `workflow.md` cannot be read, when a merged issue could not be closed, and when it could not check an agent's commits, instead of "No changes were committed".
   - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
   - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
+- **Large selections in Creso Tables:** copying, cutting, or changing cells failed with an error when they held between 2 and 4 MB. It works for every size now.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
 - **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
 - **The voice of Live no longer stays in memory on a Mac:** when CresoEdit was ended by name, for example with `killall cresoedit`, its voice program kept running with its model loaded. It now ends too.

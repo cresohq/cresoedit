@@ -28,6 +28,8 @@ mod chat_tabs;
 mod chat_tips;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
 mod autosave;
+#[cfg(not(target_os = "linux"))]
+mod byte_editor;
 // What a closed tab leaves in memory; checks state, not render counts.
 mod closed_editor;
 // The commit box while a commit runs; checks state, not render counts.
@@ -57,7 +59,7 @@ mod extension_fixture;
 // The scenarios below, up to `extensions`, are not recorded in `perf-baseline-linux.json` yet:
 // record them on Linux with `./scripts/perf-check.sh --update`, then drop these `cfg`s and the
 // matching ones on the hooks (`custom_editor/perf.rs`, `extensions/perf.rs`,
-// `language_tools/perf.rs`) and on `OpenFile::Binary`/`Workbook` in `fixture.rs`.
+// `language_tools/perf.rs`) and on `OpenFile::Binary`/`FileGrid` in `fixture.rs`.
 #[cfg(not(target_os = "linux"))]
 mod extension_mix;
 #[cfg(not(target_os = "linux"))]
@@ -65,6 +67,8 @@ mod extension_navigation;
 #[cfg(not(target_os = "linux"))]
 mod extension_steps;
 mod extensions;
+#[cfg(not(target_os = "linux"))]
+mod file_grid;
 #[cfg(not(target_os = "linux"))]
 mod file_mentions;
 mod focus;
@@ -75,8 +79,6 @@ mod fold_reveal;
 mod git_open_at_change;
 // The Git panel for a repository Git refuses to open; checks state, not render counts.
 mod git_untrusted;
-#[cfg(not(target_os = "linux"))]
-mod hex_editor;
 // Mouse zoom and dragging in image tabs; checks the layout, not render counts.
 mod image_preview;
 // Checks the texts, not render counts.
@@ -112,8 +114,6 @@ mod turn_undo_modal;
 // `chat_tabs`.
 #[cfg(not(target_os = "linux"))]
 mod usage_menu;
-#[cfg(not(target_os = "linux"))]
-mod workbook;
 // Workspace Profiles; checks state, not render counts.
 mod workspace_profiles;
 

@@ -4,7 +4,7 @@ use super::super::encode::encode_field;
 use super::super::*;
 use super::edits::apply;
 use super::{parse, rows};
-use creso_core::Rope;
+use ropey::Rope;
 
 /// Text built from the characters that matter to the parser, plus a multi-byte one.
 fn text() -> impl Strategy<Value = String> {

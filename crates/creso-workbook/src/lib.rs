@@ -59,7 +59,7 @@ pub enum WorkbookError {
     #[error("{0}")]
     ReadOnly(String),
     #[error("{0}")]
-    Save(#[from] creso_core::CoreError),
+    Save(#[from] creso_extension_api::files::SaveError),
 }
 
 /// An edit that was not made, with the reason to show.
@@ -146,7 +146,7 @@ impl Workbook {
     /// [`WorkbookError::Remote`] for SSH paths, [`WorkbookError::TooLarge`] above
     /// [`MAX_FILE`], or the error reading the package.
     pub fn open(path: &Path) -> Result<Self, WorkbookError> {
-        if creso_ssh::is_remote(path) {
+        if creso_extension_api::files::is_remote(path) {
             return Err(WorkbookError::Remote);
         }
         let metadata = std::fs::metadata(path)?;

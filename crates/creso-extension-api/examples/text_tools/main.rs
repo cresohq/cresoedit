@@ -162,13 +162,7 @@ mod tests {
         assert!(
             matches!(about, Effect::Message { text } if text == "Text Tools was opened on the folder /p/notes.")
         );
-        let list = |query: &str| {
-            reference(Action::List {
-                parent: None,
-                query: query.into(),
-                page: 1,
-            })
-        };
+        let list = |query: &str| reference(Action::list(None, query, 1));
         assert!(
             matches!(list("GUIDE"), Effect::Documents { response: Response::List { items, .. } } if items.len() == 1)
         );

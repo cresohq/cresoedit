@@ -7,7 +7,7 @@ use creso_extension_api::editors::{Changed, Effect, Input, InputParams, Modifier
 use crate::doc::{HexDoc, changed_rows, offset_of, tool};
 
 /// Leave space for the reply envelope, cursor, status and row changes.
-const MAX_CLIPBOARD_JSON: usize = creso_extension_api::session::MAX_LINE - 4096;
+const MAX_CLIPBOARD_JSON: usize = creso_extension_api::session::MAX_REPLY - 4096;
 
 /// Rows paged when the host does not say how many fit.
 const DEFAULT_PAGE: u64 = 32;

@@ -1,17 +1,18 @@
 //! Env Editor: a custom editor (`ui.editors`) that shows `.env` files as a Key / Value grid.
 //!
-//! - Typing appends to the cell under the cursor, Backspace removes its last character and
-//!   Delete clears it. Enter or the **Add Variable** button adds a row below the cursor.
+//! - Typing or Enter opens a field for the cell under the cursor ([`Shortcut::Edit`]), Backspace
+//!   and Delete clear it. The **Add Variable** button adds a row below the cursor.
 //! - Comments and blank lines stay where they are and are not editable.
 //! - Undo and redo keep whole snapshots: `.env` files are small.
-//! - The extension reads and writes the file itself; CresoEdit only draws the rows it asks for.
+//! - The extension reads and writes the file itself, with the SDK's crash-safe save; CresoEdit only draws the rows it asks for.
 
 use std::collections::HashMap;
 
 use creso_extension_api::editors::{
-    self, CellText, Changed, Column, Effect, Input, InputParams, Layout, OpenParams, Row, Rows,
-    RowsParams, SaveParams, Selection, Style, Tone, Tool, method,
+    self, CellText, Changed, Column, Effect, Input, InputParams, Layout, OpenParams, Prompt, Row,
+    Rows, RowsParams, SaveParams, Selection, Shortcut, Style, Tone, Tool, method,
 };
+use creso_extension_api::files;
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 use serde::Serialize;
 
@@ -79,6 +80,8 @@ impl EnvFile {
         )
         .with_row_header_width(4)
         .with_toolbar(vec![
+            Tool::new("edit", "Edit")
+                .with_prompt(Prompt::new("Cell value").with_shortcut(Shortcut::Edit)),
             Tool::new("add", "Add Variable").with_tooltip("Adds a row below the cursor"),
         ])
         .with_status(self.status())
@@ -133,6 +136,17 @@ impl EnvFile {
         true
     }
 
+    /// Replaces the text of a cell. The file has one line per variable, so line breaks go.
+    fn set(&mut self, selection: Selection, text: &str) -> bool {
+        let text = text.replace(['\n', '\r'], " ");
+        self.edit(|file| {
+            file.cell_mut(selection)
+                .filter(|cell| **cell != text)
+                .map(|cell| *cell = text)
+                .is_some()
+        })
+    }
+
     fn input(&mut self, params: InputParams) -> Effect {
         let selection = params.selection;
         let row = selection.cursor.row;
@@ -141,29 +155,12 @@ impl EnvFile {
             count: 1,
         };
         let (changed, layout) = match params.input {
-            Input::Text { text, .. } | Input::Paste { text, .. } => {
-                let changed = self.edit(|file| {
-                    file.cell_mut(selection)
-                        .map(|cell| cell.push_str(&text))
-                        .is_some()
-                });
-                (changed.then_some(one_row), false)
+            Input::Submit { text, .. } | Input::Paste { text, .. } => {
+                (self.set(selection, &text).then_some(one_row), false)
             }
-            Input::Key { key, .. } if key == "backspace" => {
-                let changed =
-                    self.edit(|file| file.cell_mut(selection).and_then(String::pop).is_some());
-                (changed.then_some(one_row), false)
+            Input::Key { key, .. } if matches!(key.as_str(), "backspace" | "delete") => {
+                (self.set(selection, "").then_some(one_row), false)
             }
-            Input::Key { key, .. } if key == "delete" => {
-                let changed = self.edit(|file| {
-                    file.cell_mut(selection)
-                        .filter(|cell| !cell.is_empty())
-                        .map(String::clear)
-                        .is_some()
-                });
-                (changed.then_some(one_row), false)
-            }
-            Input::Key { key, .. } if key == "enter" => (Some(self.add_row(row)), true),
             Input::Command { id, .. } if id == "add" => (Some(self.add_row(row)), true),
             Input::Undo | Input::Redo => {
                 let (from, to) = if params.input == Input::Undo {
@@ -266,7 +263,7 @@ impl EnvEditor {
             method::SAVE => {
                 let save: SaveParams = params(request)?;
                 let path = save.path.unwrap_or_else(|| file.path.clone());
-                std::fs::write(&path, serialize(&file.lines))
+                files::atomic_write(path.as_ref(), serialize(&file.lines).as_bytes())
                     .map_err(|error| Reply::Error(error.to_string()))?;
                 file.path = path;
                 file.saved = file.lines.clone();

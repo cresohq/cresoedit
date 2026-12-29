@@ -26,16 +26,16 @@ scenarios marked ² only in `perf-baseline-linux.json`.
 | `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
 | `moving_lines_in_a_large_file` ¹ | Moves lines down in a multi-megabyte file |
 | `typing_with_extension_button` | Types with a contributed toolbar button and its label visible; compared with `typing_single_pane` |
-| `typing_unused_extension` | Installs Tables, checks that no editor session starts and compares with plain typing |
+| `typing_unused_extension` | Installs a grid extension, checks that no editor session starts and compares with plain typing |
 | `typing_status_extension` | Types while the SDK counter refreshes its visible status once per character |
 | `scrolling_extension_panel` | Scrolls a panel contributed by an extension |
 | `scrolling_extension_grid` | Scrolls ten pages of 64 rows in a CSV tab |
 | `editing_extension_grid` | Moves down and commits two characters in each of ten cells |
-| `scrolling_a_hex_editor` ¹ | Scrolls ten pages of 64 rows in the Hex Editor |
-| `editing_a_hex_editor` ¹ | Overwrites ten bytes in the Hex Editor, two hex digits each |
-| `opening_an_xlsx_sheet` ¹ | Opens a workbook with a 5,000-row sheet in Tables until its first rows arrive |
-| `scrolling_an_xlsx_sheet` ¹ | Scrolls ten pages of 64 rows in that sheet |
-| `editing_an_xlsx_sheet` ¹ | Moves down and commits two characters in each of ten cells of that sheet |
+| `scrolling_a_byte_editor` ¹ | Scrolls ten pages of 64 rows of a binary file (`byte_editor`) |
+| `editing_a_byte_editor` ¹ | Overwrites ten bytes of that file, two hex digits each |
+| `opening_a_file_grid` ¹ | Opens a file with 5,000 rows in a grid that owns it (`env_editor`) until its first rows arrive |
+| `scrolling_a_file_grid` ¹ | Scrolls ten pages of 64 rows in that grid |
+| `editing_a_file_grid` ¹ | Moves down and commits two characters in each of ten cells of that grid, then undoes five of them |
 | `scrolling_a_grid_beside_a_status_view` ¹ | Two extensions at once: scrolls a CSV grid page by page while the SDK counter refreshes its visible status after each page |
 | `scrolling_a_grid_in_two_windows` ¹ | The same extension in two windows: scrolls the same CSV file page by page in each window in turn, one session per window |
 | `navigating_through_an_extension` ¹ | Go to Definition, Find References, and a Rename (name, preview, apply) answered by the SDK's TODO Lint process, five rounds |
@@ -62,8 +62,8 @@ project, that a closed tab frees its editor
 (`a_closed_tab_does_not_keep_its_editor`), the outline setting, and the fit of chat tabs, the diff header, and the
 top row of the agent dock.
 
-The script builds Tables, the Hex Editor, the SDK `perf_status` and `todo_lint`
-examples and registers them in temporary development folders. The harness drains
+The script builds examples of the SDK
+(`crates/creso-extension-api/examples/`) and registers them in temporary development folders. The harness drains
 GPUI until the requested page, committed revision, new counter value, overlay or
 caret line arrives. Each wait has an eight-second timeout. At the end of an
 extension scenario the harness stops the sessions of every window and waits until
@@ -92,14 +92,14 @@ script puts in front of the `PATH` is called. The harness lives in
 
 ## Extension protocol budgets
 
-The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/protocol_perf.rs`. It talks to the real Tables and Hex Editor processes through `ExtensionEditors` (the code path of the app, without the UI) and measures:
+The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/protocol_perf.rs`. It talks to the real processes of the SDK examples `csv_table` and `byte_editor` through `ExtensionEditors` (the code path of the app, without the UI) and measures:
 
 | Measurement | What it does |
 | --- | --- |
 | `keystroke_median`, `keystroke_p95` | Cell edits in a CSV `text_buffer` editor: commit the edit, receive the transaction, apply it to the host text and sync the change back. After 30 warmup edits, 5 rounds of 300; the lowest median and the lowest 95th percentile of the whole round trip across the rounds (a scheduler hiccup on a busy machine slows a few consecutive edits and so only one round, while a slower code path shows in every round) |
 | `text_transaction_4mib` | A paste over a block that returns a transaction of more than 4 MiB |
 | `columns_256_page` | One page of 64 rows with 256 columns |
-| `hex_open`, `hex_jump_to_end`, `hex_scroll_100_pages` | Open a sparse 8 GiB file in the Hex Editor (best of three opens on a running session: starting the process is left out, since its time depends on the operating system and the load), go to its last byte, then read 100 pages of 64 rows |
+| `hex_open`, `hex_jump_to_end`, `hex_scroll_100_pages` | Open a sparse 8 GiB file in the byte editor (best of three opens on a running session: starting the process is left out, since its time depends on the operating system and the load), go to its last byte, then read 100 pages of 64 rows |
 
 Absolute times differ between machines, so `crates/creso-ui/perf-budgets.json` stores ratios. Latencies are divided by the median round trip to an extension that does no work (the protocol floor), throughput times by the time of a fixed in-process JSON workload (4 MiB serialized and parsed). Both references are measured in the same run. A budget is the ratio of the run that recorded it times three, which leaves room for CI noise; a measurement above its budget, a measurement without a budget, and a budget that was not measured fail the check. A run that fails is measured again, up to three times, because load from other programs can start between a reference and its measurement; a real regression fails every run. The report lists the times and ratios of every run (`--nocapture`).
 

@@ -9,9 +9,8 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::temp_siblings;
-use crate::{
-    CoreError, DocumentTextSnapshot, LineEnding, ReadOnlyPolicy, TextEncoding, atomic_write,
-    atomic_write_with,
+use crate::files::{
+    ReadOnlyPolicy, SaveError, atomic_write, atomic_write_with, atomic_write_with_policy,
 };
 
 fn mode(path: &Path) -> Result<u32, Box<dyn Error>> {
@@ -28,12 +27,7 @@ fn saving_keeps_the_permission_bits() -> Result<(), Box<dyn Error>> {
     fs::write(&secret, "a")?;
     fs::set_permissions(&secret, Permissions::from_mode(0o600))?;
 
-    DocumentTextSnapshot::from_normalized("#!/bin/sh\necho hi\n").save_to(
-        &script,
-        LineEnding::Lf,
-        TextEncoding::Utf8,
-        ReadOnlyPolicy::Refuse,
-    )?;
+    atomic_write(&script, b"#!/bin/sh\necho hi\n")?;
     atomic_write(&secret, b"b")?;
 
     assert_eq!(mode(&script)?, 0o755);
@@ -162,7 +156,7 @@ fn a_dangling_symlink_is_an_error_and_replaces_nothing() -> Result<(), Box<dyn E
 
     let result = atomic_write(&link, b"data");
 
-    let Err(CoreError::DanglingSymlink { link: reported, .. }) = result else {
+    let Err(SaveError::DanglingSymlink { link: reported, .. }) = result else {
         return Err(format!("expected a dangling-symlink error, got {result:?}").into());
     };
     assert_eq!(reported, link);
@@ -232,18 +226,13 @@ fn a_read_only_file_is_refused_and_left_alone() -> Result<(), Box<dyn Error>> {
     symlink(&path, &link)?;
 
     let result = atomic_write(&path, b"new");
-    let through_link = DocumentTextSnapshot::from_normalized("new").save_to(
-        &link,
-        LineEnding::Lf,
-        TextEncoding::Utf8,
-        ReadOnlyPolicy::Refuse,
-    );
+    let through_link = atomic_write(&link, b"new");
 
-    let Err(CoreError::ReadOnly { path: reported }) = result else {
+    let Err(SaveError::ReadOnly { path: reported }) = result else {
         return Err(format!("expected a read-only error, got {result:?}").into());
     };
     assert_eq!(reported, path);
-    let Err(CoreError::ReadOnly { path: reported }) = through_link else {
+    let Err(SaveError::ReadOnly { path: reported }) = through_link else {
         return Err(format!("expected a read-only error, got {through_link:?}").into());
     };
     assert_eq!(reported, link);
@@ -260,7 +249,7 @@ fn a_confirmed_overwrite_replaces_a_read_only_file_and_keeps_it_read_only()
     fs::write(&path, "original")?;
     fs::set_permissions(&path, Permissions::from_mode(0o444))?;
 
-    crate::atomic_write_with_policy(&path, ReadOnlyPolicy::Overwrite, |file| {
+    atomic_write_with_policy(&path, ReadOnlyPolicy::Overwrite, |file| {
         std::io::Write::write_all(file, b"replaced")
     })?;
 
@@ -355,12 +344,12 @@ fn a_locked_file_is_refused_even_when_overwriting() -> Result<(), Box<dyn Error>
         return Ok(());
     }
 
-    let result = crate::atomic_write_with_policy(&path, ReadOnlyPolicy::Overwrite, |file| {
+    let result = atomic_write_with_policy(&path, ReadOnlyPolicy::Overwrite, |file| {
         std::io::Write::write_all(file, b"replaced")
     });
     lock("nouchg")?;
 
-    let Err(CoreError::Locked { path: reported }) = result else {
+    let Err(SaveError::Locked { path: reported }) = result else {
         return Err(format!("expected a locked error, got {result:?}").into());
     };
     assert_eq!(reported, path);

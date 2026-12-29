@@ -24,6 +24,23 @@ fn resolves_only_the_url_at_the_supplied_offset() -> Result<(), Box<dyn Error>> 
 }
 
 #[test]
+fn every_common_url_form_resolves_to_a_link() {
+    for line in [
+        "|Kitz|https://staging.example.test/region/kitz/|",
+        "[https://staging.example.test/region/kitz/|Kitz]",
+        "https://a.test/wiki/Österreich",
+        "https://a.test/?a[]=1&b=%s",
+        "https://a.test/{id}",
+    ] {
+        let offset = line.find("test").unwrap_or_default();
+        assert!(
+            url_definition_at(&Rope::from(line), offset).is_some(),
+            "{line}"
+        );
+    }
+}
+
+#[test]
 fn hover_is_shortcut_plus_open() -> Result<(), Box<dyn Error>> {
     let rope = Rope::from("see https://example.com/x");
     let offset = rope

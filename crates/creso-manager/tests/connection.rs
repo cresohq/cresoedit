@@ -7,11 +7,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use creso_manager::{ClientEvent, Closed, ConnectError, HandoverEvent, SendError};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use support::{
-    ClientProcess, SOON, TestResult, ask, event, field, is_running, kill, manager_of, message,
-    scene, wait_until, within,
+    ClientProcess, PROBE, SOON, TestResult, ask, event, field, is_running, kill, lines, manager_of,
+    message, scene, wait_until, within,
 };
 
 #[test]
@@ -263,29 +263,25 @@ fn a_failing_service_loses_one_client() -> TestResult {
     })
 }
 
-/// A program that runs until it is ended, and one more it starts itself.
-fn long_program() -> Value {
-    if cfg!(windows) {
-        json!(["cmd", "/c", "%SystemRoot%\\System32\\ping -n 600 127.0.0.1"])
-    } else {
-        json!(["sh", "-c", "sleep 600 & wait"])
-    }
-}
-
 #[test]
 fn programs_end_with_the_manager() -> TestResult {
     scene(|scene| {
         for killed in [true, false] {
             let mut client = scene.connect()?;
             let manager = manager_of(&mut client)?;
-            let mut programs = Vec::new();
+            let path = scene.folder().join("working");
+            let before = lines(&path).len();
             for how in ["run", "run", "tie"] {
-                let started = ask(&mut client, json!({ how: long_program() }))?;
-                let pid = field(&started, "started").as_u64().ok_or("not started")?;
-                programs.push(u32::try_from(pid)?);
+                ask(&mut client, json!({ how: [PROBE, "work", "twice"] }))?;
             }
-            wait_until(|| members(&programs).len() == 2 * programs.len())?;
-            let all = members(&programs);
+            // Each program has started one more.
+            wait_until(|| lines(&path).len() == before + 6)?;
+            let all: Vec<u32> = lines(&path)
+                .iter()
+                .skip(before)
+                .map(|pid| pid.parse())
+                .collect::<Result<_, _>>()?;
+            assert!(all.iter().all(|&pid| is_running(pid)));
             if killed {
                 kill(manager);
             } else {
@@ -296,41 +292,6 @@ fn programs_end_with_the_manager() -> TestResult {
         }
         Ok(())
     })
-}
-
-/// The programs and the ones they started.
-#[cfg(unix)]
-fn members(leaders: &[u32]) -> Vec<u32> {
-    let output = std::process::Command::new("ps")
-        .args(["-A", "-o", "pgid=,pid="])
-        .output()
-        .map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned());
-    output
-        .lines()
-        .filter_map(|line| {
-            let mut numbers = line.split_whitespace().map(str::parse::<u32>);
-            let group = numbers.next()?.ok()?;
-            let member = numbers.next()?.ok()?;
-            leaders.contains(&group).then_some(member)
-        })
-        .collect()
-}
-
-/// One question for all of them, because PowerShell takes its time to start.
-#[cfg(windows)]
-fn members(leaders: &[u32]) -> Vec<u32> {
-    let query = "Get-CimInstance Win32_Process -Filter 'Name=\"PING.EXE\"' | \
-        ForEach-Object { \"$($_.ParentProcessId) $($_.ProcessId)\" }";
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", query])
-        .output()
-        .map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned());
-    let started = output.lines().filter_map(|line| {
-        let (parent, pid) = line.trim().split_once(' ')?;
-        let is_ours = leaders.contains(&parent.parse().ok()?);
-        is_ours.then(|| pid.parse().ok())?
-    });
-    leaders.iter().copied().chain(started).collect()
 }
 
 #[test]
