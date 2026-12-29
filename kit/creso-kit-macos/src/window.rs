@@ -1782,6 +1782,10 @@ impl PlatformWindow for MacWindow {
         crate::fast::missed_present::after_draw(&this, self.2.as_ref());
     }
 
+    fn release_hidden(&self) {
+        self.0.lock().renderer.release_hidden();
+    }
+
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {
         Some(self)
     }

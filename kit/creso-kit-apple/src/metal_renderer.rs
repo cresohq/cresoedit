@@ -33,7 +33,7 @@ use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
 
-use std::{cell::Cell, mem, ops::Range, ptr, sync::Arc};
+use std::{cell::Cell, mem, ops::Range, ptr, sync::Arc, time::Instant};
 
 const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitched_shaders.metal"));
 
@@ -62,6 +62,8 @@ pub struct MetalRenderer {
     opaque: bool,
     pub(crate) fast_layers: crate::fast::layers::TileCache,
     pub(crate) fast_missed_present: crate::fast::missed_present::MissedPresent,
+    pub(crate) resting: crate::fast::rest::Resting,
+    pub(crate) cursor_layers: crate::fast::cursor_layers::CursorLayers,
     pub(crate) command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -262,6 +264,8 @@ impl MetalRenderer {
             opaque,
             fast_layers: Default::default(),
             fast_missed_present: crate::fast::missed_present::MissedPresent::default(),
+            resting: Default::default(),
+            cursor_layers: Default::default(),
             command_queue,
             path_tiles_pipeline_state,
             shadows_pipeline_state,
@@ -308,6 +312,7 @@ impl MetalRenderer {
 
     pub fn update_drawable_size(&mut self, size: Size<DevicePixels>) {
         crate::fast::layers::TileCache::clear(&mut self.fast_layers);
+        self.resting.reset();
         if let Some(layer) = &self.layer {
             layer.setDrawableSize(CGSize::new(size.width.0 as f64, size.height.0 as f64));
         }
@@ -315,6 +320,7 @@ impl MetalRenderer {
 
     pub fn update_transparency(&mut self, transparent: bool) {
         self.opaque = !transparent;
+        self.resting.reset();
         if let Some(layer) = &self.layer {
             layer.setOpaque(self.opaque);
         }
@@ -333,6 +339,9 @@ impl MetalRenderer {
                 );
                 return;
             }
+        };
+        let Some(frame) = self.frame_to_draw(scene) else {
+            return;
         };
         // A frame presented with the window's resize transaction first waits for
         // the frames already committed, so none drawn at an older size is
@@ -376,6 +385,8 @@ impl MetalRenderer {
             command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
             command_buffer.commit();
         }
+        self.cursor_layers.hide();
+        self.resting.drawn(frame, Instant::now());
     }
 
     pub(crate) fn render_frame(

@@ -26,7 +26,8 @@ pub struct InstanceBufferPool {
 impl Default for InstanceBufferPool {
     fn default() -> Self {
         Self {
-            buffer_size: 2 * 1024 * 1024,
+            // Enough for most windows. It doubles when a frame needs more.
+            buffer_size: 512 * 1024,
             buffers: Vec::new(),
         }
     }
@@ -44,6 +45,11 @@ impl InstanceBufferPool {
     pub(crate) fn reset(&mut self, buffer_size: usize) {
         self.buffer_size = buffer_size;
         self.buffers.clear();
+    }
+
+    /// Lets go of the buffers no frame uses. The next ones start small again.
+    pub(crate) fn release_unused(&mut self) {
+        *self = Self::default();
     }
 
     fn acquire(

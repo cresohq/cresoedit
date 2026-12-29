@@ -62,6 +62,7 @@ impl MetalAtlas {
             next_frame_id: 0,
             in_flight_frames: Vec::new(),
             pending_deallocations: Vec::new(),
+            freed: 0,
         });
         let glyphs_invalidated = state.glyphs_invalidated_flag();
         MetalAtlas {
@@ -86,6 +87,11 @@ impl MetalAtlas {
 
     pub(crate) fn finish_frame(&self, frame: u64) {
         self.state.lock().backend.finish_frame(frame);
+    }
+
+    /// Counts the removed tiles, whose places may show something else from then on.
+    pub(crate) fn freed(&self) -> u64 {
+        self.state.lock().backend.freed
     }
 
     /// Returns the GPU texture backing `id`, or `None` once every tile in it
@@ -116,6 +122,7 @@ struct MetalAtlasTextures {
     next_frame_id: u64,
     in_flight_frames: Vec<u64>,
     pending_deallocations: Vec<PendingTileDeallocation>,
+    freed: u64,
 }
 
 impl PlatformAtlas for MetalAtlas {
@@ -162,6 +169,7 @@ impl AtlasBackend for MetalAtlasTextures {
     }
 
     fn remove(&mut self, tile: AtlasTile) {
+        self.freed += 1;
         let id = tile.texture_id;
         let required_frame = self.in_flight_frames.last().copied();
 
