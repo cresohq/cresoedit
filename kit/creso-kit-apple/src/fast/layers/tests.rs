@@ -943,7 +943,7 @@ fn image_tile(harness: &Harness) -> AtlasTile {
 
 // --- helpers --- //
 
-fn sp(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
+pub(crate) fn sp(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
     Bounds {
         origin: point(ScaledPixels(x), ScaledPixels(y)),
         size: size(ScaledPixels(w), ScaledPixels(h)),
@@ -951,13 +951,13 @@ fn sp(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
 }
 
 /// A content mask that clips nothing the tests draw.
-fn no_mask() -> ContentMask<ScaledPixels> {
+pub(crate) fn no_mask() -> ContentMask<ScaledPixels> {
     ContentMask {
         bounds: sp(-10_000., -10_000., 20_000., 20_000.),
     }
 }
 
-fn quad(bounds: Bounds<ScaledPixels>, color: Hsla) -> Quad {
+pub(crate) fn quad(bounds: Bounds<ScaledPixels>, color: Hsla) -> Quad {
     Quad {
         bounds,
         content_mask: no_mask(),
@@ -966,7 +966,7 @@ fn quad(bounds: Bounds<ScaledPixels>, color: Hsla) -> Quad {
     }
 }
 
-fn device_size(width: i32, height: i32) -> Size<DevicePixels> {
+pub(crate) fn device_size(width: i32, height: i32) -> Size<DevicePixels> {
     size(DevicePixels(width), DevicePixels(height))
 }
 
@@ -977,14 +977,14 @@ fn pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
 }
 
 /// Draws scenes with a headless renderer, as a window's frames are drawn.
-struct Harness {
+pub(crate) struct Harness {
     renderer: MetalRenderer,
 }
 
 impl Harness {
     /// A harness on the system's Metal device, or `None` when there is none
     /// (the tests then skip).
-    fn new() -> Option<Harness> {
+    pub(crate) fn new() -> Option<Harness> {
         let pool = Arc::new(Mutex::new(InstanceBufferPool::default()));
         match MetalRenderer::new_headless(pool) {
             Ok(renderer) => Some(Harness { renderer }),
@@ -1001,7 +1001,7 @@ impl Harness {
 
     /// Draws `scene` into a `size` texture as the renderer draws a frame,
     /// and returns its pixels as RGBA bytes, row by row.
-    fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Vec<u8> {
+    pub(crate) fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Vec<u8> {
         self.renderer
             .render_scene_to_image(scene, size)
             .expect("scene rendered")

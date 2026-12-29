@@ -8,8 +8,7 @@
 
 # The UI kit: files that came from upstream with their size (kit/README.md).
 kit/creso-kit-apple/src/fast/layers/tests.rs 1010
-kit/creso-kit-apple/src/metal_atlas.rs 845
-kit/creso-kit-apple/src/metal_renderer.rs 1462
+kit/creso-kit-apple/src/metal_renderer.rs 1246
 kit/creso-kit-apple/src/text_system.rs 1149
 kit/creso-kit-base/src/dialog.rs 897
 kit/creso-kit-base/src/input/base/a11y_text.rs 804
@@ -119,7 +118,7 @@ kit/creso-kit-linux/src/linux/x11/clipboard.rs 1279
 kit/creso-kit-linux/src/linux/x11/window.rs 1904
 kit/creso-kit-macos/src/keyboard.rs 1505
 kit/creso-kit-macos/src/platform.rs 1441
-kit/creso-kit-macos/src/window.rs 3860
+kit/creso-kit-macos/src/window.rs 3852
 kit/creso-kit-scheduler/src/test_scheduler.rs 895
 kit/creso-kit-scheduler/src/tests.rs 1167
 kit/creso-kit-sum-tree/src/cursor.rs 845

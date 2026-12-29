@@ -2,6 +2,7 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 #[path = "fast/frame.rs"]
 mod fast_frame;
+mod instances;
 use crate::metal_atlas::MetalAtlas;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
@@ -11,32 +12,30 @@ use gpui::{
 };
 #[cfg(any(test, feature = "headless-renderer"))]
 use image::RgbaImage;
-use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+pub use instances::InstanceBufferPool;
+pub(crate) use instances::{InstanceBindings, InstanceBufferWriter, write_instances};
+use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_core_foundation::CGSize;
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3};
-use objc2_foundation::{NSRange, NSString};
+use objc2_foundation::NSString;
 #[cfg(target_os = "macos")]
 use objc2_metal::MTLCopyAllDevices;
 use objc2_metal::{
-    MTLBlendFactor, MTLBlendOperation, MTLBuffer, MTLClearColor, MTLCommandBuffer,
-    MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCreateSystemDefaultDevice,
-    MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily,
-    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureUsage, MTLViewport,
+    MTLBlendFactor, MTLBlendOperation, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder,
+    MTLCommandQueue, MTLCompareFunction, MTLCreateSystemDefaultDevice, MTLDepthStencilDescriptor,
+    MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily, MTLLibrary, MTLLoadAction,
+    MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLStorageMode, MTLStoreAction,
+    MTLTexture, MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
 };
 #[cfg(any(test, feature = "headless-renderer"))]
 use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
 
-use std::{cell::Cell, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc};
+use std::{cell::Cell, mem, ops::Range, ptr, sync::Arc, time::Instant};
 
 const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitched_shaders.metal"));
-/// Metal requires the offset a buffer is bound at to be 256-byte aligned.
-const INSTANCE_BUFFER_ALIGNMENT: usize = 256;
-const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 
 pub type Context = Arc<Mutex<InstanceBufferPool>>;
 pub type Renderer = MetalRenderer;
@@ -53,66 +52,6 @@ pub fn new_overlay_renderer(context: self::Context, base: &Renderer) -> Result<R
     crate::fast::composition::new_overlay_renderer(context, base)
 }
 
-pub struct InstanceBufferPool {
-    buffer_size: usize,
-    buffers: Vec<InstanceBuffer>,
-}
-
-impl Default for InstanceBufferPool {
-    fn default() -> Self {
-        Self {
-            buffer_size: 2 * 1024 * 1024,
-            buffers: Vec::new(),
-        }
-    }
-}
-
-pub(crate) struct InstanceBuffer {
-    metal_buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
-    size: usize,
-}
-
-// SAFETY: Each buffer has one CPU writer and returns to the mutex-protected pool only after GPU completion.
-unsafe impl Send for InstanceBuffer {}
-
-impl InstanceBufferPool {
-    pub(crate) fn reset(&mut self, buffer_size: usize) {
-        self.buffer_size = buffer_size;
-        self.buffers.clear();
-    }
-
-    fn acquire(
-        &mut self,
-        device: &ProtocolObject<dyn MTLDevice>,
-        unified_memory: bool,
-    ) -> Result<InstanceBuffer> {
-        if let Some(buffer) = self.buffers.pop() {
-            return Ok(buffer);
-        }
-        let options = if unified_memory {
-            MTLResourceOptions::StorageModeShared
-                // Buffers are write only which can benefit from the combined cache
-                // https://developer.apple.com/documentation/metal/mtlresourceoptions/cpucachemodewritecombined
-                | MTLResourceOptions::CPUCacheModeWriteCombined
-        } else {
-            MTLResourceOptions::StorageModeManaged
-        };
-        let buffer = device
-            .newBufferWithLength_options(self.buffer_size, options)
-            .with_context(|| format!("allocating {}-byte instance buffer", self.buffer_size))?;
-        Ok(InstanceBuffer {
-            metal_buffer: buffer,
-            size: self.buffer_size,
-        })
-    }
-
-    pub(crate) fn release(&mut self, buffer: InstanceBuffer) {
-        if buffer.size == self.buffer_size {
-            self.buffers.push(buffer)
-        }
-    }
-}
-
 pub struct MetalRenderer {
     pub(crate) device: Retained<ProtocolObject<dyn MTLDevice>>,
     pub(crate) layer: Option<Retained<CAMetalLayer>>,
@@ -123,6 +62,8 @@ pub struct MetalRenderer {
     opaque: bool,
     pub(crate) fast_layers: crate::fast::layers::TileCache,
     pub(crate) fast_missed_present: crate::fast::missed_present::MissedPresent,
+    pub(crate) resting: crate::fast::rest::Resting,
+    pub(crate) cursor_layers: crate::fast::cursor_layers::CursorLayers,
     pub(crate) command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -323,6 +264,8 @@ impl MetalRenderer {
             opaque,
             fast_layers: Default::default(),
             fast_missed_present: crate::fast::missed_present::MissedPresent::default(),
+            resting: Default::default(),
+            cursor_layers: Default::default(),
             command_queue,
             path_tiles_pipeline_state,
             shadows_pipeline_state,
@@ -369,6 +312,7 @@ impl MetalRenderer {
 
     pub fn update_drawable_size(&mut self, size: Size<DevicePixels>) {
         crate::fast::layers::TileCache::clear(&mut self.fast_layers);
+        self.resting.reset();
         if let Some(layer) = &self.layer {
             layer.setDrawableSize(CGSize::new(size.width.0 as f64, size.height.0 as f64));
         }
@@ -376,6 +320,7 @@ impl MetalRenderer {
 
     pub fn update_transparency(&mut self, transparent: bool) {
         self.opaque = !transparent;
+        self.resting.reset();
         if let Some(layer) = &self.layer {
             layer.setOpaque(self.opaque);
         }
@@ -388,6 +333,9 @@ impl MetalRenderer {
     pub fn draw(&mut self, scene: &Scene) {
         let Some(layer) = self.layer.clone() else {
             log::error!("draw() called on headless renderer - use render_scene_to_image() instead");
+            return;
+        };
+        let Some(frame) = self.frame_to_draw(scene) else {
             return;
         };
         // A frame presented with the window's resize transaction first waits for
@@ -434,6 +382,8 @@ impl MetalRenderer {
             command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
             command_buffer.commit();
         }
+        self.cursor_layers.hide();
+        self.resting.drawn(frame, Instant::now());
     }
 
     pub(crate) fn render_frame(
@@ -1188,172 +1138,6 @@ fn build_depth_stencil_state(
     device
         .newDepthStencilStateWithDescriptor(&descriptor)
         .context("creating depth stencil state")
-}
-
-#[derive(Clone)]
-pub(crate) struct InstanceBinding {
-    pub(crate) buffer: Retained<ProtocolObject<dyn MTLBuffer>>,
-    pub(crate) offset: usize,
-}
-
-pub(crate) struct InstanceBindings {
-    quads: InstanceBinding,
-    path_tiles: InstanceBinding,
-    path_curves: InstanceBinding,
-    path_paints: InstanceBinding,
-    shadows: InstanceBinding,
-    underlines: InstanceBinding,
-    monochrome_sprites: InstanceBinding,
-    pub(crate) polychrome_sprites: InstanceBinding,
-}
-
-// Shared by fast layer tiles and clipped child scenes.
-pub(crate) fn write_instances(
-    scene: &Scene,
-    writer: &mut InstanceBufferWriter,
-) -> Result<InstanceBindings> {
-    let mut path_paints = Vec::with_capacity(scene.paths.len());
-    let mut path_curves = Vec::new();
-    let mut path_tiles = Vec::new();
-    for path in &scene.paths {
-        path.append_to(&mut path_paints, &mut path_curves, &mut path_tiles);
-    }
-    Ok(InstanceBindings {
-        quads: writer.write(&scene.quads)?,
-        path_tiles: writer.write(&path_tiles)?,
-        path_curves: writer.write(&path_curves)?,
-        path_paints: writer.write(&path_paints)?,
-        shadows: writer.write(&scene.shadows)?,
-        underlines: writer.write(&scene.underlines)?,
-        monochrome_sprites: writer.write(&scene.monochrome_sprites)?,
-        polychrome_sprites: writer.write(&scene.polychrome_sprites)?,
-    })
-}
-
-pub(crate) struct InstanceBufferWriter {
-    device: Retained<ProtocolObject<dyn MTLDevice>>,
-    pool: Arc<Mutex<InstanceBufferPool>>,
-    unified_memory: bool,
-    filled: Vec<(InstanceBuffer, usize)>,
-    current: InstanceBuffer,
-    offset: usize,
-}
-
-impl InstanceBufferWriter {
-    pub(crate) fn new(
-        device: &ProtocolObject<dyn MTLDevice>,
-        pool: &Arc<Mutex<InstanceBufferPool>>,
-        unified_memory: bool,
-    ) -> Result<Self> {
-        let current = pool.lock().acquire(device, unified_memory)?;
-        Ok(Self {
-            device: device.retain(),
-            pool: pool.clone(),
-            unified_memory,
-            filled: Vec::new(),
-            current,
-            offset: 0,
-        })
-    }
-
-    fn allocate<T>(&mut self, count: usize) -> Result<(InstanceBinding, &mut [MaybeUninit<T>])> {
-        let size = mem::size_of::<T>() * count;
-        let mut offset = self.offset.next_multiple_of(INSTANCE_BUFFER_ALIGNMENT);
-        if offset + size > self.current.size {
-            self.grow(size)?;
-            offset = 0;
-        }
-        self.offset = offset + size;
-
-        let binding = InstanceBinding {
-            buffer: self.current.metal_buffer.clone(),
-            offset,
-        };
-        // SAFETY: The aligned reservation lies within this frame's exclusively owned buffer and does not overlap prior writes.
-        let values = unsafe {
-            let start = self
-                .current
-                .metal_buffer
-                .contents()
-                .as_ptr()
-                .cast::<u8>()
-                .add(offset);
-            slice::from_raw_parts_mut(start.cast::<MaybeUninit<T>>(), count)
-        };
-        Ok((binding, values))
-    }
-
-    fn write<T>(&mut self, values: &[T]) -> Result<InstanceBinding> {
-        let (binding, destination) = self.allocate::<T>(values.len())?;
-        // SAFETY: The disjoint source and destination hold the same number of T values, and the destination stays MaybeUninit.
-        unsafe {
-            ptr::copy_nonoverlapping(
-                values.as_ptr(),
-                destination.as_mut_ptr().cast::<T>(),
-                values.len(),
-            );
-        }
-        Ok(binding)
-    }
-
-    fn grow(&mut self, required: usize) -> Result<()> {
-        let mut pool = self.pool.lock();
-        let buffer_size = (pool.buffer_size * 2)
-            .max(required.next_power_of_two())
-            .min(MAX_INSTANCE_BUFFER_SIZE);
-        anyhow::ensure!(
-            buffer_size >= required,
-            "instance buffer needs {required} bytes, above the maximum of {MAX_INSTANCE_BUFFER_SIZE}"
-        );
-        anyhow::ensure!(
-            buffer_size > self.current.size,
-            "frame instance data exceeds the {MAX_INSTANCE_BUFFER_SIZE}-byte maximum"
-        );
-        if buffer_size != pool.buffer_size {
-            log::info!("increased instance buffer size to {buffer_size}");
-            pool.reset(buffer_size);
-        }
-        let buffer = pool.acquire(&self.device, self.unified_memory)?;
-        drop(pool);
-
-        let filled = mem::replace(&mut self.current, buffer);
-        self.filled.push((filled, self.offset));
-        self.offset = 0;
-        Ok(())
-    }
-
-    pub(crate) fn finish(self) -> InstanceBuffer {
-        let Self {
-            unified_memory,
-            filled,
-            current,
-            offset,
-            ..
-        } = self;
-
-        if !unified_memory {
-            for (buffer, written) in &filled {
-                if *written == 0 {
-                    continue;
-                }
-                buffer.metal_buffer.didModifyRange(NSRange {
-                    location: 0,
-                    length: *written,
-                });
-            }
-            if offset > 0 {
-                current.metal_buffer.didModifyRange(NSRange {
-                    location: 0,
-                    length: offset,
-                });
-            }
-        }
-
-        // Metal retains encoded resources until the command buffer completes.
-        // Only the final, largest buffer is worth keeping in the pool.
-        drop(filled);
-        current
-    }
 }
 
 /// Vertex buffer slots bound once per render pass and shared by every

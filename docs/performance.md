@@ -284,6 +284,51 @@ Generic code is compiled for every type it is used with, and again in every crat
 - **One deserializer per type:** the app's TOML files are read with `toml_text::read` and theme files with `ThemeSet::from_json`. Another format or reader compiles every settings type again.
 - **To find the largest groups,** build with symbols like `scripts/record-function-order.py` does, list the functions with `readelf -sW`, and add up the sizes by name without type arguments. Compare only programs that were built the same way.
 
+## Memory on macOS
+
+`scripts/bench-macos.py` measures two CresoEdit programs against each other and prints a Markdown table. Build both as release builds, copy each program away, and pass them:
+
+```bash
+python3 -I scripts/bench-macos.py /tmp/before/cresoedit /tmp/after/cresoedit
+python3 -I scripts/bench-macos.py BEFORE AFTER --scenario repository-chat --runs 3 --json result.json
+python3 -I scripts/bench-macos.py BEFORE AFTER --pictures /tmp/pictures
+```
+
+- **Values.** Memory is the physical footprint, the *Memory* value of Activity Monitor, 14 s after the first image, and again 8 s after the window was hidden. The parts come from `footprint`. Resident memory is listed too, because it is the only value with program code in it. Typing and scrolling are counted in CPU time and in instructions, which vary less. What the app does at rest is included: taking it off would favor a build that does more of it.
+- **Isolation.** A small library loaded into the app (`scripts/macos-bench/driver.m`) keeps the window invisible and without the focus and stands in for the display, so the script also works while the screen is locked. Every launch gets a throwaway home folder, no network, and no agent CLIs. The library cannot be loaded into a signed CresoEdit; measure what Cargo built.
+- **Parallel launches.** Memory is measured with four launches at a time (`--jobs`), start, typing, and scrolling with one.
+- **Pictures.** `--pictures` measures nothing. It compares what both builds draw, pixel by pixel, with the text cursor shown and hidden, and ends with exit code 1 if anything differs.
+
+Measured on an Apple M3 Pro with a window of 1440×900 points on a Retina display (7 alternating runs, medians in MiB, before and after the changes below):
+
+| Scenario | Memory | Window hidden |
+| --- | ---: | ---: |
+| No project | 78 → 77 | 78 → 56 |
+| This repository | 211 → 98 | 100 → 76 |
+| This repository and a chat | 225 → 113 | 113 → 91 |
+| 10 MB Rust file | 289 → 176 | 177 → 155 |
+| A long chat | 210 → 96 | – |
+| The same after scrolling over 90 messages | 221 → 107 | – |
+
+Start (215 and 209 ms), typing (25.0 and 25.3 million instructions per key in a file of this repository), and scrolling a long chat (8.75 and 8.79 million per frame) stayed the same within the spread.
+
+What this repository with an open chat needs, in MiB:
+
+| Part | Before | Now | Now, window hidden |
+| --- | ---: | ---: | ---: |
+| Graphics driver | 107 | 3 | 3 |
+| Heap | 52 | 53 | 53 |
+| Window images | 40 | 40 | 20 |
+| Metal textures and buffers | 12 | 8 | 7 |
+| Everything else (data of libraries, stacks, page tables) | 13 | 8 | 8 |
+
+- **The graphics driver** charges every program about 104 MiB with its first Metal command, however small, and takes them back about a second after the last one. A text cursor that blinked twice a second kept them forever. A window that rests is therefore not drawn for its cursor (`kit/creso-kit-apple/src/fast/rest.rs`): its last frame has none, and a small layer above it is shown and hidden. A frame that is the same as the one before is not drawn either. The first frame after a rest takes no longer than others.
+- **So nothing may draw a resting window all the time.** An animation, or an entity that is notified every second and changes a pixel, brings the 104 MiB back for as long as it runs. An agent at work does that as well.
+- **Window images:** macOS needs two, 20 MiB each for a window of 1440×900 points on a Retina display. A window that was hidden for five seconds keeps the one that Mission Control shows (`fast/hidden_window.rs`).
+- **The buffers for scene data** start with 512 KiB instead of 2 MiB and double when a frame needs more.
+- **Freed memory** goes back to the system without our help. `malloc_zone_pressure_relief` found nothing to release after indexing, after closing a 10 MB file, and after scrolling through a long chat, so `crate::memory::release_soon` does nothing on macOS.
+- **Tried and dropped:** ordering the functions by use as on Linux. Apple's linker can do it (`-order_file`), but program code is not part of the footprint. It stayed the same (109.2 and 109.4 MiB), and resident memory changed by less than it differs between two launches. Starting the glyph atlas at 512×512: the glyphs of one window do not fit, and with the second texture it needs more than before.
+
 ## Memory under terminal load (1.4.0)
 
 Each build ran three 15-second `seq` tests in the integrated terminal on an Apple M3 Pro with the CresoEdit workspace open.

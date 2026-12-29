@@ -12,11 +12,14 @@
 #[cfg(all(test, feature = "font-kit"))]
 mod bidi_wrap_tests;
 pub(crate) mod composition;
+pub(crate) mod cursor_layers;
 pub(crate) mod dynamic_textures;
 #[cfg(feature = "font-kit")]
 pub(crate) mod font_traits;
+pub(crate) mod hidden_window;
 pub(crate) mod layers;
 pub(crate) mod missed_present;
+pub(crate) mod rest;
 pub(crate) mod rounded_clip;
 #[cfg(feature = "font-kit")]
 pub(crate) mod text_system;

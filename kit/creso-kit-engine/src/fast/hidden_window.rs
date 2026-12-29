@@ -4,7 +4,7 @@
 //! times its size, though it draws nothing. Once it was hidden for [`RELEASE_AFTER`], the
 //! platform releases them (`PlatformWindow::release_hidden`) and makes them again with the
 //! first frame after it is shown. One timer runs from hiding to releasing, none otherwise.
-//! On macOS and Windows the platform releases nothing yet.
+//! On Windows the platform releases nothing yet.
 
 use std::time::Duration;
 
