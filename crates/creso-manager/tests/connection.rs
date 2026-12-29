@@ -266,7 +266,7 @@ fn a_failing_service_loses_one_client() -> TestResult {
 /// A program that runs until it is ended, and one more it starts itself.
 fn long_program() -> Value {
     if cfg!(windows) {
-        json!(["cmd", "/c", "ping -n 600 127.0.0.1"])
+        json!(["cmd", "/c", "%SystemRoot%\\System32\\ping -n 600 127.0.0.1"])
     } else {
         json!(["sh", "-c", "sleep 600 & wait"])
     }

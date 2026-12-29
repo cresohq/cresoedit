@@ -279,6 +279,10 @@ fn chats_are_there_once_when_a_program_is_killed_while_a_folder_is_renamed() -> 
         let mut files = ChatFiles::open(&work.new)?;
         let is_renamed = work.shop().exists();
         moved += usize::from(is_renamed);
+        if !is_renamed {
+            // A slow disk needs more time to get to the later steps.
+            duration = duration * 5 / 4;
+        }
         let (here, gone) = if is_renamed {
             (work.shop(), work.app())
         } else {
