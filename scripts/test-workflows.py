@@ -219,6 +219,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(workflow.count("self-hosted"), 2)
         self.assertNotIn("pull_request_target", workflow)
 
+    def test_closing_a_pull_request_stops_only_its_macos_jobs(self):
+        workflow = CI.read_text()
+        closed = (WORKFLOWS / "pull-request-closed.yml").read_text()
+        self.assertIn("types: [closed]", closed)
+        self.assertIn("job: [lint, test]", closed)
+        self.assertIn("group: ci-${{ matrix.job }}-${{ github.event.pull_request.number }}\n", closed)
+        for job in ("lint", "test"):
+            self.assertIn(
+                f"group: ci-{job}-${{{{ github.event.pull_request.number || github.run_id }}}}\n",
+                job_block(workflow, job),
+            )
+        self.assertNotIn("concurrency:", job_block(workflow, "windows"))
+
     def test_first_party_macos_dispatches_use_the_creso_runner(self):
         self.assertEqual(extension_runners("tables", "", "macos"), ["creso-mac"])
         self.assertEqual(extension_runners("python", "", "all"), ["creso-mac"])
