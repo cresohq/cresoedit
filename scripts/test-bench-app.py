@@ -61,6 +61,23 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(meter.used, 20)
 
 
+    def test_frames_of_a_click_end_before_the_next_cause(self):
+        trace = "\n".join([
+            "[23:59:59.990000] wl_pointer#21.button(8, 1, 272, 1)",
+            "[23:59:59.992000] {mesa vk display queue}  -> wl_surface#24.commit()",  # pressed
+            "[10:00:01.000000] wl_pointer#21.button(9, 2, 272, 0)",
+            "[10:00:01.003000] {mesa vk display queue}  -> wl_surface#24.damage_buffer(0, 0, 9, 9)",
+            "[10:00:01.004000] {mesa vk display queue}  -> wl_surface#24.commit()",
+            "[10:00:01.040500]  -> wl_surface#24.commit()",
+            "[10:00:01.500000]  -> wl_surface#24.commit()",  # the caret
+            "[10:00:01.516000]  -> wl_surface#24.commit()",
+            "a line of the app's own log",
+            "[10:00:02.000000] wl_pointer#21.button(10, 3, 272, 0)",
+        ])
+        clicks = [[round(frame, 3) for frame in frames] for frames in desk.frame_times(trace)]
+        self.assertEqual(clicks, [[4.0, 40.5], []])
+
+
 class CalculationTests(unittest.TestCase):
     def test_cpu_per_key_leaves_out_idle_work(self):
         # 1.2 s while typing for 5 s, 20 ms/s without typing: 1.1 s for 100 keys.
@@ -122,6 +139,9 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual([len(chat["messages"]) for chat in store["chats"]], [300] * 3)
         newest = max(store["chats"], key=lambda chat: chat["opened_at_ms"])
         self.assertEqual(newest["id"], "bench-2")
+        waiting = [chat["id"] for chat in bench.chat_store(Path("/p"), streaming=1)["chats"]
+                   if chat.get("queue")]
+        self.assertEqual(waiting, [store["chats"][-1]["id"]])
         answer = bench.chat_store(Path("/p"), bench.long_chat_message)["chats"][0]["messages"][1]["text"]
         self.assertGreater(len(answer), 4096)  # the app keeps parsed text only of answers over 4 KB
         self.assertGreaterEqual(answer[answer.index("```rust"):answer.rindex("```")].count("\n"), 60)

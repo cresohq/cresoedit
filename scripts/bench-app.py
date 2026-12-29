@@ -50,6 +50,8 @@ TYPING_LIMIT = 20.0  # typing itself takes 5 seconds
 CHAT_REST = 8.0
 ROUND_FRAMES = 20  # wheel events of one round of scrolling, one per frame
 LONG_CHAT_ROUNDS = 30  # with six notches per frame they go over 90 messages of `long-chats`
+STREAM_SECONDS = 6.0
+SWITCH_ROUNDS = 5
 KEY_MS = 40  # 25 keys per second
 TYPED = ("the quick brown fox jumps over the lazy dog " * 3)[:120]
 CHATS, MESSAGES = 3, 300
@@ -72,7 +74,10 @@ agent_dock_width = 320.0
 
 # Where the generated chats appear in the 320 px wide dock on the left (see `measure_chats`).
 CHAT_ARCHIVE_BUTTONS = ((175, 121), (175, 155), (175, 189))  # by the number of older chats
-CHAT_TIMELINE = (0, 330, 310, 480)  # x, y, width, height; without the blinking message box
+FILE_START = (398, 71)  # the first letter of the open file, right of the dock
+CHAT_ROWS_X = 90  # the same rows, left of their buttons
+CHAT_ROWS = (0, 106, 190, 98)  # x, y, width, height
+CHAT_TIMELINE = (0, 330, 310, 480)  # without the blinking message box
 
 
 @dataclass(frozen=True)
@@ -101,6 +106,14 @@ LONG_CHAT = (*memory_metrics("open_", ", chats open"),
              *memory_metrics("archived_", ", all chats archived"),
              Metric("up_cpu", "CPU time per frame, scrolling up, ms", 2),
              Metric("down_cpu", "CPU time per frame, scrolling back down, ms", 2))
+STREAM_TYPING = (Metric("stream_cpu", "CPU time per second of answer, ms", 1),
+                 Metric("cpu_per_key", "CPU time per typed key meanwhile, ms", 2))
+STREAMS = (Metric("stream_cpu", "CPU time per second of answers, ms", 1),)
+SWITCH = (*memory_metrics("open_", ", chats open"),
+          Metric("switch_first", "End of a click on a chat to its first frame, ms", 1),
+          Metric("switch_last", "End of a click on a chat to its last frame, ms", 1),
+          Metric("switch_cpu", "CPU time per opened chat, ms", 1),
+          *memory_metrics("visited_", ", all chats visited"))
 
 
 @dataclass(frozen=True)
@@ -121,6 +134,10 @@ SCENARIOS = (
     Scenario("chats", f"{CHATS} chats with {MESSAGES} messages each", CHAT, "small/plain.txt"),
     Scenario("long-chats", f"{CHATS} chats with {MESSAGES} messages each, long answers", LONG_CHAT,
              "small/plain.txt"),
+    Scenario("switch-chats", f"This repository, {CHATS} long chats", SWITCH, "project/README.md"),
+    Scenario("stream-type", "Typing, text file, while a chat streams", STREAM_TYPING,
+             "small/plain.txt"),
+    Scenario("stream-chats", f"{CHATS} chats stream", STREAMS, "small/plain.txt"),
 )
 
 
@@ -240,8 +257,9 @@ def long_chat_message(number: int) -> dict:
     return message
 
 
-def chat_store(folder: Path, message=chat_message) -> dict:
-    """The saved chats of a project (`WorkspaceChatStore`). The last one opens."""
+def chat_store(folder: Path, message=chat_message, streaming: int = 0) -> dict:
+    """The saved chats of a project (`WorkspaceChatStore`). The last one opens. The newest
+    `streaming` chats go on with a waiting prompt."""
     usage = {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0,
              "context_window_tokens": None, "plan_label": None, "quota_windows": []}
     chats = [{
@@ -251,6 +269,9 @@ def chat_store(folder: Path, message=chat_message) -> dict:
         "usage": usage, "archived": False, "updated_at_secs": 1000 + index,
         "opened_at_ms": 1000 + index,
     } for index in range(CHATS)]
+    for chat in chats[CHATS - streaming:]:
+        prompt = {"id": 1, "text": "Go on", "attachments": []}
+        chat.update(provider="cursor", queue={"prompts": [prompt], "resume": True})
     return {"schema_version": 1, "chats": chats, "last_chat_number": CHATS}
 
 
@@ -282,17 +303,25 @@ def measure_startup(session, app, got: dict, _file: Path | None) -> None:
     read_memory(session, app, "", got)
 
 
+def watch_cpu(pids: list[int], seconds: float) -> tuple[int, float]:
+    """The CPU time of these processes in ns, and how long they were watched."""
+    meter, start = desk.CpuMeter(desk.thread_cpu(pids)), time.monotonic()
+    while time.monotonic() - start < seconds:
+        time.sleep(0.1)
+        meter.add(desk.thread_cpu(pids))
+    return meter.used, time.monotonic() - start
+
+
 def measure_typing(session, app, got: dict, file: Path) -> None:
+    time.sleep(TYPING_SETTLE)
+    type_text(session, app, got, file, session.pids(app), 2.0)
+
+
+def type_text(session, app, got: dict, file: Path, pids: list[int], idle_seconds: float) -> None:
+    """Types into `file`. What the processes used before that is not the keys' work."""
     original = file.read_bytes()
     try:
-        time.sleep(TYPING_SETTLE)
-        pids = session.pids(app)
-        idle_seconds = 2.0
-        idle, start = desk.CpuMeter(desk.thread_cpu(pids)), time.monotonic()
-        while time.monotonic() - start < idle_seconds:
-            time.sleep(0.1)
-            idle.add(desk.thread_cpu(pids))
-        idle_seconds = time.monotonic() - start
+        idle, idle_seconds = watch_cpu(pids, idle_seconds)
 
         # The app needs a moment to notice wtype's keyboard; without the pause it misses the first
         # keys. Counting starts after the keyboard appeared and before the first key.
@@ -320,7 +349,8 @@ def measure_typing(session, app, got: dict, file: Path) -> None:
                 typing.wait()
         if not typed_arrived(file, original):
             raise BenchError(f"{file.name} changed again after the typed text had arrived")
-        got["cpu_per_key"] = cpu_per_key(meter.used, seconds, idle.used, idle_seconds, len(TYPED))
+        got["cpu_per_key"] = cpu_per_key(meter.used, seconds, idle, idle_seconds, len(TYPED))
+        got["stream_cpu"] = idle / 1e6 / idle_seconds
     finally:
         file.write_bytes(original)
 
@@ -441,11 +471,99 @@ def use_long_chats(session, app, got: dict) -> None:
     read_memory(session, app, "archived_", got)
 
 
+def use_all_chats(session, app, got: dict) -> None:
+    """Opens the chats in turn. The first round is not counted: its chats are new."""
+    time.sleep(SETTLE)
+    read_memory(session, app, "open_", got)
+    log_file = app.base / "app.log"
+    order = [index % CHATS for index in range(SWITCH_ROUNDS * CHATS)]
+    meter = first = None
+    for number, index in enumerate(order):
+        if number == CHATS:
+            first = log_file.stat().st_size
+            meter = desk.CpuMeter(desk.thread_cpu([app.process.pid]))
+        session.pointer.move(CHAT_ROWS_X, CHAT_ARCHIVE_BUTTONS[index][1])
+        time.sleep(0.3)
+        before = session.screenshot(CHAT_ROWS)
+        session.pointer.click()
+        time.sleep(0.7)
+        if meter:
+            meter.add(desk.thread_cpu([app.process.pid]))
+        if session.screenshot(CHAT_ROWS) == before:
+            raise BenchError(f"the click did not open the chat bench-{index}; if the dock looks "
+                             "different now, adjust CHAT_ROWS")
+    with log_file.open() as trace:
+        trace.seek(first)
+        clicks = desk.frame_times(trace.read())
+    counted = len(order) - CHATS
+    if len(clicks) != counted or not all(clicks):
+        raise BenchError(f"the trace shows {len(clicks)} of {counted} clicks, or one without a frame")
+    got["switch_first"] = statistics.median(frames[0] for frames in clicks)
+    got["switch_last"] = statistics.median(frames[-1] for frames in clicks)
+    got["switch_cpu"] = meter.used / 1e6 / counted
+    time.sleep(CHAT_REST)
+    read_memory(session, app, "visited_", got)
+
+
+def measure_switches(session, app, got: dict, file: Path) -> None:
+    measure_chats(session, app, got, file, use_all_chats)
+
+
+def install_agent(base: Path) -> None:
+    """Makes the agent of bench-app-agent.py the program of the provider `cursor`."""
+    agent = base / "agent" / "agent"
+    agent.parent.mkdir()
+    source = Path(__file__).with_name("bench-app-agent.py").read_text()
+    agent.write_text(f"#!{sys.executable} -I\n" + source.split("\n", 1)[1])
+    agent.chmod(0o755)
+    (base / "config" / "cresoedit" / "agents.json").write_text(json.dumps(
+        {"schema_version": 1, "custom_binaries": {"cursor": str(agent)}}))
+
+
+def stream(app, agents: int) -> None:
+    """Lets the agents answer, once all of them are connected and have their prompt."""
+    time.sleep(SETTLE)
+    (app.base / "agent" / "stream").touch()
+    time.sleep(1)
+    if (running := connected_agents(app)) != agents:
+        raise BenchError(f"{running} of {agents} agents run: {app.log_tail()}")
+
+
+def connected_agents(app) -> int:
+    program = str(app.base / "agent" / "agent").encode()
+    count = 0
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            arguments = path.read_bytes().split(b"\0")
+        except OSError:
+            continue
+        count += program in arguments and b"acp" in arguments
+    return count
+
+
+def measure_stream_typing(session, app, got: dict, file: Path) -> None:
+    before = session.screenshot(CHAT_TIMELINE)
+    stream(app, 1)
+    if session.screenshot(CHAT_TIMELINE) == before:
+        raise BenchError("the answer does not show in the chat")
+    session.pointer.move(*FILE_START)  # the open chat has the keyboard
+    time.sleep(0.2)
+    session.pointer.click()
+    type_text(session, app, got, file, [app.process.pid], STREAM_SECONDS)
+
+
+def measure_streams(_session, app, got: dict, _file: Path) -> None:
+    stream(app, CHATS)
+    used, seconds = watch_cpu([app.process.pid], STREAM_SECONDS)
+    got["stream_cpu"] = used / 1e6 / seconds
+
+
 def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, str | None]:
     """One launch: the values it got and what went wrong."""
     base = session.root / "app"
     session.make_profile(base)
-    chats = scenario.metrics in (CHAT, LONG_CHAT)
+    streaming = {STREAM_TYPING: 1, STREAMS: CHATS}.get(scenario.metrics, 0)
+    chats = scenario.metrics in (CHAT, LONG_CHAT, SWITCH) or streaming > 0
     (base / "config" / "cresoedit").mkdir()
     (base / "config" / "cresoedit" / "config.toml").write_text(
         CONFIG.format(dock="true" if chats else "false"))
@@ -453,21 +571,24 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
     if chats:
         store = base / "data" / "cresoedit" / "agent-chats"
         store.mkdir(parents=True)
+        message = long_chat_message if scenario.metrics in (LONG_CHAT, SWITCH) else chat_message
         name = f"{workspace_hash(str(file.parent)):016x}.json"
-        (store / name).write_text(json.dumps(chat_store(
-            file.parent, chat_message if scenario.metrics is CHAT else long_chat_message)))
+        (store / name).write_text(json.dumps(chat_store(file.parent, message, streaming)))
+        if streaming:
+            install_agent(base)
     project = files / "project" if file and scenario.file.startswith("project/") else None
     targets = [project or file.parent, file] if file else []
     session.pointer.move(desk.WIDTH - 1, desk.HEIGHT - 1)
     got: dict = {}
-    app = session.launch(exe, base, targets)
+    app = session.launch(exe, base, targets, trace=scenario.metrics is SWITCH)
     try:
         startup = session.wait_for_window(app)
         if scenario.metrics is STARTUP:
             got["startup"] = startup
         session.check_accessibility(app)
         kind = {STARTUP: measure_startup, TYPING: measure_typing, CHAT: measure_chats,
-                LONG_CHAT: measure_long_chats}
+                LONG_CHAT: measure_long_chats, SWITCH: measure_switches,
+                STREAM_TYPING: measure_stream_typing, STREAMS: measure_streams}
         kind[scenario.metrics](session, app, got, file)
         got.setdefault("drivers", session.memory(app).get("drivers", []))
     except (BenchError, OSError) as error:

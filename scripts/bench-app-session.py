@@ -21,6 +21,7 @@ import uuid
 from pathlib import Path
 
 WIDTH, HEIGHT = 1920, 1080
+BURST_MS = 120
 TOOLS = ("sway", "wtype", "grim", "dbus-daemon", "dbus-send", "git")
 # What the app may run. Agent CLIs stay out: it would ask each installed one for its version and
 # models during startup, which measures those programs instead of CresoEdit. (It also looks in a
@@ -89,6 +90,29 @@ def graphics_bytes(fdinfos: list[str]) -> dict[str, int]:
 def accessible_apps(reply: str) -> int:
     """Number of apps in the `dbus-send` reply to the accessibility registry's GetChildren."""
     return len(re.findall(r'^\s*string ":', reply, re.M))
+
+
+def frame_times(trace: str) -> list[list[float]]:
+    """For every click in a Wayland trace: when its frames went out, in ms after its end. Frames
+    that follow later than `BURST_MS` have another cause, such as the blinking caret."""
+    clicks, released, burst = [], 0.0, False
+    for line in trace.splitlines():
+        found = re.match(r"\[(\d+):(\d+):(\d+\.\d+)\]\s+(.*)", line)
+        if not found:
+            continue
+        at = (int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3])) * 1000
+        message = found[4]
+        if re.search(r"wl_pointer#\d+\.button\(", message):
+            burst = message.endswith(", 0)")
+            if burst:
+                released = at
+                clicks.append([])
+        elif burst and re.search(r"-> wl_surface#\d+\.commit\(", message):
+            frames = clicks[-1]
+            burst = at - released - (frames[-1] if frames else 0) < BURST_MS
+            if burst:
+                frames.append(at - released)
+    return clicks
 
 
 class CpuMeter:
@@ -426,8 +450,9 @@ class Session:
 
     # --- one app -----------------------------------------------------------------------
 
-    def launch(self, exe: Path, base: Path, targets: list[Path]) -> App:
-        """Starts CresoEdit with the profile in `base` (its config must exist already)."""
+    def launch(self, exe: Path, base: Path, targets: list[Path], trace: bool = False) -> App:
+        """Starts CresoEdit with the profile in `base` (its config must exist already). With
+        `trace` its log has every message to and from Sway, with the time (`frame_times`)."""
         runtime = base / "rt"
         runtime.mkdir(mode=0o700)
         env = {
@@ -440,6 +465,8 @@ class Session:
             # Nothing listens there: requests fail at once instead of depending on the network.
             **{name: "http://127.0.0.1:9" for name in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")},
         }
+        if trace:
+            env["WAYLAND_DEBUG"] = "client"
         for name in ("SWAYSOCK", "NO_PROXY", "no_proxy", "https_proxy", "http_proxy", "all_proxy"):
             env.pop(name, None)
         # Windows of an earlier launch are gone, but their events may still be waiting.
