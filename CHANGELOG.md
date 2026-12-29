@@ -28,6 +28,9 @@ announcement start with these bullets.
 
 ### Changes
 
+- **Agents and chats now run in a program of their own,** the chat manager. CresoEdit starts and ends it by itself. All windows and all running editors show the same chats, and what you do in one appears in the others. If it ever crashes, CresoEdit starts it again, shows your saved chats, and marks the answer that was interrupted ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#the-chat-manager)).
+- **Every chat is saved in a file of its own.** A damaged file no longer affects other chats, and a message only counts as sent once it is saved. Chats of earlier versions are taken over when you open their project. The old folder stays as it is, so 4.6.0 keeps working with it. Messages that were still waiting there are paused until you press **Send them** ([details](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#where-chats-are-saved)).
+- **CresoEdit says what is wrong with saved chats and what to do:** a damaged file, a chat of a newer version, a full disk, or a message that may not have reached the agent.
 - Finished agent replies on the desktop now have a speaker button even when reading aloud is off. Click it to open **Settings → Speech → Voice**.
 - **A spoken yes or no in Live counts only in the language of the call:** a German call no longer takes a phrase such as "do it" for a yes, nor an English one "mach das".
 - **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.

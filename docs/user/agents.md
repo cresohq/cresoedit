@@ -8,6 +8,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 - **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → AI workspace**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button at the top left: your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
 - **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
+- **Several windows and several running editors show the same chats.** What you do in one appears in the others.
 
 ## Providers and accounts
 
@@ -170,6 +171,21 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 - **New MCP servers:** turn on **Allow agents to propose MCP servers** under **Settings → Agents → Setup changes** as well (off by default; it needs the setting above). New chats can then propose adding a command-based MCP server, such as "add the Postgres MCP server for this project": its name, command, arguments, plain environment variables, secret variables by name only, and whether it is for this project (the default) or all projects. Agents can only add new servers: they cannot change, disable, or remove existing ones (yours or an extension's), use the name `cresoedit`, or set a secret's value. You enter secret values yourself in **Settings → MCP Servers**. Applying it saves the server exactly as **Add server** would, turned on; new chats get it, running chats do not. While the setting is off, an MCP server change is refused with an error for the agent and the rest of the proposal is unaffected. Creso Pilot and routine runs never get this.
 - **The dialog:** CresoEdit checks every change first. If one is invalid, nothing is shown and the agent gets the error for each change. Otherwise one dialog shows which chat asks and lists every change with its current and new value. Task commands and routine prompts are shown in full, native extensions, routines, and new MCP servers carry a warning, and every change is checked by default except new MCP servers, which show the full command, every variable, and the secret names and start unchecked. Uncheck what you do not want, then choose **Apply selected**, or **Reject**. Closing the dialog rejects everything. The agent learns for each change whether it was applied, rejected, or failed. A chat can have only one proposal open at a time. A proposal left open for about 30 minutes expires and nothing is applied.
 - **Never changeable by an agent:** Remote Companion, Git profiles and commit identity, approval and permission modes, existing MCP servers (yours and extensions'; agents can only propose new ones while **Allow agents to propose MCP servers** is on), environments and environment variables (also those of tasks), secrets and tokens, updates, the terminal shell, local formatters, the built-in MCP server setting, and these two Setup changes settings themselves. These settings are also left out of what `get_settings` returns.
+
+## The chat manager
+
+Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user, and it ends with the last of them, together with all agents. You do not have to set anything up.
+
+- **If it ends unexpectedly,** CresoEdit starts it again at once and shows your saved chats. An answer that was being written is marked as interrupted; what had arrived stays.
+- **A message that may not have arrived** (CresoEdit or the manager ended while it was being sent) is never sent again by itself. The chat shows it with **Send again** and **It arrived**.
+- **If it does not start** or ends several times in a row, a notice says why and offers **Try again**. The files of your project stay usable meanwhile.
+
+### Where chats are saved
+
+- Every chat has a file of its own in `chats` in CresoEdit's data folder (Linux: `~/.local/share/cresoedit`, macOS: `~/Library/Application Support/cresoedit`, Windows: `%APPDATA%\cresoedit`).
+- **Chats of 4.6 and earlier** are taken over when you open their project. The old folder `agent-chats` stays as it is, so 4.6 still opens with the chats it had. If you go on in 4.6 and come back, the new messages come along. A chat that went on in both versions is kept twice, and a notice says so.
+- **Waiting and planned messages** that come from the old version are paused, because it could have sent them as well. **Send them** in the chat goes on.
+- **Problems with the files** show as a notice above the chat: a damaged file (a copy is kept), a chat of a newer version (update CresoEdit), or a full disk (free some space; CresoEdit keeps trying to save).
 
 ## Other agent features
 
