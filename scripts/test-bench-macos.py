@@ -3,6 +3,7 @@
 
 import importlib.util
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -39,7 +40,12 @@ class ReadingTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "macOS only")
     def test_a_process_has_memory_and_used_the_processor(self):
         import os
-        for name, value in bench.usage([os.getpid()]).items():
+        usage = bench.usage([os.getpid()])
+        virtual = subprocess.run(["sysctl", "-n", "kern.hv_vmm_present"], capture_output=True, text=True, check=True)
+        if virtual.stdout.strip() == "1":
+            # Virtual Macs, such as GitHub's, do not count instructions.
+            del usage["instructions"]
+        for name, value in usage.items():
             self.assertGreater(value, 0, name)
 
 
