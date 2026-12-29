@@ -32,7 +32,7 @@ fun CallOptionsSheet(session: ComputerSession, onClose: () -> Unit) {
         providers.find { it.provider == choice.provider }?.let { AgentOptions(session, it, choice, ::change) }
         Select(
             "Language", listOf(Choice<String?>(null, "Language of the phone")) + CallChoice.LANGUAGES.map { (tag, name) -> Choice(tag, name) },
-            choice.language, { change(choice.copy(language = it)) }, hint = "The voice speaks German and English.",
+            choice.language, { change(choice.copy(language = it)) }, hint = "You can say yes or no to a permission in German and English. The other languages need a tap.",
         )
         if (choice.voices.isNotEmpty()) {
             val voices = choice.voices.map { voice -> Choice<String?>(voice, voice.replaceFirstChar { it.uppercase() }) }

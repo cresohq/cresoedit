@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use creso_speech::VoiceModelFiles;
 use tracing::{debug, warn};
 
+use crate::phrases::Language;
 use crate::session::{LiveCalls, chosen_voice};
 use crate::speakable::{Piece, pieces_of};
 use crate::spoken_language::language_of;
@@ -106,13 +107,7 @@ impl Reader {
         start: impl FnOnce() -> Result<VoiceClient, VoiceError> + Send + 'static,
         mut listener: Box<dyn Listener>,
     ) {
-        let sentences: Vec<String> = pieces_of(text)
-            .into_iter()
-            .filter_map(|piece| match piece {
-                Piece::Say(sentence) => Some(sentence),
-                Piece::Code | Piece::Table => None,
-            })
-            .collect();
+        let (sentences, language) = sentences_of(text);
         if sentences.is_empty() {
             return listener.ended(ReadingEnd::NothingToSay);
         }
@@ -129,7 +124,9 @@ impl Reader {
             .name(String::from("creso-read-aloud"))
             .spawn(move || {
                 let end = match start() {
-                    Ok(client) => read(&client, &sentences, &stopped, listener.as_mut()),
+                    Ok(client) => {
+                        read(&client, (&sentences, language), &stopped, listener.as_mut())
+                    }
                     Err(err) => end_of(&err),
                 };
                 debug!(?end, "Reading a reply aloud ended");
@@ -196,6 +193,26 @@ impl Listener for Holding {
     }
 }
 
+/// What is read of `text`, and its language if that is clear.
+fn sentences_of(text: &str) -> (Vec<String>, Option<Language>) {
+    let say = |link| -> Vec<String> {
+        pieces_of(text, link)
+            .into_iter()
+            .filter_map(|piece| match piece {
+                Piece::Say(sentence) => Some(sentence),
+                Piece::Code | Piece::Table => None,
+            })
+            .collect()
+    };
+    let usual = Language::English.phrases().link;
+    let sentences = say(usual);
+    let language = language_of(&sentences.join(" "));
+    match language.map(|language| language.phrases().link) {
+        Some(link) if link != usual => (say(link), language),
+        _ => (sentences, language),
+    }
+}
+
 fn end_of(err: &VoiceError) -> ReadingEnd {
     match err {
         VoiceError::TooSlow => ReadingEnd::TooSlow,
@@ -205,12 +222,11 @@ fn end_of(err: &VoiceError) -> ReadingEnd {
 
 fn read(
     client: &VoiceClient,
-    sentences: &[String],
+    (sentences, language): (&[String], Option<Language>),
     stopped: &Receiver<()>,
     listener: &mut dyn Listener,
 ) -> ReadingEnd {
     let voice = chosen_voice(None);
-    let language = language_of(&sentences.join(" "));
     let mut speech = Speech::new(client, &voice);
     let mut sentences = sentences.iter().peekable();
     while let Some(sentence) = sentences.next() {

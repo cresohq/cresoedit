@@ -68,10 +68,11 @@ class EarTest {
 
     @Test
     fun aRegionWithoutRecognitionUsesTheUsualOne() {
-        val supported = listOf("en-GB", "de-AT", "de_DE", "en-US", "pt-BR", "fr-CA", "fr-FR", "nb-NO")
+        val supported = listOf("en-GB", "de-AT", "de_DE", "en-US", "pt-BR", "fr-CA", "fr-FR", "nb-NO", "ja-JP", "zh-CN", "zh-HK", "zh-TW")
         val expected = mapOf(
             "de-AT" to "de-AT", "de-DE" to "de_DE", "de" to "de_DE", "de-LU" to "de_DE", "en-DE" to "en-US",
             "fr-CH" to "fr-FR", "pt-PT" to "pt-BR", "nb" to "nb-NO", "fil-PH" to null,
+            "ja-DE" to "ja-JP", "zh-Hans-CN" to "zh-CN", "zh-Hant-TW" to "zh-TW", "zh-Hans-DE" to "zh-CN",
         )
         for ((language, locale) in expected) assertEquals(locale, recognizerLocale(language, supported), language)
     }

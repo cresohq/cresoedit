@@ -34,6 +34,8 @@ pub enum SpeechLanguage {
     German,
     /// Force English (`en`).
     English,
+    /// Force the language with this Whisper code, such as `fr`.
+    Code(&'static str),
 }
 
 impl SpeechLanguage {
@@ -42,6 +44,7 @@ impl SpeechLanguage {
             Self::Auto => None,
             Self::German => Some("de"),
             Self::English => Some("en"),
+            Self::Code(code) => Some(code),
         }
     }
 

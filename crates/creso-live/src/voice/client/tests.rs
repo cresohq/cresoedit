@@ -62,6 +62,30 @@ fn sound_arrives_and_can_be_stopped() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[test]
+fn a_sentence_of_syllables_may_take_as_long_as_it_needs() -> Result<(), Failure> {
+    let server = VoiceServer::start("me", 480)?;
+    let client = VoiceClient::new(server.port, String::from("me"));
+    let texts = [
+        "测".repeat(50),
+        "あ".repeat(50),
+        "네".repeat(50),
+        "a".repeat(50),
+    ];
+    for text in &texts {
+        client.speak(&Passage::new(text), "serena", None, Tempo::NORMAL, |_| true)?;
+    }
+    let mut seconds = Vec::new();
+    for request in server.requests() {
+        let request: Value = serde_json::from_str(&request)?;
+        let tokens = request.get("max_new_tokens").and_then(Value::as_u64);
+        seconds.push(tokens.ok_or("no limit")? / 12);
+    }
+    // At most two characters per second, as slow as in the sample recordings.
+    assert_eq!(seconds, [31, 31, 31, 10]);
+    Ok(())
+}
+
+#[test]
 fn a_faster_voice_makes_less_sound_from_the_same_work() -> Result<(), Failure> {
     let server = VoiceServer::start("me", 48_000)?;
     let client = VoiceClient::new(server.port, String::from("me"));
