@@ -134,6 +134,54 @@ class ReadingAloudTest {
     }
 
     @Test
+    fun theScreenStaysOnWhileSomethingIsReadOrACallRuns() = test { phone, desk ->
+        fun assertScreen(staysOn: Boolean, state: String) = assertEquals(staysOn, phone.app.keepsScreenOn, state)
+        assertScreen(false, "idle")
+        tap(phone)
+        assertScreen(true, "preparing")
+        val reading = desk.readings.last()
+        reading.sound(1, 2)
+        runCurrent()
+        assertScreen(true, "reading")
+        reading.end(ReadAloudReason.Done)
+        runCurrent()
+        assertScreen(true, "the last words")
+        phone.replyAudio.sounds.last().isSilent.value = true
+        runCurrent()
+        assertScreen(false, "read to the end")
+
+        reads(phone, desk)
+        tap(phone)
+        assertScreen(false, "stopped")
+        reads(phone, desk).end(ReadAloudReason.Failed)
+        runCurrent()
+        assertScreen(false, "failed")
+        reads(phone, desk)
+        phone.app.visibilityChanged(false)
+        assertScreen(false, "locked")
+        phone.app.visibilityChanged(true)
+        runCurrent()
+
+        reads(phone, desk)
+        phone.app.calls.open(assertNotNull(phone.app.selected), phone.session)
+        runCurrent()
+        assertNull(phone.app.reading.current)
+        assertScreen(true, "a call takes over")
+        desk.calls.single().start()
+        runCurrent()
+        phone.app.calls.hide()
+        reads(phone, desk)
+        tap(phone)
+        assertScreen(true, "stopped during a call")
+        reads(phone, desk)
+        assertNotNull(phone.app.calls.current).hangUp()
+        runCurrent()
+        assertScreen(true, "still reading after the call")
+        tap(phone)
+        assertScreen(false, "both ended")
+    }
+
+    @Test
     fun theComputerTurnsItOff() = test { phone, desk ->
         desk.emit("""{"type":"host_settings_updated","allow_approvals":true,"planned_messages":true,"read_aloud":false}""")
         runCurrent()
