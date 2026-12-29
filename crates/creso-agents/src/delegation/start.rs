@@ -304,7 +304,6 @@ pub(super) fn record_run<H: DelegationHost>(host: &mut H, mut entry: RunEntry, r
         entry.reply = Some(reply);
     }
     host.book_mut().insert(entry);
-    host.run_started(&project);
 }
 
 /// Adds the run's card to the delegating chat: its agent's own `delegate_task` call when the
@@ -346,5 +345,4 @@ fn show_skipped_launch<H: DelegationHost>(
         let local_id = chat.local_id();
         host.save(project, local_id);
     }
-    host.changed(project);
 }

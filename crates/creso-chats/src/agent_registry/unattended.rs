@@ -150,8 +150,6 @@ impl AgentRegistry {
             run_cwd = %chat.run_cwd.display(),
             "Started unattended agent chat"
         );
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         Ok(created)
     }
 
@@ -425,7 +423,6 @@ impl AgentRegistry {
             reg.session_index.remove(&local_id);
             reg.persist_live_session_inner(cwd, local_id, cx);
         });
-        Self::notify_workspace_windows(cwd, cx);
     }
 }
 

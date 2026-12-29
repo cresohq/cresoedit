@@ -86,8 +86,6 @@ impl AgentRegistry {
             Ok(local_id)
         })?;
         info!(local_id, provider = %provider, "Spawned ephemeral agent session");
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        Self::ensure_working_timer_running(cx);
         Ok(local_id)
     }
 
@@ -108,7 +106,6 @@ impl AgentRegistry {
         });
         if let Some(cwd) = cwd {
             Self::evict_if_unused(&cwd, cx);
-            Self::notify_workspace_windows(&cwd, cx);
         }
     }
 }

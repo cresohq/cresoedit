@@ -267,7 +267,7 @@ impl SharedCliState {
         .detach();
     }
 
-    /// Stores a finished run's results, starts the queued run, and refreshes all windows.
+    /// Stores a finished run's results and starts the queued run.
     fn finish_run(result: RunResult, cx: &mut Cx<'_>) {
         let (statuses, claude_cli_path, hints) = result;
         if !cx.has_global::<Self>() {
@@ -303,7 +303,6 @@ impl SharedCliState {
         }
         Self::auto_update_outdated(cx);
         Self::start_run(next, cx);
-        cx.redraw_all();
     }
 
     /// Updates enabled, outdated CLIs without asking while `auto_update_agent_clis` is on.
@@ -369,7 +368,7 @@ impl SharedCliState {
             return false;
         };
         let custom = profiles.custom_binaries.get(&provider).cloned();
-        let started = cx.update_global::<Self, _>(|state, _| {
+        cx.update_global::<Self, _>(|state, _| {
             let entry = state.clis.cli_tasks.entry(provider).or_default();
             if entry.running {
                 return false;
@@ -384,11 +383,7 @@ impl SharedCliState {
                 state.cli_task_tx.clone(),
             );
             true
-        });
-        if started {
-            cx.redraw_all();
-        }
-        started
+        })
     }
 
     /// Launches the provider's OAuth/browser sign-in flow for `profile_id`.
@@ -416,7 +411,7 @@ impl SharedCliState {
             .or_else(|| profiles.active_profile(provider))
             .cloned();
 
-        let result = cx.update_global::<Self, _>(|state, _| {
+        cx.update_global::<Self, _>(|state, _| {
             let entry = state.clis.cli_tasks.entry(provider).or_default();
             if entry.running {
                 return Ok(None);
@@ -430,11 +425,7 @@ impl SharedCliState {
             entry.logs.clear();
             entry.last_result = None;
             Ok(Some(login))
-        });
-        if matches!(result, Ok(Some(_))) {
-            cx.redraw_all();
-        }
-        result
+        })
     }
 
     fn apply_cli_task_event(event: CliTaskEvent, cx: &mut Cx<'_>) {
@@ -471,17 +462,11 @@ impl SharedCliState {
                 {
                     AgentRegistry::refresh_usage_for_profile(provider, &profile_id, cx);
                 }
-                Self::broadcast_status_notice(success, &message, cx);
+                cx.tell_cli_notice(success, &message);
                 // Account hints and the standalone Claude CLI may have changed with the task.
                 Self::refresh([provider], None, cx);
             }
         }
-        cx.redraw_all();
-    }
-
-    fn broadcast_status_notice(success: bool, message: &str, cx: &mut Cx<'_>) {
-        cx.cli_notice(success, message);
-        cx.tell_cli_notice(success, message);
     }
 }
 

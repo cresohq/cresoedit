@@ -130,7 +130,6 @@ pub(super) fn finish<H: DelegationHost>(
     if let Some(local_id) = host.chat(&project, &chat).map(DelegationSession::local_id) {
         host.run_ended(&project, local_id);
     }
-    host.changed(&project);
 }
 
 /// What the run returned, with its measurements.

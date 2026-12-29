@@ -237,8 +237,7 @@ impl AgentRegistry {
             }
         });
         Self::reschedule_usage_limit_timer(cx);
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical, cx);
+        Self::ensure_timer_running(cx);
         res
     }
 

@@ -64,11 +64,8 @@ impl AgentRegistry {
             info!(local_id, "Auto-parked finished agent subprocess");
             Some((path, chat_id))
         });
-        if let Some((cwd, chat_id)) = parked {
-            if let Some(chat_id) = chat_id {
-                cx.revoke_chat(&cwd, &chat_id);
-            }
-            Self::notify_workspace_windows(&cwd, cx);
+        if let Some((cwd, Some(chat_id))) = parked {
+            cx.revoke_chat(&cwd, &chat_id);
         }
     }
 
@@ -80,7 +77,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> bool {
         let now = cx.time();
-        let due = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
+        let due = Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
             s.model_restart.holds_queue = s.is_model_restart_due(now);
             s.model_restart.holds_queue
         }) == Some(true);
@@ -91,7 +88,7 @@ impl AgentRegistry {
             cx.defer(move |cx| {
                 Self::ensure_session_connected(&cwd, local_id, cx);
                 // Only a chat that could not start again still has the old ID.
-                Self::with_session_mut(&cwd, local_id, false, cx, |s| {
+                Self::with_session_mut(&cwd, local_id, cx, |s| {
                     s.model_restart.holds_queue = false;
                 });
                 Self::fire_turn_watcher(&cwd, local_id, None, false, cx);

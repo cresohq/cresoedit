@@ -112,9 +112,7 @@ impl ResetCreditStore {
             account.credits = Some(credits.clone());
             account.fetched_at = Some(now);
         });
-        if !unchanged {
-            cx.redraw_all();
-        }
+        if !unchanged {}
     }
 
     /// Reads the credits of every Codex account whose data is missing or stale, off the UI thread
@@ -161,7 +159,6 @@ impl ResetCreditStore {
                         account.credits = usage.reset_credits;
                     }
                 });
-                cx.redraw_all();
             });
         })
         .detach();
@@ -194,7 +191,6 @@ impl ResetCreditStore {
             account.result = None;
             key = account.attempt_for(credit_id.clone(), new_key);
         });
-        cx.redraw_all();
         info!(%profile_id, "Redeeming a Codex usage-limit reset");
         let id = profile_id.to_owned();
         let redeem = cx.background_executor().spawn(async move {
@@ -218,7 +214,6 @@ impl ResetCreditStore {
             }
             account.result = Some(result.clone());
         });
-        cx.redraw_all();
         if result.is_ok() {
             Self::refresh(profile_id, cx);
         }

@@ -188,15 +188,6 @@ impl DelegationHost for RunHost<'_, '_> {
         });
     }
 
-    fn changed(&mut self, project: &Path) {
-        AgentRegistry::notify_workspace_windows(project, self.0);
-    }
-
-    fn run_started(&mut self, project: &Path) {
-        self.changed(project);
-        AgentRegistry::ensure_working_timer_running(self.0);
-    }
-
     fn run_ended(&mut self, project: &Path, chat: LocalSessionId) {
         // Defer until any enclosing Stop or automation teardown has settled.
         let project = project.to_path_buf();

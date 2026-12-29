@@ -189,10 +189,6 @@ pub trait DelegationHost {
 
     /// Saves a chat whose card changed.
     fn save(&mut self, project: &Path, chat: LocalSessionId);
-    /// Something in `project` that the user sees changed.
-    fn changed(&mut self, project: &Path);
-    /// A run started in `project`.
-    fn run_started(&mut self, project: &Path);
     /// A run of `chat` ended. The host acts on it only after the current event is handled.
     fn run_ended(&mut self, project: &Path, chat: LocalSessionId);
     /// Runs `timer` after `delay`, in place of an earlier one.

@@ -128,7 +128,6 @@ impl AgentRegistry {
         if let Err(err) = result {
             debug!(%err, chat_id, "Remote permission change not applied");
         }
-        Self::notify_workspace_windows(&canonical_cwd, cx);
     }
 
     /// Saves `mode` as the approval mode of the workspace at `cwd` and sends it to its chats.

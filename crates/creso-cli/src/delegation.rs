@@ -563,10 +563,6 @@ impl DelegationHost for CliDelegationHost<'_> {
 
     fn save(&mut self, _project: &Path, _chat: LocalSessionId) {}
 
-    fn changed(&mut self, _project: &Path) {}
-
-    fn run_started(&mut self, _project: &Path) {}
-
     fn run_ended(&mut self, _project: &Path, _chat: LocalSessionId) {}
 
     fn set_timer(&mut self, timer: Timer, delay: Duration) {

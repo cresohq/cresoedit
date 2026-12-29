@@ -61,7 +61,6 @@ impl AgentRegistry {
         })?;
 
         Self::reschedule_usage_limit_timer(cx);
-        Self::notify_workspace_windows(canonical_cwd, cx);
         Ok(())
     }
 }

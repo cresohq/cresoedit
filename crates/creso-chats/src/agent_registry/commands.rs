@@ -155,8 +155,6 @@ impl AgentRegistry {
             cwd = %canonical_cwd.display(),
             "Spawned agent session in registry"
         );
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         Ok(created)
     }
 
@@ -393,15 +391,12 @@ impl AgentRegistry {
             reg.persist_live_session_inner(&canonical_cwd, local_id, cx);
             Some((chat_id, cleared_usage_limit))
         }) else {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
             return false;
         };
         if cleared_usage_limit {
             Self::reschedule_usage_limit_timer(cx);
         }
-        Self::ensure_working_timer_running(cx);
-        Self::pin_windows_timeline_to_bottom(&canonical_cwd, &chat_id, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
+        cx.tell_show_end(&canonical_cwd, &chat_id);
         true
     }
 
@@ -448,14 +443,7 @@ impl AgentRegistry {
             .archive_connections
             .contains_key(&local_id)
         {
-            return Self::respond_archive_plan(
-                &canonical_cwd,
-                local_id,
-                request_id,
-                accepted,
-                reason,
-                cx,
-            );
+            return Self::respond_archive_plan(local_id, request_id, accepted, reason, cx);
         }
         let open = cx
             .global::<Self>()
@@ -513,7 +501,6 @@ impl AgentRegistry {
         } else {
             Self::continue_prompt_queue(&canonical_cwd, local_id, None, cx);
         }
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         send_res.map_err(ChatError::from)
     }
 
@@ -624,11 +611,10 @@ impl AgentRegistry {
                     .is_some_and(|p| p.model_change_needs_restart(provider, profile_id.as_deref()))
             })
         {
-            Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
+            Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
                 s.restart_for_model(selected_model);
             });
         }
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }
 
@@ -647,7 +633,7 @@ impl AgentRegistry {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let renamed = cx.update_global::<Self, _>(|reg, cx| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return false;
             };
@@ -675,10 +661,6 @@ impl AgentRegistry {
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
             }
             true
-        });
-        if renamed {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
-        }
-        renamed
+        })
     }
 }

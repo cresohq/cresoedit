@@ -343,7 +343,6 @@ impl AgentRegistry {
             Some(())
         });
         if active.is_some() {
-            Self::notify_workspace_windows(cwd, cx);
             Self::evict_if_unused(cwd, cx);
         }
         active.is_some()

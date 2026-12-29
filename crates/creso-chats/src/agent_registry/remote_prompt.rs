@@ -76,7 +76,6 @@ impl AgentRegistry {
                     queue_remote_prompt(s, trimmed.to_owned(), attachments);
                 }
             });
-            Self::notify_workspace_windows(cwd, cx);
             Ok(())
         } else if Self::dispatch_prompt_now(cwd, live_id, trimmed, &attachments, cx) {
             Ok(())

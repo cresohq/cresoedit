@@ -263,7 +263,7 @@ impl AgentRegistry {
         Self::restore_archived_chat(cwd, chat_id, cx, move |result, cx| {
             match &result {
                 Ok(restored_id) => {
-                    Self::select_chat_in_attached_windows(&target, restored_id, cx);
+                    cx.tell_select(&target, restored_id);
                     cx.sync_remote_workspaces(false);
                 }
                 Err(err) => {
@@ -285,7 +285,7 @@ impl AgentRegistry {
     ) -> Result<(), QueuedPromptEditError> {
         let local_id = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
-        Self::with_session_mut(cwd, local_id, true, cx, |session| {
+        Self::with_session_mut(cwd, local_id, cx, |session| {
             let send_now = session.send_now;
             apply_queued_edit(&mut session.prompt_queue, send_now, prompt_id, edit)
         })
@@ -369,7 +369,6 @@ impl AgentRegistry {
                     .persist_async(canonical.clone(), snapshot, cx);
             }
         });
-        Self::notify_workspace_windows(&canonical, cx);
     }
 
     /// Triggers a Git status refresh: delegates to an open window when one exists, otherwise runs
@@ -444,24 +443,6 @@ impl AgentRegistry {
             .get(canonical_cwd)
             .and_then(|rt| rt.session_by_chat_id(chat_id))
             .map(|s| s.local_id)
-    }
-
-    pub(super) fn select_chat_in_attached_windows(
-        canonical_cwd: &Path,
-        chat_id: &str,
-        cx: &mut Cx<'_>,
-    ) {
-        cx.select_chat(canonical_cwd, chat_id);
-        cx.tell_select(canonical_cwd, chat_id);
-    }
-
-    pub(super) fn pin_windows_timeline_to_bottom(
-        canonical_cwd: &Path,
-        chat_id: &str,
-        cx: &mut Cx<'_>,
-    ) {
-        cx.pin_timeline(canonical_cwd, chat_id);
-        cx.tell_show_end(canonical_cwd, chat_id);
     }
 }
 

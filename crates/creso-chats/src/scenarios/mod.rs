@@ -196,7 +196,7 @@ impl Stage {
     }
 
     fn edit(&self, id: LocalSessionId, change: impl FnOnce(&mut AgentSessionState)) -> TestResult {
-        self.run(|cx| AgentRegistry::with_session_mut(&self.project, id, true, cx, change))
+        self.run(|cx| AgentRegistry::with_session_mut(&self.project, id, cx, change))
             .ok_or_else(|| format!("no chat {id}").into())
     }
 

@@ -39,7 +39,7 @@ impl AgentRegistry {
         id: u64,
         cx: &mut Cx<'_>,
     ) -> bool {
-        let queued = Self::with_session_mut(cwd, local_id, false, cx, |session| {
+        let queued = Self::with_session_mut(cwd, local_id, cx, |session| {
             queue_selected_prompt(session, id)
         }) == Some(true);
         if queued {
@@ -63,7 +63,6 @@ impl AgentRegistry {
         };
         // A reconnect starts in Connecting. The Connected event drains the queue once ready.
         Self::dispatch_next_queued_prompt(cwd, live_id, cx);
-        Self::notify_workspace_windows(cwd, cx);
     }
 }
 

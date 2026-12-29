@@ -9,7 +9,6 @@ use creso_remote::{QueuedPromptEditError, SchedulePromptError, SchedulePromptReq
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
-use crate::host::QueueEdit;
 
 impl AgentRegistry {
     /// Removes queued prompt `prompt_id` of `chat_id` like the desktop trash button: closes a
@@ -23,13 +22,11 @@ impl AgentRegistry {
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
-        Self::with_session_mut(&canonical, local_id, false, cx, |session| {
+        Self::with_session_mut(&canonical, local_id, cx, |session| {
             remove_unsent_prompt(session, prompt_id)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))?;
-        let resume = cx.queue_edit(&canonical, chat_id, prompt_id, QueueEdit::Discard)
-            | crate::clients::drop_held(&canonical, chat_id, prompt_id, cx);
-        Self::notify_workspace_windows(&canonical, cx);
+        let resume = crate::clients::drop_held(&canonical, chat_id, prompt_id, cx);
         if resume {
             Self::dispatch_next_queued_prompt(&canonical, local_id, cx);
         }
@@ -51,12 +48,12 @@ impl AgentRegistry {
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(SchedulePromptError::Missing)?;
         let now = cx.time();
-        Self::with_session_mut(&canonical, local_id, true, cx, |session| {
+        Self::with_session_mut(&canonical, local_id, cx, |session| {
             plan_prompt(session, enabled, request, now)
         })
         .unwrap_or(Err(SchedulePromptError::Missing))?;
         Self::persist_live_session(&canonical, local_id, cx);
-        Self::ensure_working_timer_running(cx);
+        Self::ensure_timer_running(cx);
         Ok(())
     }
 }

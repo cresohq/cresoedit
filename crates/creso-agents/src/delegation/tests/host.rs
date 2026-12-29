@@ -302,8 +302,6 @@ impl DelegationHost for FakeHost {
         Ok(())
     }
     fn save(&mut self, _: &Path, _: LocalSessionId) {}
-    fn changed(&mut self, _: &Path) {}
-    fn run_started(&mut self, _: &Path) {}
     fn run_ended(&mut self, _: &Path, _: LocalSessionId) {
         self.ended += 1;
     }

@@ -14,7 +14,7 @@ use super::events::AUTO_PARK_AFTER_TURN_DELAY;
 use super::runtime::normalize_workspace_path;
 
 impl AgentRegistry {
-    /// The agent started a turn on its own: save the notice and run the working timer.
+    /// The agent started a turn on its own: save the notice.
     pub(super) fn handle_autonomous_turn_started(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
@@ -23,7 +23,6 @@ impl AgentRegistry {
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(canonical_cwd, local_id, cx);
         });
-        Self::ensure_working_timer_running(cx);
     }
 
     /// Background work changed. Once the last pending item is done, a waiting turn watcher
@@ -138,9 +137,8 @@ impl AgentRegistry {
             return;
         };
         if let Err(err) = registry.hub.stop_background_task(local_id, task_id) {
-            warn!(local_id, error = %err, "Could not stop agent background task");
+            warn!(local_id, project = %cwd.display(), error = %err, "Could not stop agent background task");
         }
-        Self::notify_workspace_windows(&normalize_workspace_path(cwd), cx);
     }
 
     /// Stop request from the Remote Companion: stops `task_id` of the chat `chat_id` when the
@@ -193,7 +191,6 @@ impl AgentRegistry {
         }
         Self::handle_background_changed(&canonical_cwd, local_id, cx);
         Self::park_session_if_auto_parkable(local_id, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
     }
 
     /// Cancel request from the Remote Companion, like the desktop Stop button next to the

@@ -132,7 +132,6 @@ impl AgentRegistry {
             }
             reg.persist_live_session_inner(&canonical, local_id, cx);
         });
-        Self::notify_workspace_windows(&canonical, cx);
     }
 
     /// Before chat session `local_id` gets a prompt: closes its CLI when it started with other

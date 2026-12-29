@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use creso_agents::{
-    AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId,
-    StoredChat, WAKEUP_GRACE, WorkspaceChatStore,
+    AgentCommand, AgentProfilesConfig, ArchivedChat, LocalSessionId, ProviderId, StoredChat,
+    WAKEUP_GRACE, WorkspaceChatStore,
 };
 use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
@@ -157,15 +157,6 @@ impl WorkspaceAgentRuntime {
             .any(|session| !session.scheduled_prompts.is_empty())
     }
 
-    /// True while the one-second registry timer must keep running for this workspace.
-    ///
-    /// Planned messages send while CresoEdit runs, even if no window shows the workspace (for
-    /// example a project pinned for Remote Companion); live elapsed timers need a window.
-    #[must_use]
-    pub fn needs_registry_timer(&self) -> bool {
-        self.has_scheduled_prompts() || (self.is_window_open() && self.has_active_work())
-    }
-
     /// True when this runtime can safely be dropped from memory without interrupting remote access
     /// or in-flight agent turns.
     #[must_use]
@@ -196,9 +187,12 @@ impl WorkspaceAgentRuntime {
             .max()
     }
 
-    /// Counts the chats per status for the status bar badge.
+    /// Counts the chats per status, for the tests that compare the copy with the logic.
+    #[cfg(test)]
     #[must_use]
     pub fn status_counts(&self, profiles: &AgentProfilesConfig, now: SystemTime) -> StatusCounts {
+        use creso_agents::AgentRunState;
+
         let mut counts = StatusCounts::default();
         for session in &self.sessions {
             if !session.ephemeral && !profiles.is_provider_enabled(session.provider) {
@@ -247,7 +241,8 @@ impl WorkspaceAgentRuntime {
     }
 
     /// Slash commands for `session`: its own list once reported, otherwise the last list a chat
-    /// of the same provider reported in this workspace.
+    /// of the same provider reported in this workspace. The tests compare the copy with it.
+    #[cfg(test)]
     pub fn session_commands<'a>(&'a self, session: &'a AgentSessionState) -> &'a [AgentCommand] {
         session
             .commands

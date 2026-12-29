@@ -31,11 +31,7 @@ fn planned_messages_keep_the_timer_running_without_a_window() {
     let mut busy = make_session(1, "codex-1", &cwd);
     busy.run_state = AgentRunState::Working;
     rt.sessions.push(busy);
-    // Live elapsed counters are only drawn in a window.
-    assert!(!rt.needs_registry_timer());
-    rt.attached_windows.insert(7);
-    assert!(rt.needs_registry_timer());
-    rt.attached_windows.clear();
+    assert!(!rt.has_scheduled_prompts());
 
     let mut planned = make_session(2, "codex-2", &cwd);
     planned.scheduled_prompts.enqueue(
@@ -44,7 +40,7 @@ fn planned_messages_keep_the_timer_running_without_a_window() {
         std::time::SystemTime::UNIX_EPOCH,
     );
     rt.sessions.push(planned);
-    assert!(rt.needs_registry_timer());
+    assert!(rt.has_scheduled_prompts());
 }
 
 #[test]
@@ -137,7 +133,7 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     rt.load_state = StoreLoadState::Loaded;
     rt.sessions.push(make_session(1, "codex-1", &cwd));
     assert!(rt.should_evict(SystemTime::now()));
-    assert!(!rt.needs_registry_timer());
+    assert!(!rt.has_scheduled_prompts());
     assert!(!rt.listed_in_companion(SystemTime::now()));
 
     let session = rt.sessions.first_mut().ok_or("missing session")?;
@@ -146,9 +142,8 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
         Vec::new(),
         std::time::SystemTime::UNIX_EPOCH,
     );
-    assert!(!session.is_unused());
     assert_eq!(session.to_stored_chat(true).queue.scheduled.len(), 1);
-    assert!(rt.needs_registry_timer());
+    assert!(rt.has_scheduled_prompts());
     assert!(!rt.should_evict(SystemTime::now()));
     assert!(rt.shows_without_window(SystemTime::now()));
     assert!(rt.listed_in_companion(SystemTime::now()));
@@ -190,7 +185,7 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
             remaining
         );
     }
-    assert!(!rt.needs_registry_timer());
+    assert!(!rt.has_scheduled_prompts());
     assert!(rt.should_evict(SystemTime::now()));
     assert!(!rt.listed_in_companion(SystemTime::now()));
 
@@ -484,7 +479,7 @@ fn planned_messages_survive_a_restart_and_restart_the_timer() {
     rt.hydrate_from_store(store, || 100);
     let restored = rt.session_by_chat_id("planned");
     assert!(restored.is_some_and(|s| s.scheduled_prompts.next_send_at() == Some(send_at)));
-    assert!(rt.needs_registry_timer());
+    assert!(rt.has_scheduled_prompts());
 }
 
 #[test]

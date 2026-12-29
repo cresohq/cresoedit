@@ -31,7 +31,6 @@ impl AgentRegistry {
         }
         let res = cx.global::<Self>().hub.cancel_turn(local_id);
         runs::cancel_runs_of(&mut RunHost(cx), &canonical_cwd, local_id);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }
 
@@ -68,7 +67,6 @@ impl AgentRegistry {
             &request_id,
             option_id.clone(),
         ) {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
             return res.map_err(ChatError::from);
         }
         let res = cx.update_global::<Self, _>(|reg, _| {
@@ -94,7 +92,6 @@ impl AgentRegistry {
                 .map_err(ChatError::from)
         });
         runs::surface_prompt_of(&mut RunHost(cx), &canonical_cwd, local_id);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }
 }

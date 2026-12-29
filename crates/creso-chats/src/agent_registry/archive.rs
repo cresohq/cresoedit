@@ -115,7 +115,6 @@ impl AgentRegistry {
         creso_agents::delegation::cancel_orphans(&mut RunHost(cx), &canonical_cwd);
         Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
-        Self::notify_archive_changed(&canonical_cwd, cx);
         archived_titles
     }
 
@@ -153,7 +152,6 @@ impl AgentRegistry {
             done(Err(ChatError::AlreadyRestoring), cx);
             return;
         }
-        Self::notify_workspace_windows(&cwd, cx);
 
         let (load_entry, load_cwd) = (entry.clone(), cwd.clone());
         let store_dir = cx.global::<Self>().persistence.store_dir().to_path_buf();
@@ -340,9 +338,7 @@ impl AgentRegistry {
                         .hub
                         .respond_permission(local_id, request_id, option_id);
                 }
-                if prompt_changed {
-                    Self::notify_workspace_windows(cwd, cx);
-                }
+                if prompt_changed {}
             }
             RestoreStep::Connected => {
                 Self::finish_archive_connection(cwd, local_id, None, cx);
@@ -435,31 +431,6 @@ impl AgentRegistry {
         chats
     }
 
-    /// Whether the agent of the restoring chat `chat_id` in `cwd` was started, so the restore
-    /// can be stopped.
-    pub fn is_archive_connecting(&self, cwd: &Path, chat_id: &str) -> bool {
-        self.archive_connection_id(cwd, chat_id).is_some()
-    }
-
-    /// The hidden session of a chat that is being restored.
-    pub fn restoring_session(&self, local_id: LocalSessionId) -> Option<&AgentSessionState> {
-        self.archive_connections
-            .get(&local_id)
-            .map(|connection| &connection.session)
-    }
-
-    /// The request the agent of the restoring chat `chat_id` in `cwd` waits for, with the
-    /// chat's session id to answer it.
-    pub fn archive_restore_prompt(
-        &self,
-        cwd: &Path,
-        chat_id: &str,
-    ) -> Option<(LocalSessionId, RestorePrompt<'_>)> {
-        let local_id = self.archive_connection_id(cwd, chat_id)?;
-        let connection = self.archive_connections.get(&local_id)?;
-        restore_prompt(&connection.session).map(|prompt| (local_id, prompt))
-    }
-
     /// Clears the answered permission request of a restoring chat. Returns whether the request
     /// was open, or `None` when `local_id` is not being restored.
     pub(super) fn answer_archive_permission(
@@ -474,7 +445,6 @@ impl AgentRegistry {
 
     /// Answers plan `request_id` of the restoring chat `local_id`.
     pub(super) fn respond_archive_plan(
-        cwd: &Path,
         local_id: LocalSessionId,
         request_id: &str,
         accepted: bool,
@@ -482,7 +452,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> Result<(), ChatError> {
         let now = cx.now();
-        let result = cx.update_global::<Self, _>(|reg, _| {
+        cx.update_global::<Self, _>(|reg, _| {
             let open = reg
                 .archive_connections
                 .get_mut(&local_id)
@@ -493,9 +463,7 @@ impl AgentRegistry {
             reg.hub
                 .respond_plan(local_id, request_id.to_owned(), accepted, reason)
                 .map_err(ChatError::from)
-        });
-        Self::notify_workspace_windows(cwd, cx);
-        result
+        })
     }
 
     /// Stops restoring the archived chat `chat_id`: drops an open request of its agent and
@@ -525,13 +493,7 @@ impl AgentRegistry {
                 rt.restoring_chats.remove(chat_id);
             }
         });
-        let restored = result.is_ok();
         done(result, cx);
-        if restored {
-            Self::notify_archive_changed(cwd, cx);
-        } else {
-            Self::notify_workspace_windows(cwd, cx);
-        }
         Self::evict_if_unused(cwd, cx);
     }
 
@@ -541,7 +503,7 @@ impl AgentRegistry {
             return false;
         }
         let cwd = normalize_workspace_path(cwd);
-        let deleted = cx.update_global::<Self, _>(|reg, cx| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let Some(rt) = reg.workspaces.get_mut(&cwd) else {
                 return false;
             };
@@ -554,11 +516,7 @@ impl AgentRegistry {
             let snapshot = rt.chat_store.take_persist_snapshot();
             reg.persistence.persist_async(cwd.clone(), snapshot, cx);
             true
-        });
-        if deleted {
-            Self::notify_archive_changed(&cwd, cx);
-        }
-        deleted
+        })
     }
 
     /// Permanently deletes the archived chats in `chat_ids`, skipping any being restored.
@@ -568,7 +526,7 @@ impl AgentRegistry {
             return 0;
         }
         let cwd = normalize_workspace_path(cwd);
-        let deleted = cx.update_global::<Self, _>(|reg, cx| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let Some(rt) = reg.workspaces.get_mut(&cwd) else {
                 return 0;
             };
@@ -583,10 +541,6 @@ impl AgentRegistry {
                 reg.persistence.persist_async(cwd.clone(), snapshot, cx);
             }
             deleted
-        });
-        if deleted > 0 {
-            Self::notify_archive_changed(&cwd, cx);
-        }
-        deleted
+        })
     }
 }

@@ -1,9 +1,10 @@
 use std::error::Error;
 use std::path::Path;
 
-use creso_agents::{AgentError, AttachedImage, ProviderId};
+use creso_agents::ProviderId;
 
 use super::*;
+use crate::agent_registry::normalize_workspace_path;
 use crate::context::ReadCx;
 use crate::testing::TestHost;
 
@@ -43,7 +44,7 @@ fn chat<'a>(cwd: &Path, chat_id: &str, cx: &'a ReadCx<'_>) -> Option<&'a AgentSe
 }
 
 #[test]
-fn finishes_in_the_original_chat_without_touching_another_project() -> Result<(), Box<dyn Error>> {
+fn an_image_reaches_only_the_chat_it_was_pasted_into_and_only_once() -> Result<(), Box<dyn Error>> {
     let cx = TestHost::new();
     let project_a = Path::new("/nonexistent/creso-paste-a");
     let project_b = Path::new("/nonexistent/creso-paste-b");
@@ -54,64 +55,50 @@ fn finishes_in_the_original_chat_without_touching_another_project() -> Result<()
         // The other project has a chat with the same ID and session number.
         add_chat(project_b, 1, "shared", app);
 
-        let paste = AgentRegistry::begin_image_paste(project_a, 1, app).ok_or("no paste")?;
+        AgentRegistry::begin_paste(project_a, 1, 5, app);
         assert!(chat(project_a, "shared", app).is_some_and(AgentSessionState::send_blocked));
+        assert!(AgentRegistry::finish_paste(
+            project_a,
+            1,
+            5,
+            Some(image.clone()),
+            app
+        ));
+        // A second result for the same paste changes nothing.
+        assert!(!AgentRegistry::finish_paste(
+            project_a,
+            1,
+            5,
+            Some(image),
+            app
+        ));
 
-        // The pasting window switches to project B; the chat lives on in another window
-        // under a new session number after a reconnect.
-        app.update_global::<AgentRegistry, _>(|reg, _| {
-            if let Some(s) = reg
-                .workspaces
-                .get_mut(&normalize_workspace_path(project_a))
-                .and_then(|rt| rt.session_mut(1))
-            {
-                s.local_id = 42;
-            }
-        });
-
-        let outcome = AgentRegistry::finish_image_paste(&paste, Ok(image), app);
-        assert!(matches!(outcome, ImagePasteOutcome::Attached));
         let original = chat(project_a, "shared", app).ok_or("chat gone")?;
         assert!(!original.send_blocked());
         assert_eq!(original.attachments.len(), 1);
         let other = chat(project_b, "shared", app).ok_or("chat gone")?;
         assert!(other.attachments.is_empty() && other.pending_image_pastes.is_empty());
-
-        // A second result for the same paste changes nothing.
-        let again = AgentRegistry::finish_image_paste(&paste, Ok(pixel()?), app);
-        assert!(matches!(again, ImagePasteOutcome::Stale));
-        assert_eq!(
-            chat(project_a, "shared", app).map(|s| s.attachments.len()),
-            Some(1)
-        );
         Ok(())
     })
 }
 
 #[test]
-fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<dyn Error>> {
+fn overlapping_pastes_finish_independently() -> Result<(), Box<dyn Error>> {
     let cx = TestHost::new();
     let project = Path::new("/nonexistent/creso-paste-shared");
     let image = pixel()?;
     cx.update(|app| -> Result<(), Box<dyn Error>> {
         AgentRegistry::init(&[], app);
         add_chat(project, 7, "shared", app);
-        let first = AgentRegistry::begin_image_paste(project, 7, app).ok_or("no paste")?;
-        let second = AgentRegistry::begin_image_paste(project, 7, app).ok_or("no paste")?;
-        assert_ne!(first.id, second.id);
+        AgentRegistry::begin_paste(project, 7, 1, app);
+        AgentRegistry::begin_paste(project, 7, 2, app);
 
-        let failed = AgentRegistry::finish_image_paste(
-            &second,
-            Err(AgentError::Protocol(String::from("bad image"))),
-            app,
-        );
-        assert!(matches!(failed, ImagePasteOutcome::Failed(_)));
+        // The second image cannot be read: the chat still waits for the first one.
+        assert!(!AgentRegistry::finish_paste(project, 7, 2, None, app));
         let pending = chat(project, "shared", app).ok_or("chat gone")?;
         assert!(pending.send_blocked());
-        assert!(pending.pending_image_pastes.contains(&first.id));
 
-        let attached = AgentRegistry::finish_image_paste(&first, Ok(image), app);
-        assert!(matches!(attached, ImagePasteOutcome::Attached));
+        assert!(AgentRegistry::finish_paste(project, 7, 1, Some(image), app));
         let done = chat(project, "shared", app).ok_or("chat gone")?;
         assert!(!done.send_blocked());
         let labels: Vec<&str> = done.attachments.iter().map(|a| a.label.as_str()).collect();
@@ -121,17 +108,22 @@ fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<
 }
 
 #[test]
-fn a_closed_chat_or_evicted_project_is_stale() -> Result<(), Box<dyn Error>> {
+fn an_image_for_a_closed_chat_is_dropped() -> Result<(), Box<dyn Error>> {
     let cx = TestHost::new();
     let project = Path::new("/nonexistent/creso-paste-gone");
-    cx.update(|app| -> Result<(), Box<dyn Error>> {
+    let image = pixel()?;
+    cx.update(|app| {
         AgentRegistry::init(&[], app);
         add_chat(project, 3, "gone", app);
-        assert!(AgentRegistry::begin_image_paste(project, 99, app).is_none());
-        let paste = AgentRegistry::begin_image_paste(project, 3, app).ok_or("no paste")?;
+        AgentRegistry::begin_paste(project, 3, 1, app);
         app.update_global::<AgentRegistry, _>(|reg, _| reg.workspaces.clear());
-        let outcome = AgentRegistry::finish_image_paste(&paste, Ok(pixel()?), app);
-        assert!(matches!(outcome, ImagePasteOutcome::Stale));
-        Ok(())
-    })
+        assert!(!AgentRegistry::finish_paste(
+            project,
+            3,
+            1,
+            Some(image),
+            app
+        ));
+    });
+    Ok(())
 }

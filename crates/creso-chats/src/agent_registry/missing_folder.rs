@@ -89,6 +89,5 @@ impl AgentRegistry {
         for local_id in queues {
             Self::start_prompt_queue(canonical_cwd, local_id, cx);
         }
-        Self::notify_workspace_windows(canonical_cwd, cx);
     }
 }

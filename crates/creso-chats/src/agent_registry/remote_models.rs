@@ -89,7 +89,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         match Self::create_chat(cwd, provider, profile_id, start, initial_prompt, None, cx) {
-            Ok(created) => Self::select_chat_in_attached_windows(cwd, &created.chat_id, cx),
+            Ok(created) => cx.tell_select(cwd, &created.chat_id),
             Err(err) => warn!(%err, cwd = %cwd.display(), "Remote create_chat failed"),
         }
     }
@@ -155,7 +155,6 @@ impl AgentRegistry {
             value.trim(),
             cx,
         );
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         true
     }
 }

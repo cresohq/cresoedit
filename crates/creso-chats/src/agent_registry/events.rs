@@ -2,7 +2,6 @@
 //! session routing for [`AgentRegistry`].
 
 use crate::words::ChatError;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -15,13 +14,11 @@ use creso_agents::{
 
 use super::AgentRegistry;
 use super::delegation::RunHost;
-use super::desktop::DesktopUpdateBatch;
 use super::ephemeral::EphemeralFailure;
 use super::queue_policy::{QueueAction, queue_action};
 use super::turn_activity::{TurnActivity, edit_claim};
 use crate::agent_panel::state::handoff_files::HandoffFiles;
 use crate::agent_panel::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
-use crate::host::QueueEdit;
 
 /// Short grace window after `TurnCompleted` before auto-parking an idle CLI subprocess.
 ///
@@ -29,34 +26,14 @@ use crate::host::QueueEdit;
 /// prompts a brief moment to complete while ensuring zero idle CLI processes remain in RAM.
 pub(super) const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
 
-const fn affects_edited_files(event: &AgentEvent) -> bool {
-    matches!(
-        event,
-        AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
-    )
-}
-
-fn queue_desktop_update(
-    pending: &mut BTreeMap<PathBuf, DesktopUpdateBatch>,
-    cwd: PathBuf,
-    update: DesktopUpdateBatch,
-) {
-    pending
-        .entry(cwd)
-        .and_modify(|existing| *existing = existing.merge(update))
-        .or_insert(update);
-}
-
 impl AgentRegistry {
-    /// Applies a drained batch of hub events on the UI thread, coalescing desktop window
-    /// notifications per workspace so streaming bursts never flood `cx.defer` or starve frames.
+    /// Applies a drained batch of hub events. The clients hear once what all of them changed.
     pub(super) fn apply_agent_event_batch(events: Vec<AgentEvent>, cx: &mut Cx<'_>) {
         if events.is_empty() || !cx.has_global::<Self>() {
             return;
         }
         let profiles = cx.profiles().cloned().unwrap_or_default();
         let clock = cx.clock();
-        let mut pending_notifications: BTreeMap<PathBuf, DesktopUpdateBatch> = BTreeMap::new();
 
         for event in events {
             // Before the session lookup: a deleted chat's tasks still end their follow tabs.
@@ -82,7 +59,6 @@ impl AgentRegistry {
             } else {
                 event
             };
-            let edited_files_changed = affects_edited_files(&event);
             let claim = edit_claim(&event);
             let commands_reported = matches!(event, AgentEvent::CommandsUpdated { .. });
             let quota_updated = matches!(
@@ -90,7 +66,7 @@ impl AgentRegistry {
                 AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
             );
             let child_change = runs::child_change(RunHost(cx).book(), &event);
-            let (effect, history, synced_cwds) = cx.update_global::<Self, _>(|reg, _| {
+            let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
@@ -112,42 +88,19 @@ impl AgentRegistry {
                 if commands_reported && let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) {
                     runtime.remember_commands(local_id);
                 }
-                let synced_cwds = if quota_updated {
-                    super::quota::sync_sibling_quota(&mut reg.workspaces, &canonical_cwd, local_id)
-                } else {
-                    Vec::new()
-                };
-                (effect, history, synced_cwds)
+                if quota_updated {
+                    super::quota::sync_sibling_quota(&mut reg.workspaces, &canonical_cwd, local_id);
+                }
+                (effect, history)
             });
             if let Some(history) = history {
                 cx.record_turn_activity(history, &canonical_cwd);
             }
 
-            let update = match &effect {
-                Effect::TurnCompleted { .. } => DesktopUpdateBatch::turn_ended(),
-                Effect::None if edited_files_changed => DesktopUpdateBatch::edited_files(),
-                Effect::None
-                | Effect::TurnStarted
-                | Effect::StopCancelledWakeup
-                | Effect::BackgroundChanged => DesktopUpdateBatch::stream(),
-                _ => DesktopUpdateBatch::session(),
-            };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
             if let Some(change) = child_change {
                 runs::mirror_child_change(&mut RunHost(cx), &canonical_cwd, local_id, &change);
             }
-            queue_desktop_update(&mut pending_notifications, canonical_cwd, update);
-            for synced_cwd in synced_cwds {
-                queue_desktop_update(
-                    &mut pending_notifications,
-                    synced_cwd,
-                    DesktopUpdateBatch::stream(),
-                );
-            }
-        }
-
-        for (canonical_cwd, update) in pending_notifications {
-            Self::notify_desktop_agents_batch(&canonical_cwd, update, cx);
         }
     }
 
@@ -185,7 +138,6 @@ impl AgentRegistry {
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
                 });
-                Self::ensure_working_timer_running(cx);
                 Self::accept_plan_if_unattended(canonical_cwd, local_id, cx);
             }
             Effect::Approve {
@@ -484,7 +436,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> Result<(), ChatError> {
         let local_id = Self::ensure_session_connected(cwd, local_id, cx);
-        let Some(has_plan) = Self::with_session_mut(cwd, local_id, false, cx, |session| {
+        let Some(has_plan) = Self::with_session_mut(cwd, local_id, cx, |session| {
             let has_plan = session.pending_plan.is_some();
             if !session.hub_connected
                 || session.rewinding
@@ -508,7 +460,7 @@ impl AgentRegistry {
             Ok(())
         };
         let result = plan_result.and_then(|()| {
-            let Some(run_state) = Self::with_session_mut(cwd, local_id, false, cx, |session| {
+            let Some(run_state) = Self::with_session_mut(cwd, local_id, cx, |session| {
                 (session.send_now == Some(prompt_id)).then_some(session.run_state)
             })
             .flatten() else {
@@ -518,16 +470,13 @@ impl AgentRegistry {
                 AgentRunState::Working | AgentRunState::WaitingForApproval => {
                     Self::cancel_turn(cwd, local_id, cx)?;
                 }
-                AgentRunState::Connecting => {
-                    Self::notify_workspace_windows(cwd, cx);
-                }
-                AgentRunState::Idle | AgentRunState::Error => {}
+                AgentRunState::Connecting | AgentRunState::Idle | AgentRunState::Error => {}
             }
             Self::dispatch_next_queued_prompt(cwd, local_id, cx);
             Ok(())
         });
         if result.is_err() {
-            Self::with_session_mut(cwd, local_id, true, cx, |session| {
+            Self::with_session_mut(cwd, local_id, cx, |session| {
                 if session.send_now == Some(prompt_id) {
                     session.send_now = None;
                 }
@@ -546,7 +495,7 @@ impl AgentRegistry {
         prompt_id: u64,
         cx: &mut Cx<'_>,
     ) -> Result<(), AgentError> {
-        let Some(prompt) = Self::with_session_mut(cwd, local_id, true, cx, |s| {
+        let Some(prompt) = Self::with_session_mut(cwd, local_id, cx, |s| {
             if let Some(folder) = s.target_folder() {
                 folder.ok()?;
             }
@@ -566,7 +515,7 @@ impl AgentRegistry {
             prompt.attachments,
         );
         if sent.is_err() {
-            Self::with_session_mut(cwd, local_id, true, cx, |s| {
+            Self::with_session_mut(cwd, local_id, cx, |s| {
                 s.finish_steer(prompt_id, SteerOutcome::Requeue);
             });
         }
@@ -612,7 +561,7 @@ impl AgentRegistry {
         {
             return;
         }
-        Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| s.send_now = None);
+        Self::with_session_mut(canonical_cwd, local_id, cx, |s| s.send_now = None);
         if Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
             cx.update_global::<Self, _>(|reg, cx| {
                 if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
@@ -624,7 +573,6 @@ impl AgentRegistry {
                 // restart does not send it twice.
                 reg.persist_live_session_inner(canonical_cwd, local_id, cx);
             });
-            Self::notify_workspace_windows(canonical_cwd, cx);
         }
     }
 
@@ -646,11 +594,6 @@ impl AgentRegistry {
         resume_queue: bool,
         cx: &mut Cx<'_>,
     ) -> bool {
-        cx.queue_edit(
-            canonical_cwd,
-            chat_id,
-            item_id,
-            QueueEdit::Check { resume_queue },
-        ) | crate::clients::holds_queued(canonical_cwd, chat_id, item_id, resume_queue, cx)
+        crate::clients::holds_queued(canonical_cwd, chat_id, item_id, resume_queue, cx)
     }
 }

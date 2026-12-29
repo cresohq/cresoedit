@@ -641,7 +641,7 @@ fn nothing_is_sent_while_nothing_changes() -> TestResult {
     let client = stage.connect()?;
     stage.host.update(|cx| {
         // Write access that changes nothing.
-        AgentRegistry::with_session_mut(&stage.project, id, true, cx, |_| {});
+        AgentRegistry::with_session_mut(&stage.project, id, cx, |_| {});
         assert!(commands::find(&stage.project, &chat_id, cx).is_ok());
     });
     assert!(stage.batches(&client).is_empty());

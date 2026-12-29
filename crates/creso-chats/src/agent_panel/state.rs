@@ -27,7 +27,6 @@ use creso_agents::{
     StoredChat, StoredPromptQueue, UsageSnapshot, collect_chat_edited_files,
 };
 use creso_core::clock::unix_millis;
-use creso_git::client::TargetReview;
 
 /// Reserved local session ID for the archived-chat preview.
 pub const ARCHIVE_PREVIEW_ID: LocalSessionId = u64::MAX;
@@ -53,8 +52,6 @@ pub struct AgentSessionState {
     pub(crate) lease: Option<Lease>,
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
-    /// What the target changed, waiting for the user.
-    pub target_review: Option<Arc<TargetReview>>,
     pub plan_handoff: PlanHandoff,
     /// Set once a message was steered into the running turn.
     pub steered_turn: Option<SteeredTurn>,
@@ -158,7 +155,6 @@ impl AgentSessionState {
             next_message_id: last_id.unwrap_or(0).saturating_add(1),
             lease: None,
             previous_remote_session_id: None,
-            target_review: None,
             plan_handoff: PlanHandoff::None,
             steered_turn: None,
             text_needs_break: false,
@@ -390,17 +386,6 @@ impl AgentSessionState {
         {
             self.selected_model = Some(opt.current_value.clone());
         }
-    }
-
-    /// True when the session has no conversation content yet (misclick / abandoned empty tab).
-    pub fn is_unused(&self) -> bool {
-        self.messages.is_empty()
-            && self.attachments.is_empty()
-            && self.prompt_queue.is_empty()
-            && self.scheduled_prompts.is_empty()
-            && self.pending_permission.is_none()
-            && self.pending_plan.is_none()
-            && self.pending_image_pastes.is_empty()
     }
 
     /// Idle connected sessions can drop their CLI subprocess without losing chat history.

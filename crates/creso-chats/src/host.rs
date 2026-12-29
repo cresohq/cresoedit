@@ -4,7 +4,6 @@
 //! logic reaches them only through these two traits, and every call says what happens when there
 //! is no editor.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
@@ -14,19 +13,11 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::TurnActivity;
-use crate::agent_registry::desktop::DesktopUpdateBatch;
 use crate::agent_registry::targets::{Target, Updates};
 use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
 pub use creso_chats_client::mcp::{DelegationTools, SessionMcp};
 use creso_chats_client::protocol::Batch;
-
-/// How a registry action interacts with a window's queued-prompt editor.
-#[derive(Debug, Clone, Copy)]
-pub enum QueueEdit {
-    Check { resume_queue: bool },
-    Discard,
-}
 
 /// What the logic asks the editor. The answers here hold when there is no editor.
 pub trait ReadEditor {
@@ -113,51 +104,11 @@ pub trait Editor: ReadEditor {
         Task::ready(Vec::new())
     }
 
-    /// The chats of `project` changed: its windows draw what changed.
-    fn chats_changed(&mut self, _project: &Path, _update: DesktopUpdateBatch) {}
-
-    /// A second passed while a turn runs: the windows draw their clocks.
-    fn tick_clocks(&mut self) {}
-
-    /// The chats of `project` were loaded: `windows` choose one of `visible_chats` and search
-    /// again.
-    fn chats_loaded(
-        &mut self,
-        _project: &Path,
-        _windows: &HashSet<u64>,
-        _visible_chats: Vec<String>,
-    ) {
-    }
-
-    /// A CLI was installed, updated, or signed in, or that failed.
-    fn cli_notice(&mut self, _success: bool, _message: &str) {}
-
-    /// Something every window shows changed (CLIs, accounts, usage).
-    fn redraw_all(&mut self) {}
-
-    /// Asks the windows about a queued prompt somebody may be editing. Without an editor nobody
-    /// edits it: `false`.
-    fn queue_edit(
-        &mut self,
-        _project: &Path,
-        _chat_id: &str,
-        _prompt_id: u64,
-        _action: QueueEdit,
-    ) -> bool {
-        false
-    }
-
     /// Lets a window that shows `project` read its Git state again. Without one: `false`, and the
     /// logic reads it itself.
     fn refresh_git(&mut self, _project: &Path) -> bool {
         false
     }
-
-    /// The windows that show `project` open the chat.
-    fn select_chat(&mut self, _project: &Path, _chat_id: &str) {}
-
-    /// The windows that show the chat scroll to its end.
-    fn pin_timeline(&mut self, _project: &Path, _chat_id: &str) {}
 
     /// What changed for a client that is part of this program.
     fn deliver(&mut self, _client: ClientId, _batch: Batch) {}

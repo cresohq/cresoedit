@@ -42,7 +42,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> Option<usize> {
         let canonical = normalize_workspace_path(cwd);
-        let remaining = Self::with_session_mut(&canonical, local_id, true, cx, |s| {
+        let remaining = Self::with_session_mut(&canonical, local_id, cx, |s| {
             s.rewinding = false;
             if let Some(first_removed) = rewound_from {
                 s.messages.retain(|msg| msg.id < first_removed);
@@ -92,7 +92,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         let canonical = normalize_workspace_path(cwd);
-        let pushed = Self::with_session_mut(&canonical, local_id, true, cx, |s| {
+        let pushed = Self::with_session_mut(&canonical, local_id, cx, |s| {
             s.push_message(
                 ChatMessageRole::System,
                 format!("{}\n\n{text}", ChatText::UnsentRewindPrompt.text()),

@@ -107,11 +107,10 @@ impl AgentRegistry {
             }
             Some(HandoffStep::Queue) => {
                 Self::persist_live_session(&canonical_cwd, local_id, cx);
-                Self::notify_workspace_windows(&canonical_cwd, cx);
                 return true;
             }
         }
-        let files = Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
+        let files = Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
             match &mut s.handoff_files {
                 HandoffFiles::Ready(files) => {
                     let files = mem::take(files);
@@ -144,7 +143,7 @@ impl AgentRegistry {
         if !enabled(cx) {
             return false;
         }
-        let chat_id = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
+        let chat_id = Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
             if handoff_step(s, attachments, true) != HandoffStep::Collect {
                 return None;
             }
@@ -162,7 +161,6 @@ impl AgentRegistry {
             cx.update(|cx| Self::finish_handoff_files(&project, &chat_id, changes, cx));
         })
         .detach();
-        Self::notify_workspace_windows(canonical_cwd, cx);
         true
     }
 
@@ -192,7 +190,6 @@ impl AgentRegistry {
         });
         if let Some(local_id) = local_id {
             Self::dispatch_next_queued_prompt(canonical_cwd, local_id, cx);
-            Self::notify_workspace_windows(canonical_cwd, cx);
         }
     }
 }

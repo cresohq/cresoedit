@@ -138,7 +138,6 @@ pub(super) fn run(
 }
 
 /// Everything but messages, turns, and requests.
-#[expect(clippy::too_many_lines, reason = "one arm per action")]
 fn run_settings(
     asker: Asker,
     project: &Path,
@@ -195,9 +194,7 @@ fn run_settings(
             AgentRegistry::set_attachments(project, id, attachments, cx);
         }
         ChatAction::BeginPaste { paste } => {
-            AgentRegistry::with_session_mut(project, id, true, cx, |chat| {
-                chat.pending_image_pastes.insert(paste);
-            });
+            AgentRegistry::begin_paste(project, id, paste, cx);
         }
         ChatAction::FinishPaste { paste, image } => {
             let attached = AgentRegistry::finish_paste(project, id, paste, image, cx);

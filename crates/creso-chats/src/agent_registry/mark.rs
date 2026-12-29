@@ -56,7 +56,7 @@ fn set_marked(
 }
 
 impl AgentRegistry {
-    /// Sets or clears a chat's mark, saves it, and updates the windows of its project.
+    /// Sets or clears a chat's mark and saves it.
     pub fn set_chat_marked(cwd: &Path, local_id: LocalSessionId, marked: bool, cx: &mut Cx<'_>) {
         if !cx.has_global::<Self>() {
             return;
@@ -74,9 +74,7 @@ impl AgentRegistry {
             }
             change
         });
-        if change != MarkChange::None {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
-        }
+        if change != MarkChange::None {}
     }
 
     pub(super) fn mark_remote_chat(cwd: &Path, chat_id: &str, marked: bool, cx: &mut Cx<'_>) {

@@ -119,7 +119,7 @@ fn a_planned_message_goes_out_at_its_time() -> TestResult {
         planned.enqueue("now".into(), Vec::new(), now);
         planned.enqueue("later".into(), Vec::new(), later);
     })?;
-    stage.run(AgentRegistry::ensure_working_timer_running);
+    stage.run(AgentRegistry::ensure_timer_running);
     assert_eq!(prompts(&stage.agents.commands(id)), [] as [&str; 0]);
     stage.pass(Duration::from_secs(1));
     assert_eq!(prompts(&stage.agents.commands(id)), ["now"]);

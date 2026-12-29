@@ -125,7 +125,6 @@ impl AgentRegistry {
         if reconnected {
             cx.revoke_chat(&canonical, &chat_id);
         }
-        Self::notify_workspace_windows(&canonical, cx);
         Ok(true)
     }
 
@@ -163,7 +162,6 @@ impl AgentRegistry {
                 s.run_state = AgentRunState::Error;
             }
         });
-        Self::notify_workspace_windows(canonical_cwd, cx);
     }
 
     pub(super) fn spawn_reconnected_session(
@@ -211,8 +209,7 @@ impl AgentRegistry {
             }
         });
 
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(canonical_cwd, cx);
+        Self::ensure_timer_running(cx);
         new_id
     }
 }

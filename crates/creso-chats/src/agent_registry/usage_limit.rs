@@ -151,7 +151,6 @@ impl AgentRegistry {
         Self::fire_turn_watcher(&canonical_cwd, local_id, None, true, cx);
         Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
         true
     }
 
@@ -161,7 +160,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &mut Cx<'_>,
     ) {
-        let cleared = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
+        let cleared = Self::with_session_mut(canonical_cwd, local_id, cx, |s| {
             s.usage_limit_continue.take().is_some()
         }) == Some(true);
         if cleared {
@@ -218,7 +217,6 @@ impl AgentRegistry {
         }
         for cwd in touched_cwds {
             Self::evict_if_unused(&cwd, cx);
-            Self::notify_workspace_windows(&cwd, cx);
         }
     }
 

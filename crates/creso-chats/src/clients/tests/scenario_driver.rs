@@ -466,19 +466,18 @@ impl AgentRegistry {
     pub(crate) fn with_session_mut<R>(
         project: &Path,
         id: LocalSessionId,
-        notify: bool,
         cx: &mut Cx<'_>,
         change: impl FnOnce(&mut AgentSessionState) -> R,
     ) -> Option<R> {
-        Registry::with_session_mut(project, id, notify, cx, change)
+        Registry::with_session_mut(project, id, cx, change)
     }
 
     pub(crate) fn persist_live_session(project: &Path, id: LocalSessionId, cx: &mut Cx<'_>) {
         Registry::persist_live_session(project, id, cx);
     }
 
-    pub(crate) fn ensure_working_timer_running(cx: &mut Cx<'_>) {
-        Registry::ensure_working_timer_running(cx);
+    pub(crate) fn ensure_timer_running(cx: &mut Cx<'_>) {
+        Registry::ensure_timer_running(cx);
     }
 
     pub(crate) fn rewind_session(

@@ -15,7 +15,6 @@ pub mod cli_cache;
 mod cli_detection;
 pub mod commands;
 pub mod delegation;
-pub mod desktop;
 mod ephemeral;
 pub mod events;
 pub mod image_paste;
@@ -38,6 +37,7 @@ pub mod runtime;
 mod scheduled;
 pub mod snapshot;
 pub mod targets;
+mod timer;
 mod turn_activity;
 pub mod unattended;
 mod unload;
@@ -184,13 +184,12 @@ impl AgentRegistry {
             .map(|(path, _)| path.clone())
     }
 
-    /// Runs `f` on a mutable session inside `cwd`, notifying attached windows if `notify` is true.
+    /// Runs `f` on a mutable session inside `cwd`.
     ///
     /// For this crate and for tests. A view calls a function that names the change it makes.
     pub fn with_session_mut<R>(
         cwd: &Path,
         local_id: LocalSessionId,
-        notify: bool,
         cx: &mut Cx<'_>,
         f: impl FnOnce(&mut crate::agent_panel::AgentSessionState) -> R,
     ) -> Option<R> {
@@ -198,15 +197,11 @@ impl AgentRegistry {
             return None;
         }
         let canonical = normalize_workspace_path(cwd);
-        let result = cx.update_global::<Self, _>(|reg, _| {
+        cx.update_global::<Self, _>(|reg, _| {
             let rt = reg.workspaces.get_mut(&canonical)?;
             let s = rt.session_mut(local_id)?;
             Some(f(s))
-        });
-        if notify && result.is_some() {
-            Self::notify_workspace_windows(&canonical, cx);
-        }
-        result
+        })
     }
 
     /// Persists a single live session inside `cwd` asynchronously.
@@ -234,8 +229,7 @@ impl AgentRegistry {
         if needs_load {
             Self::load_workspace_store_async(canonical.clone(), cx);
         }
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical, cx);
+        Self::ensure_timer_running(cx);
     }
 
     /// Detaches a desktop window from `cwd` (on project switch or window close).
@@ -397,9 +391,7 @@ impl AgentRegistry {
                     Self::wait_for_folder(canonical_cwd.clone(), resume_queues, cx);
                 }
                 // Restored planned messages need the registry timer to send on time.
-                Self::ensure_working_timer_running(cx);
-                Self::reconcile_attached_window_selections(&canonical_cwd, cx);
-                Self::notify_workspace_windows(&canonical_cwd, cx);
+                Self::ensure_timer_running(cx);
                 Self::evict_if_unused(&canonical_cwd, cx);
             });
         })
