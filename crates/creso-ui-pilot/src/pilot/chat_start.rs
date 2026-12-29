@@ -15,7 +15,7 @@ use creso_pilot::{
 
 use super::project::{CurrentRun, PilotProject};
 use crate::automation::{self, TurnEnd};
-use creso_ui_agents::words::ChatError;
+use creso_chats::words::ChatError;
 
 /// How the Pilot handles the end of the agent's turn. A usage limit keeps the chat, so the
 /// provider continues it once the limit resets.

@@ -26,7 +26,7 @@ use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_ui_agents::agent_registry::{
+use creso_chats::agent_registry::{
     AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime,
 };
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};

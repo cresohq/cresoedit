@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_chats::words::ChatError;
 use creso_kit::{App, Global};
 use creso_pilot::{FailureKind, classify_failure};
-use creso_ui_agents::words::ChatError;
 
-pub use creso_ui_agents::agent_registry::{TurnEnd, UnattendedChat};
+pub use creso_chats::agent_registry::{TurnEnd, UnattendedChat};
 
 pub type RestoreCallback = Box<dyn FnOnce(Result<String, ChatError>, &mut App)>;
 pub type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut App)>;

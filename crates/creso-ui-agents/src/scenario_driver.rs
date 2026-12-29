@@ -7,8 +7,8 @@ use creso_kit::TestAppContext;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
 
-use crate::context::Cx;
 use crate::editor::AppChats as _;
+use creso_chats::context::Cx;
 
 pub(crate) struct Driver(TestAppContext);
 

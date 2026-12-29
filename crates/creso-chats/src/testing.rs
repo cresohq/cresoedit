@@ -55,10 +55,6 @@ impl TestHost {
     }
 
     /// Lets `time` pass and runs every timer that is due, in order.
-    #[expect(
-        dead_code,
-        reason = "the scenarios use it once they run without a window"
-    )]
     pub(crate) fn advance_clock(&self, time: Duration) {
         let end = self.0.schedule.lock().passed + time;
         loop {

@@ -347,7 +347,7 @@ impl AgentPanelView {
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         let cwd = this.bound_agent_cwd(cx);
-                        creso_ui_agents::agent_registry::AgentRegistry::with_session_mut(
+                        creso_chats::agent_registry::AgentRegistry::with_session_mut(
                             &cwd,
                             local_id,
                             true,

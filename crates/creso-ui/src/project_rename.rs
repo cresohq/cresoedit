@@ -15,11 +15,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use creso_agents::AgentError;
+use creso_chats::context::Task;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
 use creso_kit::{App, AsyncApp, BorrowAppContext as _};
 use creso_projects::ProjectError;
-use creso_ui_agents::context::Task;
 use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::moving_folder;
 use tracing::warn;

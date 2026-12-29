@@ -15,14 +15,14 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
 
-use crate::agent_registry::desktop::DesktopUpdateBatch;
-use crate::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
-use crate::agent_registry::{AgentRegistry, EphemeralResult, TurnActivity};
-use crate::context::{
+use creso_chats::agent_registry::desktop::DesktopUpdateBatch;
+use creso_chats::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
+use creso_chats::agent_registry::{AgentRegistry, EphemeralResult, TurnActivity};
+use creso_chats::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
     Reads, SendFuture, Task,
 };
-use crate::host::{Editor, QueueEdit, ReadEditor, SessionMcp};
+use creso_chats::host::{Editor, QueueEdit, ReadEditor, SessionMcp};
 
 type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
 type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> SessionMcp;

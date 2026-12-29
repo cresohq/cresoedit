@@ -7,7 +7,7 @@ use creso_kit::component::menu::PopupMenu;
 use creso_kit::{App, Context, Window};
 
 use crate::editor::{AppChats as _, with_app};
-use crate::model_catalog::ModelCatalog;
+use creso_chats::model_catalog::ModelCatalog;
 
 /// Fills a dropdown menu with `fill` and fetches `provider`'s list if needed. A menu opened while
 /// the list is loading is filled again once it arrives, as a menu builds its items only on open.
@@ -71,7 +71,7 @@ mod tests {
 
     use super::live_catalog_menu;
     use crate::editor::AppChats as _;
-    use crate::model_catalog::{ModelCatalog, ModelFetch};
+    use creso_chats::model_catalog::{ModelCatalog, ModelFetch};
 
     const PROVIDER: ProviderId = ProviderId::Codex;
 

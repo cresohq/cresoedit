@@ -1,6 +1,6 @@
 //! What the core of the chats says, in the language of the interface.
 
-use crate::words::{ChatError, ChatText, Wording, set_wording};
+use creso_chats::words::{ChatError, ChatText, Wording, set_wording};
 
 /// Words errors and notices of the chats in the language of the interface.
 pub fn install() {

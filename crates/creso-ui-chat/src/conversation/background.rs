@@ -16,7 +16,7 @@ use jiff::tz::TimeZone;
 
 use crate::session_tab::one_line_capped;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 use creso_ui_terminal::FollowedTask;
 
 impl AgentPanelView {

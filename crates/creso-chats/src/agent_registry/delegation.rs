@@ -1,6 +1,6 @@
 //! Delegation in the app: the switch of each chat, and the app as the host of delegated runs.
 //!
-//! What happens in a run is decided in [`creso_agents::delegation`]. [`RunHost`] gives it the
+//! What happens in a run is decided in [`creso_agents::delegation`]. `RunHost` gives it the
 //! open sessions and the app's settings and timers.
 //!
 //! Unused means free: no global exists and nothing runs until the first delegation call.

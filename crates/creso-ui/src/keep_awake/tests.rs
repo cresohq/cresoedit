@@ -8,7 +8,7 @@ use creso_ui_agents::editor::AppChats as _;
 
 use super::KeepAwake;
 use crate::agent_registry::AgentRegistry;
-use creso_ui_agents::agent_panel::state::AgentSessionState;
+use creso_chats::agent_panel::state::AgentSessionState;
 
 fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
     cx.update(|cx| {

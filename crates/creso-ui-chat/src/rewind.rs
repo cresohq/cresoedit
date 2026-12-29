@@ -16,7 +16,7 @@ use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,

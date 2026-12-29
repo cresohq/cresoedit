@@ -9,7 +9,7 @@ use creso_ui_agents::editor::AppChats as _;
 
 use crate::{AgentPanelView, AgentSessionRef};
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     pub(super) fn render_session_provider_control(

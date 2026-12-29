@@ -4,10 +4,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
+use creso_chats::host::QueueEdit;
 use creso_kit::{App, Context};
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_agents::editor::AppChats as _;
-use creso_ui_agents::host::QueueEdit;
 
 use super::{
     AgentRegistry, EphemeralFailure, EphemeralResult, desktop, sanitize_ai_commit_message,

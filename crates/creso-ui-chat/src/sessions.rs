@@ -1,7 +1,7 @@
 //! Window-facing session selection, creation, rename, archive, and workspace attachment.
 //!
 //! All underlying session state, `AgentHub` processes, and chat persistence live in
-//! [`creso_ui_agents::agent_registry::AgentRegistry`].
+//! [`creso_chats::agent_registry::AgentRegistry`].
 
 use creso_ui_agents::editor::{self, AppChats as _, with_app};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
@@ -13,10 +13,10 @@ use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::{
+use creso_chats::agent_registry::{
     AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path,
 };
-use creso_ui_agents::words::ChatError;
+use creso_chats::words::ChatError;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {

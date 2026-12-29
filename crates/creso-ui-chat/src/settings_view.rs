@@ -13,7 +13,7 @@ use creso_kit::{
 
 use crate::{AccountCodeForm, ApiKeyForm, CliTaskProgress, api_key};
 use crate::{Chat, ChatContext, ChatRenderContext};
-use creso_ui_agents::agent_registry::SharedCliState;
+use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::SettingsSection;
 use creso_ui_shared::settings_section::setting_row_layout;
 
@@ -57,7 +57,7 @@ impl Chat {
         };
         settings.expanded_providers.insert(provider);
         if provider == ProviderId::Codex {
-            creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
+            creso_chats::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
         }
         if provider == ProviderId::Claude {
             api_key::open_settings_page(self, window, cx);

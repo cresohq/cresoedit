@@ -229,7 +229,7 @@ mod tests {
 
     use super::{proposal_from, read_block};
     use crate::agent_registry::EphemeralFailure;
-    use creso_ui_agents::words::ChatError;
+    use creso_chats::words::ChatError;
 
     const BLOCK: &str = "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n";
 

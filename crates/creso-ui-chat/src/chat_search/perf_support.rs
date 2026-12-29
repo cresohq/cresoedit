@@ -1,14 +1,14 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
+use creso_chats::agent_registry::runtime::StoreLoadState;
 use creso_kit::{App, BorrowAppContext as _, Context, Window};
-use creso_ui_agents::agent_registry::runtime::StoreLoadState;
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_agents::editor::AppChats as _;
 
 use super::ChatSearchTarget;
 use crate::archive_preview::open_chat_search_hit;
 use crate::{AgentPanelView, AgentSessionState, Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Takes this project's chats out and marks its store as still loading, as right after

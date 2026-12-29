@@ -12,7 +12,7 @@ use creso_kit::{App, Window};
 use super::account_login::AccountCodeForm;
 use super::mark_exited;
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::{AgentRegistry, SharedCliState};
+use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {

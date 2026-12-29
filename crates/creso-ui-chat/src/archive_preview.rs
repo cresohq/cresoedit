@@ -21,7 +21,7 @@ use super::conversation::TimelineView;
 use super::state::ARCHIVE_PREVIEW_ID;
 use super::{AgentPanelView, AgentSessionState};
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {

@@ -230,7 +230,7 @@ fn prepare_search(
         crate::agent_registry::SharedCliState::ensure_all_detected(&mut cx.chats());
     }
     if creso_ui_chat::codex_accounts_visible(&query) {
-        creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
+        creso_chats::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
     }
     if creso_ui_chat::claude_settings_visible(&query) {
         ws.with_chat(cx, |chat, cx| {

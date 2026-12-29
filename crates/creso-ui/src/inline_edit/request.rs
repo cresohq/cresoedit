@@ -193,7 +193,7 @@ mod tests {
     use super::{proposal_from, replaced_lines};
     use crate::agent_registry::EphemeralFailure;
     use crate::inline_edit::target::TargetText;
-    use creso_ui_agents::words::ChatError;
+    use creso_chats::words::ChatError;
 
     fn snapshot() -> TargetText {
         TargetText {

@@ -23,7 +23,7 @@ use super::{
 };
 use crate::read_aloud::Reading;
 use crate::{Chat, ChatContext, ChatSettingsPage};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 use creso_ui_shared::window_chrome::{
     has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
 };

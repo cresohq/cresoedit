@@ -2,6 +2,11 @@
 use super::host::TargetDiff;
 use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_chats::agent_registry::{
+    AgentRegistry, ChatStart,
+    targets::{Offer, ReviewError, Target},
+};
+use creso_chats::context::ReadHost as _;
 use creso_extension_api::targets::{Phase, Status};
 use creso_kit::component::{
     Sizable,
@@ -9,11 +14,6 @@ use creso_kit::component::{
     diff::DiffFile,
 };
 use creso_kit::{Div, ParentElement, Styled, Window, div};
-use creso_ui_agents::agent_registry::{
-    AgentRegistry, ChatStart,
-    targets::{Offer, ReviewError, Target},
-};
-use creso_ui_agents::context::ReadHost as _;
 use creso_ui_agents::editor::AppChats as _;
 use creso_ui_git::git_panel::live_diff_content_fingerprint;
 use std::sync::Arc;

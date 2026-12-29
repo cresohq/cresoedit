@@ -196,7 +196,7 @@ impl AgentPanelView {
                         .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                         .tooltip(tr!("agents.usage_menu.refresh_usage_limits"))
                         .on_click(self.workspace_listener(move |_, _, _, cx| {
-                            creso_ui_agents::agent_registry::AgentRegistry::refresh_usage(
+                            creso_chats::agent_registry::AgentRegistry::refresh_usage(
                                 local_id,
                                 &cx.chats_ref(),
                             );

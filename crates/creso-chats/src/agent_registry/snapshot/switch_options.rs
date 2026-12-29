@@ -21,7 +21,7 @@ pub struct SwitchContext<'a> {
     pub cli_statuses: &'a BTreeMap<ProviderId, CliStatus>,
     /// Whether an API key is stored for Claude Code (`None` until read).
     pub api_key_stored: Option<bool>,
-    /// The time the snapshot is taken at. Not part of the host state that [`Self::hash`] covers.
+    /// The time the snapshot is taken at. Not part of the host state that `hash` covers.
     pub now: SystemTime,
 }
 

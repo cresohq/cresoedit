@@ -1,7 +1,7 @@
 //! What Settings → Providers says about reset credits and a redemption: pure functions.
 
 use creso_agents::{ResetCredit, ResetCredits, ResetOutcome};
-use creso_ui_agents::reset_credits::RedeemError;
+use creso_chats::reset_credits::RedeemError;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 

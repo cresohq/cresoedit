@@ -20,7 +20,7 @@ use creso_kit::{
 use creso_ui_agents::editor::AppChats as _;
 
 use crate::tab_strip::ChatTabStripView;
-use creso_ui_agents::agent_registry::SharedCliState;
+use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
 use creso_ui_shared::window_chrome::{
     corner_width, has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,

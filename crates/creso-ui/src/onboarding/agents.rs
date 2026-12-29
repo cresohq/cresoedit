@@ -17,7 +17,7 @@ use crate::actions::{KeyStyle, shortcut_text};
 use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
-use creso_ui_agents::agent_panel::state::CliTaskProgress;
+use creso_chats::agent_panel::state::CliTaskProgress;
 use creso_ui_chat::provider_icon;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
@@ -487,7 +487,7 @@ mod tests {
 
     use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
     use crate::actions::SHORTCUT_SPECS;
-    use creso_ui_agents::agent_panel::state::CliTaskProgress;
+    use creso_chats::agent_panel::state::CliTaskProgress;
 
     #[test]
     fn shortcut_list_covers_core_actions() {
@@ -514,9 +514,7 @@ mod tests {
 
         let running = CliTaskProgress {
             running: true,
-            action: Some(creso_ui_agents::words::ChatText::Installing(
-                ProviderId::Codex,
-            )),
+            action: Some(creso_chats::words::ChatText::Installing(ProviderId::Codex)),
             logs: Vec::new(),
             last_result: None,
             login_profile_id: None,

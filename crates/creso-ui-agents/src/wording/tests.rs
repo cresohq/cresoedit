@@ -1,7 +1,7 @@
 use creso_agents::ProviderId;
 
 use super::{error_text, notice_text};
-use crate::words::{ChatError, ChatText};
+use creso_chats::words::{ChatError, ChatText};
 
 /// Without an editor the core speaks English: the same words the editor shows in English.
 #[test]

@@ -12,8 +12,8 @@ use jiff::ZonedDateTime;
 
 use super::session_tab::one_line_capped;
 use super::{AgentPanelView, provider_icon};
-use creso_ui_agents::agent_registry::archive_restore::RestorePrompt;
-use creso_ui_agents::agent_registry::{AgentRegistry, StoreLoadState};
+use creso_chats::agent_registry::archive_restore::RestorePrompt;
+use creso_chats::agent_registry::{AgentRegistry, StoreLoadState};
 use creso_ui_shared::clock_format::{day_and_time_label as archived_at_label, time_or_day_label};
 
 impl AgentPanelView {

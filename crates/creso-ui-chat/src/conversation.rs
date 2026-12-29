@@ -258,7 +258,7 @@ impl AgentPanelView {
             session.state.account_label.as_deref(),
         );
         // Whether the chat runs on the stored key, when its account can.
-        let api_key_mode = creso_ui_agents::agent_panel::account_menu::chat_api_key_mode(
+        let api_key_mode = creso_chats::agent_panel::account_menu::chat_api_key_mode(
             session.state,
             &self.state.profiles,
         );

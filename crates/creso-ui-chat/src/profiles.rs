@@ -1,7 +1,7 @@
 //! Account profiles and agent policy settings.
 
+use creso_chats::words::ChatError;
 use creso_ui_agents::editor::{AppChats as _, with_app};
-use creso_ui_agents::words::ChatError;
 use std::path::PathBuf;
 
 use creso_agents::{
@@ -10,8 +10,8 @@ use creso_agents::{
 use creso_kit::{BorrowAppContext, Window};
 
 use super::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
-use creso_ui_agents::agent_registry::account_switch::AccountSwitchOutcome;
+use creso_chats::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::account_switch::AccountSwitchOutcome;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {

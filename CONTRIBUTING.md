@@ -52,6 +52,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-terminal` | PTY sessions and VT100 emulation |
 | `creso-agents` | Agent hub, ACP/Codex protocols, chats, profiles, CLI manager |
 | `creso-extensions`, `creso-extension-api` | Extensions, signed catalog, editor API |
+| `creso-chats` | Agents and chats without UI: sessions, turns, queues, accounts, limits, archive, saving |
 | `creso-speech` | Whisper dictation, model downloads |
 | `creso-live` | Live calls: spoken conversation between the phone app and an agent |
 | `creso-remote` | Remote Companion server and embedded web app |
@@ -63,7 +64,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-ui` | Native GPU UI on `creso-kit`, window and workspace |
 | `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
 | `creso-ui-chat` | The chat panel: conversation, message field, chat tabs, dictation, and the agent accounts in the settings |
-| `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | Agent sessions, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
+| `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | The chats in the editor, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
 | `creso-cli` | Agent chat in the terminal (`cresocli`), without GPUI |
 | `creso-app` | Thin binary entrypoint |
 

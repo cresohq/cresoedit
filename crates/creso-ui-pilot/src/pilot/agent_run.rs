@@ -15,7 +15,7 @@ use creso_pilot::{
 
 use super::project::PilotProject;
 use crate::automation::{self, TurnEnd, UnattendedChat};
-use creso_ui_agents::words::ChatError;
+use creso_chats::words::ChatError;
 
 impl PilotProject {
     /// Starts the run's next provider. `from == 0` starts a new round (nothing tried yet);

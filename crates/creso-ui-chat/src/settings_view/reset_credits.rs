@@ -2,6 +2,7 @@
 //! **Reset limit** button, its confirmation, and what the redemption did.
 
 use creso_agents::{AccountProfile, ProviderId};
+use creso_chats::reset_credits::ResetCreditStore;
 use creso_core::clock::unix_secs;
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
@@ -9,7 +10,6 @@ use creso_kit::{
     div,
 };
 use creso_ui_agents::editor::AppChats as _;
-use creso_ui_agents::reset_credits::ResetCreditStore;
 use jiff::tz::TimeZone;
 
 use super::reset_text::{confirm_detail, credits_summary, redeem_text};

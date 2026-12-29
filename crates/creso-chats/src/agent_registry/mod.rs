@@ -112,7 +112,7 @@ impl AgentRegistry {
     }
 
     /// Like [`Self::init`], with the agents of `hub` and the chats saved in `store_dir`.
-    pub(crate) fn init_with(
+    pub fn init_with(
         hub: AgentHub,
         store_dir: PathBuf,
         pinned_projects: &[PathBuf],

@@ -1,4 +1,4 @@
-pub(crate) use creso_ui_agents::agent_panel::state::{
+pub(crate) use creso_chats::agent_panel::state::{
     ARCHIVE_PREVIEW_ID, AgentSessionState, CliTaskProgress,
 };
 

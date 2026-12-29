@@ -8,7 +8,7 @@ use creso_kit::{App, Context, WeakEntity};
 use creso_ui_agents::editor::AppChats as _;
 
 use super::{AgentPanelView, AgentSessionState};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Adds `count` idle, disconnected chats to this window's project, with the first selected.

@@ -3,6 +3,7 @@
 //! Displays an absolute send time (like `Today 17:00`), so it needs no per-second redraws.
 
 use creso_agents::PendingUsageLimitContinue;
+use creso_chats::words::ChatError;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -10,12 +11,11 @@ use creso_kit::component::{
 };
 use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
 use creso_ui_agents::editor::AppChats as _;
-use creso_ui_agents::words::ChatError;
 use jiff::ZonedDateTime;
 
 use crate::schedule::format_send_at;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Renders the calm waiting strip shown instead of a dead error while waiting for a quota

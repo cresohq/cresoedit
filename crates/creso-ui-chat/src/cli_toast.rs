@@ -3,7 +3,7 @@ use creso_kit::{IntoElement, StatefulInteractiveElement};
 use creso_ui_agents::editor::AppChats as _;
 
 use crate::{Chat, ChatContext, ChatRenderContext};
-use creso_ui_agents::agent_registry::SharedCliState;
+use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 mod later;

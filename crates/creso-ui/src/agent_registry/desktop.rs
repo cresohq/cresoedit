@@ -2,8 +2,8 @@
 use creso_ui_agents::editor::AppChats as _;
 use std::{collections::HashSet, path::Path};
 
+use creso_chats::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 use creso_kit::App;
-use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 use creso_ui_agents::editor::{desktop_panel, desktop_panels};
 
 use super::AgentRegistry;

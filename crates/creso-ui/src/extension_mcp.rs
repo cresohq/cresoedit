@@ -57,7 +57,7 @@ struct Input {
     projects: BTreeMap<String, StoredValues>,
 }
 
-pub(crate) use creso_ui_agents::host::SessionMcp;
+pub(crate) use creso_chats::host::SessionMcp;
 
 /// Adds the enabled extension and user servers and (when active) the built-in `cresoedit` MCP server to
 /// `spec`, returning what the chat shows. Reads memory only.
@@ -85,9 +85,9 @@ pub(crate) fn attach(
         builtin_attached: !access.is_empty(),
         delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
         delegation_tools: if access.delegate {
-            creso_ui_agents::host::DelegationTools::Attached
+            creso_chats::host::DelegationTools::Attached
         } else {
-            creso_ui_agents::host::DelegationTools::Missing
+            creso_chats::host::DelegationTools::Missing
         },
     }
 }

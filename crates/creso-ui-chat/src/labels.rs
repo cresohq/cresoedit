@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use creso_ui_agents::agent_panel::state::Activity;
+use creso_chats::agent_panel::state::Activity;
 
 /// The label of `activity` in the interface language.
 pub(crate) fn activity_label(activity: Activity<'_>) -> &str {

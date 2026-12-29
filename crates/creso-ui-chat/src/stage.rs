@@ -280,7 +280,7 @@ impl AgentPanelView {
             return;
         };
         let current = view.read(cx).project().read(cx).path();
-        if current == creso_ui_agents::agent_registry::runtime::normalize_workspace_path(project) {
+        if current == creso_chats::agent_registry::runtime::normalize_workspace_path(project) {
             return;
         }
         self.stage_views.routines = None;

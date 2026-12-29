@@ -13,7 +13,7 @@ use super::search::CODEX_NETWORK_LABEL;
 use super::status_badge::{cli_command_preview, format_cli_status_badge};
 use crate::{Chat, ChatRenderContext};
 use crate::{CliTaskProgress, account_login, api_key, provider_icon};
-use creso_ui_agents::agent_registry::SharedCliState;
+use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::setting_row_layout;
 
 /// Status line and dot color of a provider card.

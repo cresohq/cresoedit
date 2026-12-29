@@ -6,7 +6,6 @@
 crates/creso-ui/src/agent_setup/*	*
 crates/creso-ui/src/creso_mcp/*	*
 crates/creso-ui/src/creso_mcp.rs	*
-crates/creso-ui-agents/src/agent_panel/state/handoff_files.rs	*
 crates/creso-ui/src/inline_edit/prompt.rs	*
 
 # Generated documentation, developer output, and search keywords.
@@ -15,10 +14,6 @@ crates/creso-ui/src/language_tools/perf.rs	*
 crates/creso-ui/src/command_palette.rs	*
 
 # Names, key contexts, commands, and texts for agents, GitHub, or saved files.
-crates/creso-ui-agents/src/agent_panel/state.rs	Default
-crates/creso-ui-agents/src/agent_panel/state/session_switch.rs	Default
-crates/creso-ui-agents/src/agent_registry/ephemeral.rs	The subagent's CLI exited.
-crates/creso-ui-agents/src/agent_registry/snapshot.rs	Default
 crates/creso-ui-git/src/github_actions/detail.rs	GitHub
 crates/creso-ui-git/src/github_actions/view.rs	run this workflow
 crates/creso-ui-git/src/pull_requests/detail.rs	GitHub

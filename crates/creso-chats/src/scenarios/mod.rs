@@ -20,14 +20,14 @@ use creso_agents::{
     ConfigOption, LocalSessionId, ProviderId,
 };
 
-use crate::agent_panel::AgentSessionState;
-use crate::agent_registry::account_switch::AccountSwitchOutcome;
-use crate::agent_registry::{
+use creso_chats::agent_panel::state::AgentSessionState;
+use creso_chats::agent_registry::account_switch::AccountSwitchOutcome;
+use creso_chats::agent_registry::{
     AgentRegistry, ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
 };
 
-use crate::context::Cx;
 use crate::scenario_driver::Driver;
+use creso_chats::context::Cx;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

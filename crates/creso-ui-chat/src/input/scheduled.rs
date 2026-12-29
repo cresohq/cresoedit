@@ -10,7 +10,7 @@ use jiff::ZonedDateTime;
 
 use crate::{Chat, ChatContext};
 use crate::{ScheduleTimePicker, schedule};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) fn validate_schedule<T>(
     open: bool,

@@ -47,7 +47,7 @@ impl AutomationHost for FakeHost {
         &self,
         _: UnattendedChat<'_>,
         _: &mut App,
-    ) -> Result<String, creso_ui_agents::words::ChatError> {
+    ) -> Result<String, creso_chats::words::ChatError> {
         Ok(String::from("chat-1"))
     }
     fn continue_chat(
@@ -58,7 +58,7 @@ impl AutomationHost for FakeHost {
         _: &str,
         _: Vec<(String, String)>,
         _: &mut App,
-    ) -> Result<(), creso_ui_agents::words::ChatError> {
+    ) -> Result<(), creso_chats::words::ChatError> {
         Ok(())
     }
     fn active_chat(&self, _: &Path, _: &str, _: &App) -> Option<LocalSessionId> {

@@ -1,11 +1,11 @@
 //! Choosing between the account's sign-in and the stored API key for one Claude chat, from the
-//! chat's account menu (shared rules in `creso_ui_agents::agent_panel::account_menu`).
+//! chat's account menu (shared rules in `creso_chats::agent_panel::account_menu`).
 
 use creso_agents::{AgentError, LocalSessionId};
+use creso_chats::agent_panel::account_menu::ApiKeyMenu;
+pub(crate) use creso_chats::agent_panel::account_menu::StoredApiKeyStatus;
 use creso_kit::App;
 use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
-use creso_ui_agents::agent_panel::account_menu::ApiKeyMenu;
-pub(crate) use creso_ui_agents::agent_panel::account_menu::StoredApiKeyStatus;
 use creso_ui_agents::editor::AppChats as _;
 
 use crate::ChatHandle;

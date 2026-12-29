@@ -1520,6 +1520,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-chats"
+version = "4.6.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-extension-api",
+ "creso-extensions",
+ "creso-git",
+ "creso-history",
+ "creso-pilot",
+ "creso-remote",
+ "creso-ssh",
+ "jiff",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "creso-cli"
 version = "4.6.0"
 dependencies = [
@@ -2388,6 +2408,7 @@ dependencies = [
  "async-channel",
  "async-signal",
  "creso-agents",
+ "creso-chats",
  "creso-core",
  "creso-extension-api",
  "creso-extensions",
@@ -2440,20 +2461,14 @@ dependencies = [
 name = "creso-ui-agents"
 version = "4.6.0"
 dependencies = [
- "async-channel",
  "creso-agents",
+ "creso-chats",
  "creso-core",
- "creso-extension-api",
- "creso-extensions",
- "creso-git",
  "creso-history",
  "creso-i18n",
  "creso-kit",
- "creso-pilot",
  "creso-remote",
- "creso-ssh",
  "creso-ui-shared",
- "jiff",
  "serde_json",
  "tempfile",
  "tracing",
@@ -2465,6 +2480,7 @@ version = "4.6.0"
 dependencies = [
  "async-channel",
  "creso-agents",
+ "creso-chats",
  "creso-core",
  "creso-extension-api",
  "creso-git",
@@ -2527,6 +2543,7 @@ version = "4.6.0"
 dependencies = [
  "async-channel",
  "creso-agents",
+ "creso-chats",
  "creso-core",
  "creso-git",
  "creso-github",

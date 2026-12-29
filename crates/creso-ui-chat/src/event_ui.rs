@@ -4,7 +4,7 @@ use creso_agents::LocalSessionId;
 use creso_ui_agents::editor::AppChats as _;
 
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl Chat {
     /// Shows why a request to the running agent failed and redraws the panel.
@@ -76,7 +76,7 @@ impl Chat {
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::stop_subagent(
-            &creso_ui_agents::agent_registry::normalize_workspace_path(&cwd),
+            &creso_chats::agent_registry::normalize_workspace_path(&cwd),
             local_id,
             launch_call_id,
             &mut cx.chats(),

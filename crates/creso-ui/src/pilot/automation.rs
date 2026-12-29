@@ -1,6 +1,6 @@
 //! Binds Pilot and Routines to the desktop application's agent registry.
 
-use creso_ui_agents::words::ChatError;
+use creso_chats::words::ChatError;
 use std::collections::BTreeMap;
 use std::path::Path;
 

@@ -3,8 +3,8 @@
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 //!
 //! Domain state (`AgentHub`, `WorkspaceChatStore`, live `AgentSessionState`s, and CLI cache)
-//! lives in the global [`creso_ui_agents::agent_registry::AgentRegistry`] and
-//! [`creso_ui_agents::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
+//! lives in the global [`creso_chats::agent_registry::AgentRegistry`] and
+//! [`creso_chats::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 #![cfg_attr(
     test,
@@ -92,9 +92,7 @@ use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
-use creso_ui_agents::agent_registry::{
-    AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path,
-};
+use creso_chats::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub use account_login::AccountCodeForm;

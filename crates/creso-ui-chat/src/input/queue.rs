@@ -13,8 +13,8 @@ use crate::inline_attachments::{
 };
 use crate::view::SessionViewUi;
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
-use creso_ui_agents::host::QueueEdit;
+use creso_chats::agent_registry::AgentRegistry;
+use creso_chats::host::QueueEdit;
 
 pub(crate) struct QueuedPromptEdit {
     pub(crate) id: u64,
