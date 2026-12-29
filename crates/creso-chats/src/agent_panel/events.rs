@@ -453,6 +453,7 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     session.autonomous_notice = None;
     session.steered_turn = None;
     session.turn_stopped = false;
+    session.setup.turn_ended();
 
     let outcome = if session.pending_plan.is_some() {
         if !session.ephemeral {

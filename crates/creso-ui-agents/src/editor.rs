@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::CwdRestore;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_chats_client::copy::Applied;
-use creso_chats_client::protocol::EditorState;
+use creso_chats_client::protocol::{EditorState, SetupAnswer, SetupQuestion};
 use creso_chats_client::words::ChatError;
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
@@ -28,6 +28,10 @@ pub struct AgentHost {
     pub state: fn(&App) -> EditorState,
     /// Answers a tool of the built-in MCP server that only an editor has.
     pub call_tool: fn(CallerIdentity, String, Value, &mut App) -> ToolAnswer,
+    /// Answers a question about the setup changes that an agent proposed under a name.
+    pub setup: fn(String, SetupQuestion, &mut App) -> Task<SetupAnswer>,
+    /// The logic is gone: closes every proposal of setup changes.
+    pub close_setup: fn(&mut App),
     pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     pub chat_file_changes: fn(&Path, &str, &mut App) -> Task<Vec<ChatFileChange>>,

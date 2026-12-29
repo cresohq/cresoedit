@@ -6,6 +6,7 @@ mod model_restart;
 mod queue;
 pub(crate) mod sending;
 mod session_switch;
+pub(crate) mod setup;
 mod steering;
 
 pub use creso_chats_client::chat::{Activity, ChatInfo, DormantChoice, Step};
@@ -84,6 +85,8 @@ pub struct AgentSessionState {
     pub autonomous_notice: Option<u64>,
     /// A picked model the agent only applies fully after a restart.
     pub model_restart: ModelRestart,
+    /// Changes of CresoEdit's setup the agent proposed.
+    pub(crate) setup: setup::ChatSetup,
 }
 
 impl Deref for AgentSessionState {
@@ -182,6 +185,7 @@ impl AgentSessionState {
             run_env: Vec::new(),
             autonomous_notice: None,
             model_restart: ModelRestart::default(),
+            setup: setup::ChatSetup::default(),
         }
     }
 
@@ -221,6 +225,7 @@ impl AgentSessionState {
         };
         Self {
             previous_remote_session_id,
+            setup: setup::ChatSetup::restored(stored.setup_result),
             ..Self::with_info(local_id, info, messages.into())
         }
     }
@@ -398,6 +403,7 @@ impl AgentSessionState {
             archived,
             needs_history_handoff: self.needs_history_handoff,
             cancelled_wakeup_secs: self.background.cancelled_note_secs(),
+            setup_result: self.setup.saved(),
             queue: StoredPromptQueue {
                 // A steer the agent has not answered yet is saved as queued, so it is never lost.
                 // Whether it arrived is unknown then: the user decides whether it goes out again.
@@ -469,6 +475,7 @@ impl AgentSessionState {
     /// Marks the UI session as dormant after its hub subprocess has been closed.
     pub fn mark_parked(&mut self) {
         self.hub_connected = false;
+        self.setup.turn_ended();
         self.settle_model_restart();
         self.turn_started_at = None;
         self.end_background_work();

@@ -57,6 +57,17 @@
           }
         }
       }
+    },
+    {
+      "ask": {
+        "number": 5,
+        "question": {
+          "setup": {
+            "ask": "decision",
+            "id": "setup-1"
+          }
+        }
+      }
     }
   ],
   "phone": [

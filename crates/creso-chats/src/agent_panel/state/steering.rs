@@ -28,6 +28,8 @@ impl AgentSessionState {
             return false;
         };
         let prompt = self.pending_steers.remove(index);
+        self.setup
+            .steer_finished(prompt_id, matches!(outcome, SteerOutcome::Injected));
         match outcome {
             SteerOutcome::Injected => {
                 self.push_steered_message(prompt);
@@ -43,6 +45,7 @@ impl AgentSessionState {
     /// Puts steers that will get no answer (the CLI exited or was parked) back into the queue.
     pub fn requeue_pending_steers(&mut self) {
         for prompt in std::mem::take(&mut self.pending_steers).into_iter().rev() {
+            self.setup.steer_finished(prompt.id, false);
             self.prompt_queue.requeue_front(prompt);
         }
     }

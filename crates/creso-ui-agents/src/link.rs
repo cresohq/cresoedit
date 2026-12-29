@@ -24,6 +24,7 @@ use creso_ui_shared::moving_folder;
 
 use crate::about;
 use crate::chats::{self, AccountsCopy, Copy, Waiting};
+use crate::editor::AgentHost;
 #[cfg(any(test, feature = "test-support"))]
 use crate::here::AppChats as _;
 use crate::shown::Shown;
@@ -287,6 +288,9 @@ fn ended(end: LineEnd, cx: &mut App) {
     link.line = Line::None;
     link.outgoing.clear();
     crate::phone::lost(cx);
+    if let Some(host) = AgentHost::get(cx) {
+        (host.close_setup)(cx);
+    }
     let was_running = cx.global::<ManagerState>().is_running();
     if was_running {
         // The agents are gone: their places close.

@@ -23,6 +23,8 @@ pub(crate) struct Outgoing {
     pub(crate) wire: (String, Vec<ContextAttachment>),
     /// The guidance on delegating goes along.
     pub(crate) guidance: bool,
+    /// The result of proposed setup changes that goes along.
+    pub(crate) setup_result: Option<String>,
 }
 
 impl AgentSessionState {

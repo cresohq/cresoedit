@@ -1,0 +1,40 @@
+{
+  "answer": [
+    {
+      "answer": [
+        0,
+        2
+      ]
+    }
+  ],
+  "close": [
+    "close"
+  ],
+  "decision": [
+    "decision"
+  ],
+  "result": [
+    "result"
+  ],
+  "show": [
+    {
+      "show": {
+        "arguments": {
+          "changes": []
+        },
+        "caller": {
+          "access": {
+            "delegate": false,
+            "inspect": true,
+            "live": false,
+            "propose": false,
+            "propose_mcp": false
+          },
+          "chat_id": "claude_1",
+          "cwd": "/code/app",
+          "project_root": "/code/app"
+        }
+      }
+    }
+  ]
+}

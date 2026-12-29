@@ -40,6 +40,7 @@ mod rewind;
 pub mod runtime;
 mod saved;
 mod scheduled;
+mod setup;
 pub mod snapshot;
 pub mod targets;
 mod timer;

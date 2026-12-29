@@ -6,7 +6,9 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use creso_agents::AgentProfilesConfig;
-use creso_agents::creso_mcp::setup::{ChangeRequest, ChangeStatus, EditAction, ExtensionAction};
+use creso_agents::creso_mcp::setup::{
+    ChangeRequest, ChangeStatus, EditAction, ExtensionAction, McpServerScope,
+};
 use creso_core::AppConfig;
 use creso_core::snippets::jsonc_to_json;
 use creso_pilot::routine::calendar::CivilDate;
@@ -492,6 +494,48 @@ fn a_new_account_keeps_the_active_one() -> TestResult {
             .profiles
             .iter()
             .any(|profile| profile.label == "Work")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_phone_chooses_rows_but_never_an_mcp_server() -> TestResult {
+    let mut ctx = ctx();
+    ctx.config.agent_setup_mcp_servers = true;
+    let server = ChangeRequest::McpServer {
+        key: String::from("docs"),
+        command: String::from("npx"),
+        args: Vec::new(),
+        env: Vec::new(),
+        scope: McpServerScope::Global,
+    };
+    let requests = [
+        Ok(setting("terminal.font_size", json!(15))),
+        Ok(setting("tab_size", json!(2))),
+        Ok(server),
+    ];
+    let changes = plan(&requests, &ctx).map_err(|_| "invalid")?;
+    let proposal = Proposal::new(String::from("Claude Code"), None, changes);
+    let on_computer = proposal.rows.iter().map(|row| row.for_phones().on_computer);
+    assert_eq!(on_computer.collect::<Vec<_>>(), [false, false, true]);
+
+    let chosen = proposal.chosen_on_phone(&[1]).ok_or("allowed")?;
+    assert_eq!(chosen.checked(), [false, true, false]);
+    for (name, checked) in [
+        ("nothing", vec![]),
+        ("a row that does not exist", vec![0, 3]),
+        ("the MCP server", vec![0, 2]),
+    ] {
+        assert!(proposal.chosen_on_phone(&checked).is_none(), "{name}");
+    }
+
+    let results = BTreeMap::from([(1, Ok(()))]);
+    let mut outcomes = outcomes(&chosen.checked(), &chosen.applied_notes(), &results);
+    chosen.explain_left_out(&mut outcomes);
+    let details: Vec<_> = outcomes.iter().map(|o| o.detail.as_deref()).collect();
+    assert!(
+        matches!(details.as_slice(), [_, None, Some(why)] if why.contains("on the computer")),
+        "{details:?}"
     );
     Ok(())
 }

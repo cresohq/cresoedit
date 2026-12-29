@@ -92,6 +92,7 @@ impl AgentRegistry {
             .filter_map(|(path, chat)| {
                 let kind = if chat.run_state == AgentRunState::WaitingForApproval
                     || chat.pending_plan.is_some()
+                    || chat.setup.is_open()
                 {
                     WorkKind::Question
                 } else if chat.run_state.is_busy() || chat.rewinding {
@@ -157,7 +158,8 @@ impl AgentRegistry {
             let request = match (&chat.pending_permission, &chat.pending_plan) {
                 (Some(permission), _) => permission.request_id.clone(),
                 (None, Some(_)) => String::from("plan"),
-                (None, None) => return None,
+                // Shown again under another name, it is still the same question.
+                (None, None) => chat.setup.waiting().map(|_| String::from("setup"))?,
             };
             Some(OpenQuestion {
                 project: path.clone(),
@@ -349,6 +351,7 @@ impl AgentRegistry {
         let was_busy = Self::with_session_mut(project, id, cx, |chat| {
             chat.clear_permissions();
             chat.pending_plan = None;
+            chat.setup.stop();
             chat.run_state.is_busy()
         });
         if was_busy == Some(true) {

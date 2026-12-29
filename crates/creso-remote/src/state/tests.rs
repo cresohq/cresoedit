@@ -25,6 +25,7 @@ fn identical_workspace_sync_emits_no_redundant_events() -> Result<(), Box<dyn st
                 archived_chat_count: 0,
                 working_count: 0,
                 approval_count: 0,
+                setup_count: 0,
                 error_count: 0,
                 git_branch: Some(String::from("main")),
                 git_dirty_count: 0,

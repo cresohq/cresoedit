@@ -16,6 +16,8 @@ pub(crate) fn install(cx: &mut App) {
         config: |cx| cx.try_global::<AppState>().map(|app| &app.config),
         state,
         call_tool: crate::creso_mcp::call,
+        setup: crate::agent_setup::answer,
+        close_setup: crate::agent_setup::close_all,
         restore_cwd: |project, cwd, title, cx| {
             creso_ui_pilot::pilot::chat_cwd_restore(
                 project,

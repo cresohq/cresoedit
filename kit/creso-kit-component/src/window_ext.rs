@@ -53,6 +53,13 @@ pub trait WindowExt: Sized {
     /// Closes the last active Dialog.
     fn close_dialog(&mut self, cx: &mut App);
 
+    /// Identifies the last active Dialog, for [`Self::close_dialog_by_id`]. Right after
+    /// [`Self::open_dialog`] that is the new one.
+    fn active_dialog_id(&mut self, cx: &mut App) -> Option<usize>;
+
+    /// Closes the Dialog `id` if it is still open, also below other ones.
+    fn close_dialog_by_id(&mut self, id: usize, cx: &mut App);
+
     /// Return the currently focused input state.
     ///
     /// Covers `Input`, `Textarea` and `Editor`, use
@@ -86,6 +93,16 @@ impl WindowExt for Window {
     fn close_dialog(&mut self, cx: &mut App) {
         WindowState::update(self, cx, |root, window, cx| {
             root.close_dialog(window, cx);
+        })
+    }
+
+    fn active_dialog_id(&mut self, cx: &mut App) -> Option<usize> {
+        WindowState::read(self, cx).newest_dialog_id()
+    }
+
+    fn close_dialog_by_id(&mut self, id: usize, cx: &mut App) {
+        WindowState::update(self, cx, |root, window, cx| {
+            root.close_dialog_by_id(id, window, cx);
         })
     }
 

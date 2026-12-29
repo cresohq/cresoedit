@@ -196,6 +196,7 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
         archived: false,
         needs_history_handoff: false,
         cancelled_wakeup_secs: None,
+        setup_result: None,
         queue: StoredPromptQueue::default(),
         turn_running: false,
         updated_at_secs: 0,

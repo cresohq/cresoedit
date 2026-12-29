@@ -27,6 +27,7 @@ mod chat_tabs;
 #[cfg(not(target_os = "linux"))]
 mod chat_tips;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
+mod agent_setup;
 mod autosave;
 #[cfg(not(target_os = "linux"))]
 mod byte_editor;

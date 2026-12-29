@@ -41,6 +41,10 @@ data class PermissionAnswer(val requestId: String, val optionId: String)
 @Serializable
 data class PlanAnswer(val requestId: String, val accepted: Boolean, val reason: String? = null)
 
+/** [checked] are the positions of the changes to apply. Their values stay on the computer. */
+@Serializable
+data class SetupAnswer(val requestId: String, val accepted: Boolean, val checked: List<Int> = emptyList())
+
 @Serializable
 data class SetOptionRequest(val optionId: String, val value: String)
 

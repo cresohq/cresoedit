@@ -4,6 +4,7 @@
 //! editor tells what the logic needs of them ([`EditorState`]) and does what only it can
 //! ([`ForEditor`]). Every method here says what happens without an editor.
 
+mod asks;
 mod environment;
 mod phones;
 pub(crate) use self::phones::PhoneViews;
@@ -14,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use async_channel::{Receiver, Sender, bounded};
+use async_channel::{Sender, bounded};
 use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_chats_client::mcp::{DelegationTools, SessionMcp};
 use creso_chats_client::protocol::{
@@ -355,6 +356,7 @@ impl dyn Host + '_ {
         let mut hosts = false;
         let mut pinned = false;
         let mut priority = false;
+        let mut window = false;
         let editors = self.editors_mut();
         let came = !editors.list.contains_key(&id);
         let state = editors.list.entry(id).or_default();
@@ -379,8 +381,8 @@ impl dyn Host + '_ {
                 | EditorChange::Git(..)
                 | EditorChange::Environment(_)
                 | EditorChange::ProjectEnvironment(..)
-                | EditorChange::Moving(_)
-                | EditorChange::Windowless(_) => {}
+                | EditorChange::Moving(_) => {}
+                EditorChange::Windowless(windowless) => window = !windowless,
             }
             state.apply(change);
         }
@@ -399,6 +401,9 @@ impl dyn Host + '_ {
         }
         if came {
             phones::editor_came(self);
+        }
+        if came || window {
+            AgentRegistry::look_for_window(self);
         }
         Phone::follow_editors(self);
     }
@@ -447,6 +452,7 @@ impl dyn Host + '_ {
         if self.has_global::<Editors>() {
             self.editors_mut().known.insert(project.to_path_buf());
         }
+        AgentRegistry::look_for_window(self);
     }
 
     /// What the next manager needs to go on without an editor.
@@ -580,35 +586,6 @@ impl dyn Host + '_ {
         pinned.sort_unstable();
         pinned.dedup();
         AgentRegistry::set_pinned_projects(&pinned, self);
-    }
-
-    pub(crate) fn editor_answered(&mut self, id: ClientId, number: u64, answer: EditorAnswer) {
-        let asked = &mut self.editors_mut().asked;
-        if asked.get(&number).is_some_and(|(asked, _)| *asked == id)
-            && let Some((_, reply)) = asked.remove(&number)
-        {
-            // Nobody waits any more when the agent was stopped meanwhile.
-            let _ = reply.try_send(answer);
-        }
-    }
-
-    /// Asks the editor of a project. The receiver closes without an answer when there is none.
-    pub(crate) fn ask_editor(&mut self, question: Question) -> Receiver<EditorAnswer> {
-        let (reply, answer) = bounded(1);
-        let project = match &question {
-            Question::RestoreFolder { project, .. }
-            | Question::ChangedFiles { project, .. }
-            | Question::UnsavedFiles { project } => project,
-            Question::Tool { caller, .. } => &caller.project_root,
-        };
-        if let Some((id, _)) = self.editor_of(project) {
-            let editors = self.editors_mut();
-            editors.questions += 1;
-            let number = editors.questions;
-            editors.asked.insert(number, (id, reply));
-            self.deliver(id, FromLogic::Editor(ForEditor::Ask { number, question }));
-        }
-        answer
     }
 
     /// Saves the accounts and preferences of the agent CLIs.

@@ -20,6 +20,7 @@ impl WorkspaceAgentRuntime {
         self.load_state == StoreLoadState::Loading
             || !self.restoring_chats.is_empty()
             || self.has_active_work()
+            || self.has_open_setup()
             || self.has_live_target()
             || self.has_background_work(now)
             || self.has_usage_limit_continues()

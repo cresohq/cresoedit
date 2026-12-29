@@ -211,9 +211,12 @@ applied_change_s_from_the_agent = "Applied {applied} change(s) from the agent."
 applied_change_s_from_the_agent_2 = "Applied {applied} change(s) from the agent; {failed} failed."
 apply_selected = "Apply selected ({selected})"
 changes_proposed_by_an_agent = "Changes proposed by an agent"
+confirmed_on_the_phone = "The changes an agent proposed were confirmed on the phone."
+needs_the_editor = "CresoEdit is closed on the computer. Open it there to apply changes."
 new = "New"
 now = "Now"
-this_proposal_expired_nothing_was = "This proposal expired. Nothing was applied, and the agent was told."
+only_on_the_computer = "These changes can only be confirmed on the computer."
+rejected_on_the_phone = "The changes an agent proposed were rejected on the phone."
 wants_to_change_cresoedit_only_the = "{chat} wants to change CresoEdit. Only the checked changes are applied."
 
 [dictation]

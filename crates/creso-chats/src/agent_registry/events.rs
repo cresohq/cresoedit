@@ -478,7 +478,7 @@ impl AgentRegistry {
             };
             match run_state {
                 AgentRunState::Working | AgentRunState::WaitingForApproval => {
-                    Self::cancel_turn(cwd, local_id, cx)?;
+                    Self::interrupt_turn(cwd, local_id, cx)?;
                 }
                 AgentRunState::Connecting | AgentRunState::Idle | AgentRunState::Error => {}
             }
@@ -534,16 +534,17 @@ impl AgentRegistry {
         saved: Result<(), ChatError>,
         cx: &mut Cx<'_>,
     ) {
-        let waits = Self::with_session_mut(cwd, local_id, cx, |s| {
-            s.pending_steers.iter().any(|other| other.id == prompt.id)
-        });
-        if waits != Some(true) {
-            return;
-        }
         let id = prompt.id;
+        let text = Self::with_session_mut(cwd, local_id, cx, |s| {
+            let waits = s.pending_steers.iter().any(|other| other.id == id);
+            waits.then(|| s.setup.wire_steer(id, prompt.text))
+        });
+        let Some(text) = text.flatten() else {
+            return;
+        };
         let sent = saved.and_then(|()| {
             let hub = &cx.global::<Self>().hub;
-            let sent = hub.steer_prompt(local_id, id, prompt.text, prompt.attachments);
+            let sent = hub.steer_prompt(local_id, id, text, prompt.attachments);
             sent.map_err(ChatError::from)
         });
         if let Err(error) = sent {

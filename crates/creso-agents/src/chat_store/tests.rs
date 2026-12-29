@@ -38,6 +38,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         archived,
         needs_history_handoff: false,
         cancelled_wakeup_secs: None,
+        setup_result: None,
         queue: StoredPromptQueue::default(),
         turn_running: false,
         updated_at_secs: 0,

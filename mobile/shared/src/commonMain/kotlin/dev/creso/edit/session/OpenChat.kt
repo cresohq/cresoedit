@@ -50,6 +50,10 @@ class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer, j
     var restoring by mutableStateOf(false)
         internal set
 
+    /** The setup changes an agent proposes, with what the user checked. */
+    var setup by mutableStateOf<SetupChoice?>(null)
+        private set
+
     /** Unfolded parts of messages (thinking, tool calls, long texts). */
     val expanded = mutableStateMapOf<String, Boolean>()
 
@@ -62,6 +66,9 @@ class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer, j
         detail = next.detail
         loadError = null
         val head = next.detail.head
+        val proposal = head.pendingSetup
+        // An update of the same proposal keeps what the user checked.
+        if (setup?.proposal != proposal) setup = proposal?.let(::SetupChoice)
         val tasks = head.backgroundTasks.mapTo(mutableSetOf()) { it.id }
         stoppingTasks.keys.filter { it !in tasks }.forEach { stoppingTasks.remove(it) }
         if (head.summary.backgroundWakeup?.atSecs != cancellingWakeupAt) cancellingWakeupAt = null

@@ -113,6 +113,12 @@ impl WorkspaceAgentRuntime {
             .any(|session| session.run_state.is_busy() || session.rewinding)
     }
 
+    /// True if changes of `CresoEdit`'s setup that an agent proposed wait for the user.
+    #[must_use]
+    pub fn has_open_setup(&self) -> bool {
+        self.sessions.iter().any(|session| session.setup.is_open())
+    }
+
     /// True if any session's agent still runs background tasks or waits for a wake-up.
     #[must_use]
     pub fn has_background_work(&self, now: SystemTime) -> bool {
@@ -143,6 +149,7 @@ impl WorkspaceAgentRuntime {
     pub fn shows_without_window(&self, now: SystemTime) -> bool {
         self.pinned_for_remote
             || self.has_active_work()
+            || self.has_open_setup()
             || self.has_background_work(now)
             || self.has_usage_limit_continues()
             || self.has_scheduled_prompts()
@@ -172,6 +179,7 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
+            && !self.has_open_setup()
             && !self.has_live_target()
             && !self.has_background_work(now)
             && !self.has_scheduled_prompts()

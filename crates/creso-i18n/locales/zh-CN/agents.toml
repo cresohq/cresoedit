@@ -211,9 +211,12 @@ applied_change_s_from_the_agent = "已应用智能体的 {applied} 项更改。"
 applied_change_s_from_the_agent_2 = "已应用智能体的 {applied} 项更改；{failed} 项失败。"
 apply_selected = "应用所选（{selected}）"
 changes_proposed_by_an_agent = "智能体建议的更改"
+confirmed_on_the_phone = "智能体建议的更改已在手机上确认。"
+needs_the_editor = "计算机上的 CresoEdit 已关闭。请在那里打开它以应用更改。"
 new = "新值"
 now = "当前"
-this_proposal_expired_nothing_was = "此建议已过期。未应用任何更改，并已告知智能体。"
+only_on_the_computer = "这些更改只能在计算机上确认。"
+rejected_on_the_phone = "智能体建议的更改已在手机上拒绝。"
 wants_to_change_cresoedit_only_the = "{chat} 想要更改 CresoEdit。仅应用已勾选的更改。"
 
 [dictation]

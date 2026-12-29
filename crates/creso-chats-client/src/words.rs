@@ -145,6 +145,10 @@ pub enum ChatError {
     ToolRefused,
     /// The request is not open any more: somebody answered it, or the agent withdrew it.
     AlreadyAnswered,
+    /// Setup changes can only be applied while an editor is open.
+    SetupNeedsEditor,
+    /// Some of these setup changes cannot be confirmed from a phone.
+    SetupOnComputer,
     /// The agent takes no images.
     ImagesUnsupported,
     /// The prompt was not sent, and the agent gave no reason.
@@ -335,6 +339,11 @@ impl fmt::Display for ChatError {
                 was stopped.",
             ),
             Self::AlreadyAnswered => formatter.write_str("This request was already answered."),
+            Self::SetupNeedsEditor => formatter
+                .write_str("CresoEdit is closed on the computer. Open it there to apply changes."),
+            Self::SetupOnComputer => {
+                formatter.write_str("These changes can only be confirmed on the computer.")
+            }
             Self::ImagesUnsupported => {
                 formatter.write_str("This agent does not accept image attachments.")
             }

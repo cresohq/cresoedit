@@ -94,6 +94,7 @@ class ApiFixtureTest {
             chatId = "chat-1", workspaceId = "ws-1", provider = "claude", providerLabel = "Claude Code",
             profileLabel = "Work", title = "Coupons", marked = true, selectedModel = "opus",
             runState = RunState.WaitingForApproval, hasPendingPermission = true, hasPendingPlan = true,
+            hasPendingSetup = true,
             messageCount = 2, updatedAtSecs = 1_800_000_000, lastError = "Connection lost",
             backgroundTaskCount = 1, backgroundWakeup = BackgroundWakeup(1_800_000_600, "check CI"),
             usageLimitContinueAtSecs = 1_800_003_600,
@@ -225,6 +226,14 @@ class ApiFixtureTest {
             ),
             pendingPlan = plan(PlanDecision.Pending),
             rejectionReasonFor = "plan-1",
+            pendingSetup = SetupProposal(
+                "setup-1", "Larger text in the terminal",
+                listOf(
+                    SetupChange("Setting", "terminal.font_size", "13", "15", "Already set to this value.", checked = true),
+                    SetupChange("MCP server", "docs", new = "npx docs-server", onComputer = true),
+                ),
+            ),
+            setupAnswered = "setup-0",
             queueItems = listOf(QueuedPrompt(7, "Then the tests", 1)),
             scheduledItems = listOf(ScheduledPrompt(3, "Good morning", 1, 1_800_010_000)),
             connectingPromptId = 7, offersSteering = true, canSteer = true,
@@ -293,7 +302,7 @@ class ApiFixtureTest {
 
         val resync = assertIs<LiveEvent.Resync>(read["resync"])
         assertTrue(resync.chatDeltas)
-        val project = Workspace("ws-1", "shop", "/home/dev/shop", 1, 1, 4, true)
+        val project = Workspace("ws-1", "shop", "/home/dev/shop", 1, 1, 4, true, setupCount = 1)
         assertEquals(listOf(project), resync.workspaces)
         assertEquals(listOf(project), assertIs<LiveEvent.Workspaces>(read["workspaces_updated"]).workspaces)
         val chats = assertIs<LiveEvent.Chats>(read["workspace_chats_changed"])
@@ -321,6 +330,8 @@ class ApiFixtureTest {
         assertEquals(decodeChat(raw, null).detail, decoded.detail)
         assertEquals("Here is the plan 👋.", decoded.detail.messages[1].text)
         assertNull(decoded.detail.head.pendingPermission)
+        assertNull(decoded.detail.head.pendingSetup)
+        assertEquals("setup-1", decoded.detail.head.setupAnswered)
         assertEquals(emptyList(), decoded.detail.head.queueItems)
     }
 
@@ -379,6 +390,7 @@ class ApiFixtureTest {
         api.answerPermission(home, chat, PermissionAnswer("perm-1", "allow"))
         api.answerPlan(home, chat, PlanAnswer("plan-1", true))
         api.answerPlan(home, chat, PlanAnswer("plan-1", false, "One coupon per order"))
+        api.answerSetup(home, chat, SetupAnswer("setup-1", true, listOf(0)))
         api.setOption(home, chat, SetOptionRequest("effort", "high"))
         api.switchAccount(home, chat, SwitchAccountRequest(profileId = "home"))
         api.switchAccount(home, chat, SwitchAccountRequest(useApiKey = true))

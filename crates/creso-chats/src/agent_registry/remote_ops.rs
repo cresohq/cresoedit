@@ -50,6 +50,9 @@ impl AgentRegistry {
                 | RemoteCommand::RespondPlan {
                     reply: Some(reply), ..
                 }
+                | RemoteCommand::RespondSetup {
+                    reply: Some(reply), ..
+                }
                 | RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
                     reply.respond(Err(ChatError::ProjectNotFound.text()));
@@ -116,7 +119,9 @@ impl AgentRegistry {
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 Self::cancel_remote_turn(cwd, &chat_id, cx);
             }
-            cmd @ (RemoteCommand::RespondPermission { .. } | RemoteCommand::RespondPlan { .. }) => {
+            cmd @ (RemoteCommand::RespondPermission { .. }
+            | RemoteCommand::RespondPlan { .. }
+            | RemoteCommand::RespondSetup { .. }) => {
                 Self::dispatch_remote_answer(cwd, cmd, cx);
             }
             RemoteCommand::SetConfigOption {
@@ -202,6 +207,12 @@ impl AgentRegistry {
                 let reason = reason.filter(|reason| !accepted && !reason.trim().is_empty());
                 Self::answer_remote_plan(cwd, &chat_id, request_id, accepted, reason, reply, cx);
             }
+            RemoteCommand::RespondSetup {
+                chat_id,
+                answer,
+                reply,
+                ..
+            } => Self::answer_remote_setup(cwd, &chat_id, answer, reply, cx),
             other => warn!(?other, "Not an answer to an agent"),
         }
     }
@@ -549,6 +560,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }
+        | RemoteCommand::RespondSetup { workspace_id, .. }
         | RemoteCommand::SetConfigOption { workspace_id, .. }
         | RemoteCommand::SwitchChatAccount { workspace_id, .. }
         | RemoteCommand::SwitchChatProvider { workspace_id, .. }

@@ -216,6 +216,9 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
         | RemoteCommand::RespondPlan {
             reply: Some(reply), ..
         }
+        | RemoteCommand::RespondSetup {
+            reply: Some(reply), ..
+        }
         | RemoteCommand::SwitchChatAccount { reply, .. }
         | RemoteCommand::SwitchChatProvider { reply, .. }
         | RemoteCommand::RestoreArchivedChat {

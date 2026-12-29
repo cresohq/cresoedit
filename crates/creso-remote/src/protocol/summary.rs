@@ -79,6 +79,9 @@ pub struct ChatSummaryDto {
     pub has_pending_permission: bool,
     /// Whether this chat has a pending plan approval request.
     pub has_pending_plan: bool,
+    /// Whether setup changes the agent proposes wait for the user.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_pending_setup: bool,
     /// Whether this chat is archived.
     pub archived: bool,
     /// Number of messages currently in this chat.
@@ -102,6 +105,6 @@ pub struct ChatSummaryDto {
     clippy::trivially_copy_pass_by_ref,
     reason = "serde's skip_serializing_if passes the field by reference"
 )]
-const fn is_zero(count: &usize) -> bool {
+pub(super) const fn is_zero(count: &usize) -> bool {
     *count == 0
 }

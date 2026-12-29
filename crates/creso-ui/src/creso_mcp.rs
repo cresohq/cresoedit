@@ -8,7 +8,7 @@ pub(crate) mod setup;
 mod snapshots;
 
 use creso_agents::creso_mcp::model::{CallerIdentity, format_diagnostics, format_editor_state};
-use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS, TOOL_PROPOSE_CHANGES};
+use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS};
 use creso_agents::creso_mcp::{TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, ToolAccess};
 use creso_kit::{App, Task};
 use serde_json::Value;
@@ -39,9 +39,7 @@ pub(crate) fn call(
 ) -> Task<Answer> {
     match tool.as_str() {
         TOOL_GET_EDITOR_STATE | TOOL_GET_DIAGNOSTICS => inspect(caller, tool, arguments, cx),
-        TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS | TOOL_PROPOSE_CHANGES => {
-            setup::call(caller, &tool, arguments, cx)
-        }
+        TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS => setup::call(caller, &tool, &arguments, cx),
         _ => Task::ready(Err(format!("Unknown tool: {tool}"))),
     }
 }

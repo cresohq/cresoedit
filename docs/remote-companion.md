@@ -126,7 +126,7 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has two more, for [Live calls](#live-calls) and for [reading replies aloud](#reading-replies-aloud). Each command exists on exactly one of them.
 
-- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**; an answer to a request that is no longer open gets `409` with the reason as `error`.
+- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts and [setup changes](#setup-changes-an-agent-proposes), switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**; an answer to a request that is no longer open gets `409` with the reason as `error`.
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
@@ -195,6 +195,12 @@ On Linux and Windows the program has libraries next to it (`libggml*.so`, `ggml*
 On Linux and Windows the script also builds `cresoedit-whisper` (`scripts/whisper/`, with whisper.cpp at a pinned commit) into the same folder. It runs the Whisper model of dictation and Live on a graphics card and shares the ggml libraries of the voice, which is why both are built together: their ggml must have the same version and settings. `crates/creso-speech/src/gpu.rs` starts it and talks to it over its input and output. Without a graphics card it says `none`, and CresoEdit runs Whisper itself on the processor, as it does after an error. In a development build, set `CRESO_WHISPER_PROGRAM` to its path.
 
 On Windows the script applies `scripts/cmake/voice-windows-threads.patch` to ggml. ggml starts new threads for every step of its work, and Windows puts a new thread behind the others that wait for the same processor. While a build keeps every processor busy, the voice then nearly stands still. With the patch each thread prefers another processor, and CresoEdit gives the program the priority "above normal" (`voice/guard/job.rs`); it needs both. The same job object ends the voice when CresoEdit is killed.
+
+### Setup changes an agent proposes
+
+While a proposal is open, the chat detail has `pending_setup` with a `request_id`, the `reason`, and the `changes` (`area`, `title`, `old`, `new`, `note`, `checked`, and `on_computer` for changes that can only be confirmed there). Its summary has `has_pending_setup`, and the project counts the chats that wait only for such an answer in `setup_count`, not in `approval_count`: older apps and the web app would count something they cannot show. After an answer from anywhere, `setup_answered` names the proposal.
+
+`POST /api/v1/workspaces/{workspace_id}/chats/{chat_id}/setup` with `{"request_id": "…", "accepted": true, "checked": [0, 2]}` answers it. `checked` has positions in `changes`; values are never sent. **Allow remote approvals** applies. A proposal that is no longer open, and a `checked` change with `on_computer`, are refused with `409`. The window that shows the dialog decides which answer was first and applies the changes (`crates/creso-ui/src/agent_setup/open.rs`).
 
 ### Searching chats
 

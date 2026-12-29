@@ -64,6 +64,7 @@ fun ChatStrips(session: ComputerSession, chat: OpenChat, head: ChatHead, actions
     ) {
         head.pendingPermission?.let { PermissionStrip(session, chat, it, actions) }
         head.pendingPlan?.let { PlanStrip(session, chat, it) }
+        chat.setup?.let { SetupStrip(session, chat, it, actions) }
         if (active) {
             head.summary.usageLimitContinueAtSecs?.let { UsageLimitStrip(chat, it, head.summary.lastError, actions) }
             BackgroundStrip(chat, head, actions)
@@ -74,7 +75,7 @@ fun ChatStrips(session: ComputerSession, chat: OpenChat, head: ChatHead, actions
 }
 
 @Composable
-private fun Strip(color: Color, content: @Composable ColumnScope.() -> Unit) {
+internal fun Strip(color: Color, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color.soft()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -13,7 +13,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 /// Every route of the API that needs a paired device. The routines have their own list
 /// (`routines/tests.rs`), and the sockets are checked where they are opened.
-const ROUTES: [(&str, &str); 34] = [
+const ROUTES: [(&str, &str); 35] = [
     ("GET", "/me"),
     ("GET", "/themes"),
     ("GET", "/usage"),
@@ -42,6 +42,7 @@ const ROUTES: [(&str, &str); 34] = [
     ("POST", "/workspaces/ws-1/chats/chat-1/usage-limit/cancel"),
     ("POST", "/workspaces/ws-1/chats/chat-1/permission"),
     ("POST", "/workspaces/ws-1/chats/chat-1/plan"),
+    ("POST", "/workspaces/ws-1/chats/chat-1/setup"),
     ("POST", "/workspaces/ws-1/chats/chat-1/config"),
     ("POST", "/workspaces/ws-1/chats/chat-1/restore"),
     ("POST", "/workspaces/ws-1/chats/chat-1/archive"),
@@ -124,6 +125,48 @@ fn a_plan_is_answered_only_with_remote_approvals() -> TestResult {
                 assert!(response.contains(&reason), "{response}");
             }
         }
+        Ok(())
+    })
+}
+
+/// The setup of the computer changes only while remote approvals are on.
+#[test]
+fn setup_changes_are_answered_only_with_remote_approvals() -> TestResult {
+    serve(false, None, async |addr, bridge| {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let post = request(
+            "POST",
+            "/api/v1/workspaces/ws-1/chats/chat-1/setup",
+            Some(&token),
+            Some(r#"{"request_id":"setup-1","accepted":true,"checked":[0,2]}"#),
+        );
+        let refused = http_request(addr, &post).await?;
+        assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+        assert!(bridge.command_receiver().is_empty());
+
+        bridge.set_allow_approvals(true);
+        let commands = bridge.command_receiver();
+        let desktop = async {
+            let command = tokio::time::timeout(Duration::from_secs(5), commands.recv()).await??;
+            let RemoteCommand::RespondSetup {
+                answer,
+                reply: Some(reply),
+                ..
+            } = command
+            else {
+                return Err("expected the answer to the proposal".into());
+            };
+            assert_eq!(answer.request_id, "setup-1");
+            assert!(answer.accepted);
+            assert_eq!(answer.checked, [0, 2]);
+            reply.respond(Err(String::from("already answered")));
+            Ok::<(), Box<dyn std::error::Error>>(())
+        };
+        let (response, handled) = tokio::join!(http_request(addr, &post), desktop);
+        handled?;
+        let response = response?;
+        assert!(response.starts_with("HTTP/1.1 409"), "{response}");
+        assert!(response.contains("already answered"), "{response}");
         Ok(())
     })
 }

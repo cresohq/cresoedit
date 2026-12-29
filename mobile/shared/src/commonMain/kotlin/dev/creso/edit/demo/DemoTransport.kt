@@ -26,6 +26,7 @@ import dev.creso.edit.api.ScheduledPrompt
 import dev.creso.edit.api.SearchRequest
 import dev.creso.edit.api.SendPromptRequest
 import dev.creso.edit.api.SetOptionRequest
+import dev.creso.edit.api.SetupAnswer
 import dev.creso.edit.api.ThemeList
 import dev.creso.edit.api.Transport
 import dev.creso.edit.api.WorkspaceChats
@@ -123,6 +124,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
                 startTurn(id, if (allowed) "All 50 runs passed. The test is stable now." else "Alright, I leave it as it is.")
             }
             "plan" -> answerPlan(id, request.read())
+            "setup" -> answerSetup(id, request.read())
             "config" -> setOption(id, request.read())
             "mark" -> changeHead(id) { copy(summary = summary.copy(marked = request.read<MarkRequest>().marked)) }
             "title" -> changeHead(id) { copy(summary = summary.copy(title = request.read<RenameChatRequest>().title)) }
@@ -229,6 +231,19 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         )
     }
 
+    private fun answerSetup(id: String, answer: SetupAnswer) {
+        changeHead(id) { copy(pendingSetup = null, setupAnswered = answer.requestId) }
+        val applied = answer.checked.size
+        startTurn(
+            id,
+            when {
+                !answer.accepted -> "Alright, everything stays as it is."
+                applied == 1 -> "Done: CresoEdit applied one change. You can take it back in the settings."
+                else -> "Done: CresoEdit applied $applied changes. You can take them back in the settings."
+            },
+        )
+    }
+
     private fun setOption(id: String, request: SetOptionRequest) = changeHead(id) {
         val model = if (request.optionId == "model") request.value else summary.selectedModel
         copy(
@@ -291,6 +306,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             messageCount = next.messages.size,
             hasPendingPermission = head.pendingPermission != null,
             hasPendingPlan = head.pendingPlan != null,
+            hasPendingSetup = head.pendingSetup != null,
         )
         chats[id] = next.copy(head = head.copy(summary = summary))
         live?.emit("chat_updated") {
@@ -322,7 +338,8 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             val active = lists(workspace.id).active
             workspace.copy(
                 workingCount = active.count { it.runState == RunState.Working },
-                approvalCount = active.count { it.needsApproval },
+                approvalCount = active.count { it.hasPendingPermission || it.hasPendingPlan },
+                setupCount = active.count { it.hasPendingSetup && !it.hasPendingPermission && !it.hasPendingPlan },
             )
         },
     )

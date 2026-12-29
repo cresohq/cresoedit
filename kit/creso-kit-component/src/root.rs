@@ -1,4 +1,6 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
+mod close_dialog;
+
 use crate::{
     ActiveTheme, ElementExt,
     dialog::{ANIMATION_DURATION, Dialog, DialogMotion},
@@ -515,14 +517,6 @@ impl WindowState {
         if dialog.focus_handle.contains_focused(window, cx) {
             window.blur(cx);
         }
-    }
-
-    pub fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
-        if let Some(handle) = self.close_dialog_internal(window, cx) {
-            window.focus(&handle, cx);
-        }
-        gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
     }
 
     pub(crate) fn defer_close_dialog(

@@ -8,14 +8,15 @@ use creso_agents::creso_mcp::ToolAccess;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::{AgentProfilesConfig, McpServer};
 use creso_history::{ChatFileChange, TurnRef};
-use creso_remote::{EditorCall, GitOverviewDto, Pcm, PhoneSays};
+use creso_remote::{EditorCall, GitOverviewDto, Pcm, PhoneSays, SetupChangeDto, SetupProposalDto};
 
 use super::{TestResult, check, kinds, names};
 use crate::protocol::{
     ChatSettings, EditorAnswer, EditorChange, Env, ForEditor, FromLogic, OfferedServer,
-    OfferedServers, PhoneLook, Question,
+    OfferedServers, PhoneLook, Question, SetupAnswer, SetupQuestion,
 };
 use crate::turns::TurnActivity;
+use crate::words::ChatError;
 
 fn project() -> PathBuf {
     PathBuf::from("/code/app")
@@ -123,6 +124,13 @@ fn what_an_editor_does() -> TestResult {
             number: 4,
             question: Question::UnsavedFiles { project: project() },
         },
+        ForEditor::Ask {
+            number: 5,
+            question: Question::Setup {
+                id: String::from("setup-1"),
+                ask: SetupQuestion::Decision,
+            },
+        },
         ForEditor::Phone {
             number: 1,
             call: EditorCall::ReadAloud {
@@ -140,8 +148,9 @@ fn what_an_editor_does() -> TestResult {
         EditorAnswer::ChangedFiles(vec![ChatFileChange::default()]),
         EditorAnswer::UnsavedFiles([PathBuf::from("/code/app/src/main.rs")].into()),
         EditorAnswer::Tool(Ok(String::from("{}"))),
+        EditorAnswer::Setup(SetupAnswer::Decided),
     ];
-    let kinds = kinds!(EditorAnswer: Restored ChangedFiles UnsavedFiles Tool);
+    let kinds = kinds!(EditorAnswer: Restored ChangedFiles UnsavedFiles Tool Setup);
     check("editor_answers.json", &answers, &names(&kinds))?;
     let kinds = kinds!(FromLogic: Changes Editor);
     let messages = [
@@ -152,4 +161,53 @@ fn what_an_editor_does() -> TestResult {
         }),
     ];
     check("from_logic.json", &messages, &names(&kinds))
+}
+
+#[test]
+fn how_setup_changes_are_confirmed() -> TestResult {
+    let caller = CallerIdentity {
+        chat_id: String::from("claude_1"),
+        project_root: project(),
+        cwd: project(),
+        access: ToolAccess::INSPECT,
+    };
+    let kinds = kinds!(SetupQuestion: Show Decision Result Answer Close);
+    let questions = [
+        SetupQuestion::Show {
+            caller,
+            arguments: serde_json::json!({ "changes": [] }),
+        },
+        SetupQuestion::Decision,
+        SetupQuestion::Result,
+        SetupQuestion::Answer(Some(vec![0, 2])),
+        SetupQuestion::Close,
+    ];
+    check("setup_questions.json", &questions, &names(&kinds))?;
+    let kinds = kinds!(
+        SetupAnswer: Shown Refused NoWindow Decided Closed Gone Result Taken
+    );
+    let shown = SetupProposalDto {
+        request_id: String::from("setup-1"),
+        reason: Some(String::from("Larger text")),
+        changes: vec![SetupChangeDto {
+            area: String::from("Setting"),
+            title: String::from("font_size"),
+            old: Some(String::from("13")),
+            new: String::from("15"),
+            note: None,
+            checked: true,
+            on_computer: false,
+        }],
+    };
+    let setup = [
+        SetupAnswer::Shown(Arc::new(shown)),
+        SetupAnswer::Refused(String::from("The proposal has no changes.")),
+        SetupAnswer::NoWindow,
+        SetupAnswer::Decided,
+        SetupAnswer::Closed,
+        SetupAnswer::Gone,
+        SetupAnswer::Result(Ok(String::from("{}"))),
+        SetupAnswer::Taken(Err(ChatError::AlreadyAnswered)),
+    ];
+    check("setup_answers.json", &setup, &names(&kinds))
 }

@@ -31,7 +31,7 @@ pub use computer::{
 };
 pub use editor::{
     ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServer,
-    OfferedServers, Question,
+    OfferedServers, Question, SetupAnswer, SetupQuestion,
 };
 
 pub use phone::{PhoneCommand, PhoneLook, PhonePairing, PhoneStatus};

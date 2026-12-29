@@ -71,10 +71,10 @@ impl RemoteCommand {
     fn visit_reply<V: Visit>(&mut self, visit: V) -> Option<V::Out> {
         Some(match self {
             Self::SendPrompt { reply, .. } => visit.visit(reply.as_mut()?),
-            Self::RespondPermission { reply, .. } | Self::RespondPlan { reply, .. } => {
-                visit.visit(reply.as_mut()?)
-            }
-            Self::RestoreArchivedChat { reply, .. } => visit.visit(reply.as_mut()?),
+            Self::RespondPermission { reply, .. }
+            | Self::RespondPlan { reply, .. }
+            | Self::RespondSetup { reply, .. }
+            | Self::RestoreArchivedChat { reply, .. } => visit.visit(reply.as_mut()?),
             Self::EditQueuedPrompt { reply, .. } | Self::RemoveQueuedPrompt { reply, .. } => {
                 visit.visit(reply)
             }

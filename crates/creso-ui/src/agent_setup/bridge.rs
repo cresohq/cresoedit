@@ -1,14 +1,13 @@
 //! UI-thread side of the setup tools: finds the window of the calling chat, gathers the live
 //! state into a [`SetupContext`], and answers or opens the proposal dialog.
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::Path;
 
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::setup::ChangeOutcome;
-use creso_kit::{
-    AnyWindowHandle, App, BorrowAppContext as _, Entity, Global, Keystroke, OperatingSystem,
-};
+use creso_chats_client::protocol::SetupAnswer;
+use creso_kit::{AnyWindowHandle, App, Entity, Keystroke, OperatingSystem};
 use creso_pilot::routine::calendar::CivilDate;
 use creso_ui_shared::actions::{SHORTCUT_SPECS, ShortcutSpec};
 use serde_json::Value;
@@ -17,7 +16,7 @@ use super::context::{CatalogEntry, DiskState, InstalledEntry, SetupContext};
 use super::proposal::{Proposal, plan, set_aside_refused, with_refused};
 use super::read::read;
 use crate::app_state::AppState;
-use crate::creso_mcp::setup::{ProposalQuery, chat_label};
+use crate::creso_mcp::setup::{ProposalQuery, chat_label, results_text};
 use crate::pilot::PilotHub;
 use crate::routines::RoutinesHub;
 use crate::settings_modal::SettingsCategory;
@@ -29,35 +28,6 @@ use crate::workspace::extensions::addon_store::{addon_catalog, installed_addons}
 pub(super) struct Target {
     pub(super) handle: AnyWindowHandle,
     pub(super) workspace: Entity<CresoWorkspace>,
-}
-
-/// Chats with a proposal waiting for the user: one at a time per chat.
-#[derive(Default)]
-pub(super) struct PendingProposals(HashSet<(PathBuf, String)>);
-
-impl Global for PendingProposals {}
-
-impl PendingProposals {
-    fn key(caller: &CallerIdentity) -> (PathBuf, String) {
-        (caller.project_root.clone(), caller.chat_id.clone())
-    }
-
-    /// Marks `caller` as waiting; `false` when it already was.
-    fn start(caller: &CallerIdentity, cx: &mut App) -> bool {
-        let key = Self::key(caller);
-        cx.default_global::<Self>().0.insert(key)
-    }
-
-    /// Clears the mark of `caller`.
-    pub(super) fn finish(caller: &CallerIdentity, cx: &mut App) {
-        let key = Self::key(caller);
-        if cx
-            .try_global::<Self>()
-            .is_some_and(|pending| pending.0.contains(&key))
-        {
-            cx.update_global::<Self, _>(|pending, _| pending.0.remove(&key));
-        }
-    }
 }
 
 /// The settings an agent asks for.
@@ -73,69 +43,58 @@ pub(crate) fn settings(
     read(section, keys, &ctx, &available_shortcuts(&ctx))
 }
 
-/// Opens the dialog for a proposal. The answer follows once the user decided.
-pub(crate) fn propose(query: ProposalQuery, cx: &mut App) {
-    let ProposalQuery {
-        caller,
-        requests,
-        reason,
-        disk,
-        reply,
-    } = query;
-    let result = start_proposal(&caller, &requests, reason, disk, reply.clone(), cx);
-    if let Err(error) = result {
-        // The agent may be gone meanwhile.
-        let _ = reply.try_send(error);
-    }
+/// Opens the dialog for a proposal, or says why not.
+pub(crate) fn propose(query: ProposalQuery, cx: &mut App) -> SetupAnswer {
+    start_proposal(query, cx).unwrap_or_else(|refused| refused)
 }
 
 fn no_window() -> String {
     String::from("No CresoEdit window is open.")
 }
 
-/// Checks the proposal and opens the dialog. `Err` carries the answer for the agent.
-fn start_proposal(
-    caller: &CallerIdentity,
-    requests: &[Result<creso_agents::creso_mcp::setup::ChangeRequest, String>],
-    reason: Option<String>,
-    disk: DiskState,
-    reply: async_channel::Sender<Result<Vec<ChangeOutcome>, String>>,
-    cx: &mut App,
-) -> Result<(), Result<Vec<ChangeOutcome>, String>> {
+/// Checks the proposal and opens the dialog.
+fn start_proposal(query: ProposalQuery, cx: &mut App) -> Result<SetupAnswer, SetupAnswer> {
+    let refuse = |why: &str| SetupAnswer::Refused(why.to_owned());
+    let invalid = |outcomes: Vec<ChangeOutcome>| {
+        // Nothing was applied, so both are why the call failed.
+        let (Ok(text) | Err(text)) = results_text(&outcomes);
+        SetupAnswer::Refused(text)
+    };
+    let ProposalQuery {
+        id,
+        caller,
+        requests,
+        reason,
+        disk,
+    } = query;
     let allowed = cx
         .try_global::<AppState>()
         .is_some_and(|app| app.config.agent_setup_changes && app.config.cresoedit_mcp_server);
     if !allowed {
-        return Err(Err(String::from(
+        return Err(refuse(
             "Proposing changes is turned off in Settings → Agents.",
-        )));
+        ));
     }
-    let target = find_target(caller, cx).ok_or_else(|| Err(no_window()))?;
-    let ctx = context(&target, caller, disk, cx);
-    let (requests, refused) = set_aside_refused(requests, &ctx);
-    let changes = plan(&requests, &ctx).map_err(|outcomes| Ok(with_refused(&refused, outcomes)))?;
+    let target = find_target(&caller, cx).ok_or(SetupAnswer::NoWindow)?;
+    let ctx = context(&target, &caller, disk, cx);
+    let (requests, refused) = set_aside_refused(&requests, &ctx);
+    let changes =
+        plan(&requests, &ctx).map_err(|outcomes| invalid(with_refused(&refused, outcomes)))?;
     if changes.is_empty() {
         if !refused.is_empty() {
-            return Err(Ok(with_refused(&refused, Vec::new())));
+            return Err(invalid(with_refused(&refused, Vec::new())));
         }
-        return Err(Err(String::from("The proposal has no changes.")));
-    }
-    if !PendingProposals::start(caller, cx) {
-        return Err(Err(String::from(
-            "This chat already has a proposal waiting for the user. Wait for its result.",
-        )));
+        return Err(refuse("The proposal has no changes."));
     }
     let proposal = Proposal::new(chat_label(&caller.chat_id, cx), reason, changes);
-    super::dialog::open(
+    Ok(super::dialog::open(
+        id,
         target,
-        caller.clone(),
         ctx.project_root,
         proposal,
         refused,
-        reply,
         cx,
-    );
-    Ok(())
+    ))
 }
 
 /// Shows the user a page of the Settings.

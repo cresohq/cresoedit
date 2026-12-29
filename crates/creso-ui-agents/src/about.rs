@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::{
-    EditorAnswer, EditorChange, EditorState, ForEditor, Question, ToLogic,
+    EditorAnswer, EditorChange, EditorState, ForEditor, Question, SetupAnswer, ToLogic,
 };
 use creso_core::child_env::{is_private, is_same_name};
 use creso_core::search_path::enriched_path;
@@ -173,6 +173,18 @@ fn ask(number: u64, question: Question, cx: &mut App) {
                     None => Err(String::from("CresoEdit is still starting. Try again.")),
                 };
                 let answer = EditorAnswer::Tool(answer);
+                cx.update(|cx| crate::chats::reply(number, answer, cx));
+            })
+            .detach();
+        }
+        Question::Setup { id, ask } => {
+            let answer = host.map(|host| (host.setup)(id, ask, cx));
+            cx.spawn(async move |cx| {
+                let answer = match answer {
+                    Some(answer) => answer.await,
+                    None => SetupAnswer::NoWindow,
+                };
+                let answer = EditorAnswer::Setup(answer);
                 cx.update(|cx| crate::chats::reply(number, answer, cx));
             })
             .detach();

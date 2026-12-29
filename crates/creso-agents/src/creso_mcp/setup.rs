@@ -461,6 +461,14 @@ impl ChangeOutcome {
     }
 }
 
+/// The results of `count` changes that the user rejected together.
+#[must_use]
+pub fn all_rejected(count: usize) -> Vec<ChangeOutcome> {
+    (0..count)
+        .map(|_| ChangeOutcome::new(ChangeStatus::Rejected, "The user rejected the proposal."))
+        .collect()
+}
+
 /// JSON returned to the agent: one result per change, in the order proposed.
 #[must_use]
 pub fn outcomes_json(outcomes: &[ChangeOutcome]) -> Value {
@@ -548,6 +556,7 @@ pub fn tool_definitions(mcp_servers: bool) -> Vec<Value> {
 const PROPOSE_DESCRIPTION: &str = concat!(
     "Propose changes to CresoEdit's own setup. CresoEdit shows all of them in one dialog; ",
     "the user checks which to apply. Returns per change: applied, rejected, failed, or invalid (with the reason). ",
+    "When the user takes very long, the call returns that the proposal is still open: do not propose the changes again, the result comes with the user's next message. ",
     "Change objects by `type`: ",
     "setting {key, value}: key is the config.toml key as named inside a get_settings section (`font_size`, `soft_wrap`; not `font.font_size`), dotted only for nested values (`terminal.font_size`); ",
     "keybinding {preset: \"default\"|\"emacs\"} or {action (shortcut id), keys: [\"cmd-shift-p\"] (empty list unbinds)} or {action, reset: true}; ",

@@ -30,6 +30,7 @@ announcement start with these bullets.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
 - **Reading replies aloud in the first-run setup:** a new optional step after dictation lets you turn on reading aloud and download the voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
+- **Confirm setup changes from your phone:** when an agent proposes changes to CresoEdit, the phone app shows the same proposal as the dialog on the computer, and the first answer counts. A proposal no longer expires: it stays open until you answer it or stop or close the chat, and an agent that went on meanwhile gets the result with your next message. New MCP servers can only be confirmed on the computer.
 - **Live and reading aloud in eight more languages:** French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, besides German and English. Live uses the language of your phone or the one you choose in the phone app; replies are recognized by their text. In the new languages, permissions and plans need a tap instead of a spoken yes ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
 
 ### Changes

@@ -46,7 +46,7 @@ kit/creso-kit-component/src/highlighter/highlighter.rs 5066
 kit/creso-kit-component/src/input/input.rs 1170
 kit/creso-kit-component/src/list/list.rs 983
 kit/creso-kit-component/src/menu/popup_menu.rs 1556
-kit/creso-kit-component/src/root.rs 958
+kit/creso-kit-component/src/root.rs 952
 kit/creso-kit-component/src/scroll/scrollable.rs 1020
 kit/creso-kit-component/src/text/window_selection.rs 1462
 kit/creso-kit-component/src/theme/color.rs 894

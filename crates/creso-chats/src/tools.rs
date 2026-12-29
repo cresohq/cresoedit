@@ -314,6 +314,24 @@ fn answer(call: Call, cx: &mut Cx<'_>) {
         find.detach();
         return;
     }
+    if call.tool == TOOL_PROPOSE_CHANGES {
+        let Call {
+            caller,
+            arguments,
+            reply,
+            ..
+        } = call;
+        let answer = move |result| {
+            let outcome = match result {
+                Ok(text) => ToolCallOutcome::Ok(text),
+                Err(text) => ToolCallOutcome::Err(text),
+            };
+            // The agent may be gone meanwhile.
+            let _ = reply.try_send(outcome);
+        };
+        AgentRegistry::propose_setup(caller, arguments, answer, cx);
+        return;
+    }
     let question = Question::Tool {
         caller: call.caller.clone(),
         tool: call.tool.clone(),

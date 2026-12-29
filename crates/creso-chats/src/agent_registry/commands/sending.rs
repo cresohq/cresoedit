@@ -61,6 +61,7 @@ impl AgentRegistry {
                 prompt.to_owned()
             };
             let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
+            let (wire_prompt, setup_result) = s.setup.wire(wire_prompt);
             let noted = note.as_ref().and_then(|note| {
                 runs::wire_with_note(prompt, &wire_prompt, note)
                     .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
@@ -82,6 +83,7 @@ impl AgentRegistry {
                 message,
                 wire: (wire_prompt, wire_attachments),
                 guidance,
+                setup_result,
             });
             // Nobody sees a hidden session, and it is not saved.
             let chat_id = (!s.ephemeral).then(|| s.chat_id.clone());
@@ -193,6 +195,9 @@ impl AgentRegistry {
             s.delegation.guidance_sent |= outgoing.guidance;
             s.needs_history_handoff = false;
             s.background.forget_cancelled_note();
+            if let Some(heard) = &outgoing.setup_result {
+                s.setup.told(heard);
+            }
             s.delivery = Delivery::Sent(message);
             Ok(())
         })

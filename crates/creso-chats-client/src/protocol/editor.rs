@@ -16,12 +16,15 @@ use creso_core::keep_awake::KeepAwakeMode;
 use creso_core::prompt_skills::PromptSkills;
 use creso_core::{LocalHistorySettings, RemoteAccessConfig};
 use creso_history::ChatFileChange;
-use creso_remote::{EditorCall, GitOverviewDto, PhoneSays, PilotStatusDto, RoutineDto};
+use creso_remote::{
+    EditorCall, GitOverviewDto, PhoneSays, PilotStatusDto, RoutineDto, SetupProposalDto,
+};
 use creso_ssh::SharedConnection;
 use serde::{Deserialize, Serialize};
 
 use super::{Batch, Env, PhoneLook};
 use crate::turns::TurnActivity;
+use crate::words::ChatError;
 
 /// The settings the logic follows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +292,28 @@ pub enum Question {
         tool: String,
         arguments: serde_json::Value,
     },
+    /// Something about the changes of CresoEdit's setup that an agent proposed as `id`.
+    Setup { id: String, ask: SetupQuestion },
+}
+
+/// The life of a proposal of setup changes in the editor that shows it. That editor also decides
+/// which answer came first: a click in its dialog, or a phone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupQuestion {
+    /// Check the changes and show them to the user.
+    Show {
+        caller: CallerIdentity,
+        arguments: serde_json::Value,
+    },
+    /// Tell once the user decided.
+    Decision,
+    /// Tell once the changes are applied.
+    Result,
+    /// A phone answers: apply the changes at these positions, or with `None` reject all.
+    Answer(Option<Vec<usize>>),
+    /// The chat was stopped or closed: take the proposal back.
+    Close,
 }
 
 /// What an editor answers.
@@ -301,4 +326,27 @@ pub enum EditorAnswer {
     UnsavedFiles(BTreeSet<PathBuf>),
     /// What the agent reads, or why its call failed.
     Tool(Result<String, String>),
+    Setup(SetupAnswer),
+}
+
+/// What an editor answers to a [`SetupQuestion`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupAnswer {
+    /// The user sees this.
+    Shown(Arc<SetupProposalDto>),
+    /// The changes cannot be proposed. The agent reads why.
+    Refused(String),
+    /// No window is open to show them in.
+    NoWindow,
+    /// The user applied or rejected them.
+    Decided,
+    /// They were taken back before anybody answered.
+    Closed,
+    /// The window closed before anybody answered.
+    Gone,
+    /// What the agent reads: what became of each change, or why its call failed.
+    Result(Result<String, String>),
+    /// Whether the answer of the phone counted.
+    Taken(Result<(), ChatError>),
 }

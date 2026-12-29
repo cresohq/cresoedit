@@ -116,6 +116,22 @@ class DemoTest {
     }
 
     @Test
+    fun setupChangesAreChosenAndConfirmed() = test { phone ->
+        val blog = phone.session.workspaces.first { it.setupCount == 1 }
+        assertEquals(1, blog.waitingCount)
+        phone.session.selectWorkspace(blog.id)
+        advanceTimeBy(1_000)
+        openWith(phone) { it.hasPendingSetup && it.needsApproval }
+        val chat = assertNotNull(phone.session.openChat)
+        assertNotNull(chat.setup).toggle(0)
+        ChatActions(phone.session).answerSetup(chat, accepted = true)
+        advanceTimeBy(10_000)
+        assertNull(chat.setup)
+        assertContains(assertNotNull(chat.detail).messages.last().text, "applied one change")
+        assertEquals(0, phone.session.workspaces.first { it.id == blog.id }.waitingCount)
+    }
+
+    @Test
     fun aRejectedPlanShowsTheReason() = test { phone ->
         openWith(phone) { it.hasPendingPlan }
         val chat = assertNotNull(phone.session.openChat)

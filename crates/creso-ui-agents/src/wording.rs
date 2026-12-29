@@ -138,6 +138,8 @@ fn error_text(error: &ChatError) -> String {
         ChatError::AlreadyAnswered => {
             String::from(tr!("agents.shared.this_request_was_already_answered"))
         }
+        ChatError::SetupNeedsEditor => String::from(tr!("agents.dialog.needs_the_editor")),
+        ChatError::SetupOnComputer => String::from(tr!("agents.dialog.only_on_the_computer")),
         ChatError::ImagesUnsupported => {
             String::from(tr!("agents.shared.this_agent_does_not_accept_image"))
         }

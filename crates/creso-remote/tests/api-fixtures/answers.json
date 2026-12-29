@@ -144,6 +144,7 @@
           "chat_id": "chat-1",
           "has_pending_permission": true,
           "has_pending_plan": true,
+          "has_pending_setup": true,
           "last_error": "Connection lost",
           "marked": true,
           "message_count": 2,
@@ -280,6 +281,7 @@
         "name": "shop",
         "path": "/home/dev/shop",
         "pinned": true,
+        "setup_count": 1,
         "window_open": true,
         "working_count": 1
       }
@@ -523,6 +525,27 @@
         ],
         "tool_call_id": "t-9"
       },
+      "pending_setup": {
+        "changes": [
+          {
+            "area": "Setting",
+            "checked": true,
+            "new": "15",
+            "note": "Already set to this value.",
+            "old": "13",
+            "title": "terminal.font_size"
+          },
+          {
+            "area": "MCP server",
+            "checked": false,
+            "new": "npx docs-server",
+            "on_computer": true,
+            "title": "docs"
+          }
+        ],
+        "reason": "Larger text in the terminal",
+        "request_id": "setup-1"
+      },
       "queue_items": [
         {
           "attachment_count": 1,
@@ -543,6 +566,7 @@
           "text": "Good morning"
         }
       ],
+      "setup_answered": "setup-0",
       "summary": {
         "archived": false,
         "background_task_count": 1,
@@ -553,6 +577,7 @@
         "chat_id": "chat-1",
         "has_pending_permission": true,
         "has_pending_plan": true,
+        "has_pending_setup": true,
         "last_error": "Connection lost",
         "marked": true,
         "message_count": 2,

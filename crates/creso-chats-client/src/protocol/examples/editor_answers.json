@@ -20,6 +20,11 @@
       }
     }
   ],
+  "setup": [
+    {
+      "setup": "decided"
+    }
+  ],
   "tool": [
     {
       "tool": {
