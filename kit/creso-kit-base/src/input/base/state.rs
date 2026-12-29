@@ -9,18 +9,18 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyBinding,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
     Render, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, UTF16Selection, WeakFocusHandle, Window, actions, div, point,
-    prelude::FluentBuilder as _, px,
+    Subscription, UTF16Selection, WeakFocusHandle, Window, div, point, prelude::FluentBuilder as _,
+    px,
 };
 use gpui::{Autocapitalize, TextInputAction, TextInputConfiguration};
 use ropey::{Rope, RopeSlice};
-use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 use sum_tree::Bias;
 
+pub use super::actions::*;
 use super::{
     DisplayMap, GutterColumn, InputContextMenuCapabilities, InputEditorStyle,
     InputHighlighterFactory, MASK_CHAR, WrappingIndent,
@@ -59,81 +59,6 @@ pub(crate) enum ScrollPadding {
     Minimal,
     SurroundingLines,
 }
-
-#[derive(Action, Clone, PartialEq, Eq, Deserialize)]
-#[action(namespace = input)]
-pub struct Enter {
-    /// Is confirm with secondary.
-    pub secondary: bool,
-    /// Whether the Shift modifier was held when Enter was pressed.
-    pub shift: bool,
-}
-
-impl Enter {
-    /// Returns true if `action` is a primary `Enter` action (`secondary: false`),
-    /// regardless of whether Shift was held.
-    pub fn is_primary(action: &dyn Action) -> bool {
-        action.partial_eq(&Enter {
-            secondary: false,
-            shift: false,
-        }) || action.partial_eq(&Enter {
-            secondary: false,
-            shift: true,
-        })
-    }
-}
-
-actions!(
-    input,
-    [
-        ActivateToken,
-        Backspace,
-        Delete,
-        DeleteToBeginningOfLine,
-        DeleteToEndOfLine,
-        DeleteToPreviousWordStart,
-        DeleteToNextWordEnd,
-        Indent,
-        Outdent,
-        IndentInline,
-        OutdentInline,
-        MoveUp,
-        MoveDown,
-        MoveLeft,
-        MoveRight,
-        MoveHome,
-        MoveEnd,
-        MovePageUp,
-        MovePageDown,
-        AddCursorAbove,
-        AddCursorBelow,
-        SelectAll,
-        SelectToStartOfLine,
-        SelectToEndOfLine,
-        SelectToStart,
-        SelectToEnd,
-        SelectToPreviousWordStart,
-        SelectToNextWordEnd,
-        ShowCharacterPalette,
-        Copy,
-        Cut,
-        Paste,
-        Undo,
-        Redo,
-        MoveToStartOfLine,
-        MoveToEndOfLine,
-        MoveToStart,
-        MoveToEnd,
-        MoveToPreviousWord,
-        MoveToNextWord,
-        Escape,
-        ToggleCodeActions,
-        ShowCompletions,
-        ShowHover,
-        Search,
-        GoToDefinition,
-    ]
-);
 
 /// An event emitted by an input.
 ///

@@ -11,6 +11,8 @@ use gpui::App;
 /// Character used by masked editor modes.
 pub(crate) const MASK_CHAR: char = '•';
 
+#[path = "base/actions.rs"]
+mod actions;
 #[path = "editor/auto_close.rs"]
 mod auto_close;
 mod base;
