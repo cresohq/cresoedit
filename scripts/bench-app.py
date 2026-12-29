@@ -51,6 +51,7 @@ CHAT_REST = 8.0
 ROUND_FRAMES = 20  # wheel events of one round of scrolling, one per frame
 LONG_CHAT_ROUNDS = 30  # with six notches per frame they go over 90 messages of `long-chats`
 STREAM_SECONDS = 6.0
+IDLE_SECONDS = 5.0
 SWITCH_ROUNDS = 5
 KEY_MS = 40  # 25 keys per second
 TYPED = ("the quick brown fox jumps over the lazy dog " * 3)[:120]
@@ -58,6 +59,9 @@ CHATS, MESSAGES = 3, 300
 CODE_LINES, TABLE_ROWS = 60, 12  # of a long answer
 BIG_FILE_BYTES = 10_000_000
 PROJECT_FILE = "crates/creso-core/src/config.rs"
+
+# A message that is sent as soon as its chat is loaded.
+QUEUE = {"prompts": [{"id": 1, "text": "Go on", "attachments": []}], "resume": True}
 
 CONFIG = """schema_version = 1
 onboarding_completed = true
@@ -95,7 +99,9 @@ def memory_metrics(prefix: str = "", when: str = "") -> tuple[Metric, ...]:
     )
 
 
-STARTUP = (Metric("startup", "Start to first window, ms", 0), *memory_metrics())
+STARTUP = (Metric("startup", "Start to first window, ms", 0), *memory_metrics(),
+           Metric("editor_pss", "Memory of the editor alone (PSS), MiB", 1),
+           Metric("idle_cpu", "CPU time per second without any input, ms", 2))
 TYPING = (Metric("cpu_per_key", "CPU time per typed key, ms", 2),)
 CHAT = (*memory_metrics("open_", ", chats open"),
         *memory_metrics("scrolled_", ", scrolled through"),
@@ -259,7 +265,7 @@ def long_chat_message(number: int) -> dict:
 
 def chat_store(folder: Path, message=chat_message, streaming: int = 0) -> dict:
     """The saved chats of a project (`WorkspaceChatStore`). The last one opens. The newest
-    `streaming` chats go on with a waiting prompt."""
+    `streaming` chats go on with a waiting prompt (`QUEUE`)."""
     usage = {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0,
              "context_window_tokens": None, "plan_label": None, "quota_windows": []}
     chats = [{
@@ -270,8 +276,7 @@ def chat_store(folder: Path, message=chat_message, streaming: int = 0) -> dict:
         "opened_at_ms": 1000 + index,
     } for index in range(CHATS)]
     for chat in chats[CHATS - streaming:]:
-        prompt = {"id": 1, "text": "Go on", "attachments": []}
-        chat.update(provider="cursor", queue={"prompts": [prompt], "resume": True})
+        chat.update(provider="cursor", queue=QUEUE)
     return {"schema_version": 1, "chats": chats, "last_chat_number": CHATS}
 
 
@@ -301,6 +306,10 @@ def read_memory(session, app, prefix: str, got: dict) -> None:
 def measure_startup(session, app, got: dict, _file: Path | None) -> None:
     time.sleep(SETTLE)
     read_memory(session, app, "", got)
+    editor = Path(f"/proc/{app.process.pid}/smaps_rollup").read_text()
+    got["editor_pss"] = desk.parse_memory(editor)[0] / 1024
+    used, seconds = watch_cpu(programs(session, app), IDLE_SECONDS)
+    got["idle_cpu"] = used / 1e6 / seconds
 
 
 def watch_cpu(pids: list[int], seconds: float) -> tuple[int, float]:
@@ -395,10 +404,32 @@ def scroll_to_top(session, max_rounds: int = 200) -> None:
 
 
 def archived_ids(app) -> list[str]:
+    """Archived chats in the store of the build, which 4.6 and earlier kept in `agent-chats`."""
     ids = []
-    for index in (app.base / "data" / "cresoedit" / "agent-chats").glob("*.archive-index.json"):
+    data = app.base / "data" / "cresoedit"
+    for index in (data / "agent-chats").glob("*.archive-index.json"):
         ids += [chat["id"] for chat in json.loads(index.read_text())["chats"]]
+    for file in (data / "chats" / "projects").glob("*/*.json"):
+        if file.name == "project.json":
+            continue
+        with file.open() as text:
+            chat = json.loads(text.readline()).get("chat", {})
+        if chat.get("archived"):
+            ids.append(chat["id"])
     return ids
+
+
+def programs(session, app) -> list[int]:
+    """The editor and the chat manager it started, without the agents."""
+    pids = [app.process.pid]
+    for pid in session.pids(app):
+        try:
+            arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if b"--chat-manager" in arguments:
+            pids.append(pid)
+    return pids
 
 
 def measure_chats(session, app, got: dict, _file: Path, use=None) -> None:
@@ -478,17 +509,18 @@ def use_all_chats(session, app, got: dict) -> None:
     log_file = app.base / "app.log"
     order = [index % CHATS for index in range(SWITCH_ROUNDS * CHATS)]
     meter = first = None
+    pids = programs(session, app)
     for number, index in enumerate(order):
         if number == CHATS:
             first = log_file.stat().st_size
-            meter = desk.CpuMeter(desk.thread_cpu([app.process.pid]))
+            meter = desk.CpuMeter(desk.thread_cpu(pids))
         session.pointer.move(CHAT_ROWS_X, CHAT_ARCHIVE_BUTTONS[index][1])
         time.sleep(0.3)
         before = session.screenshot(CHAT_ROWS)
         session.pointer.click()
         time.sleep(0.7)
         if meter:
-            meter.add(desk.thread_cpu([app.process.pid]))
+            meter.add(desk.thread_cpu(pids))
         if session.screenshot(CHAT_ROWS) == before:
             raise BenchError(f"the click did not open the chat bench-{index}; if the dock looks "
                              "different now, adjust CHAT_ROWS")
@@ -520,6 +552,34 @@ def install_agent(base: Path) -> None:
         {"schema_version": 1, "custom_binaries": {"cursor": str(agent)}}))
 
 
+def queue_in_chat_files(data: Path, streaming: int) -> bool:
+    """Lets the newest `streaming` chats in the store of builds after 4.6 go on with a waiting
+    prompt. Returns `False` for a build that has no such store."""
+    files = [file for file in (data / "chats" / "projects").glob("*/*.json")
+             if '"messages":[' in file.read_text()]
+    chats = [(file, *map(json.loads, file.read_text().split("\n")[:2])) for file in files]
+    chats.sort(key=lambda chat: chat[1]["chat"]["opened_at_ms"])
+    for file, header, body in chats[len(chats) - streaming:]:
+        header["queued"] = len(QUEUE["prompts"])
+        file.write_text(json.dumps(header) + "\n" + json.dumps(body | {"queue": QUEUE}))
+    return bool(chats)
+
+
+def let_chats_wait(session, exe: Path, app_base: Path, targets: list[Path], old: Path, store: dict,
+                   streaming: int) -> None:
+    """Gives the newest chats a waiting prompt in the store the build reads. Builds after 4.6 take
+    the chats over from the `old` one first, and would not send a prompt that comes from there."""
+    app = session.launch(exe, app_base, targets)
+    try:
+        session.wait_for_window(app)
+        time.sleep(SETTLE)
+    finally:
+        session.stop_app(app)
+    shutil.rmtree(app_base / "rt")
+    if not queue_in_chat_files(desk.app_folder(app_base / "data"), streaming):
+        old.write_text(json.dumps(store))
+
+
 def stream(app, agents: int) -> None:
     """Lets the agents answer, once all of them are connected and have their prompt."""
     time.sleep(SETTLE)
@@ -549,12 +609,12 @@ def measure_stream_typing(session, app, got: dict, file: Path) -> None:
     session.pointer.move(*FILE_START)  # the open chat has the keyboard
     time.sleep(0.2)
     session.pointer.click()
-    type_text(session, app, got, file, [app.process.pid], STREAM_SECONDS)
+    type_text(session, app, got, file, programs(session, app), STREAM_SECONDS)
 
 
-def measure_streams(_session, app, got: dict, _file: Path) -> None:
+def measure_streams(session, app, got: dict, _file: Path) -> None:
     stream(app, CHATS)
-    used, seconds = watch_cpu([app.process.pid], STREAM_SECONDS)
+    used, seconds = watch_cpu(programs(session, app), STREAM_SECONDS)
     got["stream_cpu"] = used / 1e6 / seconds
 
 
@@ -573,13 +633,22 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
         store.mkdir(parents=True)
         message = long_chat_message if scenario.metrics in (LONG_CHAT, SWITCH) else chat_message
         name = f"{workspace_hash(str(file.parent)):016x}.json"
-        (store / name).write_text(json.dumps(chat_store(file.parent, message, streaming)))
+        saved = chat_store(file.parent, message, streaming)
+        without_queue = {**saved, "chats": [{key: value for key, value in chat.items() if key != "queue"}
+                                            for chat in saved["chats"]]}
+        (store / name).write_text(json.dumps(without_queue))
         if streaming:
             install_agent(base)
     project = files / "project" if file and scenario.file.startswith("project/") else None
     targets = [project or file.parent, file] if file else []
     session.pointer.move(desk.WIDTH - 1, desk.HEIGHT - 1)
     got: dict = {}
+    if streaming:
+        try:
+            let_chats_wait(session, exe, base, targets, store / name, saved, streaming)
+        except (BenchError, OSError) as error:
+            shutil.rmtree(base, ignore_errors=True)
+            return got, str(error)
     app = session.launch(exe, base, targets, trace=scenario.metrics is SWITCH)
     try:
         startup = session.wait_for_window(app)

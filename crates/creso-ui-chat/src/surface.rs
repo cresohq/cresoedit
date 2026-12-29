@@ -391,12 +391,14 @@ impl AgentPanelView {
         self.read_shown_chat(cx);
     }
 
-    /// Lets the chat logic send the transcript of the chat this window shows, and no other.
+    /// Lets the chat logic send the transcript of the chat this window shows. A hidden panel needs
+    /// no other than it had.
     pub(super) fn read_shown_chat(&self, cx: &mut App) {
         let project = self.state.attached_cwd.as_deref();
         let chat = self.state.active_chat_id.as_deref();
-        let shown = project.zip(chat).filter(|_| self.is_visible());
-        chats::show(self.window_id, shown, cx);
+        if let Some((project, chat)) = project.zip(chat).filter(|_| self.is_visible()) {
+            chats::show(self.window_id, project, chat, cx);
+        }
     }
 
     pub(super) fn workspace_listener<E: ?Sized>(

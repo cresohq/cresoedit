@@ -25,6 +25,7 @@ mod scenario_driver;
 #[cfg(test)]
 #[path = "../../creso-chats/src/scenarios/mod.rs"]
 mod scenarios;
+mod shown;
 pub mod targets;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

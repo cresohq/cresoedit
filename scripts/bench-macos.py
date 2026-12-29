@@ -67,6 +67,7 @@ ENVIRONMENT = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"}
 def memory_metrics(prefix: str = "", when: str = "") -> tuple[Metric, ...]:
     return (
         Metric(f"{prefix}footprint", f"Memory{when} (footprint), MiB", 1),
+        Metric(f"{prefix}editor", f"Memory of the editor alone{when}, MiB", 1),
         Metric(f"{prefix}heap", f"Heap{when}, MiB", 1),
         Metric(f"{prefix}images", f"Window images{when}, MiB", 1),
         Metric(f"{prefix}metal", f"Metal textures and buffers{when}, MiB", 1),
@@ -119,7 +120,20 @@ class Usage(ctypes.Structure):
     USER, SYSTEM, RESIDENT, FOOTPRINT, INSTRUCTIONS = 0, 1, 6, 7, 29
 
 
-def usage(pid: int) -> dict[str, float]:
+def manager_of(editor: int, processes: str) -> list[int]:
+    """The chat manager the editor started, from the lines of `ps -o pid=,ppid=,args=`."""
+    lines = [line.split(None, 2) for line in processes.splitlines()]
+    return [int(line[0]) for line in lines
+            if len(line) == 3 and int(line[1]) == editor and "--chat-manager" in line[2].split()]
+
+
+def usage(pids: list[int]) -> dict[str, float]:
+    """What these processes need together."""
+    each = [process_usage(pid) for pid in pids]
+    return {key: sum(one[key] for one in each) for key in each[0]}
+
+
+def process_usage(pid: int) -> dict[str, float]:
     """Memory in MiB, CPU time in ms, and executed instructions in millions."""
     system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
     info, base = Usage(), (ctypes.c_uint32 * 2)()
@@ -202,13 +216,22 @@ class App:
         self.send("focus")
         return float(self.send("state").split()[1])
 
+    def programs(self) -> list[int]:
+        """The editor and its chat manager."""
+        processes = subprocess.run(["ps", "-axo", "pid=,ppid=,args="], capture_output=True,
+                                   text=True, check=True).stdout
+        return [self.process.pid, *manager_of(self.process.pid, processes)]
+
     def memory(self, prefix: str = "") -> dict[str, float]:
-        out = self.home / "footprint.json"
-        subprocess.run(["footprint", "--json", str(out), "--pid", str(self.process.pid)],
-                       stdout=subprocess.DEVNULL, check=True)
-        found = categories(json.loads(out.read_text()))
-        now = usage(self.process.pid)
-        found.update(footprint=now["footprint"], resident=now["resident"])
+        out, pids, found = self.home / "footprint.json", self.programs(), {}
+        for pid in pids:
+            subprocess.run(["footprint", "--json", str(out), "--pid", str(pid)],
+                           stdout=subprocess.DEVNULL, check=True)
+            for key, value in categories(json.loads(out.read_text())).items():
+                found[key] = found.get(key, 0) + value
+        now = usage(pids)
+        found.update(footprint=now["footprint"], resident=now["resident"],
+                     editor=process_usage(self.process.pid)["footprint"])
         return {f"{prefix}{key}": value for key, value in found.items()}
 
     def type(self, text: str) -> None:
@@ -217,6 +240,8 @@ class App:
             time.sleep(1 / KEYS_PER_SECOND)
 
     def stop(self) -> None:
+        # It has a session of its own and ends by itself once the editor is gone.
+        manager = self.programs()[1:] if self.process.poll() is None else []
         self.link.close()  # the driver ends the app
         try:
             self.process.wait(3)
@@ -227,6 +252,11 @@ class App:
         except (ProcessLookupError, PermissionError):
             pass
         self.process.wait()
+        for pid in manager:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         shutil.rmtree(self.home.parent, ignore_errors=True)
 
 
@@ -259,11 +289,12 @@ def measure_typing(app: App, file: Path) -> dict:
     original = file.read_bytes()
     try:
         time.sleep(TIMED_SETTLE)
-        before = usage(app.process.pid)
+        programs = app.programs()
+        before = usage(programs)
         app.type(bench.TYPED)
         app.wait(lambda: bench.typed_arrived(file, original), "the typed text did not arrive in the file")
         time.sleep(0.5)
-        return per_unit(before, usage(app.process.pid), len(bench.TYPED), "key")
+        return per_unit(before, usage(programs), len(bench.TYPED), "key")
     finally:
         file.write_bytes(original)
 
@@ -291,9 +322,10 @@ def measure_chat(app: App, _file: Path) -> dict:
 
 def measure_scrolling(app: App, _file: Path) -> dict:
     time.sleep(TIMED_SETTLE)
-    before = usage(app.process.pid)
+    programs = app.programs()
+    before = usage(programs)
     drawn = scroll_chat(app)
-    return per_unit(before, usage(app.process.pid), drawn, "frame")
+    return per_unit(before, usage(programs), drawn, "frame")
 
 
 def prepare_home(home: Path, scenario: Scenario, folder: Path | None) -> None:

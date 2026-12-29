@@ -5,7 +5,7 @@
 //! no answer yet gets an error, and nothing is done twice. Only the tests run the logic inside the
 //! editor (`here.rs`).
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,7 @@ use crate::chats::{self, AccountsCopy, Copy, Waiting};
 use crate::editor::AgentHost;
 #[cfg(any(test, feature = "test-support"))]
 use crate::here::AppChats as _;
+use crate::shown::Shown;
 
 /// A manager that ends this often within [`CRASH_SPAN`] is not started again by itself.
 const MOST_CRASHES: usize = 3;
@@ -84,7 +85,7 @@ pub(crate) struct Link {
     /// The project each window shows, by window.
     pub(crate) open: BTreeMap<u64, PathBuf>,
     /// The chat each window shows, by window.
-    pub(crate) shown: BTreeMap<u64, (PathBuf, String)>,
+    pub(crate) shown: BTreeMap<u64, Shown>,
 }
 
 impl Global for Link {}
@@ -197,18 +198,13 @@ fn show_again(cx: &mut App) {
         return;
     }
     let open = link.open.clone();
-    let mut shown: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
-    for (project, chat) in link.shown.values() {
-        let chats = shown.entry(project.clone()).or_default();
-        if !chats.contains(chat) {
-            chats.push(chat.clone());
-        }
-    }
+    let shown = link.shown.values();
+    let shown: BTreeSet<PathBuf> = shown.filter_map(Shown::project).collect();
     for (viewer, project) in open {
         chats::tell(Command::OpenProject { project, viewer }, cx);
     }
-    for (project, chats) in shown {
-        chats::tell(Command::ReadChats { project, chats }, cx);
+    for project in shown {
+        chats::read_shown(project, cx);
     }
     chats::detect_clis(false, cx);
 }

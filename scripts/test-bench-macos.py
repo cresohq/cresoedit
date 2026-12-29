@@ -31,10 +31,15 @@ class ReadingTests(unittest.TestCase):
         before, after = {"instructions": 100, "cpu": 10}, {"instructions": 700, "cpu": 40}
         self.assertEqual(bench.per_unit(before, after, 10, "key"), {"key_instructions": 60, "key_cpu": 3})
 
+    def test_the_chat_manager_of_the_editor_is_found(self):
+        lines = ["  1     0 /sbin/launchd", " 20     1 /b/before", " 21    20 /b/before --chat-manager --start",
+                 " 22    20 git status", " 31    30 /b/before --chat-manager --start", " 40    20"]
+        self.assertEqual(bench.manager_of(20, "\n".join(lines)), [21])
+
     @unittest.skipUnless(sys.platform == "darwin", "macOS only")
     def test_a_process_has_memory_and_used_the_processor(self):
         import os
-        for name, value in bench.usage(os.getpid()).items():
+        for name, value in bench.usage([os.getpid()]).items():
             self.assertGreater(value, 0, name)
 
 

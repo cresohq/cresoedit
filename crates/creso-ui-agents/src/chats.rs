@@ -34,6 +34,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use crate::editor::AgentHost;
 use crate::link::{Link, send_soon};
 pub use crate::link::{ManagerState, about_changed, connect, state as manager_state, try_again};
+use crate::shown::Shown;
 
 /// What the logic answers.
 pub type Answered = Result<Answer, ChatError>;
@@ -457,7 +458,13 @@ pub fn open_project(project: PathBuf, window: WindowId, cx: &mut App) {
 pub fn close_project(project: PathBuf, window: WindowId, cx: &mut App) {
     let viewer = window.as_u64();
     if cx.has_global::<Link>() {
-        cx.global_mut::<Link>().open.remove(&viewer);
+        let link = cx.global_mut::<Link>();
+        link.open.remove(&viewer);
+        let shown = link.shown.get(&viewer);
+        if shown.is_some_and(|shown| shown.of(&project).next().is_some()) {
+            link.shown.remove(&viewer);
+            read_shown(project.clone(), cx);
+        }
     }
     tell(Command::CloseProject { project, viewer }, cx);
 }
@@ -484,39 +491,30 @@ pub fn shown_projects(cx: &App) -> impl Iterator<Item = &ProjectCopy> {
     paths.filter_map(|path| project(path, cx))
 }
 
-/// Tells the logic which chat a window shows (`None`: none), so its transcript is here.
-pub fn show(window: WindowId, chat: Option<(&Path, &str)>, cx: &mut App) {
+/// Tells the logic which chat a window shows, so its transcript is here. Those of the chats it
+/// showed before stay here as well ([`Shown`]).
+pub fn show(window: WindowId, project: &Path, chat: &str, cx: &mut App) {
+    let viewer = window.as_u64();
     let Some(link) = cx.try_global::<Link>() else {
         return;
     };
-    let before = link.shown.get(&window.as_u64());
-    if before.map(|(project, chat)| (project.as_path(), chat.as_str())) == chat {
+    let is_newest = |shown: &Shown| shown.newest() == Some((project, chat));
+    if link.shown.get(&viewer).is_some_and(is_newest) {
         return;
     }
-    let link = cx.global_mut::<Link>();
-    let before = match chat {
-        Some((project, chat)) => {
-            let shown = (project.to_path_buf(), chat.to_owned());
-            link.shown.insert(window.as_u64(), shown)
-        }
-        None => link.shown.remove(&window.as_u64()),
-    };
-    let mut projects: Vec<PathBuf> = before.into_iter().map(|(project, _)| project).collect();
-    projects.extend(chat.map(|(project, _)| project.to_path_buf()));
-    projects.sort_unstable();
-    projects.dedup();
-    for project in projects {
-        let mut chats: Vec<String> = cx
-            .global::<Link>()
-            .shown
-            .values()
-            .filter(|(shown, _)| *shown == project)
-            .map(|(_, chat)| chat.clone())
-            .collect();
-        chats.sort_unstable();
-        chats.dedup();
-        tell(Command::ReadChats { project, chats }, cx);
+    let shown = cx.global_mut::<Link>().shown.entry(viewer).or_default();
+    if let Some(left) = shown.show(project, chat) {
+        read_shown(left, cx);
     }
+    read_shown(project.to_path_buf(), cx);
+}
+
+/// Asks for the transcripts of the chats of `project` that windows show or showed last.
+pub(crate) fn read_shown(project: PathBuf, cx: &mut App) {
+    let shown = cx.global::<Link>().shown.values();
+    let chats: BTreeSet<&str> = shown.flat_map(|shown| shown.of(&project)).collect();
+    let chats = chats.into_iter().map(str::to_owned).collect();
+    tell(Command::ReadChats { project, chats }, cx);
 }
 
 /// Takes over what the logic reports. The editor above hears what it touched.

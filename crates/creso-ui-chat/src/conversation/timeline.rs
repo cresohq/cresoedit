@@ -226,14 +226,19 @@ impl AgentPanelView {
         cx: &App,
     ) -> AnyElement {
         let chat_key = session.state.chat_key;
-        let message_count = session.state.messages.len() + usize::from(has_connecting_prompt);
-        session.ui.timeline.sync_message_count(message_count);
         // A cached view's root fills its slot itself; the cache does not stretch it.
         let timeline = div()
             .id(("agent-timeline-scroll", chat_key.number()))
             .flex()
             .flex_col()
             .size_full();
+
+        // The transcript is on its way. The list keeps its rows, and with them its position.
+        if !session.state.is_read() && session.state.message_count() > 0 {
+            return timeline.into_any_element();
+        }
+        let message_count = session.state.messages.len() + usize::from(has_connecting_prompt);
+        session.ui.timeline.sync_message_count(message_count);
 
         if message_count == 0 {
             let model_hint = session

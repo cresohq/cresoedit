@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import signal
 import subprocess
@@ -146,6 +147,24 @@ class ScenarioTests(unittest.TestCase):
         self.assertGreater(len(answer), 4096)  # the app keeps parsed text only of answers over 4 KB
         self.assertGreaterEqual(answer[answer.index("```rust"):answer.rindex("```")].count("\n"), 60)
         self.assertEqual(answer.count("\n| `src/"), bench.TABLE_ROWS)
+
+    def test_chats_of_newer_builds_are_found_in_their_store(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder) / "data" / "cresoedit"
+            self.assertFalse(bench.queue_in_chat_files(data, 1))
+            project = data / "chats" / "projects" / "1"
+            project.mkdir(parents=True)
+            (project / "project.json").write_text('{"format":1}')
+            (project / "taken.json").write_text('{"format":1,"files":{}}')
+            for name, chat in (("a", {"id": "new", "opened_at_ms": 2}),
+                               ("b", {"id": "old", "opened_at_ms": 1, "archived": True})):
+                (project / f"{name}.json").write_text(
+                    json.dumps({"format": 1, "chat": chat, "queued": 0}) + '\n{"messages":[]}')
+            self.assertTrue(bench.queue_in_chat_files(data, 1))
+            header, body = (project / "a.json").read_text().split("\n")
+            self.assertEqual((json.loads(header)["queued"], json.loads(body)["queue"]), (1, bench.QUEUE))
+            self.assertNotIn("queue\"", (project / "b.json").read_text())
+            self.assertEqual(bench.archived_ids(SimpleNamespace(base=Path(folder))), ["old"])
 
     def test_archive_clicks_have_to_hit_the_open_chat(self):
         for archived, error in ((["bench-1"], None), (["bench-0"], "not the open chat bench-1"),
