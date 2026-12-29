@@ -284,8 +284,8 @@ fn programs_end_with_the_manager() -> TestResult {
                 let pid = field(&started, "started").as_u64().ok_or("not started")?;
                 programs.push(u32::try_from(pid)?);
             }
-            wait_until(|| programs.iter().all(|&pid| members(pid).len() == 2))?;
-            let all: Vec<u32> = programs.iter().flat_map(|&pid| members(pid)).collect();
+            wait_until(|| members(&programs).len() == 2 * programs.len())?;
+            let all = members(&programs);
             if killed {
                 kill(manager);
             } else {
@@ -298,9 +298,9 @@ fn programs_end_with_the_manager() -> TestResult {
     })
 }
 
-/// The program and the one it started.
+/// The programs and the ones they started.
 #[cfg(unix)]
-fn members(leader: u32) -> Vec<u32> {
+fn members(leaders: &[u32]) -> Vec<u32> {
     let output = std::process::Command::new("ps")
         .args(["-A", "-o", "pgid=,pid="])
         .output()
@@ -311,23 +311,26 @@ fn members(leader: u32) -> Vec<u32> {
             let mut numbers = line.split_whitespace().map(str::parse::<u32>);
             let group = numbers.next()?.ok()?;
             let member = numbers.next()?.ok()?;
-            (group == leader).then_some(member)
+            leaders.contains(&group).then_some(member)
         })
         .collect()
 }
 
+/// One question for all of them, because PowerShell takes its time to start.
 #[cfg(windows)]
-fn members(leader: u32) -> Vec<u32> {
-    let query = format!(
-        "(Get-CimInstance Win32_Process -Filter 'ParentProcessId={leader} AND Name=\"PING.EXE\"').ProcessId"
-    );
+fn members(leaders: &[u32]) -> Vec<u32> {
+    let query = "Get-CimInstance Win32_Process -Filter 'Name=\"PING.EXE\"' | \
+        ForEach-Object { \"$($_.ParentProcessId) $($_.ProcessId)\" }";
     let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", &query])
+        .args(["-NoProfile", "-Command", query])
         .output()
         .map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned());
-    std::iter::once(leader)
-        .chain(output.split_whitespace().filter_map(|pid| pid.parse().ok()))
-        .collect()
+    let started = output.lines().filter_map(|line| {
+        let (parent, pid) = line.trim().split_once(' ')?;
+        let is_ours = leaders.contains(&parent.parse().ok()?);
+        is_ours.then(|| pid.parse().ok())?
+    });
+    leaders.iter().copied().chain(started).collect()
 }
 
 #[test]
