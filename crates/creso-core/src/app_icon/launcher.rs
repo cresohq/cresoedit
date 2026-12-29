@@ -260,7 +260,8 @@ fn write_entry(path: &Path, old: &str, new: &str) -> io::Result<bool> {
 
 /// Saves `image` as `<icon_dir>/<id>.png` and removes icons saved earlier.
 fn write_png(id: &str, image: &[u8], icon_dir: &Path) -> io::Result<PathBuf> {
-    let decoded = image::load_from_memory(image).map_err(io::Error::other)?;
+    let (decoded, _) =
+        crate::decode_image(image, image::Limits::default()).map_err(io::Error::other)?;
     fs::create_dir_all(icon_dir)?;
     let path = icon_dir.join(format!("{id}.png"));
     decoded

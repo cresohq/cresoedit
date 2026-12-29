@@ -29,6 +29,7 @@ pub mod formatter;
 pub mod git_settings;
 pub mod hash;
 pub mod icon_pack;
+pub mod image_decode;
 pub mod image_size;
 pub mod indent_detect;
 pub mod keep_awake;
@@ -98,6 +99,7 @@ pub use encoding::{
 pub use file_kind::FileKind;
 pub use file_uri::{file_uri_path, percent_decode_bytes};
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
+pub use image_decode::decode_image;
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use indent_detect::{detect_indent_width, detect_rope_indent_width};
 pub use language::{ALL_LANGUAGES, LanguageId};

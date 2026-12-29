@@ -1,10 +1,6 @@
 //! Pixel-size helpers for image preview documents.
 
-use std::fs::File;
-use std::io::BufReader;
 use std::path::Path;
-
-use image::ImageReader;
 
 use crate::FileKind;
 
@@ -39,11 +35,7 @@ pub fn read_pixel_size(path: &Path) -> Option<PixelSize> {
     if FileKind::is_svg_path(path) {
         return None;
     }
-    let file = File::open(path).ok()?;
-    let reader = ImageReader::new(BufReader::new(file))
-        .with_guessed_format()
-        .ok()?;
-    let (width, height) = reader.into_dimensions().ok()?;
+    let (width, height) = crate::image_decode::read_dimensions(path).ok()?;
     Some(PixelSize::new(width, height))
 }
 

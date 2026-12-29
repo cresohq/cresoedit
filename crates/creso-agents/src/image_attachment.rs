@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use image::{ImageFormat, ImageReader, Limits};
+use image::{ImageFormat, Limits};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::AgentError;
@@ -80,16 +80,12 @@ impl AttachedImage {
     /// Returns an error for unreadable, unsupported, or oversized images.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, AgentError> {
         check_size(bytes)?;
-        let mut reader = ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(AgentError::from)?;
-        let format = reader.format();
         let mut limits = Limits::default();
         limits.max_image_width = Some(8192);
         limits.max_image_height = Some(8192);
         limits.max_alloc = Some(160 * 1024 * 1024);
-        reader.limits(limits);
-        let decoded = reader.decode().map_err(|err| image_error(&err))?;
+        let (decoded, format) =
+            creso_core::decode_image(bytes, limits).map_err(|err| image_error(&err))?;
         let (mime_type, encoded, raw) = match format {
             Some(ImageFormat::Png) => (
                 "image/png",
