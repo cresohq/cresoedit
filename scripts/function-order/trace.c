@@ -5,7 +5,8 @@
 // the original byte back, so each function costs one signal and then runs as always.
 //
 // CRESO_TRACE_FUNCTIONS: the function addresses in the file, sorted, as 32-bit numbers.
-// CRESO_TRACE_OUT: where to write. One count, then the addresses that ran (32-bit each). The
+// CRESO_TRACE_OUT: where to write, followed by the role and number of the process
+// (".editor.0", ".manager.1", ...): the chat manager is the same program. One count, then the addresses that ran (32-bit each). The
 // file is mapped, so it is complete even when the program is killed.
 // CRESO_TRACE_PROGRAM: the program to trace. Any other process that loads this does nothing.
 
@@ -25,6 +26,7 @@
 #include <unistd.h>
 
 #define BREAKPOINT 0xCC
+#define MOST_PROCESSES 16
 
 static uintptr_t base;
 static const uint32_t *functions;
@@ -66,7 +68,7 @@ static void on_breakpoint(int number, siginfo_t *info, void *context) {
     registers[REG_RIP] = (greg_t)address;
 }
 
-__attribute__((constructor)) static void start(void) {
+__attribute__((constructor)) static void start(int argc, char **argv) {
     const char *program = getenv("CRESO_TRACE_PROGRAM"), *list = getenv("CRESO_TRACE_FUNCTIONS"),
                *out = getenv("CRESO_TRACE_OUT");
     char self[PATH_MAX];
@@ -74,8 +76,14 @@ __attribute__((constructor)) static void start(void) {
     if (!program || !list || !out || length < 0) return;
     self[length] = 0;
     if (strcmp(self, program)) return;
-    // A second process of the program must not write into the same file.
-    int file = open(out, O_RDWR | O_CREAT | O_EXCL, 0600);
+    // Every process of the program has a file of its own.
+    int file = -1;
+    const char *role = argc > 1 && !strcmp(argv[1], "--chat-manager") ? "manager" : "editor";
+    for (int number = 0; file < 0 && number < MOST_PROCESSES; number++) {
+        char own[PATH_MAX];
+        if (snprintf(own, sizeof own, "%s.%s.%d", out, role, number) >= (int)sizeof own) return;
+        file = open(own, O_RDWR | O_CREAT | O_EXCL, 0600);
+    }
     if (file < 0) return;
 
     int input = open(list, O_RDONLY);

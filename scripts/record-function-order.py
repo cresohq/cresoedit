@@ -5,7 +5,7 @@
 
 Builds a release program with symbols (or takes FILE, built the same way), uses it in the private
 headless session of scripts/bench-app.py (start, open this repository, type, open a large file,
-scroll and archive chats), and writes scripts/function-order/used.txt. scripts/link-ordered.py
+scroll and archive chats, get an answer), and writes scripts/function-order/used.txt. scripts/link-ordered.py
 puts these functions next to each other. See docs/performance.md for when to run it.
 """
 
@@ -29,7 +29,10 @@ TRACER = ROOT / "scripts" / "function-order" / "trace.c"
 
 # What every launch needs comes first; then what most people do next.
 SCENARIOS = ("no-project", "repository", "type-repository", "type-rust", "type-text", "chats",
-             "long-chats", "big-file")
+             "long-chats", "big-file", "stream-type")
+
+# What only the chat manager uses comes last, so that the editor does not load it.
+ROLES = ("editor", "manager")
 
 HEADER = """\
 # The functions CresoEdit uses, in the order of their first use. Written by
@@ -82,8 +85,8 @@ def merge(runs: list[list[int]]) -> list[int]:
     return list(dict.fromkeys(address for run in runs for address in run))
 
 
-def record_scenario(name: str, binary: Path, work: Path) -> list[int]:
-    """The functions of one launch, in a session of its own."""
+def record_scenario(name: str, binary: Path, work: Path) -> dict[str, list[int]]:
+    """The functions the editor and the chat manager use in a scenario, in a session of its own."""
     scenario = next(one for one in bench.SCENARIOS if one.name == name)
     out = work / f"{name}.trace"
     with bench.desk.Session(bench.proc, False) as session:
@@ -94,8 +97,13 @@ def record_scenario(name: str, binary: Path, work: Path) -> list[int]:
         _, error = bench.measure(session, scenario, binary, files)
     if error:
         raise bench.BenchError(f"{name}: {error}")
-    used = used_addresses(out.read_bytes())
-    bench.log(f"{name}: {len(used)} functions")
+    used = {}
+    for role in ROLES:
+        traces = sorted(work.glob(f"{out.name}.{role}.*"), key=lambda file: int(file.suffix[1:]))
+        if not traces:
+            raise bench.BenchError(f"{name}: no {role} was recorded")
+        used[role] = merge([used_addresses(file.read_bytes()) for file in traces])
+    bench.log(f"{name}: " + ", ".join(f"{role} {len(used[role])}" for role in ROLES) + " functions")
     return used
 
 
@@ -111,7 +119,8 @@ def record(binary: Path, work: Path) -> list[str]:
     # At once: nothing is timed here. Processes, because a session handles signals.
     with ProcessPoolExecutor(max_workers=4) as pool:
         runs = [pool.submit(record_scenario, name, binary, work) for name in SCENARIOS]
-        used = merge([run.result() for run in runs])
+        recorded = [run.result() for run in runs]
+    used = merge([run[role] for role in ROLES for run in recorded])
     return [symbol for address in used for symbol in names[address]]
 
 
