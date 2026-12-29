@@ -289,6 +289,15 @@ Set `document_search = "Search notes…"` above the first command in the manifes
 
 IDs, item labels, titles, language keys and revisions must be nonempty single lines of at most 1024 UTF-8 bytes.
 
+Set `document_management = true` only if you handle all four additional actions introduced in SDK 1.2. The sidebar calls folders notebooks and documents notes. Keep IDs stable across renames and moves. Reject stale entries and return `Response::Error` on failure.
+
+| Request | Expected result inside `Effect::Documents` |
+|---|---|
+| `Action::Create` | Create the requested kind with the given title under `parent` (only folders at the root). Return `Response::Created` with the new item. The host opens new documents by ID. |
+| `Action::Rename` | Change just the listed item's title and return `Response::Changed`. |
+| `Action::Move` | Move the listed document to the folder identified by `parent` and return `Response::Changed`. |
+| `Action::Trash` | After the host asks for confirmation, move the document or empty folder to recoverable trash and return `Response::Changed`. Refuse nonempty folders and permanent deletion. |
+
 Set `document_icon = "notebook"` to replace the default puzzle icon of the sidebar.
 
 A sidebar that needs a token or password sets `credential_help = "Where to find the token…"` (one line, at most 512 bytes). CresoEdit then shows a field for it in the sidebar, checks it with an `Action::List` request, stores it in its configuration folder, and passes it as `secret` with every `Event::Documents`. Answer `Response::Error { needs_credentials: true, .. }` to ask the user for it again. Commands, views and editors never receive it, and packages without `credential_help` receive no credentials. The [Joplin extension](../extensions/joplin/src/main.rs) is a complete example.

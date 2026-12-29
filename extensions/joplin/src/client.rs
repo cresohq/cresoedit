@@ -9,6 +9,8 @@ use ureq::{Agent, Body};
 
 use crate::paging::{FOLDERS_PER_PAGE, PagePlan, plan_page};
 
+mod manage;
+
 const NOTE_FIELDS: &str = "title,body,markup_language,deleted_time,encryption_applied,is_locked";
 
 #[derive(Debug, Error)]
@@ -35,6 +37,12 @@ pub(crate) enum JoplinError {
     Encrypted,
     #[error("This sidebar action needs a newer version of the Joplin extension")]
     UnsupportedAction,
+    #[error("Enter a single-line title of at most 1024 bytes")]
+    InvalidTitle,
+    #[error("This item changed in Joplin. Refresh the sidebar and try again.")]
+    Changed,
+    #[error("Move the notes and sub-notebooks out of this notebook before trashing it.")]
+    NotEmpty,
 }
 
 pub(crate) struct Joplin {
@@ -155,11 +163,7 @@ impl Joplin {
             });
         }
 
-        let folders: Vec<Folder> = self.get(
-            "folders",
-            [("as_tree", "1"), ("fields", "id,title,parent_id")],
-        )?;
-        let folders = folder_items(folders, parent).ok_or(JoplinError::NotFound)?;
+        let folders = self.folders(parent)?;
         match plan_page(folders.len(), page) {
             PagePlan::Folders { skip, more } => Ok(Response::List {
                 has_more: more || parent.is_some(),
@@ -194,6 +198,14 @@ impl Joplin {
 
     pub(crate) fn open(&self, id: &str) -> Result<Response, JoplinError> {
         Ok(self.note(id)?.into_document())
+    }
+
+    fn folders(&self, parent: Option<&str>) -> Result<Vec<Item>, JoplinError> {
+        let folders: Vec<Folder> = self.get(
+            "folders",
+            [("as_tree", "1"), ("fields", "id,title,parent_id")],
+        )?;
+        folder_items(folders, parent).ok_or(JoplinError::NotFound)
     }
 
     pub(crate) fn save(

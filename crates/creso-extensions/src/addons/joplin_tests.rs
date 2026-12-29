@@ -34,6 +34,9 @@ fn joplin_is_a_regular_extension_with_a_credential_sidebar() -> Result<(), Addon
     assert_eq!(sidebar.id, JOPLIN);
     assert_eq!(sidebar.icon, ExtensionIcon::Notebook);
     assert!(sidebar.credential_help.is_some());
+    assert!(sidebar.document_management);
+    let old = parse_manifest(&text.replace("document_management = true", ""))?;
+    assert!(!old.document_management);
     Ok(())
 }
 

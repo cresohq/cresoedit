@@ -204,6 +204,20 @@ open_with = "打开方式"
 save_or_revert_the_changes_in = "先保存或还原“{name}”中的更改，再以文本方式打开。"
 text_editor = "文本编辑器"
 
+[organize]
+actions = "更多操作"
+new_book = "新建笔记本"
+new_note = "新建笔记"
+new_sub = "新建子笔记本"
+move = "移动笔记…"
+move_here = "将笔记移到此处"
+moving = "打开目标笔记本的 ⋯ 菜单以移动“{name}”。"
+trash = "移到回收站"
+confirm = "将“{name}”移到回收站？"
+empty_only = "这里只能将空笔记本移到回收站。"
+save_first = "移到回收站前，请先保存更改或关闭笔记。"
+keep_edits = "笔记已移到回收站。你的更改仍处于打开状态，保存前请先还原笔记。"
+
 [panel]
 clear_search = "清除搜索"
 connect = "连接"

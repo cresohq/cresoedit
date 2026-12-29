@@ -30,6 +30,18 @@ fn save(doc: &mut Document) -> Result<PathBuf, Box<dyn Error>> {
 }
 
 #[test]
+fn renaming_a_note_keeps_the_edited_text_and_saved_snapshot() {
+    let mut doc = Document::new_scratch(DocumentId::new(1), "Old", LanguageId::Markdown, "saved");
+    doc.sync_content("draft");
+    doc.rename_scratch("New".into());
+    assert_eq!(doc.display_name(), "New");
+    assert_eq!(doc.text(), "draft");
+    assert!(doc.is_dirty());
+    doc.sync_content("saved");
+    assert!(!doc.is_dirty());
+}
+
+#[test]
 fn dirty_state_clears_when_reverted_to_saved_content() {
     let mut doc = Document::new_scratch(
         DocumentId::new(1),

@@ -1,12 +1,13 @@
 id = "creso.joplin"
 name = "Joplin"
-description = "Open, search and edit notes from Joplin Desktop via the Web Clipper service."
-version = "2.0.3"
+description = "Search, edit and organize notes and notebooks in Joplin Desktop via Web Clipper."
+version = "2.1.0"
 api_version = 1
 kind = "extension"
 platform = "macos-aarch64"
 document_search = "Search Joplin notes…"
 document_icon = "notebook"
+document_management = true
 credential_help = "In Joplin Desktop, enable the Web Clipper service and copy its authorization token from the Web Clipper settings."
 
 [capabilities]

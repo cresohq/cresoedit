@@ -4,6 +4,7 @@ mod broadcast;
 pub(crate) mod command_menus;
 pub(super) mod custom_editors;
 pub(super) mod dialogs;
+mod management;
 pub(super) use broadcast::watch_inventory;
 mod request;
 mod saved_documents;
@@ -30,7 +31,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use creso_core::{Document, DocumentId, LanguageId, LineEnding};
+use creso_core::{DocumentId, LineEnding};
 use creso_extensions::protocol::{Action, Item, Response};
 use creso_extensions::{Catalog, Extension, ExtensionError, ExtensionStore};
 use creso_kit::component::input::{InputEvent, InputState};
@@ -73,6 +74,7 @@ pub(crate) struct ExtensionSidebar {
     discovery_error: Option<String>,
     discovering: bool,
     active: Option<String>,
+    moving: Option<Item>,
     root: ExtensionList,
     folders: HashMap<String, ExtensionFolder>,
     search_results: ExtensionList,
@@ -131,6 +133,7 @@ impl ExtensionSidebar {
             discovery_error: None,
             discovering: false,
             active: None,
+            moving: None,
             root: ExtensionList::default(),
             folders: HashMap::new(),
             search_results: ExtensionList::default(),
@@ -177,40 +180,6 @@ impl ExtensionSidebar {
 
     fn active_extension(&self) -> Option<&Extension> {
         self.find_extension(self.active.as_deref()?)
-    }
-
-    fn receive_list(
-        &mut self,
-        parent: Option<String>,
-        searching: bool,
-        page: u32,
-        items: Vec<Item>,
-        has_more: bool,
-    ) {
-        let list = if let Some(parent) = parent {
-            &mut self
-                .folders
-                .entry(parent)
-                .or_insert_with(|| ExtensionFolder {
-                    list: ExtensionList::default(),
-                    expanded: true,
-                })
-                .list
-        } else if searching {
-            &mut self.search_results
-        } else {
-            if page == 1 {
-                self.folders.clear();
-            }
-            &mut self.root
-        };
-        if page == 1 {
-            list.items = items;
-        } else {
-            list.items.extend(items);
-        }
-        list.page = page;
-        list.has_more = has_more;
     }
 
     pub(super) fn has_document(&self, doc_id: DocumentId) -> bool {
@@ -290,6 +259,7 @@ impl CresoWorkspace {
         self.extensions.request = self.extensions.request.wrapping_add(1);
         self.extensions.busy = false;
         self.extensions.active = None;
+        self.extensions.moving = None;
         self.extensions
             .secret
             .update(cx, |input, cx| input.clean(window, cx));
@@ -412,6 +382,11 @@ impl CresoWorkspace {
                     )
                 })
                 .await;
+            if let Some(change) = management::Change::from_result(&operation, &result) {
+                AsyncApp::update(cx, |cx| {
+                    saved_documents::announce_change(extension.id.clone(), change, cx);
+                });
+            }
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.extensions.request != request {
                     return;
@@ -423,64 +398,7 @@ impl CresoWorkspace {
                     cx.notify();
                     return;
                 }
-                match (operation, result) {
-                    (
-                        ExtensionRequest::List {
-                            parent,
-                            searching,
-                            page,
-                        },
-                        Ok(Response::List { items, has_more }),
-                    ) => {
-                        ws.extensions
-                            .receive_list(parent, searching, page, items, has_more);
-                        ws.extensions.connection_view = ConnectionView::Content;
-                        if connecting {
-                            ws.extensions
-                                .secret
-                                .update(cx, |input, cx| input.clean(window, cx));
-                        }
-                    }
-                    (
-                        ExtensionRequest::Open(item_id),
-                        Ok(Response::Document {
-                            title,
-                            language,
-                            text,
-                            revision,
-                        }),
-                    ) => {
-                        if ws.sidebar_tab != SidebarTab::Extension {
-                            return;
-                        }
-                        let source = ExtensionDocument {
-                            extension_id: extension.id,
-                            item_id,
-                            revision,
-                            close_after_save: false,
-                        };
-                        let language = LanguageId::from_path(std::path::Path::new(&format!(
-                            "document.{language}"
-                        )));
-                        let doc = Document::new_scratch(DocumentId::new(0), title, language, &text);
-                        ws.git.clear_active_diff();
-                        let doc_id = ws.register_doc_in_focused_pane(doc, true, false, window, cx);
-                        ws.extensions.documents.insert(doc_id, source);
-                        ws.update_window_title(window, cx);
-                    }
-                    (_, Err(error)) => {
-                        if matches!(error, ExtensionError::Credentials(_)) {
-                            ws.extensions.connection_view = ConnectionView::Required;
-                        }
-                        ws.extensions.error = Some(error.to_string());
-                    }
-                    _ => {
-                        let error =
-                            tr!("extensions.extensions.the_extension_returned_an_unexpected");
-                        ws.extensions.error = Some(error.into());
-                    }
-                }
-                cx.notify();
+                operation.finish(ws, extension.id, result, connecting, window, cx);
             });
         })
         .detach();
@@ -489,13 +407,8 @@ impl CresoWorkspace {
     fn open_extension_item(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let existing = self
             .extensions
-            .documents
-            .iter()
-            .find_map(|(doc_id, source)| {
-                (Some(&source.extension_id) == self.extensions.active.as_ref()
-                    && source.item_id == id)
-                    .then_some(*doc_id)
-            });
+            .active_id()
+            .and_then(|provider| self.extensions.tab_for(provider, id));
         if let Some(doc_id) = existing {
             self.activate_open_tab(doc_id, window, cx);
         } else {

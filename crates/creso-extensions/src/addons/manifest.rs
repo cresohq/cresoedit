@@ -153,6 +153,9 @@ pub struct AddonCommand {
 pub struct AddonManifest {
     /// Opt in to the document sidebar, with a placeholder for its search box.
     pub document_search: Option<String>,
+    /// Opt in to creating, renaming, moving and trashing sidebar entries.
+    #[serde(default)]
+    pub document_management: bool,
     /// Icon of the document sidebar (`kind = "extension"` with `document_search`).
     #[serde(default)]
     pub document_icon: Option<crate::ExtensionIcon>,
@@ -380,6 +383,7 @@ impl AddonManifest {
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()
+            || self.document_management
             || self.credential_help.is_some()
             || self.document_icon.is_some()
             || self.commands.iter().any(|command| {
@@ -430,6 +434,9 @@ impl AddonManifest {
             ));
         }
         if self.document_search.is_none() {
+            if self.document_management {
+                return Err(field("document_management", "requires document_search"));
+            }
             if self.credential_help.is_some() {
                 return Err(field("credential_help", "requires document_search"));
             }

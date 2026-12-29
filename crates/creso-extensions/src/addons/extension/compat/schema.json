@@ -71,6 +71,88 @@
               "text"
             ],
             "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/ItemKind"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "const": "create",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "kind",
+              "title"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "item": {
+                "$ref": "#/$defs/Item"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rename",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "item",
+              "title"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "item": {
+                "$ref": "#/$defs/Item"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "type": {
+                "const": "move",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "item",
+              "parent"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "item": {
+                "$ref": "#/$defs/Item"
+              },
+              "type": {
+                "const": "trash",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "item"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -267,6 +349,37 @@
           "language"
         ],
         "type": "object"
+      },
+      "Item": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ItemKind": {
+        "oneOf": [
+          {
+            "const": "folder",
+            "type": "string"
+          },
+          {
+            "const": "document",
+            "type": "string"
+          }
+        ]
       },
       "Range_of_uint": {
         "properties": {
@@ -942,6 +1055,34 @@
       },
       "Response": {
         "oneOf": [
+          {
+            "properties": {
+              "item": {
+                "$ref": "#/$defs/Item"
+              },
+              "type": {
+                "const": "created",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "item"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "changed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
           {
             "properties": {
               "has_more": {

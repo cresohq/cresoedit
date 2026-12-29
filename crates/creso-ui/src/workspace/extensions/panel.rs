@@ -139,6 +139,11 @@ impl CresoWorkspace {
                 cx.listener(|ws, _, window, cx| ws.list_extension_items(None, 1, window, cx)),
             ),
         );
+        let managing =
+            extension.document_management && state.connection_view == ConnectionView::Content;
+        if managing && state.query.is_empty() {
+            heading = heading.child(super::management::new_folder(state.busy, cx));
+        }
         if extension.credential_help.is_some() {
             heading = heading.child(
                 icon_button(
@@ -170,32 +175,13 @@ impl CresoWorkspace {
             return content.child(self.render_extension_connection(help, cx));
         }
         if extension.search_placeholder.is_some() {
-            let mut search = div().flex().items_center().gap_1().child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(Input::new(&state.search).disabled(state.busy)),
-            );
-            if !state.query.is_empty() {
-                search = search.child(
-                    icon_button(
-                        "extension-clear-search",
-                        IconName::CircleX,
-                        tr!("extensions.panel.clear_search"),
-                    )
-                    .disabled(state.busy)
-                    .on_click(cx.listener(|ws, _, window, cx| {
-                        ws.extensions
-                            .search
-                            .update(cx, |input, cx| input.clean(window, cx));
-                        ws.search_extension(String::new(), window, cx);
-                    })),
-                );
-            }
-            content = content.child(search);
+            content = content.child(self.render_extension_search(cx));
         }
 
         let searching = !state.query.is_empty();
+        if let Some(item) = &state.moving {
+            content = content.child(super::management::move_notice(item, cx));
+        }
         let listing = if searching {
             &state.search_results
         } else {
@@ -204,6 +190,7 @@ impl CresoWorkspace {
         let mut list = scroll_list("extension-list").child(self.render_extension_branch(
             listing,
             &mut Vec::new(),
+            managing,
             cx,
         ));
         if state.busy {
@@ -221,10 +208,39 @@ impl CresoWorkspace {
         content.child(list)
     }
 
+    fn render_extension_search(&self, cx: &Context<'_, Self>) -> Div {
+        let state = &self.extensions;
+        let mut search = div().flex().items_center().gap_1().child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(Input::new(&state.search).disabled(state.busy)),
+        );
+        if !state.query.is_empty() {
+            search = search.child(
+                icon_button(
+                    "extension-clear-search",
+                    IconName::CircleX,
+                    tr!("extensions.panel.clear_search"),
+                )
+                .disabled(state.busy)
+                .on_click(cx.listener(|ws, _, window, cx| {
+                    ws.extensions
+                        .search
+                        .update(cx, |input, cx| input.clean(window, cx));
+                    ws.search_extension(String::new(), window, cx);
+                })),
+            );
+        }
+
+        search
+    }
+
     fn render_extension_branch<'a>(
         &'a self,
         listing: &'a ExtensionList,
         parents: &mut Vec<&'a str>,
+        managing: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let depth = parents.len();
@@ -244,12 +260,18 @@ impl CresoWorkspace {
                 _ => None,
             };
             let expanded = folder.filter(|folder| folder.expanded);
-            let mut node = div()
-                .id(("extension-node", index))
+            let mut row = div()
+                .flex()
+                .items_center()
                 .child(self.render_extension_item(item, depth, expanded.is_some(), cx));
+            if managing {
+                row = row.child(super::management::actions(item, &self.extensions, cx));
+            }
+            let mut node = div().id(("extension-node", index)).child(row);
             if let Some(folder) = expanded {
                 parents.push(&item.id);
-                node = node.child(self.render_extension_branch(&folder.list, parents, cx));
+                node =
+                    node.child(self.render_extension_branch(&folder.list, parents, managing, cx));
                 parents.pop();
             }
             branch = branch.child(node);
@@ -348,6 +370,8 @@ impl CresoWorkspace {
         let id = item.id.clone();
         let row = div()
             .id("extension-item")
+            .flex_1()
+            .min_w(px(0.0))
             .relative()
             .flex()
             .items_center()
