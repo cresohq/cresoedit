@@ -87,9 +87,12 @@ impl AgentRegistry {
                 chat_id,
                 prompt,
                 images,
+                mentions,
                 reply,
                 ..
-            } => Self::handle_remote_prompt_with_images(cwd, &chat_id, &prompt, images, reply, cx),
+            } => Self::handle_remote_prompt_with_attachments(
+                cwd, &chat_id, &prompt, images, &mentions, reply, cx,
+            ),
             cmd @ (RemoteCommand::EditQueuedPrompt { .. }
             | RemoteCommand::RemoveQueuedPrompt { .. }
             | RemoteCommand::SendQueuedPromptNow { .. }
@@ -115,25 +118,8 @@ impl AgentRegistry {
                     let _ = Self::cancel_turn(cwd, local_id, cx);
                 }
             }
-            RemoteCommand::RespondPermission {
-                chat_id,
-                request_id,
-                option_id,
-                reply,
-                ..
-            } => Self::answer_remote(cwd, &chat_id, reply, cx, |local_id, cx| {
-                Self::respond_permission(cwd, local_id, request_id, option_id, cx)
-            }),
-            RemoteCommand::RespondPlan {
-                chat_id,
-                request_id,
-                accepted,
-                reason,
-                reply,
-                ..
-            } => {
-                let reason = reason.filter(|reason| !accepted && !reason.trim().is_empty());
-                Self::answer_remote_plan(cwd, &chat_id, request_id, accepted, reason, reply, cx);
+            cmd @ (RemoteCommand::RespondPermission { .. } | RemoteCommand::RespondPlan { .. }) => {
+                Self::dispatch_remote_answer(cwd, cmd, cx);
             }
             RemoteCommand::SetConfigOption {
                 chat_id,
@@ -170,16 +156,47 @@ impl AgentRegistry {
             RemoteCommand::ListProviderModels {
                 provider, reply, ..
             } => Self::reply_provider_models(cwd, provider, reply, cx),
+            RemoteCommand::ListPromptCommands { chat_id, reply, .. } => {
+                Self::reply_prompt_commands(cwd, &chat_id, reply, cx);
+            }
             RemoteCommand::RefreshGit { .. } => {
                 Self::refresh_headless_git_async(cwd.to_path_buf(), cx);
             }
             // They need no workspace or belong to the editor: answered before this.
             RemoteCommand::PilotControl { .. }
             | RemoteCommand::Routine { .. }
+            | RemoteCommand::FindFiles { .. }
             | RemoteCommand::ReadAccountUsage { .. }
             | RemoteCommand::OpenLiveCall(_)
             | RemoteCommand::ReadAloud(_)
             | RemoteCommand::LiveProject { .. } => {}
+        }
+    }
+
+    /// Gives the user's answer to a question of the agent.
+    fn dispatch_remote_answer(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
+        match cmd {
+            RemoteCommand::RespondPermission {
+                chat_id,
+                request_id,
+                option_id,
+                reply,
+                ..
+            } => Self::answer_remote(cwd, &chat_id, reply, cx, |local_id, cx| {
+                Self::respond_permission(cwd, local_id, request_id, option_id, cx)
+            }),
+            RemoteCommand::RespondPlan {
+                chat_id,
+                request_id,
+                accepted,
+                reason,
+                reply,
+                ..
+            } => {
+                let reason = reason.filter(|reason| !accepted && !reason.trim().is_empty());
+                Self::answer_remote_plan(cwd, &chat_id, request_id, accepted, reason, reply, cx);
+            }
+            other => warn!(?other, "Not an answer to an agent"),
         }
     }
 
@@ -537,6 +554,8 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RenameChat { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }
         | RemoteCommand::PilotControl { workspace_id, .. }
+        | RemoteCommand::ListPromptCommands { workspace_id, .. }
+        | RemoteCommand::FindFiles { workspace_id, .. }
         | RemoteCommand::Routine { workspace_id, .. } => workspace_id,
         RemoteCommand::ReadAccountUsage { .. }
         | RemoteCommand::OpenLiveCall(_)

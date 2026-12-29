@@ -372,6 +372,8 @@ pub enum ChatText {
     Screenshot(usize),
     /// Label of the image from the phone with this number.
     Image(usize),
+    /// Label of a skill with this many lines.
+    Skill { name: String, lines: usize },
     /// The target of a chat does not run.
     TargetUnavailable,
     /// The target of a chat went away.
@@ -426,6 +428,8 @@ impl fmt::Display for ChatText {
             Self::Tasks => formatter.write_str("Tasks"),
             Self::Screenshot(number) => write!(formatter, "Screenshot {number}"),
             Self::Image(number) => write!(formatter, "Image {number}"),
+            Self::Skill { name, lines: 1 } => write!(formatter, "{name} (1 line)"),
+            Self::Skill { name, lines } => write!(formatter, "{name} ({lines} lines)"),
             Self::TargetUnavailable => formatter.write_str("Target not available"),
             Self::TargetDisconnected => formatter.write_str("Target disconnected"),
             Self::ApiKey => formatter.write_str("API key"),

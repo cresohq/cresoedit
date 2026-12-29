@@ -44,6 +44,8 @@ pub(super) async fn handle_me(
         live: state.bridge.is_editor_open(),
         chat_search: true,
         read_aloud: state.bridge.read_aloud_enabled(),
+        prompt_commands: true,
+        file_mentions: state.bridge.file_mentions_enabled(),
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),
     })

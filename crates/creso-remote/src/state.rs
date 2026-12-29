@@ -41,10 +41,7 @@ struct RemoteBridgeInner {
     routines: RwLock<BTreeMap<String, Vec<crate::routines::RoutineDto>>>,
     auth: RwLock<AuthManager>,
     status: RwLock<RemoteServerStatus>,
-    allow_approvals: AtomicBool,
-    /// Mirrors the host's Planned messages setting (Settings → Agents).
-    planned_messages: AtomicBool,
-    read_aloud: AtomicBool,
+    settings: settings::HostSettings,
     /// Whether a CresoEdit is open that can do what the chats alone cannot (Live, Creso Pilot,
     /// routines, reading aloud).
     editor_open: AtomicBool,
@@ -85,9 +82,7 @@ impl RemoteBridge {
                 routines: RwLock::new(BTreeMap::new()),
                 auth: RwLock::new(AuthManager::load_or_empty(devices_store_path)),
                 status: RwLock::new(RemoteServerStatus::Stopped),
-                allow_approvals: AtomicBool::new(allow_approvals),
-                planned_messages: AtomicBool::new(true),
-                read_aloud: AtomicBool::new(false),
+                settings: settings::HostSettings::new(allow_approvals),
                 editor_open: AtomicBool::new(true),
                 host_icon: RwLock::new(None),
                 host_theme: RwLock::new(None),
@@ -165,57 +160,6 @@ impl RemoteBridge {
     #[must_use]
     pub fn host_name(&self) -> &str {
         &self.inner.host_name
-    }
-
-    /// Returns whether remote permission/plan approvals are currently enabled.
-    #[must_use]
-    pub fn allow_approvals(&self) -> bool {
-        self.inner.allow_approvals.load(Ordering::Relaxed)
-    }
-
-    /// Updates whether remote permission/plan approvals are allowed and notifies clients.
-    pub fn set_allow_approvals(&self, allow: bool) {
-        let prev = self.inner.allow_approvals.swap(allow, Ordering::Relaxed);
-        if prev != allow {
-            self.broadcast_host_settings();
-        }
-    }
-
-    /// Returns whether the host allows planning prompts for later.
-    #[must_use]
-    pub fn planned_messages_enabled(&self) -> bool {
-        self.inner.planned_messages.load(Ordering::Relaxed)
-    }
-
-    /// Mirrors the host's Planned messages setting and notifies clients when it changes.
-    pub fn set_planned_messages_enabled(&self, enabled: bool) {
-        let prev = self.inner.planned_messages.swap(enabled, Ordering::Relaxed);
-        if prev != enabled {
-            self.broadcast_host_settings();
-        }
-    }
-
-    /// Returns whether phones can have chat replies read aloud. The editor speaks, so not without
-    /// one.
-    #[must_use]
-    pub fn read_aloud_enabled(&self) -> bool {
-        self.inner.read_aloud.load(Ordering::Relaxed) && self.is_editor_open()
-    }
-
-    /// Mirrors the host's Read replies aloud setting and notifies clients when it changes.
-    pub fn set_read_aloud_enabled(&self, enabled: bool) {
-        let prev = self.inner.read_aloud.swap(enabled, Ordering::Relaxed);
-        if prev != enabled {
-            self.broadcast_host_settings();
-        }
-    }
-
-    fn broadcast_host_settings(&self) {
-        self.broadcast(ServerEvent::HostSettingsUpdated {
-            allow_approvals: self.allow_approvals(),
-            planned_messages: self.planned_messages_enabled(),
-            read_aloud: self.read_aloud_enabled(),
-        });
     }
 
     /// Returns the current server runtime status.
@@ -684,5 +628,6 @@ mod editor;
 mod host_theme;
 mod live;
 mod routines;
+mod settings;
 #[cfg(test)]
 mod tests;

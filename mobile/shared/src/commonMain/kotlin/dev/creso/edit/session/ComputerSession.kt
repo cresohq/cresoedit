@@ -330,17 +330,20 @@ class ComputerSession(
     /** Whether messages can be planned for later; the desktop has a setting for it. */
     val canPlan: Boolean get() = me?.plannedMessages == true
 
+    val offersCommands: Boolean get() = me?.promptCommands == true
+    val offersFiles: Boolean get() = me?.fileMentions == true
+
     /** The time picked in [composer], unless planning was turned off since. */
     fun planTime(composer: Composer): LocalTime? = composer.planTime.takeIf { canPlan }
 
     fun composer(ref: ChatRef): Composer = composers.getOrPut(ref) { Composer() }
 
     /** Drafts of all chats that have one. */
-    val drafts: Map<ChatRef, String>
-        get() = composers.mapValues { it.value.draft }.filterValues { it.isNotBlank() }
+    val drafts: Map<ChatRef, Draft>
+        get() = composers.mapValues { it.value.draft }.filterValues { !it.isEmpty }
 
-    fun restoreDrafts(drafts: Map<ChatRef, String>) {
-        for ((ref, text) in drafts) if (ref !in composers) composers[ref] = Composer(text)
+    fun restoreDrafts(drafts: Map<ChatRef, Draft>) {
+        for ((ref, draft) in drafts) if (ref !in composers) composers[ref] = Composer(draft)
     }
 
     /** Opens a chat at its end, or at the message with the index [at]. */
@@ -472,6 +475,7 @@ class ComputerSession(
                     allowApprovals = event.allowApprovals,
                     plannedMessages = event.plannedMessages,
                     readAloud = event.readAloud,
+                    fileMentions = event.fileMentions,
                 )
             is LiveEvent.Theme -> me?.copy(hostTheme = event.theme)?.let(::showMe)
             is LiveEvent.Hint -> showHint(event)

@@ -247,8 +247,7 @@ impl WorkspaceAgentRuntime {
     }
 
     /// Slash commands for `session`: its own list once reported, otherwise the last list a chat
-    /// of the same provider reported in this workspace. The tests compare the copy with it.
-    #[cfg(test)]
+    /// of the same provider reported in this workspace.
     pub fn session_commands<'a>(&'a self, session: &'a AgentSessionState) -> &'a [AgentCommand] {
         session
             .commands

@@ -18,8 +18,9 @@ use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::{ChatMessageRole, ProviderId};
 use creso_projects::ProjectStore;
 use creso_remote::{
-    ChatDetailDto, ChatSummaryDto, LiveProjectChange, LiveProjectReply, LiveRequest, RemoteBridge,
-    RemoteCommand, RemoteRunState, SendPromptReply, WorkspaceChatsResponse,
+    ChatDetailDto, ChatSummaryDto, LiveProjectChange, LiveProjectReply, LiveRequest,
+    PromptMentions, RemoteBridge, RemoteCommand, RemoteRunState, SendPromptReply,
+    WorkspaceChatsResponse,
 };
 use serde_json::{Value, json};
 
@@ -278,6 +279,7 @@ impl Tools {
                 chat_id: chat_id.to_owned(),
                 prompt: message.to_owned(),
                 images: Vec::new(),
+                mentions: PromptMentions::default(),
                 reply: Some(reply),
             })
             .and_then(|()| match wait_for(|| answer.try_recv().ok()) {

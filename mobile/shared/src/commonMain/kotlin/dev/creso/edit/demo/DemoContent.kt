@@ -11,6 +11,8 @@ import dev.creso.edit.api.ChatSummary
 import dev.creso.edit.api.ConfigChoice
 import dev.creso.edit.api.ConfigOption
 import dev.creso.edit.api.ContextChip
+import dev.creso.edit.api.FileMatch
+import dev.creso.edit.api.FileMatches
 import dev.creso.edit.api.GitFile
 import dev.creso.edit.api.GitOverview
 import dev.creso.edit.api.HostTheme
@@ -27,6 +29,9 @@ import dev.creso.edit.api.PilotStatus
 import dev.creso.edit.api.PlanDecision
 import dev.creso.edit.api.PlanTodo
 import dev.creso.edit.api.ProfileOption
+import dev.creso.edit.api.PromptCommand
+import dev.creso.edit.api.PromptCommands
+import dev.creso.edit.api.PromptSkill
 import dev.creso.edit.api.ProviderModels
 import dev.creso.edit.api.ProviderOption
 import dev.creso.edit.api.RoutineFields
@@ -60,6 +65,24 @@ internal class DemoContent(private val now: Long) {
     )
 
     val chats: List<ChatDetail> = listOf(uploadTest(), checkoutPlan(), darkMode(), imprint(), readme())
+
+    /** What `/` offers. */
+    val commands = PromptCommands(
+        listOf(
+            PromptCommand("compact", "Shorten the conversation so far"),
+            PromptCommand("review", "Review the open changes", "branch or pull request"),
+        ),
+        listOf(
+            PromptSkill("changelog", "Write a short changelog entry for this change."),
+            PromptSkill("tests", "Add tests for the changed code and run them."),
+        ),
+    )
+
+    /** The files and folders whose path contains [query]; those named like it come first. */
+    fun files(query: String): FileMatches = FileMatches(
+        FILES.filter { it.path.contains(query, ignoreCase = true) }
+            .sortedByDescending { it.name.startsWith(query, ignoreCase = true) },
+    )
 
     val git = GitOverview(
         isRepo = true,
@@ -266,6 +289,11 @@ internal class DemoContent(private val now: Long) {
         private const val DAY = 24 * HOUR
         private val LEVELS = listOf("low" to "Low", "medium" to "Medium", "high" to "High")
             .map { ThinkingLevel("effort", it.first, it.second) }
+
+        private val FILES = listOf(
+            "README.md", "package.json", "public/menu photo.jpg", "src/cart/cart.ts", "src/cart/coupon.ts",
+            "src/cart/total.ts", "src/checkout/address.ts", "src/menu.css", "src/upload/upload.test.ts", "src/upload/upload.ts",
+        ).map(::FileMatch) + listOf("src", "src/cart", "src/checkout", "src/upload", "public").map { FileMatch(it, folder = true) }
 
         val THEMES = listOf(
             theme("creso-dark", "Creso Dark", true, "#0c0f14", "#141922", "#1b2230", "#edf2f7", "#8b9bb4", "#38bdf8", "#06131c"),

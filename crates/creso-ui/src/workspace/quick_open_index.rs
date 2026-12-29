@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use creso_kit::Context;
@@ -9,7 +10,7 @@ use creso_projects::{
     DEFAULT_MAX_INDEX_ENTRIES, ExplorerChanges, ProjectFile, lists_all_files, scan_project_files,
 };
 
-use super::CresoWorkspace;
+use super::{CresoWorkspace, ExplorerWorkspaceState};
 
 /// How long [`UnlistedFiles`] counts. Git can start to track a file without a notice here.
 const UNLISTED_FOR: Duration = Duration::from_secs(30);
@@ -127,7 +128,7 @@ fn scan(
             ws.explorer.quick_open_index_task.take();
             let rebuilt = scanned.is_some();
             if let Some((files, unlisted)) = scanned {
-                ws.explorer.quick_open_files = files;
+                ws.explorer.quick_open_files = Arc::new(files);
                 ws.explorer.quick_open_unlisted = unlisted;
             }
             if ws.explorer.quick_open_index_dirty {
@@ -138,6 +139,14 @@ fn scan(
             }
         });
     }));
+}
+
+impl ExplorerWorkspaceState {
+    /// The files of the project, or `None` while they are listed for the first time.
+    pub(crate) fn listed_files(&self) -> Option<Arc<Vec<ProjectFile>>> {
+        let is_reading = self.quick_open_files.is_empty() && self.quick_open_index_task.is_some();
+        (!is_reading).then(|| Arc::clone(&self.quick_open_files))
+    }
 }
 
 #[cfg(test)]

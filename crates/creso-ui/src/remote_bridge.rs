@@ -6,6 +6,7 @@
 //! paired.
 
 mod commands;
+mod files;
 mod host_theme;
 
 use std::collections::{BTreeMap, HashMap};

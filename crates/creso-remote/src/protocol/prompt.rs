@@ -1,5 +1,6 @@
 //! Sending a prompt with optional images from the Remote Companion (`POST .../prompt`).
 
+use super::{MentionError, PromptMentions};
 use crate::reply::Reply;
 use creso_agents::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 use serde::{Deserialize, Serialize};
@@ -15,13 +16,16 @@ pub(crate) const PROMPT_BODY_LIMIT: usize = MAX_PROMPT_IMAGE_TOTAL_BYTES / 3 * 4
 /// Request payload for `POST /api/v1/workspaces/{ws}/chats/{chat}/prompt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendPromptRequest {
-    /// Prompt text, possibly empty when images are attached.
+    /// Prompt text, possibly empty when something is attached.
     #[serde(default)]
     pub prompt: String,
     /// Images as `{ mime_type, data }` with standard Base64 `data` (no data URL prefix).
     /// Older clients omit the field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<AttachedImage>,
+    /// Files and skills the user picked for the message.
+    #[serde(flatten)]
+    pub mentions: PromptMentions,
     /// Random ID the companion picks per message and repeats when it sends the same message
     /// again after a lost answer, so the host takes the message only once. Older clients omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,7 +39,7 @@ impl SendPromptRequest {
     ///
     /// Returns why the host would reject the request before reading any image.
     pub fn check_limits(&self) -> Result<(), SendPromptError> {
-        if self.prompt.trim().is_empty() && self.images.is_empty() {
+        if self.prompt.trim().is_empty() && self.images.is_empty() && self.mentions.is_empty() {
             return Err(SendPromptError::Empty);
         }
         if self.images.len() > MAX_PROMPT_IMAGES {
@@ -93,6 +97,8 @@ pub enum SendPromptError {
     InvalidImage(usize),
     /// The chat's agent does not accept images.
     ImagesUnsupported,
+    /// A file or skill cannot go with the message.
+    Mention(MentionError),
     /// The chat is gone or archived.
     Missing,
     /// The host could not send or queue the prompt.
@@ -116,13 +122,14 @@ impl SendPromptError {
                 format!("Image {position} could not be read. Use a PNG or JPEG image.")
             }
             Self::ImagesUnsupported => String::from("This agent does not accept images."),
+            Self::Mention(err) => err.message(),
             Self::Missing => String::from("This chat is no longer open."),
             Self::Failed(reason) => reason.clone(),
         }
     }
 }
 
-/// A pending HTTP response for a prompt with images, carried with the desktop command.
+/// A pending HTTP response for a prompt with attachments, carried with the desktop command.
 pub type SendPromptReply = Reply<Result<(), SendPromptError>>;
 
 #[cfg(test)]

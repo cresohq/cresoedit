@@ -1,5 +1,7 @@
 package dev.creso.edit.session
 
+import dev.creso.edit.api.FileMention
+import dev.creso.edit.api.SkillMention
 import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.live.ChatRef
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -325,10 +327,13 @@ class AppControllerTest {
         phone.session.selectTab(HomeTab.Git)
         phone.session.openChat(ChatRef("w2", "c1"))
         phone.session.openChat?.composer?.edit("half a thought", phone.clock.now())
+        phone.session.openChat?.composer?.files?.add(FileMention("src/a.rs", "@a.rs"))
+        phone.session.openChat?.composer?.skills?.add(SkillMention("review", "/review"))
         phone.restart()
         assertEquals("w2", phone.session.selectedWorkspace)
         assertEquals(HomeTab.Git, phone.session.tab)
-        assertEquals("half a thought", phone.session.openChat?.composer?.text)
+        val picked = listOf(FileMention("src/a.rs", "@a.rs")) to listOf(SkillMention("review", "/review"))
+        assertEquals(Draft("half a thought", picked.first, picked.second), phone.session.openChat?.composer?.draft)
 
         phone.app.visibilityChanged(false)
         phone.clock.at += 31.minutes

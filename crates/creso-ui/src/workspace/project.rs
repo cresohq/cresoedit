@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use creso_core::{Document, SplitTree};
@@ -289,7 +290,7 @@ impl CresoWorkspace {
         self.explorer.visible_rows = ExplorerState::default();
         self.explorer.scroll = UniformListScrollHandle::new();
         self.explorer.expanded_dirs = restored_expanded;
-        self.explorer.quick_open_files.clear();
+        self.explorer.quick_open_files = Arc::default();
         self.explorer.quick_open_unlisted = quick_open_index::UnlistedFiles::default();
         self.explorer.quick_open_index_task.take();
         self.symbols = crate::symbol_navigation::SymbolIndexState::default();

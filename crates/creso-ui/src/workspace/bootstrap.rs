@@ -190,7 +190,7 @@ impl CresoWorkspace {
             scroll: UniformListScrollHandle::new(),
             tree: None,
             visible_rows: explorer::ExplorerState::default(),
-            quick_open_files: Vec::new(),
+            quick_open_files: std::sync::Arc::default(),
             quick_open_unlisted: super::quick_open_index::UnlistedFiles::default(),
             quick_open_index_task: None,
             quick_open_index_dirty: false,

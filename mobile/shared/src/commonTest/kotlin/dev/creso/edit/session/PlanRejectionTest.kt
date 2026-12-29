@@ -1,6 +1,7 @@
 package dev.creso.edit.session
 
 import dev.creso.edit.api.ApiResponse
+import dev.creso.edit.api.FileMention
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.live.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -130,7 +131,11 @@ class PlanRejectionTest {
 
     @Test
     fun theReasonIsPartOfTheSavedDraft() = test { desk ->
-        assertEquals(mapOf(ref to reason), desk.session.drafts)
+        assertEquals(mapOf(ref to Draft(reason)), desk.session.drafts)
+        val file = FileMention("src/a.rs", "@a.rs")
+        desk.composer.edit("See @a.rs", desk.phone.clock.now())
+        desk.composer.files += file
+        assertEquals(mapOf(ref to Draft("See @a.rs\n\n$reason", listOf(file))), desk.session.drafts)
     }
 
     @Test

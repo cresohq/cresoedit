@@ -1,23 +1,35 @@
 package dev.creso.edit.api
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.EncodeDefault.Mode.NEVER
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class PairRequest(val code: String, val deviceLabel: String? = null)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SendPromptRequest(
     val prompt: String,
     val images: List<InlineImage> = emptyList(),
     /** Makes a repeat of the same send a no-op on the computer. */
     val requestId: String,
+    @EncodeDefault(NEVER) val files: List<FileMention> = emptyList(),
+    @EncodeDefault(NEVER) val skills: List<SkillMention> = emptyList(),
 )
 
 @Serializable
 data class EditPromptRequest(val originalText: String, val text: String)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class SchedulePromptRequest(val text: String, val sendAtSecs: Long)
+data class SchedulePromptRequest(
+    val text: String,
+    val sendAtSecs: Long,
+    @EncodeDefault(NEVER) val files: List<FileMention> = emptyList(),
+    @EncodeDefault(NEVER) val skills: List<SkillMention> = emptyList(),
+)
 
 @Serializable
 data class StopTaskRequest(val taskId: String)

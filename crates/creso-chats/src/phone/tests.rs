@@ -6,8 +6,9 @@ use async_channel::Receiver;
 use creso_agents::ProviderId;
 use creso_chats_client::protocol::{EditorChange, ForEditor, ToLogic};
 use creso_remote::{
-    EditorCall, EditorSays, PhoneSays, PilotStatusDto, ReadAloudCaller, ReadAloudFrame, Reply,
-    RoutineAction, RoutineAnswer, RoutineError, WorkspaceSnapshot,
+    EditorCall, EditorSays, FindFilesError, PhoneSays, PilotStatusDto, PromptMentions,
+    ReadAloudCaller, ReadAloudFrame, Reply, RoutineAction, RoutineAnswer, RoutineError,
+    WorkspaceSnapshot,
 };
 
 use super::*;
@@ -124,6 +125,42 @@ fn an_editor_answers_for_its_routines_and_without_one_the_phone_hears_no_at_once
     manager.command(command);
     manager.host.update(|cx| clients::disconnect(other, cx));
     assert_eq!(answer.try_recv()?, Err(RoutineError::Off));
+    Ok(())
+}
+
+#[test]
+fn only_an_editor_that_shows_the_project_finds_its_files() -> TestResult {
+    let manager = manager()?;
+    let find = || {
+        let (reply, answer) = Reply::new();
+        manager.command(RemoteCommand::FindFiles {
+            workspace_id: workspace_id_for_path(Path::new(PROJECT)),
+            query: "main".into(),
+            reply,
+        });
+        answer
+    };
+    let shows = manager.editor(Vec::new());
+    manager.editor(Vec::new());
+    assert_eq!(find().try_recv()?, Err(FindFilesError::NotOpen));
+
+    let open = ToLogic::Request {
+        number: 1,
+        command: creso_chats_client::protocol::Command::OpenProject {
+            project: PROJECT.into(),
+            viewer: 1,
+        },
+    };
+    manager.host.update(|cx| clients::receive(shows, open, cx));
+    let answer = find();
+    let calls = manager.calls();
+    let [(asked, number, EditorCall::FindFiles { query, .. })] = &*calls else {
+        return Err(format!("{calls:?}").into());
+    };
+    assert_eq!((*asked, &**query), (shows, "main"));
+    manager.says(shows, *number, EditorSays::Files(Ok(Vec::new())));
+    assert_eq!(answer.try_recv()?, Ok(Vec::new()));
+    assert!((manager.host).update(|cx| cx.global::<Phone>().calls.is_empty()));
     Ok(())
 }
 
@@ -285,6 +322,7 @@ fn a_message_that_arrives_at_the_end_waits_for_the_next_manager() -> TestResult 
         chat_id: "chat".into(),
         prompt: " last words ".into(),
         images: Vec::new(),
+        mentions: PromptMentions::default(),
         reply: None,
     })?;
     let sent = manager.host.update(Phone::finish);

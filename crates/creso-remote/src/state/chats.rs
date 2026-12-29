@@ -49,6 +49,12 @@ impl RemoteBridge {
             .cloned()
     }
 
+    /// The folder of a project phones can see.
+    pub(crate) fn project_root(&self, workspace_id: &str) -> Option<PathBuf> {
+        let guard = self.inner.workspaces.read().ok()?;
+        Some(guard.get(workspace_id)?.root_path.clone())
+    }
+
     pub(crate) fn archived_chat(
         &self,
         workspace_id: &str,

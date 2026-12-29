@@ -6,6 +6,7 @@
 )]
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_kit::TestAppContext;
 
@@ -23,7 +24,7 @@ fn listed(harness: &Harness, cx: &TestAppContext, name: &str) -> bool {
 /// entry added before.
 fn scans_after_change(harness: &Harness, cx: &TestAppContext, name: &str) -> bool {
     harness.update_workspace(cx, |ws, _, cx| {
-        let files = &mut ws.explorer.quick_open_files;
+        let files = Arc::make_mut(&mut ws.explorer.quick_open_files);
         files.retain(|file| file.relative_path != "marker");
         if let Some(mut marker) = files.first().cloned() {
             "marker".clone_into(&mut marker.relative_path);

@@ -13,7 +13,6 @@ use creso_core::{DocumentId, copy_line};
 use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
 use creso_kit::{ClipboardEntry, ClipboardItem, Window};
 
-use super::file_mention::mention_attachment;
 use super::inline_attachments::{
     extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
@@ -77,7 +76,7 @@ impl Chat {
             if !seen.insert(path.clone()) {
                 continue;
             }
-            self.insert_inline_attachment(mention_attachment(&path), window, cx);
+            self.insert_inline_attachment(ContextAttachment::for_path(&path), window, cx);
             added = added.saturating_add(1);
         }
         if added > 0 {

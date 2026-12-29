@@ -45,6 +45,14 @@ pub struct MeResponse {
     /// Whether the host searches chats at `/api/v1/workspaces/{id}/search` (absent on older hosts).
     #[serde(default)]
     pub chat_search: bool,
+    /// Whether the host lists the commands and skills of a chat, and takes skills with a message
+    /// (absent on older hosts).
+    #[serde(default)]
+    pub prompt_commands: bool,
+    /// Whether files of a project can be picked for a message (the host's setting; absent on older
+    /// hosts).
+    #[serde(default)]
+    pub file_mentions: bool,
     /// IANA name of the host's time zone, which routines run in (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,

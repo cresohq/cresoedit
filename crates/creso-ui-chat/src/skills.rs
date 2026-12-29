@@ -1,5 +1,5 @@
 use crate::AgentPanelView;
-use std::{ops::Range, path::PathBuf};
+use std::ops::Range;
 
 use creso_agents::{AgentCommand, ContextAttachment};
 use creso_core::prompt_skills::{PromptSkillCommand, PromptSkills};
@@ -192,15 +192,8 @@ impl Chat {
             && !plain
         {
             let line_count = text.lines().count();
-            let chip = ContextAttachment {
-                label: tr_n!("agents.skills.lines", line_count, name),
-                path: PathBuf::new(),
-                line_range: None,
-                snippet: Some(text),
-                image: None,
-                prompt_skill: true,
-                inline_range: None,
-            };
+            let label = tr_n!("agents.skills.lines", line_count, name);
+            let chip = ContextAttachment::for_skill(label, text);
             let id = self.update_agent_state(cx, |agents| {
                 next_inline_token_id(&mut agents.inline_attachment_seq)
             });

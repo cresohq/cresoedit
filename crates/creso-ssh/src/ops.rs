@@ -152,6 +152,23 @@ pub fn exists(path: &Path) -> io::Result<bool> {
     )?)
 }
 
+/// Whether the remote `path` exists and is in the remote folder `root` once every link is
+/// followed. Blocking.
+///
+/// # Errors
+///
+/// Returns an I/O error when the host is not connected, `root` cannot be opened, or the paths
+/// name different hosts.
+pub fn is_inside(root: &Path, path: &Path) -> io::Result<bool> {
+    let (connection, remote_root) = registry::resolve(root)?;
+    let path = on_host(path, remote_root.host())?;
+    Ok(crate::fs::entries::is_inside(
+        connection.as_ref(),
+        remote_root.path(),
+        path.path(),
+    )?)
+}
+
 /// An Explorer change addressed by remote paths (see [`crate::fs::entries::EntryOp`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteEntryOp<'a> {

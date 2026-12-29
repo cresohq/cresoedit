@@ -223,6 +223,8 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
         } => reply.respond(Ok(())),
         RemoteCommand::ListProviderModels { reply, .. } => reply.respond(desk::models()?),
         RemoteCommand::Routine { action, reply, .. } => reply.respond(desk::routine_answer(action)),
+        RemoteCommand::ListPromptCommands { reply, .. } => reply.respond(desk::commands()?),
+        RemoteCommand::FindFiles { reply, .. } => reply.respond(Ok(desk::files()?)),
         RemoteCommand::ReadAccountUsage { reply, .. } => reply.respond(desk::usage()?),
         _ => {}
     }
@@ -277,6 +279,8 @@ fn api_fixtures_of_answers_are_current() -> TestResult {
             &format!("{workspace}/routines/r-1"),
             &format!("{workspace}/routines/gone"),
             &format!("{workspace}/providers/claude/models"),
+            &format!("{workspace}/files?q=cart"),
+            &format!("{workspace}/chats/chat-1/commands"),
             CHAT,
             &format!("{workspace}/chats/old-1?live=1"),
             &format!("{workspace}/chats/gone?live=1"),

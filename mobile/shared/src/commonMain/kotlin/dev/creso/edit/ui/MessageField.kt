@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,6 +38,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,16 +57,18 @@ import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.ChatHead
 import dev.creso.edit.logic.AttachedImage
 import dev.creso.edit.logic.ImageLimits
+import dev.creso.edit.logic.TypedWord
 import dev.creso.edit.platform.PickedImages
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.Composer
 import dev.creso.edit.session.ComputerSession
 import dev.creso.edit.session.OpenChat
+import dev.creso.edit.session.Suggestions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
 
-/** The message field with pictures, "Plan for later", Stop, and Send. [tight] leaves out what can wait. */
+/** The message field with pictures, picked files, the list for `/` and `@`, "Plan for later", Stop, and Send. [tight] leaves out what can wait. */
 @Composable
 fun MessageField(
     session: ComputerSession,
@@ -71,6 +76,7 @@ fun MessageField(
     head: ChatHead,
     actions: ChatActions,
     follow: FollowState,
+    suggestions: Suggestions,
     tight: Boolean,
 ) {
     val app = LocalApp.current
@@ -80,6 +86,9 @@ fun MessageField(
     val canPlan = session.canPlan
     val planTime = session.planTime(composer)
     var focused by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val picks = suggestions.isOpen
+    LaunchedEffect(suggestions, suggestions.word, suggestions.isClosed) { suggestions.follow(suggestions.word) }
 
     fun attach(read: suspend () -> PickedImages) {
         scope.launch { actions.attach(chat, read) }
@@ -98,24 +107,51 @@ fun MessageField(
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
-        PendingImages(composer.images) { composer.images.remove(it) }
+        // Measured last, so the message field stays on the screen however long the list is.
+        SuggestionList(suggestions, Modifier.weight(1f, fill = false).heightIn(max = LIST_HEIGHT))
+        if (!tight || !picks) {
+            PendingImages(composer.images) { composer.images.remove(it) }
+            PickedChips(composer)
+        }
         if (planTime != null) {
             PlanRow(composer, planTime)
-        } else if (canPlan && !tight && (focused || !composer.isEmpty)) {
+        } else if (canPlan && !tight && !picks && (focused || !composer.isEmpty)) {
             // Above the field and only while writing, so that the field keeps its width.
             PlanButton(composer)
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (head.supportsImages != false) AttachButton(composer, ::attach)
+            AddButton(
+                composer,
+                (::attach).takeIf { head.supportsImages != false },
+                listOfNotNull(
+                    ChatMenuEntry("Commands and Skills", Icons.Skill) {
+                        suggestions.open(TypedWord.Kind.Command)
+                        focus.requestFocus()
+                    }.takeIf { session.offersCommands },
+                    ChatMenuEntry("Project Files", Icons.File) {
+                        suggestions.open(TypedWord.Kind.File)
+                        focus.requestFocus()
+                    }.takeIf { session.offersFiles },
+                ),
+            )
             app.platform.images.PasteTarget(::attach) { modifier ->
                 OutlinedTextField(
-                    composer.text,
+                    composer.input,
                     { composer.edit(it, app.times.now()) },
-                    modifier.weight(1f).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
-                        // Enter on a real keyboard sends; the on-screen one starts a new line.
-                        val sends = event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed
-                        if (sends) send()
-                        sends
+                    modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+                        // Enter on a real keyboard picks or sends; the on-screen one starts a new line.
+                        val isDown = event.type == KeyEventType.KeyDown
+                        val enters = isDown && event.key == Key.Enter && !event.isShiftPressed
+                        val closes = isDown && event.key == Key.Escape && picks
+                        val first = suggestions.first
+                        when {
+                            !enters -> Unit
+                            first != null -> suggestions.pick(first)
+                            // Half a word must not go out while its list is on the way.
+                            !suggestions.isLooking -> send()
+                        }
+                        if (closes) suggestions.close()
+                        enters || closes
                     },
                     placeholder = { Text("Message agent…") },
                     maxLines = 6,
@@ -150,6 +186,7 @@ private fun SendingNote(composer: Composer) {
 }
 
 private const val SLOW_SEND_MS = 1_000L
+private val LIST_HEIGHT = 240.dp
 
 @Composable
 private fun RoundButton(
@@ -165,23 +202,40 @@ private fun RoundButton(
     ) { Icon(icon, label, Modifier.size(22.dp)) }
 }
 
+/** The menu for pictures, unless [attach] is `null`, and [more]. */
 @Composable
-private fun AttachButton(composer: Composer, attach: (read: suspend () -> PickedImages) -> Unit) {
+private fun AddButton(
+    composer: Composer,
+    attach: ((read: suspend () -> PickedImages) -> Unit)?,
+    more: List<ChatMenuEntry>,
+) {
+    if (attach == null && more.isEmpty()) return
     val images = LocalApp.current.platform.images
     var open by remember { mutableStateOf(false) }
     var canPaste by remember { mutableStateOf(false) }
 
     fun add(read: suspend () -> PickedImages) {
         open = false
-        attach(read)
+        attach?.invoke(read)
     }
 
     Box {
-        IconAction(Icons.Plus, "Add images", {
+        IconAction(Icons.Plus, if (more.isEmpty()) "Add images" else "Add to message", {
             canPaste = images.clipboard().hasImage
             open = true
         }, Modifier.padding(bottom = 4.dp))
         DropdownMenu(open, { open = false }, containerColor = Creso.colors.elevated) {
+            for (entry in more) {
+                DropdownMenuItem(
+                    { Text(entry.label) },
+                    {
+                        open = false
+                        entry.onClick()
+                    },
+                    leadingIcon = { Icon(entry.icon, null) },
+                )
+            }
+            if (attach == null) return@DropdownMenu
             DropdownMenuItem(
                 { Text("Photo Library") },
                 { add { images.pick(ImageLimits.MAX_IMAGES - composer.images.size) } },

@@ -102,6 +102,26 @@ pub fn exists(runner: &dyn Runner, path: &str) -> Result<bool, SshError> {
     Ok(output.success())
 }
 
+/// Whether `path` exists on the host and is in the folder `root` once every link is followed.
+///
+/// # Errors
+///
+/// Returns [`SshError::Remote`] when `root` cannot be opened, or a connection error.
+pub fn is_inside(runner: &dyn Runner, root: &str, path: &str) -> Result<bool, SshError> {
+    let (root, path) = (sh_quote(root), sh_quote(path));
+    let script = format!(
+        "root=$(cd -- {root} && pwd -P) || exit 1
+if [ -d {path} ]; then at=$(cd -- {path} && pwd -P)
+elif [ -L {path} ]; then at=$(readlink -f -- {path})
+elif [ -e {path} ]; then at=$(cd -- \"$(dirname -- {path})\" && pwd -P)/file
+else exit 0; fi
+root=${{root%/}}
+case \"$at\" in \"$root/\"*) echo inside;; esac"
+    );
+    let output = runner.run(&script, None)?.into_success()?;
+    Ok(output.stdout.trim_ascii() == b"inside")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +182,45 @@ mod tests {
 
         apply(&LocalShell, &EntryOp::Remove(&format!("{base}/a")))?;
         assert!(!exists(&LocalShell, &format!("{base}/a"))?);
+        Ok(())
+    }
+
+    #[test]
+    fn links_out_of_a_folder_are_not_inside() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().to_str().ok_or("utf-8")?;
+        fs::create_dir_all(dir.path().join("app/it's src"))?;
+        fs::create_dir(dir.path().join("app-old"))?;
+        for file in ["app/it's src/main.rs", "app-old/key", "key"] {
+            fs::write(dir.path().join(file), "text")?;
+        }
+        for (target, link) in [
+            ("key", "app/key"),
+            ("app/it's src/main.rs", "app/main.rs"),
+            ("app-old", "app/old"),
+        ] {
+            std::os::unix::fs::symlink(dir.path().join(target), dir.path().join(link))?;
+        }
+        for (path, inside) in [
+            ("it's src", true),
+            ("it's src/main.rs", true),
+            ("main.rs", true),
+            ("key", false),
+            ("old", false),
+            ("old/key", false),
+            ("gone.rs", false),
+            ("../key", false),
+            ("../app-old/key", false),
+        ] {
+            let found = is_inside(
+                &LocalShell,
+                &format!("{base}/app"),
+                &format!("{base}/app/{path}"),
+            )?;
+            assert_eq!(found, inside, "{path}");
+        }
+        assert!(is_inside(&LocalShell, "/", "/bin/sh")?);
+        assert!(is_inside(&LocalShell, &format!("{base}/none"), base).is_err());
         Ok(())
     }
 }

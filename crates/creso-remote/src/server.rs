@@ -6,6 +6,7 @@ mod chat_switch;
 mod compress;
 mod live_call;
 mod mark;
+mod mentions;
 mod new_chat;
 mod origin;
 mod prompt;
@@ -375,6 +376,7 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .merge(respond::routes())
         .merge(chat_detail::list_action_routes().merge(search::routes()))
+        .merge(mentions::routes())
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
             get(handle_provider_models),

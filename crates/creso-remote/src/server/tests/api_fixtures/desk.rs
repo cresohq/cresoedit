@@ -11,8 +11,9 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::{
-    AccountUsageResponse, ArchivedChatSnapshot, ChatDetailDto, HostThemeDto, ProviderModelsDto,
-    RemoteBridge, RoutineAction, RoutineAnswer, RoutineError, WorkspaceSnapshot,
+    AccountUsageResponse, ArchivedChatSnapshot, ChatDetailDto, FileMatchDto, HostThemeDto,
+    PromptCommandsDto, ProviderModelsDto, RemoteBridge, RoutineAction, RoutineAnswer, RoutineError,
+    WorkspaceSnapshot,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -23,9 +24,11 @@ fn read<T: DeserializeOwned>(value: Value) -> Result<T> {
     Ok(serde_json::from_value(value)?)
 }
 
-/// Shows the desktop to phones. The folder has its archived chat; keep it as long as `bridge`.
+/// Shows the desktop to phones. The folder has its project and archived chat; keep it as long as `bridge`.
 pub(in crate::server) fn seed(bridge: &RemoteBridge) -> Result<TempDir> {
     let archive = tempfile::tempdir()?;
+    std::fs::create_dir_all(archive.path().join("shop/src"))?;
+    std::fs::write(archive.path().join("shop/src/cart.rs"), "")?;
     bridge.sync_workspaces(workspaces(chat(waiting())?, "main", archive.path())?);
     bridge.sync_pilot("ws-1", "shop", read(pilot("running"))?);
     bridge.sync_routines("ws-1", Some(read(json!([routine("r-1", false)]))?));
@@ -39,6 +42,23 @@ pub(in crate::server) fn seed(bridge: &RemoteBridge) -> Result<TempDir> {
     Ok(archive)
 }
 
+pub(super) fn commands() -> Result<PromptCommandsDto> {
+    read(json!({
+        "commands": [
+            {"name": "compact", "description": "Shorten the conversation", "input_hint": null},
+            {"name": "review", "description": "Review changes", "input_hint": "pull request"}
+        ],
+        "skills": [{"name": "tests", "description": "Write tests first."}]
+    }))
+}
+
+pub(super) fn files() -> Result<Vec<FileMatchDto>> {
+    read(json!([
+        {"path": "src/cart.rs", "folder": false},
+        {"path": "src", "folder": true}
+    ]))
+}
+
 pub(super) fn workspaces(
     chat: ChatDetailDto,
     branch: &str,
@@ -50,7 +70,7 @@ pub(super) fn workspaces(
             "archived_chat_count": 1, "working_count": 1, "approval_count": 1, "error_count": 0,
             "git_branch": branch, "git_dirty_count": 4, "window_open": true, "pinned": true
         }))?),
-        root_path: "/home/dev/shop".into(),
+        root_path: archive.join("shop"),
         active_chats: vec![chat],
         archived_chats: Arc::new(vec![archived(archive)?]),
         git: Some(read(json!({

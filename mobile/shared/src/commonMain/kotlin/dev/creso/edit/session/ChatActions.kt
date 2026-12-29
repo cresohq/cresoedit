@@ -50,6 +50,10 @@ class ChatActions(private val session: ComputerSession) {
         if (composer.isEmpty) return
         val plan = session.planTime(composer)
         val planAt = plan?.let(env.times::nextOccurrence)
+        // They were picked before the computer changed; it would leave them out without a word.
+        val isRefused = composer.files.isNotEmpty() && session.me?.fileMentions == false ||
+            composer.skills.isNotEmpty() && session.me?.promptCommands == false
+        if (isRefused) return toasts.error(MENTIONS_OFF)
         sendBlockedReason(plan != null, planAt != null, composer.images.size, acceptsImages(chat))?.let {
             toasts.error(it)
             return
@@ -73,7 +77,7 @@ class ChatActions(private val session: ComputerSession) {
             try {
                 val images = withContext(env.work) { outgoing.images.map(::encode) }
                 // Every attempt carries the same ID, so the computer never takes it twice.
-                val request = SendPromptRequest(outgoing.text, images, SendGuard.newRequestId())
+                val request = SendPromptRequest(outgoing.text, images, SendGuard.newRequestId(), outgoing.files, outgoing.skills)
                 SendGuard.sendWithRetry { api.sendPrompt(ref.workspaceId, ref.chatId, request) }
             } catch (error: ApiException) {
                 // It may have arrived: sending it again counts as a repeat.
@@ -91,7 +95,8 @@ class ChatActions(private val session: ComputerSession) {
         composer.unconfirmed += 1
         session.request(fallback = { composer.restore(outgoing) }) {
             try {
-                api.schedule(ref.workspaceId, ref.chatId, SchedulePromptRequest(outgoing.text, at))
+                val request = SchedulePromptRequest(outgoing.text, at, outgoing.files, outgoing.skills)
+                api.schedule(ref.workspaceId, ref.chatId, request)
             } finally {
                 composer.unconfirmed -= 1
             }
@@ -354,6 +359,7 @@ class ChatActions(private val session: ComputerSession) {
 
     private companion object {
         const val UNANSWERED = "No answer from CresoEdit. Check the chat before you send it again."
+        const val MENTIONS_OFF = "The computer does not take attached files or skills any more. Remove them first."
         const val ARCHIVE_CHECK_WAIT = 1_500L
         const val RESTORE_WAIT = 450L
     }

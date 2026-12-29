@@ -61,6 +61,8 @@ fn settings(config: &AppConfig) -> ChatSettings {
         history: config.local_history,
         lower_priority: config.agent_lower_priority,
         notify_questions: config.notify_agent_questions,
+        file_mentions: config.agent_file_mentions,
+        skills: config.prompt_skills.clone(),
         remote: config.remote.clone(),
         read_aloud: config.read_aloud,
         keep_awake: config.keep_awake,

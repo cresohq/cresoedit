@@ -20,6 +20,7 @@
       "chat_search": true,
       "device_id": "device_id",
       "device_label": "Test Phone",
+      "file_mentions": true,
       "host_name": "host_name",
       "host_theme": {
         "accent": "#3080F0",
@@ -42,6 +43,7 @@
       "manage_routines": true,
       "max_chat_title_chars": 255,
       "planned_messages": true,
+      "prompt_commands": true,
       "read_aloud": true,
       "time_zone": "time_zone",
       "utc_offset_secs": 3600
@@ -281,6 +283,29 @@
         "window_open": true,
         "working_count": 1
       }
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/chats/chat-1/commands": {
+    "body": {
+      "commands": [
+        {
+          "description": "Shorten the conversation",
+          "input_hint": null,
+          "name": "compact"
+        },
+        {
+          "description": "Review changes",
+          "input_hint": "pull request",
+          "name": "review"
+        }
+      ],
+      "skills": [
+        {
+          "description": "Write tests first.",
+          "name": "tests"
+        }
+      ]
     },
     "status": 200
   },
@@ -656,6 +681,21 @@
         "plan_label": null,
         "quota_windows": []
       }
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/files?q=cart": {
+    "body": {
+      "files": [
+        {
+          "folder": false,
+          "path": "src/cart.rs"
+        },
+        {
+          "folder": true,
+          "path": "src"
+        }
+      ]
     },
     "status": 200
   },

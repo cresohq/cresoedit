@@ -205,7 +205,7 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) scroll: UniformListScrollHandle,
     pub(crate) tree: Option<ExplorerTree>,
     pub(crate) visible_rows: explorer::ExplorerState,
-    pub(crate) quick_open_files: Vec<ProjectFile>,
+    pub(crate) quick_open_files: std::sync::Arc<Vec<ProjectFile>>,
     pub(super) quick_open_unlisted: quick_open_index::UnlistedFiles,
     pub(super) quick_open_index_task: Option<Task<()>>,
     pub(super) quick_open_index_dirty: bool,

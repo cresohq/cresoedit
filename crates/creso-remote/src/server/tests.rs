@@ -9,7 +9,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use super::test_support::{request, serve};
-use crate::protocol::{RemoteCommand, RemoteServerStatus, WorkspaceOverviewDto, WorkspaceSnapshot};
+use crate::protocol::{
+    PromptMentions, RemoteCommand, RemoteServerStatus, WorkspaceOverviewDto, WorkspaceSnapshot,
+};
 use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
 
 pub(super) async fn http_request(
@@ -149,6 +151,7 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
                 chat_id: String::from("chat-1"),
                 prompt: String::from("Hello from phone"),
                 images: Vec::new(),
+                mentions: PromptMentions::default(),
                 reply: None,
             }
         );

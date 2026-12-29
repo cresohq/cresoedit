@@ -1,12 +1,14 @@
-//! What a phone asks for and only an editor can do: Live, reading aloud, Creso Pilot, and
-//! routines.
+//! What a phone asks for and only an editor can do: Live, reading aloud, Creso Pilot, routines,
+//! and finding files.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use async_channel::Sender;
 use creso_kit::{App, Task};
-use creso_remote::{LiveCaller, RemoteBridge, RemoteCommand, RoutineError, workspace_id_for_path};
+use creso_remote::{
+    FindFilesError, LiveCaller, RemoteBridge, RemoteCommand, RoutineError, workspace_id_for_path,
+};
 use creso_ui_agents::chats;
 use creso_ui_chat::live_voice::calls;
 
@@ -42,6 +44,14 @@ pub(crate) fn for_phone(command: RemoteCommand, cx: &mut App) {
                 creso_ui_pilot::routines::remote_edit::handle(&project, action, reply, cx);
             }
             None => reply.respond(Err(RoutineError::Off)),
+        },
+        RemoteCommand::FindFiles {
+            workspace_id,
+            query,
+            reply,
+        } => match project_by_id(&workspace_id, cx) {
+            Some(project) => super::files::find(&project, query, reply, cx),
+            None => reply.respond(Err(FindFilesError::NotOpen)),
         },
         RemoteCommand::RefreshGit { workspace_id } => {
             // Without a window the chat logic reads the state itself.

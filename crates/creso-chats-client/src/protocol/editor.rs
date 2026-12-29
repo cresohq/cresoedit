@@ -13,6 +13,7 @@ use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::{AgentProfilesConfig, McpServer};
 use creso_core::agent_delegation::AgentDelegationSettings;
 use creso_core::keep_awake::KeepAwakeMode;
+use creso_core::prompt_skills::PromptSkills;
 use creso_core::{LocalHistorySettings, RemoteAccessConfig};
 use creso_history::ChatFileChange;
 use creso_remote::{EditorCall, GitOverviewDto, PhoneSays, PilotStatusDto, RoutineDto};
@@ -50,6 +51,10 @@ pub struct ChatSettings {
     pub keep_awake: KeepAwakeMode,
     /// The system shows when an agent waits for an answer and no program is open.
     pub notify_questions: bool,
+    /// Files can be picked for a message.
+    pub file_mentions: bool,
+    /// The skills of the user, for messages from a phone.
+    pub skills: PromptSkills,
 }
 
 impl Default for ChatSettings {
@@ -67,6 +72,8 @@ impl Default for ChatSettings {
             read_aloud: false,
             keep_awake: KeepAwakeMode::default(),
             notify_questions: true,
+            file_mentions: true,
+            skills: PromptSkills::default(),
         }
     }
 }

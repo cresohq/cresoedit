@@ -1,4 +1,4 @@
-//! REST handler that sends a prompt, optionally with images (`POST .../chats/{chat_id}/prompt`).
+//! REST handler that sends a prompt, optionally with images, files, and skills (`POST .../chats/{chat_id}/prompt`).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,12 +11,13 @@ use serde_json::json;
 use tracing::warn;
 
 use super::prompt_dedup::SentPrompts;
-use super::{AppRouterState, SignedJson, dispatch_command, shutting_down_response};
+use super::{AppRouterState, SignedJson, dispatch_command, mentions, shutting_down_response};
 use crate::protocol::{
-    RemoteCommand, SendPromptError, SendPromptReply, SendPromptRequest, normalize_prompt_images,
+    PromptMentions, RemoteCommand, SendPromptError, SendPromptReply, SendPromptRequest,
+    normalize_prompt_images,
 };
 
-/// How long the handler waits for the host to accept a prompt with images.
+/// How long the handler waits for the host to accept a prompt with attachments.
 const HOST_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) async fn handle_send_prompt(
@@ -63,7 +64,7 @@ async fn send_prompt(
     chat_id: String,
     req: SendPromptRequest,
 ) -> (Response, Outcome) {
-    if req.images.is_empty() {
+    if req.images.is_empty() && req.mentions.is_empty() {
         let response = dispatch_command(
             &state.bridge,
             RemoteCommand::SendPrompt {
@@ -71,6 +72,7 @@ async fn send_prompt(
                 chat_id,
                 prompt: req.prompt,
                 images: Vec::new(),
+                mentions: PromptMentions::default(),
                 reply: None,
             },
         );
@@ -85,11 +87,14 @@ async fn send_prompt(
         Some(detail) if detail.summary.archived => {
             return not_sent(error_response(&SendPromptError::Missing));
         }
-        Some(detail) if detail.supports_images == Some(false) => {
+        Some(detail) if !req.images.is_empty() && detail.supports_images == Some(false) => {
             return not_sent(error_response(&SendPromptError::ImagesUnsupported));
         }
         Some(_) => {}
         None => return not_sent(error_response(&SendPromptError::Missing)),
+    }
+    if let Err(err) = mentions::check(&state.bridge, &workspace_id, &req.mentions).await {
+        return not_sent(error_response(&SendPromptError::Mention(err)));
     }
     let uploads = req.images;
     let images = match tokio::task::spawn_blocking(move || normalize_prompt_images(&uploads)).await
@@ -109,6 +114,7 @@ async fn send_prompt(
         chat_id,
         prompt: req.prompt,
         images,
+        mentions: req.mentions,
         reply: Some(reply),
     };
     if let Err(err) = state.bridge.send_command(command) {
@@ -155,7 +161,8 @@ fn error_response(err: &SendPromptError) -> Response {
         SendPromptError::Empty
         | SendPromptError::TooManyImages
         | SendPromptError::InvalidImage(_)
-        | SendPromptError::ImagesUnsupported => StatusCode::BAD_REQUEST,
+        | SendPromptError::ImagesUnsupported
+        | SendPromptError::Mention(_) => StatusCode::BAD_REQUEST,
     };
     (status, Json(json!({ "error": err.message() }))).into_response()
 }

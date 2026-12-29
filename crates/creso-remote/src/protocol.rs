@@ -8,6 +8,7 @@ mod device;
 mod forward;
 mod git;
 mod host_theme;
+mod mention;
 mod new_chat;
 mod prompt;
 mod queue;
@@ -19,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentPlan, AgentRunState, ApprovalMode, AttachedImage, ChatMessage, ConfigOption, ModelInfo,
+    AgentPlan, ApprovalMode, AttachedImage, ChatMessage, ConfigOption, ModelInfo,
     PermissionRequest, ProviderId, UsageSnapshot,
 };
 use creso_pilot::PilotThinking;
@@ -42,6 +43,12 @@ pub use device::{MeResponse, PairRequest, PairResponse};
 pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
+pub(crate) use mention::MAX_FILE_QUERY_BYTES;
+pub use mention::{
+    FileMatchDto, FileMatchesResponse, FileMention, FindFilesError, FindFilesReply, MentionError,
+    PromptCommandDto, PromptCommandsDto, PromptCommandsReply, PromptMentions, PromptSkillDto,
+    SkillMention,
+};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProfileOptionDto, ProviderModelsDto, ProviderModelsReply,
     ProviderOptionDto, ThinkingOptionDto,
@@ -56,7 +63,7 @@ pub use respond::{
     RespondPermissionRequest, RespondPlanRequest, RespondReply, SetConfigOptionRequest,
 };
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
-pub use summary::{ChatSummaryDto, RenameChatRequest, SetChatMarkedRequest};
+pub use summary::{ChatSummaryDto, RemoteRunState, RenameChatRequest, SetChatMarkedRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -124,35 +131,6 @@ pub fn workspace_id_for_path(path: &Path) -> String {
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let hash = creso_core::hash::fnv1a(canonical.to_string_lossy().as_bytes());
     format!("ws-{hash:016x}")
-}
-
-/// Lifecycle state serialized over `/api/v1`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RemoteRunState {
-    /// Ready for the next prompt.
-    #[default]
-    Idle,
-    /// Starting process / protocol handshake.
-    Connecting,
-    /// Actively streaming output, thoughts, or tool calls.
-    Working,
-    /// Paused awaiting explicit user permission or plan decision.
-    WaitingForApproval,
-    /// Last turn errored or process exited unexpectedly.
-    Error,
-}
-
-impl From<AgentRunState> for RemoteRunState {
-    fn from(value: AgentRunState) -> Self {
-        match value {
-            AgentRunState::Idle => Self::Idle,
-            AgentRunState::Connecting => Self::Connecting,
-            AgentRunState::Working => Self::Working,
-            AgentRunState::WaitingForApproval => Self::WaitingForApproval,
-            AgentRunState::Error => Self::Error,
-        }
-    }
 }
 
 /// Full detail payload for a single chat (active or archived).
@@ -340,6 +318,9 @@ pub enum ServerEvent {
         planned_messages: bool,
         /// Whether chat replies can be read aloud.
         read_aloud: bool,
+        /// Whether files of the project can be picked for a message.
+        #[serde(default)]
+        file_mentions: bool,
     },
     /// The desktop switched to another color theme.
     HostThemeUpdated {
@@ -413,7 +394,11 @@ pub enum RemoteCommand {
         prompt: String,
         /// Images validated and normalized off the UI thread (empty for text-only prompts).
         images: Vec<AttachedImage>,
-        /// Pending HTTP response for prompts with images, so the phone can show a rejection.
+        /// Files and skills the user picked, which the server has checked.
+        #[serde(default)]
+        mentions: PromptMentions,
+        /// Pending HTTP response for prompts with images, files, or skills, so the phone can show a
+        /// rejection.
         reply: Option<SendPromptReply>,
     },
     /// Stops the active turn if needed and dispatches a selected queued prompt.
@@ -604,6 +589,25 @@ pub enum RemoteCommand {
         provider: ProviderId,
         /// Pending HTTP response.
         reply: ProviderModelsReply,
+    },
+    /// Report the commands and skills a message to the chat can use.
+    ListPromptCommands {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Pending HTTP response.
+        reply: PromptCommandsReply,
+    },
+    /// Find files and folders of the target workspace. Only an editor that shows it can.
+    #[serde(skip)]
+    FindFiles {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// What the user typed.
+        query: String,
+        /// Pending HTTP response.
+        reply: FindFilesReply,
     },
     /// Restore an archived chat in the target workspace.
     RestoreArchivedChat {

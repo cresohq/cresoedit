@@ -1,9 +1,38 @@
 //! The summary row of a chat in the Companion's lists, and the requests that mark or rename one.
 
-use creso_agents::ProviderId;
+use creso_agents::{AgentRunState, ProviderId};
 use serde::{Deserialize, Serialize};
 
-use super::{BackgroundWakeupDto, RemoteRunState};
+use super::BackgroundWakeupDto;
+
+/// Lifecycle state serialized over `/api/v1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteRunState {
+    /// Ready for the next prompt.
+    #[default]
+    Idle,
+    /// Starting process / protocol handshake.
+    Connecting,
+    /// Actively streaming output, thoughts, or tool calls.
+    Working,
+    /// Paused awaiting explicit user permission or plan decision.
+    WaitingForApproval,
+    /// Last turn errored or process exited unexpectedly.
+    Error,
+}
+
+impl From<AgentRunState> for RemoteRunState {
+    fn from(value: AgentRunState) -> Self {
+        match value {
+            AgentRunState::Idle => Self::Idle,
+            AgentRunState::Connecting => Self::Connecting,
+            AgentRunState::Working => Self::Working,
+            AgentRunState::WaitingForApproval => Self::WaitingForApproval,
+            AgentRunState::Error => Self::Error,
+        }
+    }
+}
 
 /// Body of `POST …/chats/{chat_id}/mark`. The value is explicit, so a repeated request is harmless.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

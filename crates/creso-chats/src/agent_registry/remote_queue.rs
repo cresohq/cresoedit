@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::context::Cx;
+use creso_agents::ContextAttachment;
 use creso_remote::{QueuedPromptEditError, SchedulePromptError, SchedulePromptRequest};
 
 use super::AgentRegistry;
@@ -47,9 +48,12 @@ impl AgentRegistry {
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(SchedulePromptError::Missing)?;
+        let mentions = &request.mentions;
+        let picked = Self::attach_mentions(&canonical, request.text.trim(), mentions, cx);
+        let planned = picked.map_err(SchedulePromptError::Mention)?;
         let now = cx.time();
         Self::with_session_mut(&canonical, local_id, cx, |session| {
-            plan_prompt(session, enabled, request, now)
+            plan_prompt(session, enabled, request, planned, now)
         })
         .unwrap_or(Err(SchedulePromptError::Missing))?;
         Self::persist_live_session(&canonical, local_id, cx);
@@ -58,18 +62,19 @@ impl AgentRegistry {
     }
 }
 
-/// Adds a planned prompt to `session` when planned messages are on and the request is valid.
+/// Adds a planned prompt with this text and these attachments to `session` when planned messages are on and the request is valid.
 fn plan_prompt(
     session: &mut AgentSessionState,
     enabled: bool,
     request: &SchedulePromptRequest,
+    (text, attachments): (String, Vec<ContextAttachment>),
     now: SystemTime,
 ) -> Result<u64, SchedulePromptError> {
     if !enabled {
         return Err(SchedulePromptError::Disabled);
     }
-    let (text, send_at) = request.validate(now)?;
-    Ok(session.scheduled_prompts.enqueue(text, Vec::new(), send_at))
+    let (_, send_at) = request.validate(now)?;
+    Ok((session.scheduled_prompts).enqueue(text, attachments, send_at))
 }
 
 /// Removes a queued prompt unless it is gone or already on its way out, the same rules as a
@@ -96,6 +101,7 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     use creso_agents::ProviderId;
+    use creso_remote::PromptMentions;
 
     use super::*;
 
@@ -114,13 +120,15 @@ mod tests {
     #[test]
     fn plans_prompts_only_when_enabled_and_valid() {
         let mut session = session();
+        let later = || (String::from("later"), Vec::new());
         let now = UNIX_EPOCH + Duration::from_secs(10_000);
         let request = SchedulePromptRequest {
             text: String::from(" later "),
             send_at_secs: 10_600,
+            mentions: PromptMentions::default(),
         };
         assert_eq!(
-            plan_prompt(&mut session, false, &request, now),
+            plan_prompt(&mut session, false, &request, later(), now),
             Err(SchedulePromptError::Disabled)
         );
         let past = SchedulePromptRequest {
@@ -128,12 +136,12 @@ mod tests {
             ..request.clone()
         };
         assert_eq!(
-            plan_prompt(&mut session, true, &past, now),
+            plan_prompt(&mut session, true, &past, later(), now),
             Err(SchedulePromptError::InvalidTime)
         );
         assert!(session.scheduled_prompts.is_empty());
 
-        let id = plan_prompt(&mut session, true, &request, now);
+        let id = plan_prompt(&mut session, true, &request, later(), now);
         let planned = session.scheduled_prompts.iter().next();
         assert_eq!(planned.map(|item| item.id), id.ok());
         assert_eq!(planned.map(|item| item.text.as_str()), Some("later"));

@@ -1,4 +1,5 @@
-//! What a phone asks for that only an editor does: Live, reading aloud, Creso Pilot, routines.
+//! What a phone asks for that only an editor does: Live, reading aloud, Creso Pilot, routines, and
+//! finding files.
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +59,10 @@ fn editor_for(call: &EditorCall, cx: &Cx<'_>) -> Option<ClientId> {
         | EditorCall::RefreshGit { workspace_id } => {
             cx.phone_editor_of(&project_of(workspace_id, cx)?)
         }
+        // Only a window that shows the project has read which files there are.
+        EditorCall::FindFiles { workspace_id, .. } => {
+            Reads::<Clients>::state(cx).showing(&project_of(workspace_id, cx)?)
+        }
         EditorCall::Live { .. } | EditorCall::ReadAloud { .. } => {
             cx.editor_of(Path::new("")).map(|(id, _)| id)
         }
@@ -113,7 +118,7 @@ impl Phone {
         };
         let is_last = matches!(
             says,
-            EditorSays::End | EditorSays::Read(_) | EditorSays::Routine(_)
+            EditorSays::End | EditorSays::Read(_) | EditorSays::Routine(_) | EditorSays::Files(_)
         );
         if !call.reach.take(says) {
             cx.global_mut::<Self>().calls.remove(&number);

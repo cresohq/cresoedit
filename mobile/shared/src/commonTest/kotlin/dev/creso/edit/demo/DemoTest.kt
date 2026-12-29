@@ -7,6 +7,8 @@ import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Repeat
 import dev.creso.edit.logic.RoutineAction
 import dev.creso.edit.logic.isFinishedReply
+import dev.creso.edit.session.Suggestions
+import dev.creso.edit.api.MessageRole
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.HomeTab
 import dev.creso.edit.session.NewChatForm
@@ -151,6 +153,31 @@ class DemoTest {
         actions.send(chat) { error("no question") }
         advanceTimeBy(1_000)
         assertEquals("Later", chat.detail?.head?.scheduledItems?.last()?.text)
+    }
+
+    @Test
+    fun filesAndSkillsGoWithAMessageThatWaits() = test { phone ->
+        openWith(phone) { it.runState == RunState.Idle && !it.needsApproval }
+        val chat = assertNotNull(phone.session.openChat)
+        val actions = ChatActions(phone.session)
+        val suggestions = Suggestions(phone.session, chat)
+        suspend fun pick(typed: String, name: String) {
+            chat.composer.edit(chat.composer.text + typed, phone.clock.now())
+            suggestions.follow(suggestions.word)
+            advanceTimeBy(1_000)
+            suggestions.pick(suggestions.rows.first { name in it.toString() })
+        }
+        chat.composer.edit("First", phone.clock.now())
+        actions.send(chat) { error("no question") }
+        pick("/te", "tests")
+        pick("for @photo", "menu photo.jpg")
+        assertEquals("/tests for @menu photo.jpg ", chat.composer.text)
+        actions.send(chat) { error("no question") }
+        advanceTimeBy(200)
+        assertEquals(2, chat.detail?.head?.queueItems?.single()?.attachmentCount)
+        advanceTimeBy(30_000)
+        val sent = assertNotNull(chat.detail).messages.last { it.role == MessageRole.User }
+        assertEquals(listOf("menu photo.jpg", "tests"), sent.contextChips.map { it.label })
     }
 
     @Test

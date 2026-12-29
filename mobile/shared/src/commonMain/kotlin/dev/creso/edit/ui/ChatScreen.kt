@@ -50,6 +50,7 @@ import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.ComputerSession
 import dev.creso.edit.session.ComputerStatus
 import dev.creso.edit.session.OpenChat
+import dev.creso.edit.session.Suggestions
 import kotlinx.coroutines.delay
 
 /** The open chat: messages, what waits for an answer, and the message field. */
@@ -58,19 +59,23 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
     val app = LocalApp.current
     val actions = remember(session) { ChatActions(session) }
     val follow = remember(chat) { FollowState(following = chat.jumpTo == null) }
+    val suggestions = remember(session, chat) { Suggestions(session, chat) }
     val detail = chat.detail
     val status = app.selected?.let(app::status)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         // A phone held sideways, with its keyboard open.
         val tight = maxHeight < TIGHT_HEIGHT
+        // The list for `/` and `@` needs the room more than what else can wait.
+        val picks = suggestions.isOpen
+        val crowded = tight || picks && maxHeight < LIST_NEEDS_HEIGHT
         Column(Modifier.fillMaxSize()) {
-            ChatTopBar(session, chat, actions, showBack)
+            if (!tight || !picks) ChatTopBar(session, chat, actions, showBack)
             if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
             if (detail == null) {
                 ChatLoading(session, chat, Modifier.weight(1f))
                 return@Column
             }
-            if (!tight) InfoBar(chat, detail.head)
+            if (!crowded) InfoBar(chat, detail.head)
             HorizontalDivider(color = Creso.colors.border)
             // The message field below gets its height first, so that the strips never push it off the screen.
             Column(Modifier.weight(1f)) {
@@ -84,13 +89,14 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
                     Modifier.fillMaxWidth().padding(12.dp), enabled = !chat.restoring,
                 )
             } else {
-                MessageField(session, chat, detail.head, actions, follow, tight)
+                MessageField(session, chat, detail.head, actions, follow, suggestions, crowded)
             }
         }
     }
 }
 
 private val TIGHT_HEIGHT = 240.dp
+private val LIST_NEEDS_HEIGHT = 420.dp
 
 @Composable
 private fun ChatLoading(session: ComputerSession, chat: OpenChat, modifier: Modifier) {

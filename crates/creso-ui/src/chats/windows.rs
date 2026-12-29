@@ -1,13 +1,15 @@
 //! Draws what changed in the chats in the windows that show them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use creso_chats_client::copy::{Applied, News, Touched};
 use creso_chats_client::words::ChatError;
 use creso_kit::{App, AppContext as _, Global, Task};
+use creso_projects::ProjectFile;
 use creso_ui_agents::chats;
-use creso_ui_chat::AgentPanelView;
+use creso_ui_chat::{AgentPanelView, ChatHost as _};
 
 use crate::app_state::{OpenWindow, notify_open_windows, open_windows, open_windows_with_ids};
 
@@ -115,6 +117,29 @@ pub(crate) fn refresh_git(project: &Path, cx: &mut App) -> bool {
     };
     window.update(cx, |ws, window, cx| ws.refresh_git_async(window, cx));
     true
+}
+
+/// What a window knows about the files of its project.
+pub(crate) struct ProjectFiles {
+    pub(crate) root: PathBuf,
+    /// `None` while the project is read for the first time.
+    pub(crate) files: Option<Arc<Vec<ProjectFile>>>,
+    /// Recently used ones, possibly of other folders.
+    pub(crate) recent: Vec<PathBuf>,
+}
+
+/// The files of a window that shows `project`.
+pub(crate) fn project_files(project: &Path, cx: &App) -> Option<ProjectFiles> {
+    windows_showing(project, cx).iter().find_map(|window| {
+        let workspace = window.workspace.upgrade()?;
+        let workspace = workspace.read(cx);
+        let root = workspace.explorer.root_path()?.to_path_buf();
+        Some(ProjectFiles {
+            root,
+            files: workspace.explorer.listed_files(),
+            recent: workspace.recent_paths(),
+        })
+    })
 }
 
 fn select_chat(project: &Path, chat_id: &str, cx: &mut App) {

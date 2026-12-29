@@ -1,7 +1,7 @@
 //! Commands of a phone that only an editor can carry out, on their way through another process.
 //!
-//! The chat manager serves the phones. Live calls, reading aloud, Creso Pilot, and routines are in
-//! the editor: the manager sends it an [`EditorCall`] and passes on what both sides say.
+//! The chat manager serves the phones. Live calls, reading aloud, Creso Pilot, routines, and the
+//! list of files are in the editor: the manager sends it an [`EditorCall`] and passes on what both sides say.
 
 use async_channel::{Receiver, Sender};
 use base64::Engine as _;
@@ -12,7 +12,7 @@ use crate::live_call::{
     LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveServerMessage, LiveStart,
 };
 use crate::pilot::PilotControl;
-use crate::protocol::RemoteCommand;
+use crate::protocol::{FileMatchDto, FindFilesError, FindFilesReply, RemoteCommand};
 use crate::read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame};
 use crate::reply::Reply;
 use crate::routines::{RoutineAction, RoutineAnswer, RoutineError, RoutineReply};
@@ -46,6 +46,13 @@ pub enum EditorCall {
         workspace_id: String,
         /// What to do.
         action: RoutineAction,
+    },
+    /// [`RemoteCommand::FindFiles`]
+    FindFiles {
+        /// The workspace ID.
+        workspace_id: String,
+        /// What the user typed.
+        query: String,
     },
     /// [`RemoteCommand::RefreshGit`]
     RefreshGit {
@@ -91,6 +98,8 @@ pub enum EditorSays {
     Read(ReadAloudEnded),
     /// What became of a routine action.
     Routine(Result<RoutineAnswer, RoutineError>),
+    /// The files that match.
+    Files(Result<Vec<FileMatchDto>, FindFilesError>),
     /// Nothing follows.
     End,
 }
@@ -116,6 +125,7 @@ enum Way {
     Live(Sender<LiveFrame>, Receiver<LiveClientMessage>),
     ReadAloud(Sender<ReadAloudFrame>),
     Routine(RoutineReply),
+    Files(FindFilesReply),
     /// Nobody waits.
     Nobody,
 }
@@ -149,6 +159,17 @@ impl RemoteCommand {
                     action,
                 },
                 Way::Routine(reply),
+            ),
+            Self::FindFiles {
+                workspace_id,
+                query,
+                reply,
+            } => (
+                EditorCall::FindFiles {
+                    workspace_id,
+                    query,
+                },
+                Way::Files(reply),
             ),
             Self::PilotControl {
                 workspace_id,
@@ -194,6 +215,10 @@ impl Reach {
                 reply.clone().respond(result);
                 false
             }
+            (Way::Files(reply), EditorSays::Files(files)) => {
+                reply.clone().respond(files);
+                false
+            }
             _ => false,
         }
     }
@@ -211,7 +236,7 @@ impl Reach {
                 phone.closed().await;
                 PhoneSays::End
             }
-            Way::Routine(_) | Way::Nobody => std::future::pending().await,
+            Way::Routine(_) | Way::Files(_) | Way::Nobody => std::future::pending().await,
         }
     }
 
@@ -233,6 +258,7 @@ impl Reach {
                 let _ = phone.try_send(ReadAloudFrame::Ended(ReadAloudEnded::failed(closed)));
             }
             Way::Routine(reply) => reply.respond(Err(RoutineError::Off)),
+            Way::Files(reply) => reply.respond(Err(FindFilesError::NotOpen)),
             Way::Nobody => {}
         }
     }
@@ -254,6 +280,8 @@ pub enum Says {
     ReadAloud(Receiver<ReadAloudFrame>),
     /// The answer to a routine action.
     Routine(Receiver<Result<RoutineAnswer, RoutineError>>),
+    /// The files that match.
+    Files(Receiver<Result<Vec<FileMatchDto>, FindFilesError>>),
     /// Nothing.
     Nothing,
 }
@@ -292,6 +320,18 @@ impl EditorCall {
                     reply,
                 };
                 (command, Says::Routine(answer))
+            }
+            Self::FindFiles {
+                workspace_id,
+                query,
+            } => {
+                let (reply, answer) = Reply::new();
+                let command = RemoteCommand::FindFiles {
+                    workspace_id,
+                    query,
+                    reply,
+                };
+                (command, Says::Files(answer))
             }
             Self::Pilot {
                 workspace_id,
@@ -349,6 +389,7 @@ impl Says {
                 ReadAloudFrame::Ended(end) => EditorSays::Read(end),
             }),
             Self::Routine(answer) => answer.recv().await.map(EditorSays::Routine),
+            Self::Files(answer) => answer.recv().await.map(EditorSays::Files),
             Self::Nothing => return EditorSays::End,
         };
         said.unwrap_or(EditorSays::End)

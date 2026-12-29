@@ -3,7 +3,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
 use crate::test_support::{empty_chat, show_chat};
-use crate::{RemoteCommand, SchedulePromptError, SchedulePromptRequest, ServerEvent};
+use crate::{
+    PromptMentions, RemoteCommand, SchedulePromptError, SchedulePromptRequest, ServerEvent,
+};
 
 fn schedule_request(chat_id: &str, body: &str, token: Option<&str>) -> String {
     let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/scheduled");
@@ -49,6 +51,7 @@ fn planning_a_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error
                     SchedulePromptRequest {
                         text: String::from("  Later  "),
                         send_at_secs,
+                        mentions: PromptMentions::default(),
                     }
                 );
                 reply.respond_with(|| result);
@@ -103,6 +106,7 @@ fn planning_is_rejected_without_reaching_the_host() -> Result<(), Box<dyn std::e
                 allow_approvals: false,
                 planned_messages: false,
                 read_aloud: false,
+                file_mentions: true,
             }
         ));
         let me = http_request(addr, &request("GET", "/api/v1/me", Some(&token), None)).await?;

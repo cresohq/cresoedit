@@ -683,6 +683,7 @@
     },
     "host_settings_updated": {
       "allow_approvals": false,
+      "file_mentions": true,
       "planned_messages": true,
       "read_aloud": true,
       "type": "host_settings_updated"

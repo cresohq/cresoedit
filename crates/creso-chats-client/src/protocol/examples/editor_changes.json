@@ -255,6 +255,7 @@
           "timeout_minutes": 15,
           "wake_on_finish": true
         },
+        "file_mentions": true,
         "handoff_files": true,
         "history": {
           "enabled": true,
@@ -277,6 +278,7 @@
           "public_url": "",
           "stay_reachable": false
         },
+        "skills": {},
         "tools": {
           "delegate": false,
           "inspect": false,

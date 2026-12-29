@@ -1,9 +1,10 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use creso_agents::ContextAttachment;
 use creso_kit::component::input::Rope;
 
-use super::{MentionQuery, mention_attachment};
+use super::MentionQuery;
 
 fn query(draft: &str, selection: Range<usize>, tokens: &[Range<usize>]) -> Option<MentionQuery> {
     let rope = Rope::from_str(draft);
@@ -104,9 +105,12 @@ fn long_words_stay_plain_text() {
 
 #[test]
 fn picked_paths_become_drag_and_drop_chips() {
-    let chip = mention_attachment(Path::new("/repo/src/main.rs"));
+    let chip = ContextAttachment::for_path(Path::new("/repo/src/main.rs"));
     assert_eq!(chip.label, "main.rs");
     assert_eq!(chip.path, PathBuf::from("/repo/src/main.rs"));
     assert!(chip.line_range.is_none() && chip.snippet.is_none() && !chip.prompt_skill);
-    assert_eq!(mention_attachment(Path::new("/repo/src")).label, "src");
+    assert_eq!(
+        ContextAttachment::for_path(Path::new("/repo/src")).label,
+        "src"
+    );
 }

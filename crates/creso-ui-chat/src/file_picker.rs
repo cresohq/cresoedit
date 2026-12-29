@@ -23,7 +23,7 @@ use creso_kit::{
 use creso_projects::{MentionKind, MentionMatch, MentionSources, project_folders, rank_mentions};
 
 use super::AgentPanelView;
-use super::file_mention::{MentionQuery, mention_attachment};
+use super::file_mention::MentionQuery;
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
 use crate::ChatHandle;
 use creso_ui_shared::actions::DismissModal;
@@ -204,7 +204,7 @@ impl FileMenuView {
         else {
             return false;
         };
-        let chip = mention_attachment(&choice.path);
+        let chip = ContextAttachment::for_path(&choice.path);
         let (Some(input), Some(panel), Some(query)) = (
             self.input.upgrade(),
             self.panel.upgrade(),

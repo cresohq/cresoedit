@@ -111,6 +111,14 @@ fn the_english_notices_of_the_core_are_those_of_the_editor() {
         ChatText::Tasks,
         ChatText::Screenshot(2),
         ChatText::Image(2),
+        ChatText::Skill {
+            name: "review".into(),
+            lines: 1,
+        },
+        ChatText::Skill {
+            name: "review".into(),
+            lines: 2,
+        },
         ChatText::TargetUnavailable,
         ChatText::TargetDisconnected,
         ChatText::ApiKey,

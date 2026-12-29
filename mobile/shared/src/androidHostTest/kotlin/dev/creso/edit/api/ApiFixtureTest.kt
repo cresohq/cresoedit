@@ -40,6 +40,7 @@ class ApiFixtureTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
         assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
+        assertTrue(me.promptCommands && me.fileMentions)
         assertEquals(255, me.maxChatTitleChars)
         assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
@@ -266,6 +267,22 @@ class ApiFixtureTest {
         assertEquals("Plan **coupons**", chat.messages.single().text)
     }
 
+    @Test
+    fun whatAMessageCanMention() = runTest {
+        assertEquals(
+            PromptCommands(
+                listOf(
+                    PromptCommand("compact", "Shorten the conversation"),
+                    PromptCommand("review", "Review changes", "pull request"),
+                ),
+                listOf(PromptSkill("tests", "Write tests first.")),
+            ),
+            api.promptCommands("ws-1", "chat-1"),
+        )
+        val files = listOf(FileMatch("src/cart.rs"), FileMatch("src", folder = true))
+        assertEquals(files, api.findFiles("ws-1", "cart"))
+    }
+
     // Live events
 
     @Test
@@ -285,7 +302,7 @@ class ApiFixtureTest {
         assertEquals("next", assertIs<LiveEvent.Git>(read["git_updated"]).git.branch)
         checkPilot(assertIs<LiveEvent.Pilot>(read["pilot_updated"]).pilot, PilotState.Paused)
         assertEquals(listOf(routine(paused = true)), assertIs<LiveEvent.Routines>(read["routines_updated"]).routines)
-        assertEquals(LiveEvent.HostSettings(allowApprovals = false, plannedMessages = true, readAloud = true), read["host_settings_updated"])
+        assertEquals(LiveEvent.HostSettings(allowApprovals = false, plannedMessages = true, readAloud = true, fileMentions = true), read["host_settings_updated"])
         assertEquals("light-one", assertIs<LiveEvent.Theme>(read["host_theme_updated"]).theme.id)
         assertEquals("shop · Coupons: Agent finished turn", assertIs<LiveEvent.Hint>(read["notification_hint"]).text)
         assertEquals(LiveEvent.CommandError("The project window is closed"), read["command_error"])
@@ -340,11 +357,19 @@ class ApiFixtureTest {
         api.createChat(home, CreateChatRequest("claude", "work", "opus", "Hello", Thinking("effort", "high")))
         val image = InlineImage("image/png", imageOfPrompt())
         api.sendPrompt(home, chat, SendPromptRequest("Hello", listOf(image), "send-1"))
+        val files = listOf(FileMention("src/cart.rs", "@cart.rs"))
+        val skills = listOf(SkillMention("tests", "/tests"))
+        api.sendPrompt(home, chat, SendPromptRequest("/tests for @cart.rs", emptyList(), "send-2", files, skills))
+        api.promptCommands(home, chat)
+        transport.instead = "GET /api/v1/workspaces/ws-1/files?q=cart"
+        api.findFiles(home, "my cart")
+        transport.instead = null
         api.sendQueuedNow(home, chat, 7)
         api.steerQueued(home, chat, 7)
         api.editQueued(home, chat, 7, EditPromptRequest("Then the tests", "Then all tests"))
         api.removeQueued(home, chat, 7)
         api.schedule(home, chat, SchedulePromptRequest("Later", 1_800_000_000))
+        api.schedule(home, chat, SchedulePromptRequest("/tests for @cart.rs", 1_800_000_000, files, skills))
         api.sendScheduledNow(home, chat, 3)
         api.removeScheduled(home, chat, 3)
         api.cancelTurn(home, chat)

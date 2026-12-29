@@ -1,11 +1,11 @@
-//! Sending prompts, optionally with images, from the Remote Companion into a chat.
+//! Sending prompts, optionally with images, files, and skills, from the Remote Companion into a chat.
 
 use crate::words::{ChatError, ChatText};
 use std::path::{Path, PathBuf};
 
 use crate::context::{Cx, ReadCx};
 use creso_agents::{AttachedImage, ContextAttachment};
-use creso_remote::{SendPromptError, SendPromptReply};
+use creso_remote::{PromptMentions, SendPromptError, SendPromptReply};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;
@@ -14,20 +14,28 @@ impl AgentRegistry {
     /// Sends `prompt` to the chat `chat_id` in `cwd`: reconnects it if parked, queues the prompt
     /// while it is busy, and sends it right away otherwise.
     pub fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut Cx<'_>) {
-        let _ = Self::send_remote_prompt(cwd, chat_id, prompt, Vec::new(), cx);
+        let _ = Self::send_remote_prompt(
+            cwd,
+            chat_id,
+            prompt,
+            Vec::new(),
+            &PromptMentions::default(),
+            cx,
+        );
     }
 
-    /// Like [`Self::handle_remote_send_prompt`] with images that were already validated off the
-    /// UI thread, and reports the outcome to the waiting companion request.
-    pub(super) fn handle_remote_prompt_with_images(
+    /// Like [`Self::handle_remote_send_prompt`] with images and files that the server has checked,
+    /// and skills, and reports the outcome to the waiting companion request.
+    pub(super) fn handle_remote_prompt_with_attachments(
         cwd: &Path,
         chat_id: &str,
         prompt: &str,
         images: Vec<AttachedImage>,
+        mentions: &PromptMentions,
         reply: Option<SendPromptReply>,
         cx: &mut Cx<'_>,
     ) {
-        let result = Self::send_remote_prompt(cwd, chat_id, prompt, images, cx);
+        let result = Self::send_remote_prompt(cwd, chat_id, prompt, images, mentions, cx);
         if let Some(reply) = reply {
             reply.respond(result);
         }
@@ -42,6 +50,7 @@ impl AgentRegistry {
         chat_id: &str,
         prompt: &str,
         images: Vec<AttachedImage>,
+        mentions: &PromptMentions,
         cx: &mut Cx<'_>,
     ) -> Result<(), SendPromptError> {
         let registry = cx.try_global::<Self>();
@@ -49,13 +58,13 @@ impl AgentRegistry {
         let project = project.ok_or(SendPromptError::Missing)?;
         let id = Self::find_local_id_by_chat_id(&project, chat_id, cx);
         let id = id.ok_or(SendPromptError::Missing)?;
-        let attachments = image_attachments(images);
+        let (text, attachments) = with_attachments(&project, prompt, images, mentions, cx)?;
         let kept = Self::change_queue(&project, id, cx, |chat| {
             let waits = chat.run_state.is_busy() || chat.prompt_queue.is_empty();
             if chat.queue_paused || !waits {
                 return false;
             }
-            queue_remote_prompt(chat, prompt.trim().to_owned(), attachments);
+            queue_remote_prompt(chat, text, attachments);
             true
         });
         if kept == Some(false) {
@@ -72,15 +81,16 @@ impl AgentRegistry {
         chat_id: &str,
         prompt: &str,
         images: Vec<AttachedImage>,
+        mentions: &PromptMentions,
         cx: &mut Cx<'_>,
     ) -> Result<(), SendPromptError> {
         let trimmed = prompt.trim();
-        if trimmed.is_empty() && images.is_empty() {
+        if trimmed.is_empty() && images.is_empty() && mentions.is_empty() {
             return Err(SendPromptError::Empty);
         }
         let local_id =
             Self::find_local_id_by_chat_id(cwd, chat_id, cx).ok_or(SendPromptError::Missing)?;
-        let attachments = image_attachments(images);
+        let (text, attachments) = with_attachments(cwd, trimmed, images, mentions, cx)?;
         let live_id = Self::ensure_session_connected(cwd, local_id, cx);
         let (connected, is_busy, has_plan) = {
             let session = cx
@@ -104,10 +114,10 @@ impl AgentRegistry {
         }
         if is_busy {
             Self::change_queue(cwd, live_id, cx, |session| {
-                queue_remote_prompt(session, trimmed.to_owned(), attachments);
+                queue_remote_prompt(session, text, attachments);
             });
             Ok(())
-        } else if Self::dispatch_prompt_now(cwd, live_id, trimmed, &attachments, cx) {
+        } else if Self::dispatch_prompt_now(cwd, live_id, &text, &attachments, cx) {
             Ok(())
         } else {
             Err(Self::send_failure(cwd, live_id, cx))
@@ -129,6 +139,21 @@ impl AgentRegistry {
             .unwrap_or(ChatError::NotConnected);
         SendPromptError::Failed(reason.text())
     }
+}
+
+/// The text to send and everything attached to it: images, files, and skills.
+fn with_attachments(
+    cwd: &Path,
+    prompt: &str,
+    images: Vec<AttachedImage>,
+    mentions: &PromptMentions,
+    cx: &ReadCx<'_>,
+) -> Result<(String, Vec<ContextAttachment>), SendPromptError> {
+    let picked = AgentRegistry::attach_mentions(cwd, prompt.trim(), mentions, cx);
+    let (text, picked) = picked.map_err(SendPromptError::Mention)?;
+    let mut attachments = image_attachments(images);
+    attachments.extend(picked);
+    Ok((text, attachments))
 }
 
 /// Wraps images from the phone as header attachments, labeled in the order they were picked.

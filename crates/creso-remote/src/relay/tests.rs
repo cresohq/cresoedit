@@ -134,11 +134,34 @@ fn answers_come_back_once() -> Outcome {
 }
 
 #[test]
+fn files_come_back_once() -> Outcome {
+    let (reply, answer) = Reply::new();
+    let (command, line, reach) = relayed(RemoteCommand::FindFiles {
+        workspace_id: "w".into(),
+        query: "main".into(),
+        reply,
+    })?;
+    let RemoteCommand::FindFiles { reply, query, .. } = command else {
+        return Err("another command".into());
+    };
+    assert_eq!(query, "main");
+    let wanted = Ok(vec![FileMatchDto {
+        path: "src/main.rs".into(),
+        folder: false,
+    }]);
+    reply.respond(wanted.clone());
+    assert!(!reach.take(heard(&line)?));
+    assert_eq!(answer.try_recv()?, wanted);
+    Ok(())
+}
+
+#[test]
 fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
     let (outgoing, live) = async_channel::unbounded();
     let (_says, incoming) = async_channel::unbounded();
     let (loud, read) = async_channel::unbounded();
     let (routine, routine_answer) = Reply::new();
+    let (files, files_answer) = Reply::new();
     for command in [
         RemoteCommand::OpenLiveCall(LiveCaller {
             device_id: String::new(),
@@ -154,6 +177,11 @@ fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
             workspace_id: "w".into(),
             action: RoutineAction::NewForm,
             reply: routine,
+        },
+        RemoteCommand::FindFiles {
+            workspace_id: "w".into(),
+            query: String::new(),
+            reply: files,
         },
     ] {
         let (_, reach) = command.for_editor().map_err(|_| "not for an editor")?;
@@ -172,6 +200,7 @@ fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
         ReadAloudFrame::Ended(end) if end.reason == ReadAloudReason::Failed
     ));
     assert_eq!(routine_answer.try_recv()?, Err(RoutineError::Off));
+    assert_eq!(files_answer.try_recv()?, Err(FindFilesError::NotOpen));
     Ok(())
 }
 

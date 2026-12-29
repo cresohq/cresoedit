@@ -88,9 +88,41 @@
         "prompt": "Hello",
         "request_id": "send-1"
       },
-      "command": "SendPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt: \"Hello\", images: [] } with 1 image/png",
+      "command": "SendPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt: \"Hello\", images: [], mentions: PromptMentions { files: [], skills: [] } } with 1 image/png",
       "method": "POST",
       "path": "/api/v1/workspaces/ws-1/chats/chat-1/prompt"
+    },
+    {
+      "body": {
+        "files": [
+          {
+            "path": "src/cart.rs",
+            "text": "@cart.rs"
+          }
+        ],
+        "images": [],
+        "prompt": "/tests for @cart.rs",
+        "request_id": "send-2",
+        "skills": [
+          {
+            "name": "tests",
+            "text": "/tests"
+          }
+        ]
+      },
+      "command": "SendPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt: \"/tests for @cart.rs\", images: [], mentions: PromptMentions { files: [FileMention { path: \"src/cart.rs\", text: \"@cart.rs\" }], skills: [SkillMention { name: \"tests\", text: \"/tests\" }] } }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/prompt"
+    },
+    {
+      "command": "ListPromptCommands { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/commands"
+    },
+    {
+      "command": "FindFiles { workspace_id: \"ws-1\", query: \"my cart\" }",
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/files?q=my%20cart"
     },
     {
       "command": "SendQueuedPromptNow { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 7, allow_plan_rejection: true }",
@@ -121,7 +153,28 @@
         "send_at_secs": 1800000000,
         "text": "Later"
       },
-      "command": "SchedulePrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", request: SchedulePromptRequest { text: \"Later\", send_at_secs: 1800000000 } }",
+      "command": "SchedulePrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", request: SchedulePromptRequest { text: \"Later\", send_at_secs: 1800000000, mentions: PromptMentions { files: [], skills: [] } } }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/scheduled"
+    },
+    {
+      "body": {
+        "files": [
+          {
+            "path": "src/cart.rs",
+            "text": "@cart.rs"
+          }
+        ],
+        "send_at_secs": 1800000000,
+        "skills": [
+          {
+            "name": "tests",
+            "text": "/tests"
+          }
+        ],
+        "text": "/tests for @cart.rs"
+      },
+      "command": "SchedulePrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", request: SchedulePromptRequest { text: \"/tests for @cart.rs\", send_at_secs: 1800000000, mentions: PromptMentions { files: [FileMention { path: \"src/cart.rs\", text: \"@cart.rs\" }], skills: [SkillMention { name: \"tests\", text: \"/tests\" }] } } }",
       "method": "POST",
       "path": "/api/v1/workspaces/ws-1/chats/chat-1/scheduled"
     },

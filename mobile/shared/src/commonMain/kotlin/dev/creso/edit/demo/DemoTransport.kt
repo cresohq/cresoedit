@@ -30,6 +30,7 @@ import dev.creso.edit.api.ThemeList
 import dev.creso.edit.api.Transport
 import dev.creso.edit.api.WorkspaceChats
 import dev.creso.edit.logic.Times
+import io.ktor.http.decodeURLQueryComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -58,6 +59,9 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
     }
     private val chats = content.chats.associateBy { it.summary.chatId }.toMutableMap()
     private val turns = mutableMapOf<String, Job>()
+
+    /** What came with queued and planned messages, by their IDs. */
+    private val waiting = mutableMapOf<Long, SendPromptRequest>()
     private var live: DemoConnection? = null
     private var lastId = 1_000L
 
@@ -95,6 +99,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
                 json(DemoSearch.search(searched, request.read<SearchRequest>().query))
             }
             "git" -> json(content.git)
+            "files" -> json(content.files(request.path.substringAfter("?q=", "").decodeURLQueryComponent()))
             "routines" -> routines.answer(workspace, request, path.drop(2))
             "providers" -> json(content.models)
             else -> null
@@ -107,6 +112,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         when (action.firstOrNull()) {
             null -> return wire(chat)
             "prompt" -> prompt(id, request.read())
+            "commands" -> return json(content.commands)
             "queue" -> queue(id, prompt ?: return null, request, action.getOrNull(2))
             "scheduled" -> scheduled(id, prompt, request, action.getOrNull(2))
             "cancel" -> stopTurn(id)
@@ -145,14 +151,18 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
     private fun prompt(id: String, request: SendPromptRequest) {
         val chat = chats[id] ?: return
         if (chat.summary.runState.isBusy) {
-            changeHead(id) { copy(queueItems = queueItems + QueuedPrompt(nextId(), request.prompt, request.images.size)) }
+            val item = nextId()
+            waiting[item] = request
+            changeHead(id) { copy(queueItems = queueItems + QueuedPrompt(item, request.prompt, request.attachments)) }
             return
         }
         addMessage(
             id,
             ChatMessage(
                 nextId(), MessageRole.User, request.prompt, createdAtSecs = times.nowSecs(),
-                contextChips = request.images.map { ContextChip("Photo", image = it) },
+                contextChips = request.images.map { ContextChip("Photo", image = it) } +
+                    request.files.map { ContextChip(it.path.substringAfterLast('/'), it.path) } +
+                    request.skills.map { ContextChip(it.name) },
             ),
         )
         startTurn(id, REPLY)
@@ -168,19 +178,32 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         changeHead(id) { copy(queueItems = queueItems.filter { it.id != prompt }) }
         if (action != null) {
             stopTurn(id)
-            prompt(id, SendPromptRequest(item.text, requestId = ""))
+            sendWaiting(id, prompt, item.text)
         }
+    }
+
+    private val SendPromptRequest.attachments: Int get() = images.size + files.size + skills.size
+
+    /** Sends a message that was queued or planned, with what was attached to it. */
+    private fun sendWaiting(id: String, item: Long, text: String) {
+        val request = waiting.remove(item) ?: SendPromptRequest(text, requestId = "")
+        prompt(id, request.copy(prompt = text))
     }
 
     private fun scheduled(id: String, prompt: Long?, request: ApiRequest, action: String?) {
         if (prompt == null) {
             val planned = request.read<SchedulePromptRequest>()
-            changeHead(id) { copy(scheduledItems = scheduledItems + ScheduledPrompt(nextId(), planned.text, 0, planned.sendAtSecs)) }
+            val request = SendPromptRequest(planned.text, requestId = "", files = planned.files, skills = planned.skills)
+            val item = nextId()
+            waiting[item] = request
+            changeHead(id) {
+                copy(scheduledItems = scheduledItems + ScheduledPrompt(item, planned.text, request.attachments, planned.sendAtSecs))
+            }
             return
         }
         val item = chats[id]?.head?.scheduledItems?.find { it.id == prompt } ?: return
         changeHead(id) { copy(scheduledItems = scheduledItems.filter { it.id != prompt }) }
-        if (action != null) prompt(id, SendPromptRequest(item.text, requestId = ""))
+        if (action != null) sendWaiting(id, prompt, item.text)
     }
 
     private fun answerPlan(id: String, answer: PlanAnswer) {
@@ -239,7 +262,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         changeHead(id) { copy(summary = summary.copy(runState = RunState.Idle)) }
         val next = chats[id]?.head?.queueItems?.firstOrNull() ?: return
         changeHead(id) { copy(queueItems = queueItems.drop(1)) }
-        prompt(id, SendPromptRequest(next.text, requestId = ""))
+        sendWaiting(id, next.id, next.text)
     }
 
     private fun stopTurn(id: String) {
@@ -329,6 +352,8 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             manageRoutines = true,
             chatSearch = true,
             maxChatTitleChars = 255,
+            promptCommands = true,
+            fileMentions = true,
         )
     }
 }

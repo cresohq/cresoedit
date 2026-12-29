@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use super::{MentionError, PromptMentions};
 use crate::reply::Reply;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,9 @@ pub struct SchedulePromptRequest {
     pub text: String,
     /// Absolute UNIX timestamp (seconds) when the host should send it.
     pub send_at_secs: u64,
+    /// Files and skills the user picked for the message.
+    #[serde(flatten)]
+    pub mentions: PromptMentions,
 }
 
 impl SchedulePromptRequest {
@@ -30,7 +34,7 @@ impl SchedulePromptRequest {
     /// a time more than a minute in the past or more than a week ahead of `now`.
     pub fn validate(&self, now: SystemTime) -> Result<(String, SystemTime), SchedulePromptError> {
         let text = self.text.trim();
-        if text.is_empty() {
+        if text.is_empty() && self.mentions.is_empty() {
             return Err(SchedulePromptError::Empty);
         }
         let send_at = UNIX_EPOCH
@@ -46,7 +50,7 @@ impl SchedulePromptRequest {
 }
 
 /// Reasons the host rejects a planned prompt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SchedulePromptError {
     /// The chat is gone or archived.
     Missing,
@@ -56,18 +60,22 @@ pub enum SchedulePromptError {
     Empty,
     /// The send time is in the past or too far ahead.
     InvalidTime,
+    /// A file or skill cannot go with the message.
+    Mention(MentionError),
 }
 
 impl SchedulePromptError {
     /// Message shown on the phone.
     #[must_use]
-    pub const fn message(self) -> &'static str {
-        match self {
+    pub fn message(&self) -> String {
+        let message = match self {
             Self::Missing => "This chat is no longer open.",
             Self::Disabled => "Planned messages are turned off in CresoEdit (Settings → Agents).",
             Self::Empty => "Add a message before planning it.",
             Self::InvalidTime => "Pick a time within the next week.",
-        }
+            Self::Mention(err) => return err.message(),
+        };
+        message.to_owned()
     }
 }
 
@@ -82,6 +90,7 @@ mod tests {
         SchedulePromptRequest {
             text: text.to_owned(),
             send_at_secs,
+            mentions: PromptMentions::default(),
         }
     }
 

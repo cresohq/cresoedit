@@ -7,7 +7,7 @@ use creso_agents::{
     ResetTimeSource,
 };
 use creso_chats::agent_registry::WorkKind;
-use creso_remote::RemoteCommand;
+use creso_remote::{PromptMentions, RemoteCommand};
 
 use super::{Registry, Stage, TestResult, finished, prompts, text};
 
@@ -119,7 +119,16 @@ fn a_message_of_a_phone_during_the_change_is_sent_by_the_new_version() -> TestRe
     let project = creso_remote::workspace_id_for_path(&stage.project);
     stage.run(Registry::hold_everything);
     let keep = |text: &str| {
-        stage.run(|cx| Registry::keep_remote_prompt(&project, &chat, text, Vec::new(), cx))
+        stage.run(|cx| {
+            Registry::keep_remote_prompt(
+                &project,
+                &chat,
+                text,
+                Vec::new(),
+                &PromptMentions::default(),
+                cx,
+            )
+        })
     };
     assert_eq!(keep("from the phone"), Ok(()));
     assert_eq!(prompts(&stage.agents.commands(id)), [] as [&str; 0]);
@@ -144,6 +153,7 @@ fn a_message_of_a_phone_waits_until_the_new_version_has_read_the_chats() -> Test
         chat_id: stage.chat(id, |chat| chat.chat_id.clone())?,
         prompt: "from the phone".into(),
         images: Vec::new(),
+        mentions: PromptMentions::default(),
         reply: None,
     };
     let stage = stage.restart();
@@ -168,8 +178,16 @@ fn a_message_behind_paused_ones_is_refused_during_the_change() -> TestResult {
     let chat = stage.chat(id, |chat| chat.chat_id.clone())?;
     let project = creso_remote::workspace_id_for_path(&stage.project);
     stage.run(Registry::hold_everything);
-    let kept =
-        stage.run(|cx| Registry::keep_remote_prompt(&project, &chat, "late", Vec::new(), cx));
+    let kept = stage.run(|cx| {
+        Registry::keep_remote_prompt(
+            &project,
+            &chat,
+            "late",
+            Vec::new(),
+            &PromptMentions::default(),
+            cx,
+        )
+    });
     assert!(kept.is_err());
     assert_eq!(stage.queued(id)?, ["paused"]);
     Ok(())

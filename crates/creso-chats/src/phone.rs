@@ -175,6 +175,7 @@ impl Phone {
         if let Some(settings) = cx.settings() {
             bridge.set_allow_approvals(settings.remote.allow_approvals);
             bridge.set_planned_messages_enabled(settings.planned_messages);
+            bridge.set_file_mentions_enabled(settings.file_mentions);
             bridge.set_read_aloud_enabled(settings.read_aloud);
         }
         bridge.set_editor_open(cx.has_editor());
@@ -332,6 +333,7 @@ impl Phone {
                     chat_id,
                     prompt,
                     images,
+                    mentions,
                     reply,
                 } => {
                     let kept = AgentRegistry::keep_remote_prompt(
@@ -339,6 +341,7 @@ impl Phone {
                         &chat_id,
                         &prompt,
                         images,
+                        &mentions,
                         cx,
                     );
                     if let Some(reply) = reply {

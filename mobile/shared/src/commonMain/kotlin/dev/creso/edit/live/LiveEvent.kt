@@ -55,6 +55,7 @@ sealed interface LiveEvent {
         val allowApprovals: Boolean = false,
         val plannedMessages: Boolean = false,
         val readAloud: Boolean = false,
+        val fileMentions: Boolean = false,
     ) : LiveEvent
 
     @Serializable

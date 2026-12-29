@@ -96,6 +96,14 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     suspend fun sendPrompt(workspace: String, chat: String, request: SendPromptRequest) =
         command("POST", "${chatPath(workspace, chat)}/prompt", request)
 
+    /** What `/` offers in this chat. */
+    suspend fun promptCommands(workspace: String, chat: String): PromptCommands =
+        get("${chatPath(workspace, chat)}/commands")
+
+    /** The files and folders of a project that fit [query] best. */
+    suspend fun findFiles(workspace: String, query: String): List<FileMatch> =
+        get<FileMatches>("${workspacePath(workspace)}/files?q=${escape(query)}").files
+
     suspend fun sendQueuedNow(workspace: String, chat: String, prompt: Long) =
         command("POST", "${chatPath(workspace, chat)}/queue/$prompt/send")
 

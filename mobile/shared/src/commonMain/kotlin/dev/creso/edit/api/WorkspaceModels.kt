@@ -236,6 +236,10 @@ data class Me(
     val readAloud: Boolean = false,
     /** Whether the computer searches its chats. */
     val chatSearch: Boolean = false,
+    /** Whether the computer lists the commands and skills for `/`. */
+    val promptCommands: Boolean = false,
+    /** Whether the computer finds files for `@`; it has a setting for it. */
+    val fileMentions: Boolean = false,
     /** Name of the computer's time zone, for example `Europe/Berlin`. */
     val timeZone: String? = null,
     /** How far its clock is ahead of UTC now, for when [timeZone] is missing or unknown here. */

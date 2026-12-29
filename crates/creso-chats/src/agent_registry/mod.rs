@@ -31,6 +31,7 @@ mod provider_switch;
 mod queue_policy;
 mod quota;
 mod reconnect;
+mod remote_mentions;
 mod remote_models;
 pub mod remote_ops;
 mod remote_prompt;

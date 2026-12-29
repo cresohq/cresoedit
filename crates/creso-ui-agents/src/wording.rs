@@ -219,6 +219,7 @@ fn notice_text(text: &ChatText) -> String {
         ChatText::Tasks => String::from(tr!("agents.events.tasks")),
         ChatText::Screenshot(number) => tr!("agents.image_paste.screenshot", next = number),
         ChatText::Image(number) => tr!("agents.remote_prompt.image", index = number),
+        ChatText::Skill { name, lines } => tr_n!("agents.skills.lines", *lines, name),
         ChatText::TargetUnavailable => String::from(tr!("agents.targets.target_not_available")),
         ChatText::TargetDisconnected => String::from(tr!("agents.targets.target_disconnected")),
         ChatText::ApiKey => String::from(tr!("agents.shared.api_key")),

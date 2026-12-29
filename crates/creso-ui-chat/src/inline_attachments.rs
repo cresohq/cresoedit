@@ -93,12 +93,7 @@ pub(super) fn next_inline_token_id(seq: &mut u64) -> String {
 
 /// Builds a sanitized `InlineToken` for a composer attachment.
 pub(super) fn inline_token_for_attachment(token_id: &str, chip: &ContextAttachment) -> InlineToken {
-    let sanitized = sanitize_token_label(&chip.label);
-    let display = if sanitized.starts_with('@') {
-        sanitized
-    } else {
-        format!("@{sanitized}")
-    };
+    let display = chip.inline_text();
     InlineToken::new(token_id.to_owned(), display.clone()).with_label(display)
 }
 
@@ -338,25 +333,6 @@ fn partition_attachments<'a>(
     }
 
     (headers, inline_spans)
-}
-
-fn sanitize_token_label(label: &str) -> String {
-    let cleaned: String = label
-        .chars()
-        .map(|ch| {
-            if ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') {
-                ' '
-            } else {
-                ch
-            }
-        })
-        .collect();
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() {
-        String::from("attachment")
-    } else {
-        collapsed
-    }
 }
 
 #[cfg(test)]
