@@ -201,8 +201,6 @@ pub trait ChatHost: 'static {
     fn chat_project_changed(&mut self, project: &Path, cx: &mut App);
     /// The window leaves the project its chats belonged to.
     fn chat_project_left(&mut self);
-    /// The session `old` goes on as `new`.
-    fn session_replaced(&mut self, old: LocalSessionId, new: LocalSessionId);
 }
 
 /// The chat of any workspace: its logic is written as methods of this type.

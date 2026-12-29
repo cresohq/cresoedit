@@ -2,16 +2,17 @@
 
 use std::rc::Rc;
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
+use creso_chats_client::words::ChatError;
 use creso_core::{Document, DocumentId};
 use creso_kit::SharedString;
+use creso_ui_agents::chats;
 
 use super::diff::{expand_tabs, line_diff};
 use super::prompt::{EditRequest, build_prompt, extract_replacement};
 use super::target::{MAX_SELECTION_BYTES, TargetText};
 use super::view::Note;
 use super::{Phase, Proposal, WorkspaceCx, provider_and_model, update};
-use crate::agent_registry::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 use crate::workspace::CresoWorkspace;
 
 /// Sends `instruction` with the target's text to the agent (`Enter` in the field).
@@ -68,52 +69,44 @@ pub(super) fn send(
     });
     // A request still running for an earlier instruction stops first.
     update(ws, doc_id, cx, |inline, cx| inline.back_to_prompt(None, cx));
-    let spawned = ws.with_chat(cx, |chat, cx| {
-        chat.spawn_ephemeral_agent_session(
-            EphemeralRequest {
-                provider,
-                model,
-                title: tr!("app.request.inline_edit").to_owned(),
-                prompt,
-            },
-            cx,
-        )
+    let project = ws.chat().bound_agent_cwd(cx);
+    let window = ws.window_id;
+    let workspace = cx.weak_entity();
+    let request = EphemeralRequest {
+        provider,
+        model,
+        title: tr!("app.request.inline_edit").to_owned(),
+        prompt,
+    };
+    let request = chats::ask_once(project, window, request, cx, move |request, result, cx| {
+        let _ = workspace.update(cx, |ws, cx| answered(ws, doc_id, request, result, cx));
     });
     let agent: SharedString = provider.display_name().into();
     update(ws, doc_id, cx, move |inline, _| {
         inline.agent = agent;
-        match spawned {
-            Ok(session) => {
-                inline.phase = Phase::Working { session, snapshot };
-                inline.note = None;
-            }
-            Err(err) => inline.note = Some(Note::error(err.text())),
-        }
+        inline.phase = Phase::Working { request, snapshot };
+        inline.note = None;
     });
 }
 
-/// Takes the result of the hidden session `local_id` if an inline edit of this window waits
-/// for it; returns the result otherwise, for the next consumer (AI commit messages).
-pub(crate) fn handle_result(
+/// The agent answered the request with this number, or could not start.
+fn answered(
     ws: &mut CresoWorkspace,
-    local_id: LocalSessionId,
-    result: EphemeralResult,
+    doc_id: DocumentId,
+    number: u64,
+    result: Result<EphemeralResult, ChatError>,
     cx: &mut WorkspaceCx<'_>,
-) -> Option<EphemeralResult> {
-    let found = ws.editors.iter().find_map(|(doc_id, slot)| {
-        let inline = slot.inline_edit.as_ref()?;
-        match &inline.phase {
-            Phase::Working { session, snapshot } if *session == local_id => {
-                Some((*doc_id, snapshot.clone()))
-            }
-            _ => None,
-        }
-    });
-    let Some((doc_id, snapshot)) = found else {
-        return Some(result);
+) {
+    let inline = ws.editors.get(&doc_id);
+    let inline = inline.and_then(|slot| slot.inline_edit.as_ref());
+    let Some(Phase::Working { request, snapshot }) = inline.map(|inline| &inline.phase) else {
+        return;
     };
-    let tab_size = ws.config.tab_size;
-    let outcome = proposal_from(result, snapshot, tab_size);
+    if *request != number {
+        return;
+    }
+    let result = result.unwrap_or_else(|error| Err(EphemeralFailure::Error(error)));
+    let outcome = proposal_from(result, snapshot.clone(), ws.config.tab_size);
     update(ws, doc_id, cx, move |inline, _| match outcome {
         Ok(proposal) if proposal.diff.is_empty() => {
             inline.phase = Phase::Prompt;
@@ -128,7 +121,6 @@ pub(crate) fn handle_result(
             inline.note = Some(note);
         }
     });
-    None
 }
 
 fn proposal_from(
@@ -191,9 +183,9 @@ fn replaced_lines(snapshot: &TargetText, replacement: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{proposal_from, replaced_lines};
-    use crate::agent_registry::EphemeralFailure;
     use crate::inline_edit::target::TargetText;
-    use creso_chats::words::ChatError;
+    use creso_chats_client::ephemeral::EphemeralFailure;
+    use creso_chats_client::words::ChatError;
 
     fn snapshot() -> TargetText {
         TargetText {

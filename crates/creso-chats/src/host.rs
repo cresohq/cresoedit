@@ -8,15 +8,15 @@ use std::any::Any;
 use std::collections::HashSet;
 use std::path::Path;
 
-use creso_agents::{AgentProfilesConfig, CwdRestore, LocalSessionId, SessionLaunchSpec};
+use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
 use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 
 use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::TurnActivity;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
 use crate::agent_registry::targets::Target;
-use crate::agent_registry::{EphemeralResult, TurnActivity};
 use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
 pub use creso_chats_client::mcp::{DelegationTools, SessionMcp};
@@ -135,15 +135,6 @@ pub trait Editor: ReadEditor {
 
     /// Something every window shows changed (CLIs, accounts, usage).
     fn redraw_all(&mut self) {}
-
-    /// The hidden session `local_id` of `window` ended.
-    fn ephemeral_result(
-        &mut self,
-        _window: u64,
-        _local_id: LocalSessionId,
-        _result: EphemeralResult,
-    ) {
-    }
 
     /// Asks the windows about a queued prompt somebody may be editing. Without an editor nobody
     /// edits it: `false`.

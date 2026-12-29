@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::ProviderId;
+use creso_chats_client::copy::ChatsCopy;
 use creso_chats_client::project::StoreLoadState;
 use creso_chats_client::protocol::{Answer, Command};
 use creso_chats_client::words::ChatError;
@@ -32,7 +33,7 @@ fn chat_id(answer: Answered) -> Result<String, ChatError> {
 
 impl AutomationHost for DesktopAutomation {
     fn for_each_project(&self, cx: &App, visit: &mut dyn FnMut(&Path)) {
-        for (path, _) in chats::copy(cx).into_iter().flat_map(|copy| copy.projects()) {
+        for (path, _) in chats::copy(cx).into_iter().flat_map(ChatsCopy::projects) {
             visit(path);
         }
     }

@@ -41,9 +41,9 @@ fn nth(blocks: &mut Blocks, index: usize) -> &mut Block {
     blocks.get_mut(key).expect("block")
 }
 
-fn working(session: u64) -> Phase {
+fn working(request: u64) -> Phase {
     Phase::Working {
-        session,
+        request,
         snapshot: Rc::from(BLOCK),
     }
 }
@@ -166,12 +166,12 @@ fn only_a_few_requests_run_at_once() {
     nth(&mut blocks, 0).phase = proposal();
     assert!(blocks.queue_open());
     assert!(!blocks.queue_open());
-    for (index, session) in [(1, 1), (2, 2), (3, 3)] {
+    for (index, request) in [(1, 1), (2, 2), (3, 3)] {
         assert_eq!(blocks.next_to_start(), Some(all[index]));
-        nth(&mut blocks, index).phase = working(session);
+        nth(&mut blocks, index).phase = working(request);
     }
     assert_eq!(blocks.next_to_start(), None);
-    assert_eq!(blocks.sessions().collect::<Vec<_>>(), [1, 2, 3]);
+    assert_eq!(blocks.requests().collect::<Vec<_>>(), [1, 2, 3]);
     assert_eq!(nth(&mut blocks, 2).reopen(Some(Note::info("x"))), Some(2));
     assert_eq!(blocks.next_to_start(), Some(all[4]));
 }

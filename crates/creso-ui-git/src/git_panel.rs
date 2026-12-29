@@ -308,8 +308,8 @@ pub enum AiCommitGenState {
     Idle,
     /// Collecting the staged/unstaged diff on a background thread.
     CollectingDiff,
-    /// Ephemeral agent session is writing the message.
-    Running(creso_agents::LocalSessionId),
+    /// An agent is writing the message, by the number of the request.
+    Running(u64),
 }
 
 impl AiCommitGenState {
@@ -317,7 +317,7 @@ impl AiCommitGenState {
         !matches!(self, Self::Idle)
     }
 
-    pub const fn session_id(self) -> Option<creso_agents::LocalSessionId> {
+    pub const fn request(self) -> Option<u64> {
         match self {
             Self::Running(id) => Some(id),
             Self::Idle | Self::CollectingDiff => None,

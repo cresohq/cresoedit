@@ -16,20 +16,18 @@ pub(crate) mod view;
 
 use std::rc::Rc;
 
-use creso_agents::{LocalSessionId, ProviderId};
+use creso_agents::ProviderId;
 use creso_core::DocumentId;
 use creso_kit::component::input::{EditorState, InputEdit, LineDecorationCollection, Rope};
 use creso_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
 };
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use self::diff::LineDiff;
 pub(crate) use self::overlay::render_overlay;
-pub(crate) use self::request::handle_result;
 use self::target::{BufferEdit, EditTarget, TargetText};
 use self::view::{InlineEditEvent, InlineEditView, Note, ViewModel, ViewPhase};
-use crate::agent_registry::AgentRegistry;
 use crate::workspace::editor_spacers::{EditorSpacers, SpacerLayer};
 use crate::workspace::{CresoWorkspace, EditorSlot};
 
@@ -58,7 +56,8 @@ enum Phase {
     Prompt,
     /// The agent works on the instruction.
     Working {
-        session: LocalSessionId,
+        /// The number of the request ([`chats::ask_once`]).
+        request: u64,
         snapshot: TargetText,
     },
     /// The agent's proposal is shown.
@@ -91,17 +90,17 @@ impl InlineEdit {
         }
     }
 
-    const fn session(&self) -> Option<LocalSessionId> {
+    const fn request(&self) -> Option<u64> {
         match self.phase {
-            Phase::Working { session, .. } => Some(session),
+            Phase::Working { request, .. } => Some(request),
             Phase::Prompt | Phase::Proposal(_) => None,
         }
     }
 
     /// Back to the prompt field with `note`, stopping a running request.
     fn back_to_prompt(&mut self, note: Option<Note>, cx: &mut App) {
-        if let Some(session) = self.session() {
-            AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
+        if let Some(request) = self.request() {
+            chats::drop_once(request, cx);
         }
         self.phase = Phase::Prompt;
         self.note = note;
@@ -327,8 +326,8 @@ fn teardown(
     spacers: &EditorSpacers,
     cx: &mut App,
 ) {
-    if let Some(session) = inline.session() {
-        AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
+    if let Some(request) = inline.request() {
+        chats::drop_once(request, cx);
     }
     inline.decorations.dispose(cx);
     spacers.set(SpacerLayer::InlineEdit, Vec::new(), editor, cx);

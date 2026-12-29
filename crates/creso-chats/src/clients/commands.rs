@@ -64,6 +64,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             if let Some(client) = client(asker.client, cx) {
                 client.reads.remove(&project);
             }
+            late::end_closed_once(asker.client, cx);
         }
         Command::ReadChats { project, chats } => {
             if let Some(client) = client(asker.client, cx) {

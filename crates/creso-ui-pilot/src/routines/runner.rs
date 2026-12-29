@@ -185,7 +185,8 @@ impl RoutineProject {
                 env: Env::default(),
             };
             let Some(host) = automation::host(cx) else {
-                run.failures.push((entry.provider, FailureKind::Unavailable));
+                run.failures
+                    .push((entry.provider, FailureKind::Unavailable));
                 run.index += 1;
                 continue;
             };
@@ -200,7 +201,8 @@ impl RoutineProject {
                 chat,
                 Box::new(move |started, cx| {
                     let chat_id = started.as_ref().ok().cloned();
-                    let taken = this.update(cx, |routines, cx| routines.on_start(start, started, cx));
+                    let taken =
+                        this.update(cx, |routines, cx| routines.on_start(&start, started, cx));
                     // The run ended meanwhile: nobody waits for this chat.
                     if let Some(chat_id) = chat_id.filter(|_| !taken.unwrap_or_default()) {
                         host.stop_chat(&project, &chat_id, cx);
@@ -216,11 +218,15 @@ impl RoutineProject {
     /// it any more.
     fn on_start(
         &mut self,
-        start: Start,
+        start: &Start,
         started: Result<String, ChatError>,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(run) = self.runs.get_mut(&start.id).filter(|run| run.index == start.index) else {
+        let Some(run) = self
+            .runs
+            .get_mut(&start.id)
+            .filter(|run| run.index == start.index)
+        else {
             return false;
         };
         match started {

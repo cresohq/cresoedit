@@ -14,9 +14,13 @@ use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
 use creso_chats::clients::{self, ClientId};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::clock::Clock;
-use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, ProjectCopy, News};
+use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, News, ProjectCopy};
+use creso_chats_client::ephemeral::{EphemeralRequest, EphemeralResult};
 use creso_chats_client::models::ModelMenu;
-use creso_chats_client::protocol::{Answer, Batch, ChatAction, Command, CreditsInfo, StartChat, ToLogic, LimitLift, LimitResetAccount, TurnEnd};
+use creso_chats_client::protocol::{
+    Answer, Batch, ChatAction, Command, CreditsInfo, LimitLift, LimitResetAccount, StartChat,
+    ToLogic, TurnEnd,
+};
 use creso_chats_client::words::ChatError;
 use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, WindowId};
@@ -234,6 +238,41 @@ pub fn preferred_config(path: &Path, provider: ProviderId, cx: &App) -> BTreeMap
 pub fn ask(command: Command, cx: &mut App, then: impl FnOnce(Answered, &mut App) + 'static) {
     let asked = quietly(cx, |copy| copy.request(command));
     wait(asked, cx, then);
+}
+
+/// Asks an agent once, without a chat, for the window `window`. `then` gets the number returned
+/// here and the result, or why the agent could not start. The number is 0 when nothing was asked.
+pub fn ask_once(
+    project: PathBuf,
+    window: WindowId,
+    request: EphemeralRequest,
+    cx: &mut App,
+    then: impl FnOnce(u64, Result<EphemeralResult, ChatError>, &mut App) + 'static,
+) -> u64 {
+    let command = Command::AskOnce {
+        project,
+        viewer: window.as_u64(),
+        request,
+    };
+    let asked = quietly(cx, |copy| copy.request(command));
+    let number = asked.as_ref().copied().unwrap_or_default();
+    wait(asked, cx, move |answer, cx| {
+        let result = match answer {
+            Ok(Answer::Once(result)) => Ok(result),
+            Ok(_) => Ok(Ok(None)),
+            Err(error) => Err(error),
+        };
+        then(number, result, cx);
+    });
+    number
+}
+
+/// Gives up the one-time request `number`: its result is not reported.
+pub fn drop_once(number: u64, cx: &mut App) {
+    if cx.has_global::<Link>() {
+        cx.global_mut::<Link>().waiting.remove(&number);
+        tell(Command::DropOnce { request: number }, cx);
+    }
 }
 
 /// Asks the logic for something. A refusal is only logged.

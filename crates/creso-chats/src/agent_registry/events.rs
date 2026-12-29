@@ -16,7 +16,7 @@ use creso_agents::{
 use super::AgentRegistry;
 use super::delegation::RunHost;
 use super::desktop::DesktopUpdateBatch;
-use super::ephemeral::{EphemeralFailure, EphemeralResult};
+use super::ephemeral::EphemeralFailure;
 use super::queue_policy::{QueueAction, queue_action};
 use super::turn_activity::{TurnActivity, edit_claim};
 use crate::agent_panel::state::handoff_files::HandoffFiles;
@@ -409,22 +409,19 @@ impl AgentRegistry {
                     .rfind(|m| m.role == ChatMessageRole::Assistant)
                     .map(|m| m.text.clone())
                     .filter(|text| !text.trim().is_empty());
-                let result = match (text, s.last_error.clone()) {
+                match (text, s.last_error.clone()) {
                     (None, Some(error)) => Err(EphemeralFailure::Error(error)),
                     (text, _) => Ok(text),
-                };
-                (s.owner_window_id, result)
+                }
             });
 
-        let Some((owner_window_id, result)) = info else {
+        let Some(result) = info else {
             return;
         };
 
         Self::discard_ephemeral_session(local_id, cx);
 
-        if let Some(win_id) = owner_window_id {
-            Self::notify_window_commit_result(win_id, local_id, result, cx);
-        }
+        crate::clients::once_ended(local_id, result, cx);
     }
 
     fn deliver_ephemeral_error(
@@ -441,29 +438,11 @@ impl AgentRegistry {
         ) {
             return;
         }
-        let owner_window_id = cx
-            .global::<Self>()
-            .workspaces
-            .get(canonical_cwd)
-            .and_then(|rt| rt.session(local_id))
-            .filter(|s| s.ephemeral)
-            .and_then(|s| s.owner_window_id);
-
-        let Some(win_id) = owner_window_id else {
-            return;
-        };
-        Self::discard_ephemeral_session(local_id, cx);
-        Self::notify_window_commit_result(win_id, local_id, Err(failure), cx);
-    }
-
-    fn notify_window_commit_result(
-        owner_window_id: u64,
-        local_id: LocalSessionId,
-        result: EphemeralResult,
-        cx: &mut Cx<'_>,
-    ) {
-        if let Some(result) = crate::clients::once_ended(local_id, result, cx) {
-            cx.ephemeral_result(owner_window_id, local_id, result);
+        let session = cx.global::<Self>().workspaces.get(canonical_cwd);
+        let session = session.and_then(|rt| rt.session(local_id));
+        if session.is_some_and(|session| session.ephemeral) {
+            Self::discard_ephemeral_session(local_id, cx);
+            crate::clients::once_ended(local_id, Err(failure), cx);
         }
     }
 
@@ -674,19 +653,4 @@ impl AgentRegistry {
             QueueEdit::Check { resume_queue },
         ) | crate::clients::holds_queued(canonical_cwd, chat_id, item_id, resume_queue, cx)
     }
-}
-
-/// Trims whitespace and removes an outer Markdown fence from an AI commit message.
-pub fn sanitize_ai_commit_message(raw: &str) -> String {
-    let mut text = raw.trim().to_owned();
-    if let Some(rest) = text.strip_prefix("```") {
-        text = rest
-            .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
-            .trim_start_matches('\n')
-            .to_owned();
-        if let Some(idx) = text.rfind("```") {
-            text.truncate(idx);
-        }
-    }
-    text.trim().to_owned()
 }

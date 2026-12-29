@@ -4,15 +4,16 @@
 
 use std::rc::Rc;
 
-use creso_agents::LocalSessionId;
+use creso_chats_client::ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
+use creso_chats_client::words::ChatError;
 use creso_core::merge_conflict::ConflictBlock;
 use creso_core::{Document, DocumentId, Rope};
 use creso_kit::SharedString;
+use creso_ui_agents::chats;
 
 use super::blocks::{BlockKey, Phase, Proposal};
 use super::prompt::{ConflictRequest, ReplyError, build_prompt, parse_reply};
 use super::{WorkspaceCx, refresh_view};
-use crate::agent_registry::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 use crate::inline_edit::diff::expand_tabs;
 use crate::inline_edit::provider_and_model;
 use crate::inline_edit::target::{EditTarget, MAX_SELECTION_BYTES, TargetText};
@@ -99,7 +100,7 @@ pub(super) fn start_waiting(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mu
             break;
         };
         match request {
-            Ok((session, snapshot)) => block.phase = Phase::Working { session, snapshot },
+            Ok((request, snapshot)) => block.phase = Phase::Working { request, snapshot },
             Err(note) => {
                 block.reopen(Some(Note::error(note)));
             }
@@ -111,13 +112,13 @@ pub(super) fn start_waiting(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mu
     }
 }
 
-/// Sends the request for a block. Returns its session and the block text it is for.
+/// Sends the request for a block. Returns its number and the block text it is for.
 fn start(
     ws: &CresoWorkspace,
     doc_id: DocumentId,
     key: BlockKey,
     cx: &mut WorkspaceCx<'_>,
-) -> Result<(LocalSessionId, Rc<str>), SharedString> {
+) -> Result<(u64, Rc<str>), SharedString> {
     let (provider, model) = provider_and_model(ws, cx)
         .ok_or_else(|| tr!("git.agent.no_agent_available_install_one_in"))?;
     let text = ws
@@ -141,17 +142,19 @@ fn start(
         conflict: &text.selection,
     })
     .ok_or_else(|| tr!("git.agent.the_markers_of_this_conflict_are"))?;
-    let session = ws.chat().spawn_ephemeral_agent_session(
-        EphemeralRequest {
-            provider,
-            model,
-            title: tr!("git.agent.merge_conflict").to_owned(),
-            prompt,
-        },
-        &mut ws.chat_cx(cx),
-    );
-    let session = session.map_err(|err| SharedString::from(err.text()))?;
-    Ok((session, text.selection.into()))
+    let project = ws.chat().bound_agent_cwd(cx);
+    let window = ws.window_id;
+    let workspace = cx.weak_entity();
+    let request = EphemeralRequest {
+        provider,
+        model,
+        title: tr!("git.agent.merge_conflict").to_owned(),
+        prompt,
+    };
+    let request = chats::ask_once(project, window, request, cx, move |request, result, cx| {
+        let _ = workspace.update(cx, |ws, cx| answered(ws, doc_id, request, result, cx));
+    });
+    Ok((request, text.selection.into()))
 }
 
 /// The text of `block` and the code around it.
@@ -161,23 +164,28 @@ fn read_block(text: &Rope, block: &ConflictBlock) -> Option<TargetText> {
     lines.read(text)
 }
 
-/// Takes the result of the hidden session `local_id` if a conflict waits for it; returns the
-/// result otherwise, for the next consumer.
-pub(crate) fn handle_result(
+/// The agent answered the request with this number, or could not start.
+fn answered(
     ws: &mut CresoWorkspace,
-    local_id: LocalSessionId,
-    result: EphemeralResult,
+    doc_id: DocumentId,
+    request: u64,
+    result: Result<EphemeralResult, ChatError>,
     cx: &mut WorkspaceCx<'_>,
-) -> Option<EphemeralResult> {
+) {
     let tab_size = ws.config.tab_size;
-    let found = ws.editors.iter_mut().find_map(|(doc_id, slot)| {
-        let blocks = &mut slot.conflicts.as_mut()?.blocks;
-        let key = blocks.working_on(local_id)?.key;
-        Some((*doc_id, blocks.get_mut(key)?))
+    let blocks = ws
+        .editors
+        .get_mut(&doc_id)
+        .and_then(|slot| slot.conflicts.as_mut())
+        .map(|conflicts| &mut conflicts.blocks);
+    let block = blocks.and_then(|blocks| {
+        let key = blocks.working_on(request)?.key;
+        blocks.get_mut(key)
     });
-    let Some((doc_id, block)) = found else {
-        return Some(result);
+    let Some(block) = block else {
+        return;
     };
+    let result = result.unwrap_or_else(|error| Err(EphemeralFailure::Error(error)));
     if let Phase::Working { snapshot, .. } = &block.phase {
         match proposal_from(result, snapshot.clone(), tab_size) {
             Ok(proposal) => {
@@ -193,7 +201,6 @@ pub(crate) fn handle_result(
         refresh_view(slot, cx);
     }
     start_waiting(ws, doc_id, cx);
-    None
 }
 
 fn proposal_from(
@@ -228,8 +235,8 @@ mod tests {
     use creso_core::merge_conflict::scan_conflicts;
 
     use super::{proposal_from, read_block};
-    use crate::agent_registry::EphemeralFailure;
-    use creso_chats::words::ChatError;
+    use creso_chats_client::ephemeral::EphemeralFailure;
+    use creso_chats_client::words::ChatError;
 
     const BLOCK: &str = "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n";
 

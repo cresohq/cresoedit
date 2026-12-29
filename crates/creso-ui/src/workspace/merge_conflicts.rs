@@ -21,14 +21,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use creso_agents::LocalSessionId;
 use creso_core::merge_conflict::{ConflictScan, TextChange, resolve_conflict, scan_conflicts};
 use creso_core::{DocumentId, MAX_CONFLICT_SCAN_BYTES, Rope};
 use creso_kit::component::input::{InputEdit, LineDecorationCollection};
 use creso_kit::{App, AppContext as _, Context, Entity, SharedString, Task, WeakEntity, Window};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
-pub(crate) use self::agent::handle_result;
 use self::bar::{BarAction, BarModel, BarPhase, ConflictBar};
 use self::blocks::{BlockKey, Blocks, Phase, stale_note};
 pub(crate) use self::commands::{
@@ -43,7 +41,6 @@ use self::rows::{BlockRows, TintedRows, bar_rows};
 pub(crate) use self::staging::saved;
 use super::editor_spacers::{SpacerLayer, SpacerRows};
 use super::{CresoWorkspace, EditorSlot};
-use crate::agent_registry::AgentRegistry;
 use crate::inline_edit::target::slice;
 
 type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
@@ -184,16 +181,16 @@ pub(super) fn discard(slot: &mut EditorSlot, cx: &mut App) {
     let Some(conflicts) = slot.conflicts.take() else {
         return;
     };
-    stop_sessions(conflicts.blocks.sessions(), cx);
+    stop_requests(conflicts.blocks.requests(), cx);
     conflicts.decorations.dispose(cx);
     slot.spacers
         .set(SpacerLayer::Conflicts, Vec::new(), &slot.state, cx);
     slot.state.update(cx, |_, cx| cx.notify());
 }
 
-fn stop_sessions(sessions: impl IntoIterator<Item = LocalSessionId>, cx: &mut App) {
-    for session in sessions {
-        AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
+fn stop_requests(requests: impl IntoIterator<Item = u64>, cx: &mut App) {
+    for request in requests {
+        chats::drop_once(request, cx);
     }
 }
 
@@ -212,7 +209,7 @@ pub(super) fn follow_edits(slot: &mut EditorSlot, edits: &[(InputEdit, Rope)], c
             new_end: edit.new_end_byte,
         }));
     }
-    stop_sessions(stopped, cx);
+    stop_requests(stopped, cx);
     refresh_view(slot, cx);
 }
 
@@ -273,7 +270,7 @@ fn start_scan(
         conflicts.scan = None;
         conflicts.armed = false;
         let stopped = conflicts.blocks.adopt(ConflictScan::default(), |_| None);
-        stop_sessions(stopped, cx);
+        stop_requests(stopped, cx);
         refresh_view(slot, cx);
         return;
     }
@@ -327,7 +324,7 @@ fn apply_scan(
         conflicts.blocks.adopt(scan, |range| slice(text, range))
     };
     conflicts.scanned = true;
-    stop_sessions(stopped, cx);
+    stop_requests(stopped, cx);
     refresh_view(slot, cx);
     agent::start_waiting(ws, doc_id, cx);
     commands::show_requested(ws, doc_id, window, cx);
@@ -462,7 +459,7 @@ fn reopen(ws: &mut CresoWorkspace, doc_id: DocumentId, key: BlockKey, cx: &mut W
         .as_mut()
         .and_then(|conflicts| conflicts.blocks.get_mut(key))
         .and_then(|block| block.reopen(None));
-    stop_sessions(stopped, cx);
+    stop_requests(stopped, cx);
     refresh_view(slot, cx);
 }
 
@@ -531,16 +528,16 @@ fn replace_block(
         .and_then(replacement);
     let Some(new_text) = new_text else {
         let stopped = block.reopen(Some(stale_note()));
-        stop_sessions(stopped, cx);
+        stop_requests(stopped, cx);
         refresh_view(slot, cx);
         return;
     };
-    let session = conflicts
+    let request = conflicts
         .blocks
         .remove(key)
-        .and_then(|block| block.session());
+        .and_then(|block| block.request());
     let last = conflicts.blocks.is_empty() && !conflicts.blocks.damaged;
-    stop_sessions(session, cx);
+    stop_requests(request, cx);
     editor.update(cx, |state, cx| {
         state.apply_edits(&[(range.clone(), new_text)], window, cx);
         state.set_selected_range(range.start..range.start, cx);

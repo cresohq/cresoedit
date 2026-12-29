@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
-use creso_agents::{AgentProfilesConfig, CwdRestore, LocalSessionId, SessionLaunchSpec};
+use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_chats_client::copy::Applied;
 use creso_chats_client::protocol::Batch;
 use creso_chats_client::words::ChatError;
@@ -19,7 +19,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::moving_folder;
 
 use creso_chats::agent_registry::desktop::DesktopUpdateBatch;
-use creso_chats::agent_registry::{AgentRegistry, EphemeralResult, TurnActivity};
+use creso_chats::agent_registry::{AgentRegistry, TurnActivity};
 use creso_chats::clients::ClientId;
 use creso_chats::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
@@ -48,7 +48,6 @@ pub struct AgentHost {
     pub reconcile_window_selections: fn(&Path, &HashSet<u64>, Vec<String>, &mut App),
     pub cli_notice: fn(bool, &str, &mut App),
     pub notify_all_windows: fn(&mut App),
-    pub ephemeral_result: fn(u64, LocalSessionId, EphemeralResult, &mut App),
     pub update_queue_edit: fn(&Path, &str, u64, QueueEdit, &mut App) -> bool,
     pub refresh_git: fn(&Path, &mut App) -> bool,
     pub select_chat: fn(&Path, &str, &mut App),
@@ -350,10 +349,6 @@ impl Editor for EditorCx<'_> {
 
     fn redraw_all(&mut self) {
         self.host(|host, cx| (host.notify_all_windows)(cx));
-    }
-
-    fn ephemeral_result(&mut self, window: u64, local_id: LocalSessionId, result: EphemeralResult) {
-        self.host(|host, cx| (host.ephemeral_result)(window, local_id, result, cx));
     }
 
     fn queue_edit(

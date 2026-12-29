@@ -172,9 +172,10 @@ impl PilotProject {
     /// `true` while the run still waits for what it `asked`.
     pub(super) fn waits_for_agent(&self, asked: Asked) -> bool {
         self.runs.contains_key(&asked.issue)
-            && self.fleet.run(asked.issue).is_some_and(|run| {
-                run.generation == asked.generation && run.step.agent_running()
-            })
+            && self
+                .fleet
+                .run(asked.issue)
+                .is_some_and(|run| run.generation == asked.generation && run.step.agent_running())
     }
 
     /// The provider could not start a chat: the next one gets the run.
@@ -183,7 +184,7 @@ impl PilotProject {
         asked: Asked,
         provider: ProviderId,
         err: &ChatError,
-        cx: &mut Context<'_, Self>,
+        cx: &Context<'_, Self>,
     ) {
         let Asked { issue, index, .. } = asked;
         tracing::warn!(%err, issue, %provider, "Creso Pilot could not start a provider");
@@ -370,7 +371,7 @@ impl PilotProject {
         host.continue_chat(&self.project, next, Box::new(sent), cx);
     }
 
-    fn conflict_not_sent(&mut self, asked: Asked, err: &ChatError, cx: &mut Context<'_, Self>) {
+    fn conflict_not_sent(&mut self, asked: Asked, err: &ChatError, cx: &Context<'_, Self>) {
         let issue = asked.issue;
         tracing::warn!(%err, issue, "Creso Pilot could not send the conflict prompt");
         if let Some(run) = self.runs.get_mut(&issue) {

@@ -4,7 +4,6 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use creso_agents::LocalSessionId;
 use creso_core::merge_conflict::{ConflictBlock, ConflictScan, TextChange};
 use creso_kit::SharedString;
 
@@ -35,7 +34,8 @@ pub(super) enum Phase {
     Queued,
     /// The agent works on the block as it was in `snapshot`.
     Working {
-        session: LocalSessionId,
+        /// The number of the request.
+        request: u64,
         snapshot: Rc<str>,
     },
     Proposal(Rc<Proposal>),
@@ -53,9 +53,9 @@ pub(super) struct Proposal {
 }
 
 impl Block {
-    pub(super) const fn session(&self) -> Option<LocalSessionId> {
+    pub(super) const fn request(&self) -> Option<u64> {
         match self.phase {
-            Phase::Working { session, .. } => Some(session),
+            Phase::Working { request, .. } => Some(request),
             Phase::Open | Phase::Queued | Phase::Proposal(_) => None,
         }
     }
@@ -70,11 +70,11 @@ impl Block {
     }
 
     /// Back to the buttons with `note`. Returns the request to stop.
-    pub(super) fn reopen(&mut self, note: Option<Note>) -> Option<LocalSessionId> {
-        let session = self.session();
+    pub(super) fn reopen(&mut self, note: Option<Note>) -> Option<u64> {
+        let request = self.request();
         self.phase = Phase::Open;
         self.note = note;
-        session
+        request
     }
 }
 
@@ -149,7 +149,7 @@ impl Blocks {
 
     /// Follows one edit until the next scan. A block that was replaced as a whole is gone, and
     /// one that was edited loses its request or proposal. Returns the requests to stop.
-    pub(super) fn follow(&mut self, change: TextChange) -> Vec<LocalSessionId> {
+    pub(super) fn follow(&mut self, change: TextChange) -> Vec<u64> {
         let mut stopped = Vec::new();
         self.list.retain_mut(|block| {
             let range = block.conflict.range.clone();
@@ -170,7 +170,7 @@ impl Blocks {
         &mut self,
         scan: ConflictScan,
         text: impl Fn(Range<usize>) -> Option<String>,
-    ) -> Vec<LocalSessionId> {
+    ) -> Vec<u64> {
         self.damaged = scan.damaged;
         let mut stopped = Vec::new();
         let mut old = std::mem::take(&mut self.list).into_iter().peekable();
@@ -178,7 +178,7 @@ impl Blocks {
             while let Some(gone) =
                 old.next_if(|block| block.conflict.range.start < conflict.range.start)
             {
-                stopped.extend(gone.session());
+                stopped.extend(gone.request());
             }
             let known = old.next_if(|block| block.conflict.range.start == conflict.range.start);
             let block = if let Some(mut block) = known {
@@ -201,7 +201,7 @@ impl Blocks {
             };
             self.list.push(block);
         }
-        stopped.extend(old.filter_map(|block| block.session()));
+        stopped.extend(old.filter_map(|block| block.request()));
         stopped
     }
 
@@ -223,7 +223,7 @@ impl Blocks {
         let running = self
             .list
             .iter()
-            .filter(|block| block.session().is_some())
+            .filter(|block| block.request().is_some())
             .count();
         (running < MAX_RUNNING)
             .then(|| self.list.iter().find(|block| block.phase == Phase::Queued))
@@ -231,15 +231,15 @@ impl Blocks {
             .map(|block| block.key)
     }
 
-    /// The block the request `session` is for.
-    pub(super) fn working_on(&self, session: LocalSessionId) -> Option<&Block> {
+    /// The block the request `request` is for.
+    pub(super) fn working_on(&self, request: u64) -> Option<&Block> {
         self.list
             .iter()
-            .find(|block| block.session() == Some(session))
+            .find(|block| block.request() == Some(request))
     }
 
-    pub(super) fn sessions(&self) -> impl Iterator<Item = LocalSessionId> {
-        self.list.iter().filter_map(Block::session)
+    pub(super) fn requests(&self) -> impl Iterator<Item = u64> {
+        self.list.iter().filter_map(Block::request)
     }
 }
 

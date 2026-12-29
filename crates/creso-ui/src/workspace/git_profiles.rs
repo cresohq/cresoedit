@@ -1,7 +1,6 @@
-//! Git identity profiles and AI commit-message generation.
+//! Git identity profiles.
 
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use std::path::PathBuf;
 
 use creso_core::GitProfile;
 use creso_git::GitIdentity;
@@ -9,12 +8,7 @@ use creso_kit::component::input::InputState;
 use creso_kit::{AppContext, Context, Window};
 
 use super::CresoWorkspace;
-use crate::agent_registry::EphemeralRequest;
-use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
-
-/// Soft cap for the diff embedded in the commit-message agent prompt.
-const AI_COMMIT_DIFF_MAX_CHARS: usize = 8_000;
 
 /// Returns the saved profile matching `identity` (`user.name` exact after trim, `user.email`
 /// case-insensitive after trim), if any.
@@ -273,92 +267,6 @@ impl CresoWorkspace {
             email_input: email,
         });
         cx.notify();
-    }
-    pub(crate) fn git_generate_commit_message_async(
-        &mut self,
-        repo_root: PathBuf,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(repo) = self.git_repo_for_root(&repo_root) else {
-            self.set_error(tr!("git.git_profiles.no_git_repository_in_this_project"));
-            cx.notify();
-            return;
-        };
-        let Some(provider) = self.chat().resolve_commit_message_provider(cx) else {
-            self.set_error(tr!(
-                "git.git_profiles.no_agent_available_for_commit_messages"
-            ));
-            cx.notify();
-            return;
-        };
-        if self.git.ai_commit_gen.is_busy() {
-            self.set_info(tr!("git.git_profiles.commit_message_generation_already"));
-            cx.notify();
-            return;
-        }
-
-        self.git.ai_commit_gen = AiCommitGenState::CollectingDiff;
-        self.git.ai_commit_gen_repo = Some(repo_root);
-        self.set_info(tr!(
-            "git.git_profiles.generating_commit_message_with",
-            provider = provider.display_name()
-        ));
-        cx.notify();
-
-        cx.spawn_in(window, async move |this, cx| {
-            let diff_result = cx
-                .background_executor()
-                .spawn(async move { repo.commit_message_diff(AI_COMMIT_DIFF_MAX_CHARS) })
-                .await;
-
-            let _ = this.update(cx, |ws, cx| match diff_result {
-                Ok(diff) if diff.trim().is_empty() => {
-                    ws.git.ai_commit_gen = AiCommitGenState::Idle;
-                    ws.git.ai_commit_gen_repo = None;
-                    ws.set_error(tr!("git.git_profiles.no_changes_to_summarize_for_a"));
-                    cx.notify();
-                }
-                Ok(diff) => {
-                    let prompt = format!(
-                        "Write a concise git commit message for the following diff. \
-                         The diff below is complete — do not use tools, read other files, \
-                         or explore the repository. Reply with ONLY the commit message text \
-                         (optional body), no quotes, no markdown fences, no explanation.\n\n{diff}"
-                    );
-                    let request = EphemeralRequest {
-                        provider,
-                        model: None,
-                        title: tr!("git.git_profiles.commit_message").to_owned(),
-                        prompt,
-                    };
-                    match ws.with_chat(cx, |chat, cx| {
-                        chat.spawn_ephemeral_agent_session(request, cx)
-                    }) {
-                        Ok(local_id) => {
-                            ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
-                            ws.set_info(tr!(
-                                "git.git_profiles.generating_commit_message_with",
-                                provider = provider.display_name()
-                            ));
-                        }
-                        Err(err) => {
-                            ws.git.ai_commit_gen = AiCommitGenState::Idle;
-                            ws.git.ai_commit_gen_repo = None;
-                            ws.set_error(err.text());
-                        }
-                    }
-                    cx.notify();
-                }
-                Err(err) => {
-                    ws.git.ai_commit_gen = AiCommitGenState::Idle;
-                    ws.git.ai_commit_gen_repo = None;
-                    ws.set_error(tr!("git.git_profiles.failed_to_collect_diff", err));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 }
 

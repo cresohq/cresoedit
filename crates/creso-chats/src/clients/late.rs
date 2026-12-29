@@ -57,6 +57,21 @@ pub(super) fn drop_once(id: ClientId, number: u64, cx: &mut Cx<'_>) {
     }
 }
 
+/// Answers the one-time requests of a client whose hidden sessions ended with their window.
+pub(super) fn end_closed_once(id: ClientId, cx: &mut Cx<'_>) {
+    let Some(client) = client(id, cx) else {
+        return;
+    };
+    let once: Vec<_> = client.late.once.iter().map(|(n, id)| (*n, *id)).collect();
+    for (number, local_id) in once {
+        let registry = cx.try_global::<AgentRegistry>();
+        if registry.is_none_or(|registry| !registry.session_index.contains_key(&local_id)) {
+            let asker = Asker { client: id, number };
+            asker.answer(Err(ChatError::ChatClosed), cx);
+        }
+    }
+}
+
 /// Who waits for the hidden session `local_id`.
 fn once_asker(local_id: LocalSessionId, cx: &Cx<'_>) -> Option<Asker> {
     let clients = Reads::<Clients>::try_state(cx)?;
@@ -70,17 +85,11 @@ fn once_asker(local_id: LocalSessionId, cx: &Cx<'_>) -> Option<Asker> {
     })
 }
 
-/// The hidden session `local_id` ended. Returns the result when no client waits for it.
-pub(crate) fn once_ended(
-    local_id: LocalSessionId,
-    result: EphemeralResult,
-    cx: &mut Cx<'_>,
-) -> Option<EphemeralResult> {
-    let Some(asker) = once_asker(local_id, cx) else {
-        return Some(result);
-    };
-    asker.answer(Ok(Answer::Once(result)), cx);
-    None
+/// The hidden session `local_id` ended: whoever asked gets the result.
+pub(crate) fn once_ended(local_id: LocalSessionId, result: EphemeralResult, cx: &mut Cx<'_>) {
+    if let Some(asker) = once_asker(local_id, cx) {
+        asker.answer(Ok(Answer::Once(result)), cx);
+    }
 }
 
 /// Answers `asker` when the turn of a chat ends.

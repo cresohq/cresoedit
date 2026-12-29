@@ -58,7 +58,6 @@ use background_follow::BackgroundFollows;
 pub use chat_start::ChatStart;
 pub use cli_cache::SharedCliState;
 pub use ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
-pub use events::sanitize_ai_commit_message;
 use persistence::ChatPersistenceTracker;
 pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};

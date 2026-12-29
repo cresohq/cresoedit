@@ -177,8 +177,7 @@ impl Chat {
     ) {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, &mut cx.chats()) {
-            Ok(AccountSwitchOutcome::Switched { live_id, label }) => {
-                self.remap_session_id_refs(local_id, live_id);
+            Ok(AccountSwitchOutcome::Switched { label, .. }) => {
                 self.set_info(tr!(
                     "agents.profiles.switched_this_chat_to_conversation",
                     label
@@ -197,10 +196,6 @@ impl Chat {
             Err(err) => self.set_error(err.text()),
         }
         cx.notify();
-    }
-
-    pub(super) fn remap_session_id_refs(&mut self, old_id: LocalSessionId, new_id: LocalSessionId) {
-        self.session_replaced(old_id, new_id);
     }
 
     /// Turns the stored API key on or off for an account profile and saves `agents.json`.

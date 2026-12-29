@@ -30,6 +30,7 @@ pub(crate) use extensions::settings_sync::{
     project_key as extension_settings_root, push_extension as push_extension_settings,
 };
 pub(crate) use extensions::views::tree::render_extension_view_panel;
+mod commit_message;
 pub(crate) mod custom_editor;
 mod external_probe;
 mod external_terminal;

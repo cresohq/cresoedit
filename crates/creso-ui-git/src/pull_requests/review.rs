@@ -56,7 +56,7 @@ impl PullRequestsView {
             Box::new(move |started, cx| {
                 let _ = handle.update(cx, |_, window, cx| {
                     let _ = view.update(cx, |view, cx| {
-                        view.review_started(key, provider, started, window, cx);
+                        view.review_started(&key, provider, started, window, cx);
                     });
                 });
             }),
@@ -66,7 +66,7 @@ impl PullRequestsView {
 
     fn review_started(
         &mut self,
-        key: PrKey,
+        key: &PrKey,
         provider: ProviderId,
         started: Result<String, String>,
         window: &mut Window,
@@ -75,7 +75,7 @@ impl PullRequestsView {
         let chat_id = match started {
             Ok(chat_id) => chat_id,
             Err(err) => {
-                if self.model.set_notice_for(&key, Err(err)) {
+                if self.model.set_notice_for(key, Err(err)) {
                     cx.notify();
                 }
                 return;
@@ -86,7 +86,7 @@ impl PullRequestsView {
         self.watch_review(key.clone(), provider, chat_id.clone(), cx);
         let post = self.host.posts_reviews(cx);
         let _ = self.model.set_notice_for(
-            &key,
+            key,
             Ok(if post {
                 tr!(
                     "git.review.is_reviewing_its_findings_will_be",

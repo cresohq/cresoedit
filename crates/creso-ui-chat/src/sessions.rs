@@ -13,20 +13,13 @@ use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::{
-    AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path,
-};
+use creso_chats::agent_registry::{AgentRegistry, ChatStart, normalize_workspace_path};
 use creso_chats::words::ChatError;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
     /// Selects an agent chat and shows it in the AI workspace.
-    pub fn show_agent_chat(
-        &self,
-        chat_id: &str,
-        window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) {
+    pub fn show_agent_chat(&self, chat_id: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
         let mut chats = self.visible_agent_sessions(cx).into_iter();
         let chat = chats.find(|chat| chat.chat_id == chat_id);
         if let Some(local_id) = chat.map(|chat| chat.local_id) {
@@ -161,25 +154,6 @@ impl Chat {
             return Some(preferred);
         }
         installed.first().copied()
-    }
-
-    /// Spawns a dock-hidden session for background tasks (AI commit message, inline edit).
-    ///
-    /// # Errors
-    ///
-    /// Fails with a message for the user when the session cannot start.
-    pub fn spawn_ephemeral_agent_session(
-        &self,
-        request: EphemeralRequest,
-        cx: &mut ChatContext<'_>,
-    ) -> Result<LocalSessionId, ChatError> {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::spawn_ephemeral_session(
-            &cwd,
-            self.window_id().as_u64(),
-            request,
-            &mut cx.chats(),
-        )
     }
 
     /// Spawns a fresh concurrent agent session for `provider` scoped to this workspace.

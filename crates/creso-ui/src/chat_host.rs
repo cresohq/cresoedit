@@ -429,10 +429,4 @@ impl ChatHost for CresoWorkspace {
             self.git.ai_commit_gen_repo = None;
         }
     }
-
-    fn session_replaced(&mut self, old: LocalSessionId, new: LocalSessionId) {
-        if self.git.ai_commit_gen.session_id() == Some(old) {
-            self.git.ai_commit_gen = AiCommitGenState::Running(new);
-        }
-    }
 }

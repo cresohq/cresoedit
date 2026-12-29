@@ -334,12 +334,7 @@ impl PullRequestsView {
         cx.notify();
     }
 
-    fn start_fix_chat(
-        &mut self,
-        launch: FixChatLaunch,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn start_fix_chat(&self, launch: FixChatLaunch, window: &Window, cx: &mut Context<'_, Self>) {
         let target = launch.token.target.clone();
         let number = target.number;
         let view = cx.weak_entity();
