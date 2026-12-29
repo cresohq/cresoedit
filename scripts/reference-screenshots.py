@@ -140,6 +140,8 @@ def write_demo(demo: Path, view, theme: str, packages: Path) -> None:
     home = demo / "home"
     (demo / "tmp").mkdir(parents=True)
     (demo / "rt").mkdir(mode=0o700)
+    for base in (".data", ".state"):
+        desk.app_folder(home / base)
     for package in PACKAGES:
         (demo / package.place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(packages / f"{package.file}.zip", demo / package.place)

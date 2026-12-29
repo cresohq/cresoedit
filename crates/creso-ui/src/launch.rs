@@ -53,7 +53,7 @@ pub(crate) fn claim_instance() -> Option<Launch> {
     let mut request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
     // The launcher's tokens let the running instance bring its window to the front.
     request.activation = LaunchActivation::from_env(|name| std::env::var_os(name));
-    let claimed = claim(&instance_dir(), &request);
+    let claimed = claim(&creso_core::runtime_dir(), &request);
     // This process opens its own windows: the platform uses the tokens on its own when it starts.
     request.activation = LaunchActivation::default();
     match claimed {
@@ -64,17 +64,6 @@ pub(crate) fn claim_instance() -> Option<Launch> {
             warn!(%err, "Starting without the single-instance socket or pipe");
             Some(Launch::new(request, None))
         }
-    }
-}
-
-/// The folder of the instance lock and socket (pipe name on Windows). A development build has
-/// its own, so it starts next to an installed CresoEdit instead of handing its launch over to it.
-fn instance_dir() -> PathBuf {
-    let dir = creso_core::runtime_dir();
-    if cfg!(debug_assertions) {
-        dir.join("dev")
-    } else {
-        dir
     }
 }
 

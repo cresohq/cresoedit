@@ -140,6 +140,9 @@ fn main() -> Result<ExitCode> {
     // Read once: the log level comes from it, and the UI starts with it.
     let loaded = AppConfig::load_default_or_default();
     let _log_guard = init_logging(loaded.config.log_level);
+    creso_core::paths::log_debug_folders();
+    #[cfg(unix)]
+    creso_ssh::place_sockets_with(creso_core::paths::socket_dir);
     creso_ui::run(loaded)?;
     Ok(ExitCode::SUCCESS)
 }

@@ -1,5 +1,6 @@
 //! Platform paths for CresoEdit support data (config sibling, logs, crash reports).
 
+mod own;
 mod relocate;
 
 use std::fmt::Write as _;
@@ -10,6 +11,9 @@ use std::path::{Component, Path, PathBuf};
 use sha2::{Digest, Sha256};
 use tracing::warn;
 
+pub use own::{
+    app_cache_dir, app_data_dir, app_state_dir, log_debug_folders, runtime_dir, socket_dir,
+};
 pub use relocate::{
     LegacyMove, Relocation, legacy_moves_in, relocate, relocate_legacy_files, repair_worktree_link,
     repair_worktree_links_below,
@@ -19,7 +23,8 @@ pub use relocate::{
 /// the Pilot worktrees are below the support directory, and agents that also read the `AGENTS.md`
 /// of parent folders would otherwise get the text twice.
 const GLOBAL_INSTRUCTIONS: [&str; 2] = ["instructions", "AGENTS.md"];
-/// Directory name under the platform config/data root.
+/// Name of the settings folder under the platform config root. Everything else the app writes is in
+/// the folders of [`own`].
 const APP_DIR_NAME: &str = "cresoedit";
 /// Subdirectory for rotating application logs and crash reports.
 const LOGS_DIR_NAME: &str = "logs";
@@ -72,46 +77,6 @@ pub fn app_support_dir() -> PathBuf {
     config_base()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(APP_DIR_NAME)
-}
-
-/// Resolves the directory for data the app writes itself and that is not configuration: local
-/// file history and similar stores.
-///
-/// On Linux this is `$XDG_DATA_HOME/cresoedit` (`~/.local/share/cresoedit`), so
-/// `~/.config/cresoedit` only holds settings. Other platforms keep [`app_support_dir`].
-#[must_use]
-pub fn app_data_dir() -> PathBuf {
-    #[cfg(target_os = "linux")]
-    if let Some(data) = dirs::data_dir() {
-        return data.join(APP_DIR_NAME);
-    }
-    app_support_dir()
-}
-
-/// Resolves the directory for state that can be lost without losing work (logs, crash reports,
-/// the window session, the Pilot store, paired Remote Companion devices).
-///
-/// On Linux this is `$XDG_STATE_HOME/cresoedit` (`~/.local/state/cresoedit`). Other platforms
-/// keep [`app_support_dir`].
-#[must_use]
-pub fn app_state_dir() -> PathBuf {
-    #[cfg(target_os = "linux")]
-    if let Some(state) = dirs::state_dir() {
-        return state.join(APP_DIR_NAME);
-    }
-    app_support_dir()
-}
-
-/// Resolves the directory for the lock and socket of the running instance.
-///
-/// `$XDG_RUNTIME_DIR/cresoedit` on Linux. Without a runtime directory (and on other platforms)
-/// it is `run/` in [`app_state_dir`].
-#[must_use]
-pub fn runtime_dir() -> PathBuf {
-    dirs::runtime_dir().map_or_else(
-        || app_state_dir().join("run"),
-        |runtime| runtime.join(APP_DIR_NAME),
-    )
 }
 
 /// Resolves the folder for files the user asked to download (`~/Downloads`), or `downloads/` in
@@ -312,25 +277,6 @@ mod tests {
         CRASH_LAST_NAME, CRASH_PENDING_NAME, take_pending_crash_notice_in, write_crash_report_in,
     };
 
-    /// The XDG split: settings, data, and state live in three different base directories.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_keeps_data_and_state_out_of_the_config_directory() {
-        use super::{APP_DIR_NAME, app_data_dir, app_state_dir, app_support_dir, logs_dir};
-
-        let in_base = |base: Option<std::path::PathBuf>| base.map(|base| base.join(APP_DIR_NAME));
-        assert_eq!(Some(app_support_dir()), in_base(dirs::config_dir()));
-        assert_eq!(Some(app_data_dir()), in_base(dirs::data_dir()));
-        assert_eq!(Some(app_state_dir()), in_base(dirs::state_dir()));
-        assert_eq!(logs_dir(), app_state_dir().join("logs"));
-        assert!(super::session_path().starts_with(app_state_dir()));
-        assert!(super::pilot_dir().starts_with(app_state_dir()));
-        assert!(super::remote_devices_path().starts_with(app_state_dir()));
-        assert!(super::addons_dir().starts_with(app_data_dir()));
-        assert_ne!(app_data_dir(), app_support_dir());
-        assert_ne!(app_state_dir(), app_support_dir());
-    }
-
     #[cfg(all(windows, debug_assertions))]
     #[test]
     fn debug_profile_is_shared_by_config_and_session() {
@@ -339,19 +285,12 @@ mod tests {
             .filter(|path| path.is_absolute())
             .or_else(dirs::config_dir);
         assert_eq!(super::config_base(), base);
-        assert!(super::session_path().starts_with(super::app_support_dir()));
+        assert_eq!(
+            base.map(|base| base.join("cresoedit-dev")),
+            Some(super::app_state_dir())
+        );
         let cache = super::debug_profile().map_or_else(dirs::cache_dir, |p| Some(p.join("cache")));
         assert_eq!(super::cache_base(), cache);
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    #[test]
-    fn other_platforms_keep_everything_in_the_support_directory() {
-        use super::{app_data_dir, app_state_dir, app_support_dir, logs_dir};
-
-        assert_eq!(app_data_dir(), app_support_dir());
-        assert_eq!(app_state_dir(), app_support_dir());
-        assert_eq!(logs_dir(), app_support_dir().join("logs"));
     }
 
     fn unique_temp_logs() -> std::path::PathBuf {

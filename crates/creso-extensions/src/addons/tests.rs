@@ -103,8 +103,8 @@ fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::err
         .ok_or("missing Color Picker")?;
     let binary = extension.binary();
     let path = binary.path()?;
-    let cache = dirs::cache_dir().ok_or("no cache directory")?;
-    assert!(path.starts_with(cache.join("cresoedit").join("extension-bin")));
+    let cache = creso_core::app_cache_dir().ok_or("no cache directory")?;
+    assert!(path.starts_with(cache.join("extension-bin")));
     let temp = std::env::temp_dir();
     if !cache.starts_with(&temp) {
         assert!(!path.starts_with(&temp));

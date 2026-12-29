@@ -358,3 +358,11 @@ fn older_request_that_runs_last_does_not_win() -> Result<(), Box<dyn Error>> {
     assert!(text.contains(&format!("Icon={}\n", forest_png.display())));
     Ok(())
 }
+
+/// A debug build once pointed the installed app's entry at its own data folder and stored the
+/// installed app's icon as the original.
+#[cfg(debug_assertions)]
+#[test]
+fn a_debug_build_leaves_the_desktop_entries_alone() {
+    assert_eq!(LauncherDirs::from_env(), None);
+}

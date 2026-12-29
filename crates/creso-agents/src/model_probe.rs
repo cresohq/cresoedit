@@ -48,11 +48,11 @@ impl ProbeDir {
     }
 }
 
-/// Picks the probe's folder: the per-user cache folder when it is private, otherwise a new
+/// Picks the probe's folder: one in CresoEdit's cache folder when it is private, otherwise a new
 /// private temp folder.
-fn probe_dir(cache_dir: Option<&Path>) -> io::Result<ProbeDir> {
-    if let Some(cache_dir) = cache_dir {
-        let dir = cache_dir.join("cresoedit").join("model-probe");
+fn probe_dir(app_cache: Option<&Path>) -> io::Result<ProbeDir> {
+    if let Some(app_cache) = app_cache {
+        let dir = app_cache.join("model-probe");
         match ensure_private_dir(&dir) {
             Ok(()) => return Ok(ProbeDir::Cached(dir)),
             Err(err) => warn!(dir = %dir.display(), %err, "Not using the model probe folder"),
@@ -145,7 +145,7 @@ pub fn probe_models(
         let id = |model: &str| custom_server::model_option_value(provider, model);
         return Ok(named_models(models, id));
     }
-    let dir = probe_dir(dirs::cache_dir().as_deref())?;
+    let dir = probe_dir(creso_core::app_cache_dir().as_deref())?;
     let cwd = dir.path();
     match provider {
         ProviderId::Codex => probe_codex_models(binary, profile, cwd),

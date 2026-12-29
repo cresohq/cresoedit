@@ -34,9 +34,13 @@ pub struct LauncherDirs {
 }
 
 impl LauncherDirs {
-    /// Folders from the XDG environment; `None` without a home folder.
+    /// Folders from the XDG environment; `None` without a home folder and in a debug build: the
+    /// desktop entries belong to the installed app, whose icon is in another data folder.
     #[must_use]
     pub fn from_env() -> Option<Self> {
+        if cfg!(debug_assertions) {
+            return None;
+        }
         let data_home = env_path("XDG_DATA_HOME")
             .or_else(|| dirs::home_dir().map(|home| home.join(".local/share")))?;
         let data_dirs = std::env::var("XDG_DATA_DIRS")

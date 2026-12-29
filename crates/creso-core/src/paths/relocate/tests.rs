@@ -3,11 +3,19 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    Relocation, copy_then_remove, legacy_moves_in, partial_path, relocate, repair_worktree_link,
-    repair_worktree_links_below,
+    Relocation, copy_then_remove, legacy_moves, legacy_moves_in, partial_path, relocate,
+    repair_worktree_link, repair_worktree_links_below,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+/// The old files belong to the installed app. On macOS and Windows its current ones are in the same
+/// folder, so a debug build would take its session and Pilot store away.
+#[test]
+fn a_debug_build_moves_nothing() {
+    assert_eq!(legacy_moves(true), []);
+    assert_eq!(legacy_moves(false).len(), 4);
+}
 
 /// The bug in #268: these four lived in the config directory on Linux.
 #[test]

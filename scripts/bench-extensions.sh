@@ -33,13 +33,16 @@ extensions in throwaway profiles (HOME and XDG folders in a temporary directory)
 EOF
 }
 
-# Prints the add-on directory of a throwaway profile (follows creso_core::paths).
+# Creates the add-on directory of a throwaway profile and prints it (follows creso_core::paths). A
+# debug build looks in cresoedit-dev, which is a link to the same folder here.
 ext_profile_addons_dir() {
+    local base="$1/.local/share"
     if [ "$(uname -s)" = "Darwin" ]; then
-        echo "$1/Library/Application Support/cresoedit/addons"
-    else
-        echo "$1/.local/share/cresoedit/addons"
+        base="$1/Library/Application Support"
     fi
+    mkdir -p "${base}/cresoedit/addons"
+    ln -sfn cresoedit "${base}/cresoedit-dev"
+    echo "${base}/cresoedit/addons"
 }
 
 # Builds the extension packages unless --ext-packages was given, then copies each ZIP to
@@ -113,7 +116,6 @@ ext_fresh_profile() {
     if [ "$2" -eq 1 ]; then
         local addons
         addons="$(ext_profile_addons_dir "${profile}")"
-        mkdir -p "${addons}"
         cp "${EXT_READY_DIR}"/*.zip "${addons}/"
     fi
 }

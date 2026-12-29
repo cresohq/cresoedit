@@ -46,10 +46,7 @@ pub enum SpeechError {
     Transcribe(String),
 }
 
-/// Platform directory for installed Whisper models
-/// (`~/Library/Application Support/cresoedit/speech-models` on macOS,
-/// `~/.local/share/cresoedit/speech-models` on Linux, `%APPDATA%\cresoedit\speech-models` on
-/// Windows, and the profile folder of a Windows debug build started with `CRESO_DEBUG_PROFILE`).
+/// The folder for installed Whisper models, `speech-models` in [`creso_core::app_data_dir`].
 #[must_use]
 pub(crate) fn models_dir() -> PathBuf {
     creso_core::paths::app_data_dir().join("speech-models")
@@ -161,16 +158,6 @@ mod tests {
         assert!(is_whisper_magic([0x6c, 0x6d, 0x67, 0x67]));
         assert!(!is_whisper_magic(*b"ggml"));
         assert_ne!(SPEECH_MODELS.len(), 0);
-    }
-
-    #[test]
-    fn models_stay_in_the_platform_data_folder() {
-        // A Windows debug build with `CRESO_DEBUG_PROFILE` keeps them in that profile instead.
-        if std::env::var_os("CRESO_DEBUG_PROFILE").is_some() {
-            return;
-        }
-        let expected = dirs::data_dir().map(|data| data.join("cresoedit").join("speech-models"));
-        assert_eq!(Some(super::models_dir()), expected);
     }
 
     #[test]
