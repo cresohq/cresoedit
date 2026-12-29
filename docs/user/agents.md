@@ -176,7 +176,7 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 
 Agents and chats run in a program of their own without a window, `cresoedit --chat-manager`. CresoEdit starts it by itself, one for all windows and editors of your user, and it ends with the last of them, together with all agents. You do not have to set anything up.
 
-- **If it ends unexpectedly,** CresoEdit starts it again at once and shows your saved chats. An answer that was being written is marked as interrupted; what had arrived stays.
+- **If it ends unexpectedly,** CresoEdit starts it again at once and shows your saved chats. An answer that was being written is marked as interrupted; at most its last 15 seconds are missing.
 - **A message that may not have arrived** (CresoEdit or the manager ended while it was being sent) is never sent again by itself. The chat shows it with **Send again** and **It arrived**.
 - **If it does not start** or ends several times in a row, a notice says why and offers **Try again**. The files of your project stay usable meanwhile.
 
