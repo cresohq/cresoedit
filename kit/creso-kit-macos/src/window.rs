@@ -732,7 +732,7 @@ impl MacWindowState {
         })
     }
 
-    fn native_window(&self) -> &NSWindow {
+    pub(crate) fn native_window(&self) -> &NSWindow {
         // SAFETY: `MacWindow::open` initializes this pointer with an `NSWindow` instance.
         // Both types can be borrowed as `NSWindow`.
         unsafe { &*self.native_window.cast::<NSWindow>() }
@@ -1531,7 +1531,7 @@ impl PlatformWindow for MacWindow {
     }
 
     fn visibility(&self) -> WindowVisibility {
-        visibility(&self.0.lock())
+        crate::fast::visibility::visibility(&self.0.lock())
     }
 
     // is_hovered is unused on macOS. See Window::is_window_hovered.
@@ -1683,7 +1683,7 @@ impl PlatformWindow for MacWindow {
 
     fn on_visibility_change(&self, callback: Box<dyn FnMut(WindowVisibility)>) {
         let mut state = self.0.lock();
-        state.last_visibility = Some(visibility(&state));
+        state.last_visibility = Some(crate::fast::visibility::visibility(&state));
         state.visibility_callback = Some(callback);
     }
 
@@ -2691,18 +2691,6 @@ pub(crate) extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_even
     }
 }
 
-fn visibility(state: &MacWindowState) -> WindowVisibility {
-    let is_visible = state
-        .native_window()
-        .occlusionState()
-        .contains(NSWindowOcclusionState::Visible);
-    if is_visible {
-        WindowVisibility::Visible
-    } else {
-        WindowVisibility::Hidden
-    }
-}
-
 fn report_visibility(window_state: &Rc<Mutex<MacWindowState>>) {
     let state = window_state.lock();
     if state.last_visibility.is_none() {
@@ -2720,7 +2708,7 @@ fn report_visibility(window_state: &Rc<Mutex<MacWindowState>>) {
             let window_state = window_state.clone();
             async move {
                 let mut state = window_state.lock();
-                let visibility = visibility(&state);
+                let visibility = crate::fast::visibility::visibility(&state);
                 if state.last_visibility == Some(visibility) {
                     return;
                 }
