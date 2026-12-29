@@ -24,7 +24,7 @@ use crate::wording::{errors_for_terminal, for_terminal};
 #[derive(Debug)]
 pub(crate) struct IncomingDelegationCall {
     pub(crate) request: DelegationRequest,
-    pub(crate) reply: mpsc::SyncSender<Result<Value, String>>,
+    pub(crate) reply: async_channel::Sender<Result<Value, String>>,
 }
 
 /// Running local MCP socket server for one `cresocli` session.
@@ -43,6 +43,23 @@ impl std::fmt::Debug for CliMcpBridge {
             .field("timeout_secs", &self.timeout_secs)
             .finish_non_exhaustive()
     }
+}
+
+/// The answer that comes within `limit`. A channel for tasks cannot wait with a limit on a thread,
+/// so a thread of its own takes the answer.
+fn recv_timeout<T: Send + 'static>(
+    answer: async_channel::Receiver<T>,
+    limit: Duration,
+) -> Option<T> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let taker = move || {
+        if let Ok(answer) = answer.recv_blocking() {
+            // Nobody waits any more after the limit.
+            let _ = tx.send(answer);
+        }
+    };
+    std::thread::spawn(taker);
+    rx.recv_timeout(limit).ok()
 }
 
 impl CliMcpBridge {
@@ -83,7 +100,7 @@ impl CliMcpBridge {
                 Ok(req) => req,
                 Err(err) => return ToolCallOutcome::Err(err),
             };
-            let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+            let (reply_tx, reply_rx) = async_channel::bounded(1);
             if tx
                 .send(IncomingDelegationCall {
                     request,
@@ -93,10 +110,10 @@ impl CliMcpBridge {
             {
                 return ToolCallOutcome::Err(String::from("The cresocli session has ended."));
             }
-            match reply_rx.recv_timeout(wait_limit) {
-                Ok(Ok(val)) => ToolCallOutcome::Ok(errors_for_terminal(val).to_string()),
-                Ok(Err(err)) => ToolCallOutcome::Err(for_terminal(&err)),
-                Err(_) => ToolCallOutcome::Err(String::from("Delegation request timed out.")),
+            match recv_timeout(reply_rx, wait_limit) {
+                Some(Ok(val)) => ToolCallOutcome::Ok(errors_for_terminal(val).to_string()),
+                Some(Err(err)) => ToolCallOutcome::Err(for_terminal(&err)),
+                None => ToolCallOutcome::Err(String::from("Delegation request timed out.")),
             }
         });
 

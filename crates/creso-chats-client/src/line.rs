@@ -204,9 +204,9 @@ mod tests {
         let first = part(&head(0, false, Some("first")), None);
         assert_eq!(incoming.take::<String>(first)?, ["first"]);
         let last = part(&head(3, false, Some("last")), None);
-        assert!(incoming.take::<String>(last)?.is_empty());
+        assert_eq!(incoming.take::<String>(last)?, [] as [&str; 0]);
         let start = part(&head(1, true, None), Some("\"in two"));
-        assert!(incoming.take::<String>(start)?.is_empty());
+        assert_eq!(incoming.take::<String>(start)?, [] as [&str; 0]);
         let end = part(&head(2, false, None), Some(" parts\""));
         assert_eq!(incoming.take::<String>(end)?, ["in two parts", "last"]);
         let unknown = part(&head(4, false, Some("text")), None);

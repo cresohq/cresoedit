@@ -84,12 +84,14 @@ impl TestClient {
         Ok((number, self.answer(number, cx)))
     }
 
-    /// The answer to request `number` that waits for this client.
+    /// The answer to request `number` that waits for this client. `Nothing` also when it was
+    /// taken and the answer follows.
     fn answer(&self, number: u64, cx: &Cx<'_>) -> Option<Result<Answer, ChatError>> {
         let client = cx.global::<Clients>().list.get(&self.id)?;
         let mut replies = client.waiting.replies.iter();
         let reply = replies.find(|reply| reply.request == number)?;
-        Some(reply.outcome.clone().into_result())
+        let result = reply.outcome.clone().into_result();
+        Some(result.unwrap_or(Ok(Answer::Nothing)))
     }
 
     pub(super) fn chat(&self, project: &Path, chat_id: &str) -> Option<&ChatCopy> {

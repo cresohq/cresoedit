@@ -120,7 +120,7 @@ impl AgentPanelView {
             .size_full()
             .bg(theme.background)
             .child(self.render_fullscreen_topbar(corners, cx))
-            .children(self.render_project_notices(cx).map(|notices| notices.p_2()))
+            .children(self.render_project_notices(cx).map(Styled::p_2))
             .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), rem, cx))
     }
 

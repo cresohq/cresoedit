@@ -155,13 +155,10 @@ async fn exchange(
     let mut ending = false;
     loop {
         let done = tokio::select! {
-            message = said.recv(), if !ending => match message {
-                Some(message) => outgoing.send(&message),
-                None => {
-                    ending = true;
-                    Ok(())
-                }
-            },
+            message = said.recv(), if !ending => {
+                ending = message.is_none();
+                message.map_or(Ok(()), |message| outgoing.send(&message))
+            }
             event = client.next() => match event {
                 Some(ClientEvent::Message(message)) => match incoming.take(message) {
                     Ok(messages) => {
@@ -183,9 +180,8 @@ async fn exchange(
                 client.close();
                 return None;
             }
-            Ok(()) => {}
-            // Why follows from the client.
-            Err(LineError::Closed) => {}
+            // Why it closed follows from the client.
+            Ok(()) | Err(LineError::Closed) => {}
             Err(error) => {
                 warn!(%error, "Ending the connection to the chat manager");
                 return Some(match error {

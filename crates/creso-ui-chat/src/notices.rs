@@ -79,16 +79,16 @@ fn not_loaded_text(error: &StoreError) -> String {
 /// `title` finds the title of a chat by its id.
 fn problem_text(problem: &StoreProblem, title: impl Fn(&str) -> String) -> String {
     let text = match problem {
-        StoreProblem::SetAside { chat, .. } => match chat {
-            Some(chat) => tr!("agents.notices.damaged_chat", chat = title(chat)),
-            None => String::from(tr!("agents.notices.damaged_file")),
-        },
+        StoreProblem::SetAside { chat, .. } => chat.as_ref().map_or_else(
+            || String::from(tr!("agents.notices.damaged_file")),
+            |chat| tr!("agents.notices.damaged_chat", chat = title(chat)),
+        ),
         StoreProblem::OldDamaged { .. } => String::from(tr!("agents.notices.old_damaged")),
         StoreProblem::Unreadable { reason, .. } => tr!("agents.notices.unreadable", reason),
-        StoreProblem::Newer { chat, .. } => match chat {
-            Some(chat) => tr!("agents.notices.newer_chat", chat = title(chat)),
-            None => String::from(tr!("agents.notices.newer_file")),
-        },
+        StoreProblem::Newer { chat, .. } => chat.as_ref().map_or_else(
+            || String::from(tr!("agents.notices.newer_file")),
+            |chat| tr!("agents.notices.newer_chat", chat = title(chat)),
+        ),
         StoreProblem::NotSaved { chat, error } => tr!(
             "agents.notices.not_saved",
             chat = title(chat),
@@ -105,7 +105,7 @@ fn problem_text(problem: &StoreProblem, title: impl Fn(&str) -> String) -> Strin
 }
 
 /// The file a problem is about.
-fn file_of(problem: &StoreProblem) -> Option<&PathBuf> {
+const fn file_of(problem: &StoreProblem) -> Option<&PathBuf> {
     match problem {
         StoreProblem::SetAside { kept, .. } => Some(kept),
         StoreProblem::OldDamaged { file }

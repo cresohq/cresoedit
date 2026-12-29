@@ -22,7 +22,7 @@ use creso_chats_client::protocol::{
 };
 use creso_chats_client::remote::RemoteShadow;
 use creso_extension_api::targets::{Phase, Status};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::context::{Cx, Holds, Host, Reads};
@@ -305,6 +305,28 @@ impl Asker {
             outcome: Outcome::from(result),
         });
         schedule(cx);
+    }
+
+    /// Answers `answer` once the chats of `project` are saved as they are now, so a crash cannot
+    /// lose what the client was told is done. The client sees the changes at once.
+    ///
+    /// When saving fails, the change is still made and the chats say that they are not saved.
+    fn answer_saved(self, project: &Path, answer: Answer, cx: &mut Cx<'_>) {
+        let saved = AgentRegistry::chats_saved(project, cx);
+        if let Some(client) = client(self.client, cx) {
+            client.waiting.replies.push(Reply {
+                request: self.number,
+                outcome: Outcome::Taken,
+            });
+            schedule(cx);
+        }
+        cx.spawn(async move |cx| {
+            if let Err(error) = saved.await {
+                debug!(%error, "Answered although the chats are not saved");
+            }
+            cx.update(|cx| self.answer(Ok(answer), cx));
+        })
+        .detach();
     }
 }
 

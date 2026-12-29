@@ -204,6 +204,8 @@ fn note_remote_connection(
         return true;
     }
     status.connected = connected;
+    // The agents use the same connection.
+    creso_ui_agents::chats::about_changed(cx);
     let user_disconnected = std::mem::take(&mut ws.explorer.remote.user_disconnected);
     if connected {
         ws.set_info(tr!("remote.remote_project.reconnected_to", host));

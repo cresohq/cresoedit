@@ -31,10 +31,18 @@ const END_LIMIT: Duration = Duration::from_secs(20);
 /// # Errors
 /// When this user already has one, or its folder or socket cannot be used.
 pub fn run() -> Result<Ended, ServeError> {
+    run_as(Place::of_user(), Greeting::own(&[]))
+}
+
+/// Like [`run`], found in `place` and with what it says about itself.
+///
+/// # Errors
+/// As [`run`].
+pub fn run_as(place: Place, greeting: Greeting) -> Result<Ended, ServeError> {
     let options = Options {
         // Agents end with the last editor.
         goes_on_alone: false,
-        ..Options::new(Place::of_user(), Greeting::own(&[]))
+        ..Options::new(place, greeting)
     };
     info!("The chat manager starts");
     let ended = creso_manager::serve(options, Chats::start)?;

@@ -60,6 +60,17 @@ impl AgentRegistry {
         })
     }
 
+    /// Resolves once the chats of the project at `canonical_cwd` are saved as they are now.
+    pub(crate) fn chats_saved(
+        canonical_cwd: &Path,
+        cx: &ReadCx<'_>,
+    ) -> Task<Result<(), StoreError>> {
+        cx.try_global::<Self>().map_or_else(
+            || Task::ready(Ok(())),
+            |registry| registry.persistence.settle(canonical_cwd.to_path_buf(), cx),
+        )
+    }
+
     /// Notes that the folders of the unloaded `projects` are about to be renamed, and maybe
     /// `folders`, in which their chats may run. Nothing may be renamed after an error.
     pub fn begin_folder_move(

@@ -60,18 +60,17 @@ pub(super) fn run(
             text,
             attachments,
             mode,
-        } => return Some(send(project, id, text, attachments, mode, cx)),
+        } => match send(project, id, text, attachments, mode, cx) {
+            Ok(answer) => {
+                asker.answer_saved(project, answer, cx);
+                return None;
+            }
+            Err(error) => return Some(Err(error)),
+        },
         ChatAction::SendQueued {
             id: prompt,
             reject_plan,
-        } => {
-            let waited = waits(project, id, prompt, cx);
-            let sent = AgentRegistry::send_queued_prompt_now(project, id, prompt, reject_plan, cx);
-            let is_next =
-                session(project, id, cx).is_some_and(|chat| chat.send_now == Some(prompt));
-            let taken = waited && (is_next || !waits(project, id, prompt, cx));
-            return Some(sent.map(|()| Answer::Changed(taken)));
-        }
+        } => return Some(send_queued(project, id, prompt, reject_plan, cx)),
         ChatAction::Steer { id: prompt } => {
             let waited = waits(project, id, prompt, cx);
             let steered = AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
@@ -86,7 +85,8 @@ pub(super) fn run(
         } => {
             let edited =
                 AgentRegistry::edit_queued_prompt(project, id, prompt, &text, attachments, cx);
-            return Some(Ok(Answer::Changed(edited)));
+            asker.answer_saved(project, Answer::Changed(edited), cx);
+            return None;
         }
         ChatAction::HoldQueued { id: prompt, viewer } => {
             hold_queued(asker, viewer, project, chat_id, prompt, cx);
@@ -227,7 +227,8 @@ fn run_settings(
                 client.late.rewinds.remove(&chat);
             }
             let sent = finish_rewind(project, id, from, prompt, cx);
-            return Some(Ok(Answer::Changed(sent)));
+            asker.answer_saved(project, Answer::Changed(sent), cx);
+            return None;
         }
         ChatAction::KeepUnsent { text, attachments } => {
             AgentRegistry::keep_unsent_rewind_prompt(project, id, &text, attachments, cx);
@@ -326,6 +327,21 @@ fn send(
         AgentRegistry::clear_attachments(project, id, cx);
     }
     Ok(Answer::Nothing)
+}
+
+/// Sends the waiting message `prompt` now, or as the next one.
+fn send_queued(
+    project: &Path,
+    id: LocalSessionId,
+    prompt: u64,
+    reject_plan: bool,
+    cx: &mut Cx<'_>,
+) -> Result<Answer, ChatError> {
+    let waited = waits(project, id, prompt, cx);
+    AgentRegistry::send_queued_prompt_now(project, id, prompt, reject_plan, cx)?;
+    let is_next = session(project, id, cx).is_some_and(|chat| chat.send_now == Some(prompt));
+    let taken = waited && (is_next || !waits(project, id, prompt, cx));
+    Ok(Answer::Changed(taken))
 }
 
 /// Whether the message `prompt` waits in the queue.

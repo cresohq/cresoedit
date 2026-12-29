@@ -377,9 +377,9 @@ cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-thre
 
 ## Chat store for several programs
 
-`crates/creso-agents/src/chat_files.rs` is not used by the app yet. Measured on December 29, 2026 with 500 active chats of 300 messages (about 90 MB) in one project, on Linux with btrfs on an SSD, release profile, median of 7 runs:
+`crates/creso-agents/src/chat_files.rs`, measured on December 29, 2026 with 500 active chats of 300 messages (about 90 MB) in one project, on Linux with btrfs on an SSD, release profile, median of 7 runs:
 
-| | Today's store | New store |
+| | Store up to 4.6 | New store |
 |---|---|---|
 | List the chats of the project | 262 ms (reads all messages) | 2.8 ms |
 | Save one chat | 82 ms (writes all active chats, not flushed to disk) | 10 ms (this chat, flushed to disk) |

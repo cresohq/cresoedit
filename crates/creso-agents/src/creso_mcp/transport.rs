@@ -113,7 +113,7 @@ impl std::fmt::Debug for TokenStore {
             .len();
         f.debug_struct("TokenStore")
             .field("active_tokens", &count)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

@@ -249,8 +249,9 @@ fn chat_changes() -> TestResult {
 
 #[test]
 fn outcomes_and_batches() -> TestResult {
-    let kinds = kinds!(Outcome: Done Refused Failed);
+    let kinds = kinds!(Outcome: Taken Done Refused Failed);
     let examples = [
+        Outcome::Taken,
         Outcome::Done(Answer::Nothing),
         Outcome::Refused(ChatError::TurnRunning),
         Outcome::Failed("no such file".into()),

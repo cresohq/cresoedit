@@ -69,12 +69,8 @@ impl AgentRegistry {
             return Err(Self::send_failure(cwd, live_id, cx));
         }
         if is_busy {
-            cx.update_global::<Self, _>(|reg, _| {
-                if let Some(rt) = reg.workspaces.get_mut(cwd)
-                    && let Some(s) = rt.session_mut(live_id)
-                {
-                    queue_remote_prompt(s, trimmed.to_owned(), attachments);
-                }
+            Self::change_queue(cwd, live_id, cx, |session| {
+                queue_remote_prompt(session, trimmed.to_owned(), attachments);
             });
             Ok(())
         } else if Self::dispatch_prompt_now(cwd, live_id, trimmed, &attachments, cx) {

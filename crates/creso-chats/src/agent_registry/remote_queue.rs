@@ -22,7 +22,7 @@ impl AgentRegistry {
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
-        Self::with_session_mut(&canonical, local_id, cx, |session| {
+        Self::change_queue(&canonical, local_id, cx, |session| {
             remove_unsent_prompt(session, prompt_id)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))?;

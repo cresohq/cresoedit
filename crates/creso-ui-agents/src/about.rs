@@ -141,10 +141,8 @@ fn ask(number: u64, question: Question, cx: &mut App) {
         } => {
             let restore = host.and_then(|host| (host.restore_cwd)(&project, &folder, &title, cx));
             let work = cx.background_executor().spawn(async move {
-                match restore {
-                    Some(restore) => restore.run(&folder),
-                    None => Err(tr!("agents.manager.folder_not_restorable").to_owned()),
-                }
+                let missing = || tr!("agents.manager.folder_not_restorable").to_owned();
+                restore.ok_or_else(missing)?.run(&folder)
             });
             cx.spawn(async move |cx| {
                 let answer = EditorAnswer::Restored(work.await);

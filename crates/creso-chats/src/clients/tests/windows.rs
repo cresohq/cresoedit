@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 
+use creso_agents::chat_files::ChatFiles;
 use creso_agents::hub::SessionCommand;
 use creso_agents::{AgentEvent, LocalSessionId};
 use creso_chats_client::protocol::{Answer, ChatAction, Command, SendMode};
 
 use super::client::{TestClient, TestResult};
 use super::connections::{Stage, message};
-use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::{AgentRegistry, ChatFolders};
 use crate::clients::{Clients, disconnect};
 use crate::words::ChatError;
 
@@ -137,10 +138,60 @@ fn a_message_the_turn_does_not_take_waits_and_is_not_refused() -> TestResult {
         attachments: Vec::new(),
         mode: SendMode::Steer,
     };
-    let answer = stage.act(&mut client, &chat_id, steer)?;
-    assert!(matches!(answer, Some(Ok(Answer::Waits(_)))), "{answer:?}");
-    stage.exchange(&mut [&mut client])?;
+    stage.act(&mut client, &chat_id, steer)?;
+    let heard = stage.exchange(&mut [&mut client])?;
+    let answers: Vec<_> = heard.iter().flat_map(|heard| &heard.replies).collect();
+    assert!(
+        matches!(answers.as_slice(), [.., (_, Ok(Answer::Waits(_)))]),
+        "{answers:?}"
+    );
     assert_eq!(queued(&client, &stage, &chat_id).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn waiting_messages_are_saved_whenever_they_change() -> TestResult {
+    let stage = Stage::new()?;
+    let (_, chat_id) = stage.working()?;
+    let mut client = stage.connect()?;
+    for text in ["one", "two"] {
+        stage.act(&mut client, &chat_id, message(text))?;
+    }
+    stage.exchange(&mut [&mut client])?;
+    let waiting = queued(&client, &stage, &chat_id);
+    let [first, second] = waiting.as_slice() else {
+        return Err(format!("{waiting:?}").into());
+    };
+    let edit = ChatAction::EditQueued {
+        id: *second,
+        text: "changed".into(),
+        attachments: Vec::new(),
+    };
+    let folder = ChatFolders::inside(&stage.project).chats;
+    let file = ChatFiles::file_of(&folder, &stage.project, &chat_id);
+    let steps = [
+        (None, vec!["one", "two"]),
+        (Some(edit), vec!["one", "changed"]),
+        (
+            Some(ChatAction::RemoveQueued { id: *first }),
+            vec!["changed"],
+        ),
+        (Some(ChatAction::ClearQueue { keep: None }), vec![]),
+    ];
+    for (action, expected) in steps {
+        let name = format!("{action:?}");
+        if let Some(action) = action {
+            stage.act(&mut client, &chat_id, action)?;
+        }
+        let saved = std::fs::read_to_string(&file)?;
+        let body = saved.split_once('\n').map_or("{}", |(_, body)| body);
+        let body: serde_json::Value = serde_json::from_str(body)?;
+        let prompts = body.pointer("/queue/prompts");
+        let prompts = prompts.and_then(|prompts| prompts.as_array());
+        let texts = prompts.into_iter().flatten();
+        let texts = texts.filter_map(|prompt| prompt.get("text")?.as_str());
+        assert_eq!(texts.collect::<Vec<_>>(), expected, "{name}");
+    }
     Ok(())
 }
 

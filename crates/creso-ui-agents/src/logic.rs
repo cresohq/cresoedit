@@ -13,8 +13,9 @@ pub fn is_running(cx: &App) -> bool {
     cx.has_global::<Link>()
 }
 
-/// Ends the connection to the chats. The chat manager saves them, and ends its agents once no
-/// editor is left. Each receiver closes when something is done: everything was sent, or a place an
+/// Ends the connection to the chats.
+///
+/// The chat manager saves them, and ends its agents once no editor is left. Each receiver closes when something is done: everything was sent, or a place an
 /// extension provides for an agent is closed.
 pub fn shutdown(cx: &mut App) -> Vec<Receiver<()>> {
     let mut waits = crate::targets::close_all(cx);

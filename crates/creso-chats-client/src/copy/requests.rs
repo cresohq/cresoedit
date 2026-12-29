@@ -53,6 +53,13 @@ impl Requests {
         self.open.remove(&number)
     }
 
+    /// The changes of the request `number` are here: nothing has to be shown for it any more.
+    pub(super) fn confirm(&mut self, number: u64) {
+        if let Some(open) = self.open.get_mut(&number) {
+            open.prediction = None;
+        }
+    }
+
     /// Gives up everything that has no answer, and returns the numbers.
     pub(super) fn give_up(&mut self) -> Vec<u64> {
         self.outgoing.clear();

@@ -2,7 +2,7 @@
 //!
 //! The chat manager is a program without a window that runs the chats of one user. This crate
 //! finds it, starts it exactly once, connects to it, and ends it; what is said over the
-//! connection is up to the caller. The app does not use it yet.
+//! connection is up to the caller.
 //!
 //! # Files
 //!

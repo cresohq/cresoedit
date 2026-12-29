@@ -15,6 +15,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+async-channel.workspace = true
 async-signal.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true

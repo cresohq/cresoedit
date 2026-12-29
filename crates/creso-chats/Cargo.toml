@@ -9,6 +9,13 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+# The manager and an agent for the tests with real processes; never packaged.
+[[bin]]
+name = "creso-chats-probe"
+path = "probe/main.rs"
+test = false
+doc = false
+
 [dependencies]
 async-channel.workspace = true
 async-task.workspace = true

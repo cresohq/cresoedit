@@ -82,7 +82,7 @@ fn a_project_gets_the_environment_and_servers_of_its_editor() {
         let remote = creso_ssh::encode("devbox", "/srv");
         assert_eq!(cx.servers_fingerprint(&remote), 0, "servers stay here");
         clients::disconnect(id, cx);
-        assert!(cx.launch_environment(project, &[]).is_empty());
+        assert_eq!(cx.launch_environment(project, &[]).len(), 0);
         assert!(!cx.records_history());
     });
 }
@@ -245,5 +245,5 @@ fn only_what_changed_is_sent_and_it_leads_to_the_same_state() {
         state.apply(change);
     }
     assert_eq!(state, new);
-    assert!(state.changes(&new).is_empty());
+    assert_eq!(state.changes(&new), []);
 }

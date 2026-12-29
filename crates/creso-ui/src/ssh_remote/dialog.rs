@@ -333,6 +333,8 @@ impl SshConnectDialog {
                 return;
             }
         };
+        // The agents use the same connection.
+        creso_ui_agents::chats::about_changed(cx);
         let root = creso_ssh::encode(host, &dir);
         let info = connection.info();
         if info.helper_installed || self.declined_hosts.iter().any(|declined| declined == host) {

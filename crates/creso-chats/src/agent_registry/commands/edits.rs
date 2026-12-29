@@ -5,8 +5,8 @@ use std::time::SystemTime;
 
 use creso_agents::{AgentRunState, ChatMessageRole, ContextAttachment, LocalSessionId, ProviderId};
 
-use crate::agent_panel::mark_exited;
-use crate::agent_registry::AgentRegistry;
+use crate::agent_panel::{AgentSessionState, mark_exited};
+use crate::agent_registry::{AgentRegistry, Used, normalize_workspace_path};
 use crate::context::Cx;
 
 impl AgentRegistry {
@@ -65,6 +65,26 @@ impl AgentRegistry {
         Self::ensure_timer_running(cx);
     }
 
+    /// Changes the waiting messages and saves the chat with them: they may wait for long, and the
+    /// user counts on them.
+    pub(in crate::agent_registry) fn change_queue<R>(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut Cx<'_>,
+        change: impl FnOnce(&mut AgentSessionState) -> R,
+    ) -> Option<R> {
+        let cwd = &normalize_workspace_path(cwd);
+        let changed = Self::with_session_mut(cwd, local_id, cx, change)?;
+        cx.update_global::<Self, _>(|registry, cx| {
+            // Also while the other chats are still being loaded: they are saved one by one.
+            let runtime = registry.workspaces.get_mut(cwd)?;
+            let (chat, settled) = runtime.take_save(local_id, Used::Now)?;
+            registry.persistence.save(cwd, chat, settled, cx);
+            Some(())
+        });
+        Some(changed)
+    }
+
     /// Queues the prompt of the composer while the agent is busy. Returns whether it is the first
     /// one that waits for the connection, or `None` when the chat is gone.
     pub fn queue_prompt(
@@ -74,7 +94,7 @@ impl AgentRegistry {
         attachments: Vec<ContextAttachment>,
         cx: &mut Cx<'_>,
     ) -> Option<bool> {
-        Self::with_session_mut(cwd, local_id, cx, |chat| {
+        Self::change_queue(cwd, local_id, cx, |chat| {
             chat.queue_user_prompt(prompt, attachments, chat.run_state)
         })
     }
@@ -88,7 +108,7 @@ impl AgentRegistry {
         attachments: Vec<ContextAttachment>,
         cx: &mut Cx<'_>,
     ) -> bool {
-        Self::with_session_mut(cwd, local_id, cx, |chat| {
+        Self::change_queue(cwd, local_id, cx, |chat| {
             chat.prompt_queue.edit(id, text, attachments)
         })
         .unwrap_or(false)
@@ -96,14 +116,14 @@ impl AgentRegistry {
 
     /// Removes queued prompt `id`.
     pub fn remove_queued_prompt(cwd: &Path, local_id: LocalSessionId, id: u64, cx: &mut Cx<'_>) {
-        Self::with_session_mut(cwd, local_id, cx, |chat| {
+        Self::change_queue(cwd, local_id, cx, |chat| {
             chat.remove_queued_prompt(id);
         });
     }
 
     /// Empties the queue, except for the prompt `keep` that already waits for the connection.
     pub fn clear_queue(cwd: &Path, local_id: LocalSessionId, keep: Option<u64>, cx: &mut Cx<'_>) {
-        Self::with_session_mut(cwd, local_id, cx, |chat| {
+        Self::change_queue(cwd, local_id, cx, |chat| {
             if let Some(id) = keep {
                 chat.prompt_queue.clear_except(id);
             } else {
@@ -151,24 +171,23 @@ impl AgentRegistry {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
-        let mut changes = Vec::new();
+        let mut marks = Vec::new();
         for (path, runtime) in &registry.workspaces {
             let now = cx.servers_fingerprint(path);
             let running = runtime
                 .sessions
                 .iter()
                 .filter(|chat| chat.hub_connected && chat.target.is_none());
-            let changed = running.filter_map(|chat| {
+            marks.extend(running.filter_map(|chat| {
                 let changed = chat.mcp.fingerprint != now;
                 (chat.mcp_changed != changed).then_some((path.clone(), chat.local_id, changed))
-            });
-            changes.extend(changed);
+            }));
         }
-        if changes.is_empty() {
+        if marks.is_empty() {
             return;
         }
         cx.update_global::<Self, _>(|registry, _| {
-            for (path, local_id, changed) in changes {
+            for (path, local_id, changed) in marks {
                 let runtime = registry.workspaces.get_mut(&path);
                 if let Some(chat) = runtime.and_then(|runtime| runtime.session_mut(local_id)) {
                     chat.mcp_changed = changed;

@@ -1,6 +1,5 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::sync_channel;
 
 use creso_agents::creso_mcp::delegation::DelegationRequest;
 use creso_agents::delegation::{DelegationBook, DelegationCall, DelegationHost as _, start};
@@ -62,7 +61,7 @@ fn delegate(
     host: &mut CliDelegationHost<'_>,
     read_only: bool,
 ) -> Result<LocalSessionId, Box<dyn Error>> {
-    let (reply, answer) = sync_channel(1);
+    let (reply, answer) = async_channel::bounded(1);
     let request = DelegationRequest::parse(
         "delegate_task",
         &serde_json::json!({"task": "Audit the diff", "background": true, "read_only": read_only}),

@@ -82,6 +82,8 @@ pub struct Reply {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
+    /// The changes are here. The answer follows once they are saved.
+    Taken,
     Done(Answer),
     /// Not done, for a reason the logic knows.
     Refused(ChatError),
@@ -90,15 +92,15 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// The outcome as a result: the answer, or why there is none.
-    ///
-    /// # Errors
-    /// Returns the reason when the request was refused or failed.
-    pub fn into_result(self) -> Result<Answer, ChatError> {
+    /// The outcome as a result: the answer, or why there is none. `None` while the answer is to
+    /// come.
+    #[must_use]
+    pub fn into_result(self) -> Option<Result<Answer, ChatError>> {
         match self {
-            Self::Done(answer) => Ok(answer),
-            Self::Refused(error) => Err(error),
-            Self::Failed(message) => Err(ChatError::Message(message)),
+            Self::Taken => None,
+            Self::Done(answer) => Some(Ok(answer)),
+            Self::Refused(error) => Some(Err(error)),
+            Self::Failed(message) => Some(Err(ChatError::Message(message))),
         }
     }
 }

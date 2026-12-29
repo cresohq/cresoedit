@@ -311,7 +311,7 @@ pub fn about_changed(cx: &mut App) {
 }
 
 /// Installing a CLI may have added a folder to `PATH`.
-pub(crate) fn environment_changed(cx: &mut App) {
+pub(crate) fn environment_changed(cx: &App) {
     if !matches!(cx.global::<Link>().line, Line::Manager(..)) {
         return;
     }

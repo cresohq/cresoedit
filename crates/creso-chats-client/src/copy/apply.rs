@@ -84,9 +84,11 @@ impl ChatsCopy {
         requests.say(ToLogic::Got(batch.number));
         let mut applied = Applied::default();
         for reply in batch.replies {
+            let Some(result) = reply.outcome.into_result() else {
+                continue;
+            };
             if requests.close(reply.request).is_some() {
-                let answer = (reply.request, reply.outcome.into_result());
-                applied.replies.push(answer);
+                applied.replies.push((reply.request, result));
             }
         }
         Ok(applied)
@@ -168,13 +170,17 @@ impl ChatsCopy {
             .or_insert_with(|| ProjectCopy::new(path.to_path_buf()))
     }
 
-    /// Ends the request `number`.
+    /// Ends the request `number`, or what it shows when only its changes are here.
     fn settle(&mut self, number: u64, outcome: Outcome, applied: &mut Applied) {
-        // An answer that comes twice: it was sent again because the first may have been lost.
-        let Some(open) = self.requests.get_mut().close(number) else {
+        let requests = self.requests.get_mut();
+        let Some(result) = outcome.into_result() else {
+            requests.confirm(number);
             return;
         };
-        let result = outcome.into_result();
+        // An answer that comes twice: it was sent again because the first may have been lost.
+        let Some(open) = requests.close(number) else {
+            return;
+        };
         if let Some(key) = open.chat.filter(|_| open.starts) {
             self.started(key, &result, applied);
         }

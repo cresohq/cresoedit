@@ -130,9 +130,19 @@ fn a_lost_connection_answers_nobody_and_keeps_the_chats() -> Result<(), ChatErro
             .is_some_and(|(_, chat)| chat.run_state.is_busy())
     );
 
+    // Its changes are here, but a crash could still lose them: nobody is told that it is done.
+    let changes = InfoChange::RunState(AgentRunState::Working);
+    let changes = vec![chat_change(ChatChange::Info(vec![changes]))];
+    let outcome = Outcome::Taken;
+    let request = number;
+    let taken = hear(&mut copy, 2, changes, vec![Reply { request, outcome }]);
+    assert_eq!(taken.replies, []);
+    let chat = copy.chat(key).map(|(_, chat)| chat);
+    assert!(chat.is_some_and(|chat| chat.confirmed.is_none()), "twice");
+
     let lost = copy.connection_lost(&ChatError::ManagerLost);
     assert_eq!(lost.replies, [(number, Err(ChatError::ManagerLost))]);
-    assert!(copy.take_outgoing().is_empty());
+    assert_eq!(copy.take_outgoing().len(), 0);
     assert!(
         copy.chat(key)
             .is_some_and(|(_, chat)| !chat.run_state.is_busy())

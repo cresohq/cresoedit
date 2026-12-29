@@ -209,7 +209,7 @@ pub enum FromLogic {
 }
 
 /// What an editor does for the logic.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ForEditor {
     /// Save the accounts and preferences. They come from the profiles the editor sent with the
