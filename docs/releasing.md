@@ -90,10 +90,11 @@ approval set to `all_external_contributors` in the public add-ons repository, an
 workflow changes in fork PRs before approving their runs. The approval policy also applies
 to returning external contributors, and review must catch any jobs requesting a self-hosted runner.
 
-The main repository's macOS CI lint job uses the same labels on pushes to `main`, and the
+The main repository's macOS CI jobs use the same labels on pushes to `main` and for pull requests
+from its own branches, and the
 **App Release** workflow builds the signed macOS release there for a pushed tag or a dispatch.
-Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS pull-request
-checks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
+Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS checks
+of pull requests from forks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
 `all_external_contributors` in `cresohq/cresoedit` as well.
 
 ## Publish the extension SDK
