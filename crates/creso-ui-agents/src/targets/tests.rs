@@ -15,7 +15,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
 
 use super::*;
-use crate::editor::AppChats as _;
+use crate::here::AppChats as _;
 use creso_chats::agent_registry::AgentRegistry;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
@@ -100,7 +100,7 @@ fn a_place_lives_as_long_as_its_chat() -> TestResult {
         profiles.custom_binaries.insert(ProviderId::Codex, binary);
         let (writer, _never_saved) = CoalescedWriter::new(drop::<AgentProfilesConfig>);
         cx.set_global(SharedAgentProfiles::new(profiles, writer));
-        chats::connect(cx);
+        crate::link::connect_here(cx);
         let folders = ChatFolders::inside(temp.path());
         AgentRegistry::init_with(hub, folders, &[], &mut cx.chats());
         let command = Command::OpenProject {

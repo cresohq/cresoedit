@@ -10,11 +10,11 @@ use creso_chats::context::Cx;
 use creso_chats_client::project::StoreLoadState;
 use creso_kit::App;
 
-use crate::editor::AppChats as _;
+use crate::here::AppChats as _;
 
 /// Starts the chat logic without any project, and the copy of it.
 pub fn start(cx: &mut App) {
-    crate::chats::connect(cx);
+    crate::link::connect_here(cx);
     AgentRegistry::init(&mut cx.chats());
 }
 

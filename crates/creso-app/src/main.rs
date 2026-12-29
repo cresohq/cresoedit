@@ -114,6 +114,22 @@ fn run_cli_command() -> Option<ExitCode> {
     Some(ExitCode::from(if written.is_ok() { code } else { 1 }))
 }
 
+/// Runs the chats for all editors of this user. The editor that started this looks at the code.
+fn run_chat_manager() -> ExitCode {
+    install_panic_hook();
+    let config = AppConfig::load_default_or_default().config;
+    let _log_guard = init_logging(config.log_level);
+    #[cfg(unix)]
+    creso_ssh::place_sockets_with(creso_core::paths::socket_dir);
+    match creso_chats::manager::run() {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(err) => {
+            tracing::error!(%err, "The chat manager could not run");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> Result<ExitCode> {
     // Started by `ssh` as its askpass program: forward the prompt to the window and exit.
     if let Some(code) = creso_ssh::askpass::run_client_from_env() {
@@ -130,6 +146,10 @@ fn main() -> Result<ExitCode> {
     // Started by a Creso Pilot run as its checks gate: run the command once no other run checks.
     if let Some(code) = creso_pilot::gate::run_cli_if_requested() {
         return Ok(ExitCode::from(code));
+    }
+    // Started by an editor to run the chats of this user. Before any thread starts.
+    if creso_manager::manager_requested() {
+        return Ok(run_chat_manager());
     }
     // `--help`, `--version`, and unknown options answer before any config, logging, or window.
     if let Some(code) = run_cli_command() {

@@ -53,6 +53,12 @@ impl Requests {
         self.open.remove(&number)
     }
 
+    /// Gives up everything that has no answer, and returns the numbers.
+    pub(super) fn give_up(&mut self) -> Vec<u64> {
+        self.outgoing.clear();
+        std::mem::take(&mut self.open).into_keys().collect()
+    }
+
     /// Whether the request `number` changes what is shown until its answer is here.
     pub(super) fn shows(&self, number: u64) -> bool {
         self.open

@@ -33,13 +33,19 @@ struct OwnEnvironment(Vec<(String, String)>);
 
 impl Global for OwnEnvironment {}
 
-/// From now on agents run in another program: they get the environment of this one.
-pub(crate) fn share_environment(cx: &mut App) {
+/// The environment of this program, with the install folders in `PATH`. Blocks.
+pub(crate) fn own_environment() -> Vec<(String, String)> {
     let variables = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
-    cx.set_global(OwnEnvironment(
-        variables.filter(|(name, _)| name != "PATH").collect(),
-    ));
+    let mut variables: Vec<_> = variables.filter(|(name, _)| name != "PATH").collect();
+    let path = enriched_path().to_string_lossy().into_owned();
+    variables.push((String::from("PATH"), path));
+    variables
+}
+
+/// Agents run in another program: from now on that one hears which environment they get.
+pub(crate) fn share_environment(variables: Vec<(String, String)>, cx: &mut App) {
+    cx.set_global(OwnEnvironment(variables));
 }
 
 fn state(cx: &App) -> EditorState {
@@ -53,8 +59,6 @@ fn state(cx: &App) -> EditorState {
     state.moving = moving_folder::current(cx);
     if let Some(own) = cx.try_global::<OwnEnvironment>() {
         state.environment.0.clone_from(&own.0);
-        let path = enriched_path().to_string_lossy().into_owned();
-        state.environment.0.push((String::from("PATH"), path));
         state.hosts = creso_ssh::registry::share_all();
     }
     state

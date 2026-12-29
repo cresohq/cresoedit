@@ -62,8 +62,8 @@ pub enum News {
     ShowEnd { project: PathBuf, chat: ChatKey },
 }
 
-/// The keys chats had before a new first state.
-type OldKeys = HashMap<(PathBuf, String), ChatKey>;
+/// The keys chats had before a new first state. A project may be read again only after that.
+pub(super) type OldKeys = HashMap<(PathBuf, String), ChatKey>;
 
 impl ChatsCopy {
     /// Takes over a batch of answers that change nothing here, so no view has to be drawn again.
@@ -119,14 +119,13 @@ impl ChatsCopy {
         for reply in batch.replies {
             self.settle(reply.request, reply.outcome, &mut applied);
         }
-        let mut old_keys = OldKeys::new();
         let before = if batch.first {
-            self.start_over(&mut old_keys)
+            self.start_over()
         } else {
             Vec::new()
         };
         for change in batch.changes {
-            self.take_over(change, &old_keys, &mut applied);
+            self.take_over(change, &mut applied);
         }
         // The logic reports a new chat along with its id. Otherwise it is gone again already.
         for project in self.projects.values_mut() {
@@ -144,7 +143,7 @@ impl ChatsCopy {
     }
 
     /// Forgets everything but chats that wait for their id, and returns the known projects.
-    fn start_over(&mut self, old_keys: &mut OldKeys) -> Vec<PathBuf> {
+    fn start_over(&mut self) -> Vec<PathBuf> {
         let projects = std::mem::take(&mut self.projects);
         self.accounts = Arc::default();
         let mut known = Vec::with_capacity(projects.len());
@@ -154,7 +153,8 @@ impl ChatsCopy {
                     let new = self.project_mut(&path);
                     new.chats.push(chat);
                 } else {
-                    old_keys.insert((path.clone(), chat.chat_id.clone()), chat.chat_key);
+                    self.old_keys
+                        .insert((path.clone(), chat.chat_id.clone()), chat.chat_key);
                 }
             }
             known.push(path);
@@ -236,7 +236,7 @@ impl ChatsCopy {
         }
     }
 
-    fn take_over(&mut self, change: Change, old_keys: &OldKeys, applied: &mut Applied) {
+    fn take_over(&mut self, change: Change, applied: &mut Applied) {
         match change {
             Change::Project { project, change } => {
                 let touched = applied.projects.entry(project.clone()).or_default();
@@ -265,7 +265,7 @@ impl ChatsCopy {
             } => {
                 let touched = applied.projects.entry(project.clone()).or_default();
                 if let ChatChange::New(info) = change {
-                    self.add_chat(&project, *info, old_keys);
+                    self.add_chat(&project, *info);
                     touched.chats = true;
                     return;
                 }
@@ -315,16 +315,15 @@ impl ChatsCopy {
         }
     }
 
-    fn add_chat(&mut self, project: &Path, info: ChatInfo, old_keys: &OldKeys) {
+    fn add_chat(&mut self, project: &Path, info: ChatInfo) {
+        let old = self
+            .old_keys
+            .remove(&(project.to_path_buf(), info.chat_id.clone()));
         let known = self.projects.get(project);
         let known = known.and_then(|known| known.chat_by_id(&info.chat_id));
         let key = known
             .map(|chat| chat.chat_key)
-            .or_else(|| {
-                old_keys
-                    .get(&(project.to_path_buf(), info.chat_id.clone()))
-                    .copied()
-            })
+            .or(old)
             .unwrap_or_else(|| self.new_key());
         let chats = &mut self.project_mut(project).chats;
         let new = ChatCopy::new(key, info);

@@ -2,10 +2,9 @@
 //!
 //! Views read a copy of the chats ([`copy`]) and never wait for the chat logic. What the user
 //! does goes to the logic as a command and shows in the copy at once; what changed comes back in
-//! batches. Both sides run on the main thread of one program, so everything a click causes has
-//! arrived before the next frame.
+//! batches. The logic runs in the chat manager, and [`crate::link`] is the way to it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -13,16 +12,17 @@ use std::time::SystemTime;
 use async_channel::Receiver;
 use creso_agents::thinking::ThinkingChoice;
 use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
-use creso_chats::clients::{self, ClientId};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::clock::Clock;
-use creso_chats_client::copy::{Accounts, ChatCopy, ChatKey, ChatsCopy, News, ProjectCopy};
+use creso_chats_client::copy::{
+    Accounts, Applied, ChatCopy, ChatKey, ChatsCopy, News, ProjectCopy,
+};
 use creso_chats_client::ephemeral::{EphemeralRequest, EphemeralResult};
 use creso_chats_client::models::ModelMenu;
 use creso_chats_client::project::AgentWork;
 use creso_chats_client::protocol::{
-    Answer, Batch, ChatAction, Command, CreditsInfo, EditorAnswer, FromLogic, LimitLift,
-    LimitResetAccount, StartChat, ToLogic, TurnEnd,
+    Answer, Batch, ChatAction, Command, CreditsInfo, EditorAnswer, LimitLift, LimitResetAccount,
+    StartChat, ToLogic, TurnEnd,
 };
 use creso_chats_client::remote::{RemoteShadow, Snapshots};
 use creso_chats_client::words::ChatError;
@@ -30,49 +30,28 @@ use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, Subscription, WindowId};
 use creso_remote::{GitOverviewDto, RemoteCommand};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use creso_ui_shared::moving_folder;
 
-use crate::about;
-use crate::editor::{AgentHost, AppChats as _};
+use crate::editor::AgentHost;
+use crate::link::{Link, send_soon};
+pub use crate::link::{ManagerState, about_changed, connect, state as manager_state, try_again};
 
 /// What the logic answers.
 pub type Answered = Result<Answer, ChatError>;
 
-type Waiting = Box<dyn FnOnce(Answered, &mut App)>;
+pub(crate) type Waiting = Box<dyn FnOnce(Answered, &mut App)>;
 
 /// The copy the views read. They are drawn again when it changes.
 #[derive(Default)]
-struct Copy(ChatsCopy);
+pub(crate) struct Copy(ChatsCopy);
 
 impl Global for Copy {}
 
 /// What is known besides the chats, apart from them: views that show no chat are not drawn again
 /// for every word an agent writes.
-struct AccountsCopy(Arc<Accounts>);
+#[derive(Default)]
+pub(crate) struct AccountsCopy(Arc<Accounts>);
 
 impl Global for AccountsCopy {}
-
-/// The connection to the chat logic. It is apart from the copy, because nothing draws it.
-struct Link {
-    client: ClientId,
-    outgoing: Vec<ToLogic>,
-    /// Sending is on its way.
-    sending: bool,
-    /// Who waits for an answer, by request.
-    waiting: HashMap<u64, Waiting>,
-    /// Closed when no CLI is being looked for any more.
-    clis_waiting: Vec<async_channel::Sender<()>>,
-    /// What the phones show, and whether the logic was asked for more.
-    remote: RemoteShadow,
-    remote_asked: bool,
-    remote_again: bool,
-    /// The project each window shows, by window.
-    open: BTreeMap<u64, PathBuf>,
-    /// The chat each window shows, by window.
-    shown: BTreeMap<u64, (PathBuf, String)>,
-}
-
-impl Global for Link {}
 
 /// Called after the usage limit of an account was lifted, with how it was lifted.
 pub type LimitLiftedHook = fn(&LimitResetAccount, LimitLift, &mut App);
@@ -88,41 +67,6 @@ pub fn on_limit_lifted(hook: LimitLiftedHook, cx: &mut App) {
     let hooks = &mut cx.default_global::<LimitLiftedHooks>().0;
     if !hooks.contains(&hook) {
         hooks.push(hook);
-    }
-}
-
-/// Connects the editor to the chat logic. The copy is filled right after.
-pub fn connect(cx: &mut App) {
-    if cx.has_global::<Link>() {
-        return;
-    }
-    let client = clients::connect(&mut cx.chats());
-    cx.set_global(Copy::default());
-    cx.set_global(AccountsCopy(Arc::default()));
-    cx.set_global(Link {
-        client,
-        outgoing: Vec::new(),
-        sending: false,
-        waiting: HashMap::new(),
-        clis_waiting: Vec::new(),
-        remote: RemoteShadow::default(),
-        remote_asked: false,
-        remote_again: false,
-        open: BTreeMap::new(),
-        shown: BTreeMap::new(),
-    });
-    about::forget(cx);
-    cx.observe_global::<SharedAgentProfiles>(about_changed)
-        .detach();
-    moving_folder::observe(cx, about_changed).detach();
-    about_changed(cx);
-}
-
-/// Something the logic knows about this editor may have changed: a setting, an account, an
-/// environment, an MCP server, or a connection.
-pub fn about_changed(cx: &mut App) {
-    if cx.has_global::<Link>() {
-        send_later(cx);
     }
 }
 
@@ -576,24 +520,11 @@ pub fn show(window: WindowId, chat: Option<(&Path, &str)>, cx: &mut App) {
 }
 
 /// Takes over what the logic reports. The editor above hears what it touched.
-pub(crate) fn deliver(client: ClientId, message: FromLogic, cx: &mut App) {
-    if cx
-        .try_global::<Link>()
-        .is_none_or(|link| link.client != client)
-    {
-        return;
-    }
-    match message {
-        FromLogic::Changes(batch) => apply(batch, cx),
-        FromLogic::Editor(message) => about::for_editor(message, cx),
-    }
-}
-
-fn apply(batch: Batch, cx: &mut App) {
+pub(crate) fn apply(batch: Batch, cx: &mut App) {
     let Some(copy) = copy(cx) else {
         return;
     };
-    let mut applied = match copy.apply_answers(batch) {
+    let applied = match copy.apply_answers(batch) {
         Ok(applied) => {
             let outgoing = copy.take_outgoing();
             send_soon(outgoing, cx);
@@ -601,6 +532,16 @@ fn apply(batch: Batch, cx: &mut App) {
         }
         Err(batch) => change(cx, |copy, _| copy.apply(batch)),
     };
+    react(applied, cx);
+}
+
+/// The logic is gone: everybody who waits for it gets `error`.
+pub(crate) fn lose(error: &ChatError, cx: &mut App) {
+    let applied = change(cx, |copy, _| copy.connection_lost(error));
+    react(applied, cx);
+}
+
+fn react(mut applied: Applied, cx: &mut App) {
     crate::targets::close_unused(cx);
     let replies = std::mem::take(&mut applied.replies);
     if applied.accounts {
@@ -614,6 +555,9 @@ fn apply(batch: Batch, cx: &mut App) {
         (host.chats_applied)(&applied, cx);
     }
     for news in &applied.news {
+        if matches!(news, News::Cli { success: true, .. }) {
+            crate::link::environment_changed(cx);
+        }
         if let News::LimitLifted { account, lift } = news {
             let hooks = cx.try_global::<LimitLiftedHooks>();
             for hook in hooks.map_or_else(Vec::new, |hooks| hooks.0.clone()) {
@@ -668,37 +612,4 @@ fn change<R>(cx: &mut App, change: impl FnOnce(&mut ChatsCopy, Clock) -> R) -> R
     let outgoing = copy.take_outgoing();
     send_soon(outgoing, cx);
     result
-}
-
-/// Sends `messages` to the logic once everything that runs has finished: a click may ask from
-/// inside an update of a view that the answer changes.
-fn send_soon(messages: Vec<ToLogic>, cx: &mut App) {
-    if messages.is_empty() || !cx.has_global::<Link>() {
-        return;
-    }
-    cx.global_mut::<Link>().outgoing.extend(messages);
-    send_later(cx);
-}
-
-fn send_later(cx: &mut App) {
-    if !std::mem::replace(&mut cx.global_mut::<Link>().sending, true) {
-        cx.defer(send);
-    }
-}
-
-fn send(cx: &mut App) {
-    // First, because a command counts on it. A confirmation alone needs no look.
-    let link = cx.global_mut::<Link>();
-    link.sending = false;
-    let outgoing = std::mem::take(&mut link.outgoing);
-    let client = link.client;
-    let confirms = |message: &ToLogic| matches!(message, ToLogic::Got(_));
-    let about = if outgoing.is_empty() || !outgoing.iter().all(confirms) {
-        about::changes(cx)
-    } else {
-        None
-    };
-    for message in about.into_iter().chain(outgoing) {
-        clients::receive(client, message, &mut cx.chats());
-    }
 }

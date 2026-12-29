@@ -5,10 +5,13 @@ use creso_agents::{AgentProfilesConfig, AgentRunState, ProviderId};
 
 use super::{Applied, ChatsCopy};
 use crate::chat::{ChatInfo, InfoChange};
+use crate::clock::Clock;
 use crate::project::{AgentWork, HiddenWork, StatusCounts};
 use crate::protocol::{
-    Answer, Batch, Change, ChatChange, Outcome, ProjectChange, Reply, StartChat,
+    Answer, Batch, Change, ChatAction, ChatChange, Outcome, ProjectChange, Reply, SendMode,
+    StartChat,
 };
+use crate::words::ChatError;
 
 const PROJECT: &str = "/project";
 
@@ -100,4 +103,50 @@ fn a_hidden_session_that_waits_for_a_wake_up_counts_until_then() {
     let before = ends - Duration::from_secs(1);
     assert_eq!(at(before), Some((1, AgentWork::Until(ends))));
     assert_eq!(at(ends), Some((0, AgentWork::None)));
+}
+
+#[test]
+fn a_lost_connection_answers_nobody_and_keeps_the_chats() -> Result<(), ChatError> {
+    let mut copy = ChatsCopy::default();
+    let new = || chat_change(ChatChange::New(Box::new(info())));
+    hear(&mut copy, 1, vec![new()], Vec::new());
+    let key = copy.projects().find_map(|(_, project)| {
+        let chat = project.chats.first()?;
+        Some(chat.chat_key)
+    });
+    let key = key.ok_or(ChatError::ChatNotOpen)?;
+    let send = ChatAction::Send {
+        text: "Hello".into(),
+        attachments: Vec::new(),
+        mode: SendMode::Next,
+    };
+    let now = Clock {
+        now: Instant::now(),
+        time: SystemTime::now(),
+    };
+    let number = copy.act(key, send, now)?;
+    assert!(
+        copy.chat(key)
+            .is_some_and(|(_, chat)| chat.run_state.is_busy())
+    );
+
+    let lost = copy.connection_lost(&ChatError::ManagerLost);
+    assert_eq!(lost.replies, [(number, Err(ChatError::ManagerLost))]);
+    assert!(copy.take_outgoing().is_empty());
+    assert!(
+        copy.chat(key)
+            .is_some_and(|(_, chat)| !chat.run_state.is_busy())
+    );
+
+    // The new logic starts from nothing, and reads the project only afterwards.
+    let first = Batch {
+        number: 1,
+        first: true,
+        ..Batch::default()
+    };
+    copy.apply(first);
+    assert!(copy.chat(key).is_none());
+    hear(&mut copy, 2, vec![new()], Vec::new());
+    assert!(copy.chat(key).is_some(), "the chat has a new key");
+    Ok(())
 }

@@ -20,6 +20,7 @@ pub mod agent_registry;
 pub mod clients;
 pub mod context;
 pub mod editors;
+pub mod manager;
 pub mod model_catalog;
 pub mod program;
 pub mod reset_credits;

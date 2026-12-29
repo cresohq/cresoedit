@@ -12,6 +12,7 @@ pub mod account_menu;
 pub mod chat;
 pub mod clis;
 pub mod clock;
+pub mod connection;
 pub mod copy;
 pub mod credits;
 pub mod ephemeral;

@@ -6,6 +6,7 @@
 
 mod apply;
 mod chat;
+mod lost;
 mod predict;
 mod project;
 mod requests;
@@ -38,6 +39,7 @@ pub struct ChatsCopy {
     /// A batch is missing: everything until the next first state is ignored.
     lost: bool,
     last_key: u64,
+    old_keys: apply::OldKeys,
     /// Apart from the rest, because asking for something changes nothing that is shown.
     requests: RefCell<Requests>,
 }

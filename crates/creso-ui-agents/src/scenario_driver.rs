@@ -5,7 +5,7 @@ use std::time::Duration;
 use creso_agents::AgentProfilesConfig;
 use creso_kit::TestAppContext;
 
-use crate::editor::AppChats as _;
+use crate::here::AppChats as _;
 use creso_chats::context::Cx;
 use creso_chats::editors::Editors;
 

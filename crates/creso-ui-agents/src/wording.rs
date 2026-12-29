@@ -1,7 +1,7 @@
 //! What the core of the chats says, in the language of the interface.
 
-use creso_chats::words::{ChatError, ChatText, Wording, set_wording};
 use creso_chats_client::store::StoreError;
+use creso_chats_client::words::{ChatError, ChatText, Wording, set_wording};
 
 /// Words errors and notices of the chats in the language of the interface.
 pub fn install() {
@@ -18,6 +18,8 @@ fn error_text(error: &ChatError) -> String {
         ChatError::RegistryUnavailable => {
             String::from(tr!("agents.shared.agent_registry_unavailable"))
         }
+        ChatError::ManagerUnavailable => String::from(tr!("agents.manager.not_running")),
+        ChatError::ManagerLost => String::from(tr!("agents.manager.lost")),
         ChatError::ProfilesUnavailable => {
             String::from(tr!("agents.shared.agent_profiles_unavailable"))
         }

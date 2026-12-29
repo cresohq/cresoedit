@@ -1,5 +1,6 @@
 //! Whether agents work, for keeping the computer awake.
 
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use creso_agents::WAKEUP_GRACE;
@@ -40,6 +41,18 @@ impl AgentRegistry {
             .map(|runtime| runtime.work(now))
             .max()
             .unwrap_or(AgentWork::None)
+    }
+
+    /// The chats an agent works in, by id, with their titles.
+    pub(crate) fn busy_chats(&self) -> BTreeMap<String, String> {
+        let chats = self
+            .workspaces
+            .values()
+            .flat_map(|runtime| &runtime.sessions);
+        chats
+            .filter(|chat| chat.run_state.is_busy() || chat.rewinding)
+            .map(|chat| (chat.chat_id.clone(), chat.title.clone()))
+            .collect()
     }
 }
 

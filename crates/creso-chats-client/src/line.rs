@@ -95,6 +95,12 @@ impl Outgoing {
         self.flush()
     }
 
+    /// Whether nothing waits here.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
     fn add(&mut self, more: bool, m: Option<Value>, bytes: Option<Arc<[u8]>>) {
         self.waiting_bytes += bytes.as_ref().map_or(SHORT_BYTES, |bytes| bytes.len());
         let n = self.next;

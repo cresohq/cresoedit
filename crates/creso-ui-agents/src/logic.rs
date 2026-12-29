@@ -1,33 +1,23 @@
-//! What the program that runs the chat logic does with it besides showing chats.
+//! Starting and ending what looks after the chats, for the program around the editor.
 //!
-//! It starts and ends it. Everything else reads the copy and sends commands ([`crate::chats`]).
+//! Everything else reads the copy and sends commands ([`crate::chats`]).
 
 use async_channel::Receiver;
-use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
 use creso_kit::App;
 
-use crate::editor::{AppChats as _, Shared};
+use crate::link::{self, Link};
 
-/// Starts to look after the agent CLIs.
-pub fn init_clis(cx: &mut App) {
-    SharedCliState::init(&mut cx.chats());
-}
-
-/// Starts the chat logic.
-pub fn init(cx: &mut App) {
-    AgentRegistry::init(&mut cx.chats());
-}
-
-/// Whether the chat logic runs.
+/// Whether this program is connected to the chats, or will be.
 #[must_use]
 pub fn is_running(cx: &App) -> bool {
-    cx.has_global::<Shared<AgentRegistry>>()
+    cx.has_global::<Link>()
 }
 
-/// Ends every agent and saves the chats. Each receiver closes once a place an extension provides
-/// for an agent is closed.
+/// Ends the connection to the chats. The chat manager saves them, and ends its agents once no
+/// editor is left. Each receiver closes when something is done: everything was sent, or a place an
+/// extension provides for an agent is closed.
 pub fn shutdown(cx: &mut App) -> Vec<Receiver<()>> {
-    let targets = crate::targets::close_all(cx);
-    AgentRegistry::shutdown_all(&mut cx.chats());
-    targets
+    let mut waits = crate::targets::close_all(cx);
+    waits.extend(link::disconnect(cx));
+    waits
 }

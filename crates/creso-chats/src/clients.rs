@@ -216,6 +216,11 @@ pub fn connect(cx: &mut Cx<'_>) -> ClientId {
     id
 }
 
+/// Whether the client is connected. One that asks without taking the answers is not any more.
+pub(crate) fn is_connected(id: ClientId, cx: &Cx<'_>) -> bool {
+    Reads::<Clients>::try_state(cx).is_some_and(|clients| clients.list.contains_key(&id))
+}
+
 /// The client is gone: what it opened closes, and nobody waits for its answers.
 pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     cx.editor_left(id);

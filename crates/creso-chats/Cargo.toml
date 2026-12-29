@@ -11,18 +11,21 @@ workspace = true
 
 [dependencies]
 async-channel.workspace = true
+async-task.workspace = true
 creso-agents.workspace = true
 creso-chats-client.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
 creso-git.workspace = true
 creso-history.workspace = true
+creso-manager.workspace = true
 creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-ssh.workspace = true
 futures-util.workspace = true
 jiff.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

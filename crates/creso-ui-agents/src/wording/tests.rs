@@ -9,6 +9,8 @@ use creso_chats_client::store::StoreError;
 fn the_english_words_of_the_core_are_those_of_the_editor() {
     let errors = [
         ChatError::RegistryUnavailable,
+        ChatError::ManagerUnavailable,
+        ChatError::ManagerLost,
         ChatError::ProfilesUnavailable,
         ChatError::CliServiceUnavailable,
         ChatError::ProjectNotFound,

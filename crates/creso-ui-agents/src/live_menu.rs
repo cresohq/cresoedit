@@ -70,7 +70,7 @@ mod tests {
 
     use super::live_catalog_menu;
     use crate::chats;
-    use crate::editor::AppChats as _;
+    use crate::here::AppChats as _;
     use creso_chats::model_catalog::{ModelCatalog, ModelFetch};
 
     const PROVIDER: ProviderId = ProviderId::Codex;
@@ -96,7 +96,7 @@ mod tests {
     #[creso_kit::test]
     fn an_open_menu_shows_the_models_once_they_are_loaded(cx: &mut TestAppContext) {
         cx.update(creso_kit::init);
-        cx.update(chats::connect);
+        cx.update(crate::link::connect_here);
         cx.update(|cx| ModelCatalog::set(PROVIDER, ModelFetch::Loading, &mut cx.chats()));
         let (_, cx) = cx.add_window_view(|window, cx| {
             MenuHost(PopupMenu::build(window, cx, |menu, window, cx| {

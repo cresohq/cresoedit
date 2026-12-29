@@ -36,6 +36,10 @@ pub enum ChatError {
     Message(String),
     /// The chats of this program are not set up.
     RegistryUnavailable,
+    /// The chat manager does not run, so nothing can be done with the chats.
+    ManagerUnavailable,
+    /// The chat manager ended before it answered. Whether it did what it was asked is unknown.
+    ManagerLost,
     /// The accounts of this program are not set up.
     ProfilesUnavailable,
     /// The state of the agent CLIs is not set up.
@@ -183,6 +187,11 @@ impl fmt::Display for ChatError {
         match self {
             Self::Message(message) => formatter.write_str(message),
             Self::RegistryUnavailable => formatter.write_str("Agent registry unavailable."),
+            Self::ManagerUnavailable => formatter.write_str("The chat manager is not running."),
+            Self::ManagerLost => formatter.write_str(
+                "The chat manager ended unexpectedly. If your last step is missing in the chat, \
+                do it again.",
+            ),
             Self::ProfilesUnavailable => formatter.write_str("Agent profiles unavailable."),
             Self::CliServiceUnavailable => formatter.write_str("CLI service unavailable."),
             Self::ProjectNotFound => formatter.write_str("Workspace not found."),

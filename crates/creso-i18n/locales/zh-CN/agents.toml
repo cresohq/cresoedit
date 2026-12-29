@@ -330,7 +330,17 @@ set = "保存"
 could_not_find_linked_path = "找不到链接的路径：{path}"
 
 [manager]
+crashes = "运行智能体的对话管理器连续多次退出。原因请查看日志。"
+did_not_start = "运行智能体的对话管理器未能启动（{status}）。原因请查看日志。"
+failed = "无法连接运行智能体的对话管理器：{reason}"
 folder_not_restorable = "不知道如何重新创建它。"
+lost = "对话管理器意外退出。如果对话中缺少您的上一步操作，请重新执行。"
+not_answering = "运行智能体的对话管理器没有响应。如果重试无效，请结束进程“cresoedit --chat-manager”。"
+not_running = "对话管理器未运行。"
+not_understood = "运行智能体的对话管理器属于其他版本。请关闭所有 CresoEdit 窗口后重新启动。"
+try_again = "重试"
+update_needed = "CresoEdit {version} 正在运行您的对话。请更新此 CresoEdit 以在这里使用它们。"
+waiting = { one = "旧版 CresoEdit 仍在运行一个智能体。完成后您的对话会在这里打开：{titles}", other = "旧版 CresoEdit 仍在运行 {count} 个智能体。完成后您的对话会在这里打开：{titles}" }
 
 [mcp]
 mcp_tool = "MCP 工具"

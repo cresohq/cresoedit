@@ -1512,8 +1512,10 @@ version = "4.6.0"
 dependencies = [
  "anyhow",
  "creso-agents",
+ "creso-chats",
  "creso-core",
  "creso-live",
+ "creso-manager",
  "creso-pilot",
  "creso-ssh",
  "creso-ui",
@@ -1529,12 +1531,14 @@ name = "creso-chats"
 version = "4.6.0"
 dependencies = [
  "async-channel",
+ "async-task",
  "creso-agents",
  "creso-chats-client",
  "creso-core",
  "creso-extension-api",
  "creso-git",
  "creso-history",
+ "creso-manager",
  "creso-pilot",
  "creso-remote",
  "creso-ssh",
@@ -1544,6 +1548,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "tracing",
 ]
 
@@ -1551,6 +1556,7 @@ dependencies = [
 name = "creso-chats-client"
 version = "4.6.0"
 dependencies = [
+ "async-channel",
  "creso-agents",
  "creso-core",
  "creso-extension-api",
@@ -1560,6 +1566,7 @@ dependencies = [
  "creso-ssh",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
 ]
 
@@ -2518,6 +2525,7 @@ dependencies = [
  "creso-history",
  "creso-i18n",
  "creso-kit",
+ "creso-manager",
  "creso-remote",
  "creso-ssh",
  "creso-ui-shared",
