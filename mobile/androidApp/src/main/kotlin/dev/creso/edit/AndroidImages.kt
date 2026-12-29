@@ -12,6 +12,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.view.inputmethod.InputContentInfo
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 
 /**
@@ -100,6 +102,41 @@ class AndroidImages(private val context: Context, private val requests: Activity
         PickedImages(images.filterNotNull(), ImageLimits.UNREADABLE.takeIf { null in images })
     }
 
+    /**
+     * Reads a picture from an address another app gave, or returns `null` when it is none. The other
+     * app answers with whatever it wants: too much, something broken, or any exception.
+     */
+    suspend fun readShared(uri: Uri): AttachedImage? = withContext(Dispatchers.IO) {
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { readAtMost(it, MAX_SHARED_BYTES) }
+            // A picture that fits is not decoded for the upload, so its content is checked here.
+            bytes?.takeIf { decodeBitmap(it, CHECK_EDGE) != null }?.let(::forUpload)
+        } catch (error: IOException) {
+            unreadable(error)
+        } catch (error: RuntimeException) {
+            unreadable(error)
+        } catch (error: OutOfMemoryError) {
+            // One large picture did not fit; the app itself has what it needs.
+            unreadable(error)
+        }
+    }
+
+    private fun unreadable(error: Throwable): AttachedImage? {
+        Log.w("AndroidImages", "A shared image cannot be read: $error")
+        return null
+    }
+
+    private fun readAtMost(input: InputStream, limit: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return out.toByteArray()
+            if (out.size() + count > limit) return null
+            out.write(buffer, 0, count)
+        }
+    }
+
     private fun readForUpload(uri: Uri): AttachedImage? {
         val bytes = try {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -108,7 +145,11 @@ class AndroidImages(private val context: Context, private val requests: Activity
         } catch (_: RuntimeException) {
             // The app that offers the picture passes on its own errors, such as a permission that ended.
             null
-        } ?: return null
+        }
+        return bytes?.let(::forUpload)
+    }
+
+    private fun forUpload(bytes: ByteArray): AttachedImage? {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
         val mimeType = size.outMimeType ?: return null
@@ -179,4 +220,10 @@ class AndroidImages(private val context: Context, private val requests: Activity
     }
 
     private fun scaled(length: Int, edge: Int, maxEdge: Int): Int = (length.toLong() * maxEdge / edge).toInt().coerceAtLeast(1)
+
+    private companion object {
+        /** Larger than the photos of any phone camera. */
+        const val MAX_SHARED_BYTES = 64 * 1024 * 1024
+        const val CHECK_EDGE = 64
+    }
 }

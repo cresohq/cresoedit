@@ -235,11 +235,11 @@ class ChatActions(private val session: ComputerSession) {
 
     // Chat list
 
-    /** Starts a chat, which opens as soon as the computer lists it. */
-    suspend fun create(workspace: String, request: CreateChatRequest): Boolean {
-        session.openNextChatOf = workspace
+    /** Starts a chat, which opens as soon as the computer lists it; [onOpened] is called then. */
+    suspend fun create(workspace: String, request: CreateChatRequest, onOpened: (ChatRef) -> Unit = {}): Boolean {
+        session.openNextChat = NextChat(workspace, request, onOpened)
         val created = attempt { api.createChat(workspace, request) }
-        if (created) toasts.show("Starting new chat…", ToastKind.Success) else session.openNextChatOf = null
+        if (created) toasts.show("Starting new chat…", ToastKind.Success) else session.openNextChat = null
         return created
     }
 

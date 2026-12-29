@@ -48,6 +48,7 @@ class AppController(
     val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
     val reading = ReadingAloud(platform.replyAudio, scope, toasts)
     val texts = TextActions(platform.clipboard, platform.sharing, toasts)
+    val incoming = IncomingShares(scope, toasts)
     val calls = Calls(platform, scope, onOpen = reading::stop)
 
     /** Whether the user listens or talks, so that the screen may not turn off by itself. */

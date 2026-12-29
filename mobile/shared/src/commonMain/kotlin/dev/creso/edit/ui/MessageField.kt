@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.ChatHead
+import dev.creso.edit.logic.AttachedImage
 import dev.creso.edit.logic.ImageLimits
 import dev.creso.edit.platform.PickedImages
 import dev.creso.edit.session.ChatActions
@@ -97,7 +98,7 @@ fun MessageField(
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
-        PendingImages(composer)
+        PendingImages(composer.images) { composer.images.remove(it) }
         if (planTime != null) {
             PlanRow(composer, planTime)
         } else if (canPlan && !tight && (focused || !composer.isEmpty)) {
@@ -200,14 +201,15 @@ private fun AttachButton(composer: Composer, attach: (read: suspend () -> Picked
     }
 }
 
+/** Images that are not sent yet, each with a button to leave it out. */
 @Composable
-private fun PendingImages(composer: Composer) {
-    if (composer.images.isEmpty()) return
+fun PendingImages(images: List<AttachedImage>, onRemove: (AttachedImage) -> Unit) {
+    if (images.isEmpty()) return
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(composer.images) { index, image ->
+        itemsIndexed(images) { index, image ->
             Box {
                 BytesThumbnail(image.bytes, "Image ${index + 1}", Modifier.size(72.dp))
-                IconAction(Icons.Close, "Remove image ${index + 1}", { composer.images.remove(image) }, Modifier.align(Alignment.TopEnd).size(32.dp))
+                IconAction(Icons.Close, "Remove image ${index + 1}", { onRemove(image) }, Modifier.align(Alignment.TopEnd).size(32.dp))
             }
         }
     }

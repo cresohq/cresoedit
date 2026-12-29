@@ -122,7 +122,7 @@ fun statusColor(status: ComputerStatus): Color = when (status) {
 
 /** The app reached nothing yet: say what it is doing or what is wrong. */
 @Composable
-private fun ConnectingState(app: AppController, computer: Computer, status: ComputerStatus, modifier: Modifier) {
+internal fun ConnectingState(app: AppController, computer: Computer, status: ComputerStatus, modifier: Modifier) {
     if (status == ComputerStatus.NotReachable) {
         val blocked = isBlocked(app, computer)
         val mayBeBlocked = !app.platform.localNetwork.isCertain
@@ -151,7 +151,7 @@ private fun isBlocked(app: AppController, computer: Computer): Boolean =
     !app.platform.localNetwork.isGranted && Address.isLocalAddress(computer.address)
 
 @Composable
-private fun RevokedState(computer: Computer, modifier: Modifier) {
+internal fun RevokedState(computer: Computer, modifier: Modifier) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
     Message(

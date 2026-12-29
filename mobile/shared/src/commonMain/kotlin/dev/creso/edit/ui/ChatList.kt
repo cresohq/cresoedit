@@ -89,7 +89,7 @@ private const val BUSY_ARCHIVE =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, shape: Shape = CardShape, onClick: () -> Unit) {
+internal fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, shape: Shape = CardShape, onClick: () -> Unit) {
     val times = LocalApp.current.times
     val border = when {
         selected -> Creso.colors.accent

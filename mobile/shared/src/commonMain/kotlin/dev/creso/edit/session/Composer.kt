@@ -51,6 +51,14 @@ class Composer(draft: String = "") {
         return problem
     }
 
+    /** Adds content from outside after the draft, or returns why it does not fit; then nothing changes. */
+    fun add(more: String, incoming: List<AttachedImage>): String? {
+        attach(incoming)?.let { return it }
+        text = joinDraft(text, more)
+        clearedBySend = false
+        return null
+    }
+
     fun peek() = Outgoing(text.trim(), images.toList())
 
     /** Empties the field while its message is on the way. */
@@ -65,9 +73,13 @@ class Composer(draft: String = "") {
     /** Puts a message back that was not sent, in front of what was typed meanwhile. */
     fun restore(outgoing: Outgoing) {
         clearedBySend = false
-        text = listOf(outgoing.text, text).filter { it.isNotBlank() }.joinToString("\n\n")
+        text = joinDraft(outgoing.text, text)
         val restored = ImageLimits.restored(outgoing.images, images)
         images.clear()
         images.addAll(restored)
     }
 }
+
+/** Two parts of a message, with an empty line between them. */
+internal fun joinDraft(first: String, second: String): String =
+    listOf(first, second).filter { it.isNotBlank() }.joinToString("\n\n")

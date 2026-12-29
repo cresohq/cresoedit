@@ -1,5 +1,6 @@
 package dev.creso.edit
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +19,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app.requests.attach(this)
+        // A restored window still has its first intent, whose content was already taken.
+        if (savedInstanceState == null) app.receive(intent)
         showSystemBars()
         setContent {
             val dark = currentPalette(app.controller).dark
@@ -27,6 +30,11 @@ class MainActivity : ComponentActivity() {
             }
             CresoApp(app.controller)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        app.receive(intent)
     }
 
     /**

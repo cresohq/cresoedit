@@ -127,6 +127,11 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
     ) {
         if (canLeave) IconAction(Icons.Back, "Back", onLeave, Modifier.align(Alignment.Start))
         Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (app.incoming.current != null) {
+                Banner("Pair a computer first. What you shared stays here until then.", color = Creso.colors.accent) {
+                    QuietAction("Cancel", app.incoming::cancel, description = "Cancel sharing")
+                }
+            }
             Image(painterResource(Res.drawable.logo), null, Modifier.size(72.dp).align(Alignment.CenterHorizontally))
             Text(
                 "Pair a computer",

@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.creso.edit.api.ApiException
 import dev.creso.edit.api.CallConnection
+import dev.creso.edit.api.ChatHead
 import dev.creso.edit.api.ChatSummary
 import dev.creso.edit.api.CompanionApi
+import dev.creso.edit.api.CreateChatRequest
 import dev.creso.edit.api.GitOverview
 import dev.creso.edit.api.LiveConnection
+import dev.creso.edit.api.LoadedChat
 import dev.creso.edit.api.Me
 import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.api.PilotStatus
@@ -17,6 +20,7 @@ import dev.creso.edit.api.Routine
 import dev.creso.edit.api.Workspace
 import dev.creso.edit.api.WorkspaceChats
 import dev.creso.edit.live.ChatRef
+import dev.creso.edit.live.DecodedChat
 import dev.creso.edit.live.LinkEnd
 import dev.creso.edit.live.LinkStatus
 import dev.creso.edit.live.LiveChat
@@ -43,6 +47,13 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 enum class HomeTab { Chats, Archive, Git, Pilot, Routines }
+
+/** A chat that was asked for in [workspace]; [onOpened] is called right after it opened. */
+internal class NextChat(val workspace: String, private val request: CreateChatRequest, val onOpened: (ChatRef) -> Unit) {
+    /** Whether [chat], which is new in the list, can be this one. Somebody may start others at the same time. */
+    fun matches(chat: ChatSummary): Boolean =
+        (chat.provider.isEmpty() || chat.provider == request.provider) && (request.initialPrompt != null || chat.messageCount == 0)
+}
 
 /** What a session needs from the rest of the app. */
 class SessionEnvironment(
@@ -116,8 +127,8 @@ class ComputerSession(
     /** Grows with every resync; a slower earlier one drops its results. */
     private var resyncs = 0
 
-    /** Project whose next new chat is opened, because it was started here. */
-    internal var openNextChatOf: String? = null
+    /** Set after a chat was started here, to open it as soon as the computer lists it. */
+    internal var openNextChat: NextChat? = null
 
     /** Project whose Pilot tab already asked the computer for a fresh queue. */
     private var pilotAskedFor: String? = null
@@ -355,13 +366,19 @@ class ComputerSession(
     private suspend fun loadInto(chat: OpenChat) {
         val revision = chat.revision
         val loaded = api.chat(chat.ref.workspaceId, chat.ref.chatId)
-        val decoded = decode { decodeChat(loaded.raw, chat.decoded) }
-            ?: throw ApiException("This chat cannot be shown. Update the app.", null)
+        val decoded = decodeLoaded(loaded, chat.decoded)
         // A live update that arrived during the request is newer than this answer.
         if (openChat !== chat || chat.revision != revision) return
         chat.show(decoded)
         live.follow(chat.ref, loaded.raw, loaded.base)
     }
+
+    private suspend fun decodeLoaded(loaded: LoadedChat, previous: DecodedChat?): DecodedChat =
+        decode { decodeChat(loaded.raw, previous) } ?: throw ApiException("This chat cannot be shown. Update the app.", null)
+
+    /** What a chat is like right now, without opening it. */
+    internal suspend fun chatHead(ref: ChatRef): ChatHead =
+        decodeLoaded(api.chat(ref.workspaceId, ref.chatId), null).detail.head
 
     fun closeChat() {
         val chat = openChat ?: return
@@ -482,11 +499,14 @@ class ComputerSession(
             archived = event.archived ?: before?.archived.orEmpty(),
             providers = event.providers ?: before?.providers.orEmpty(),
         )
-        if (openNextChatOf == event.workspace) {
+        val next = openNextChat?.takeIf { it.workspace == event.workspace }
+        if (next != null) {
             val known = before?.active.orEmpty().mapTo(mutableSetOf()) { it.chatId }
-            event.active.find { it.chatId !in known }?.let {
-                openNextChatOf = null
-                openChat(ChatRef(event.workspace, it.chatId))
+            event.active.find { it.chatId !in known && next.matches(it) }?.let {
+                openNextChat = null
+                val ref = ChatRef(event.workspace, it.chatId)
+                openChat(ref)
+                next.onOpened(ref)
             }
         }
     }

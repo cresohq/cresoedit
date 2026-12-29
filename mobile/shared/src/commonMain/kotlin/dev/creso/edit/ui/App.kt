@@ -67,6 +67,8 @@ fun CresoApp(app: AppController) {
                     // The only place: on the iPhone, leaving one of two would turn it off for the other as well.
                     if (app.keepsScreenOn) app.platform.display.StayOn()
                     Overlays()
+                    // Above everything that was open, which stays as it is until a chat is picked.
+                    if (app.incoming.current != null && !isPairing(app, navigator)) ShareSheet(app)
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {
                         // Below the bar with the title and the buttons, which stay readable and tappable.
@@ -81,6 +83,11 @@ fun CresoApp(app: AppController) {
         }
     }
 }
+
+/** Whether the pairing screen is what the user sees. It tells itself that shared content waits. */
+private fun isPairing(app: AppController, navigator: Navigator): Boolean =
+    (navigator.pairing != null || app.computers.isEmpty()) && app.session?.routineForm == null &&
+        !(app.calls.isShown && app.calls.current != null)
 
 @Composable
 private fun Screens(app: AppController, navigator: Navigator) {

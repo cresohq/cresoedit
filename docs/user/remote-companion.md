@@ -73,6 +73,18 @@ The app is connected only while it is on the screen, and only to the computer yo
 
 Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
 
+### Share from other Android apps
+
+On Android, the share sheet of other apps lists CresoEdit for text, links, and one or several images, for example right after a screenshot. This needs a version of the phone app newer than 1.1.0; the iPhone does not have it.
+
+1. Choose **CresoEdit** in the share sheet. The app shows what was shared; the **×** on an image leaves it out.
+2. Pick the project and one of its chats, the most recent ones first, or tap **New Chat** and choose the agent. With several computers, pick the computer first.
+3. The content is now in the message field of that chat, after a draft you already had there. Nothing is sent until you tap **Send**.
+
+- **Images** are scaled down like photos you pick in the app, and a message can have at most 6. If the agent of a chat accepts no images, the app says so and you can pick another chat or leave the images out.
+- **Without a connection,** or before a computer is paired, the app says so and keeps the content while it is open. Closing the sheet drops it. If you share something else before you picked a chat, both go into the same message.
+- **Not taken:** other files, texts of more than 100,000 characters, and images that cannot be read or are larger than 64 MB.
+
 ## Talk to your agents: Live
 
 Live needs version 1.1.0 or newer of the phone app and CresoEdit 4.6.0 or newer on the computer. The app in the App Store (version 1.0.1) does not have it yet; on an iPhone, only an app that you [build from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) has it.

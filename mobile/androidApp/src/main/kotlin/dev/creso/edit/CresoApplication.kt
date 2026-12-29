@@ -1,6 +1,7 @@
 package dev.creso.edit
 
 import android.app.Application
+import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -12,7 +13,13 @@ import dev.creso.edit.session.createApp
 class CresoApplication : Application() {
     val requests = ActivityRequests()
 
+    private val images = AndroidImages(this, requests)
+    private val sharedIntents = SharedIntents(this, images)
+
     val controller: AppController by lazy { createApp(platform()) }
+
+    /** Called with every intent that opens the window, but not again when the window is only restored. */
+    fun receive(intent: Intent) = sharedIntents.receive(intent, controller.incoming)
 
     private fun platform() = Platform(
         deviceName = deviceName(),
@@ -21,7 +28,7 @@ class CresoApplication : Application() {
         secrets = KeystoreSecretStore(this),
         localNetwork = AndroidLocalNetwork(this, requests),
         networkChanges = networkChanges(this),
-        images = AndroidImages(this, requests),
+        images = images,
         scanner = CameraQrScanner(requests),
         clipboard = AndroidClipboard(this),
         sharing = AndroidSharing(this),

@@ -30,23 +30,28 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun NewChatSheet(session: ComputerSession, workspace: String, onClose: () -> Unit) {
+    Sheet("New Chat", onClose) {
+        WithNewChatForm(session, workspace) { NewChatFields(session, workspace, it, onClose) }
+    }
+}
+
+/** Shows [content] as soon as the agents of the project are known, or says that there are none. */
+@Composable
+internal fun WithNewChatForm(session: ComputerSession, workspace: String, content: @Composable (NewChatForm) -> Unit) {
     // The list may be from before an agent was installed.
     var fresh by remember { mutableStateOf(false) }
     LaunchedEffect(workspace) {
         session.reload(workspace).join()
         fresh = true
     }
-    Sheet("New Chat", onClose) {
-        val providers = session.chats[workspace]?.providers.orEmpty()
-        when {
-            !fresh -> CircularProgressIndicator(color = Creso.colors.accent)
-            providers.none { it.installed } ->
-                EmptyState("No installed and enabled agents found. Check Settings → Providers in CresoEdit.")
-            else -> {
-                val store = LocalApp.current.platform.settings
-                val form = remember { NewChatForm(workspace, providers, session.api, store) }
-                NewChatFields(session, workspace, form, onClose)
-            }
+    val providers = session.chats[workspace]?.providers.orEmpty()
+    when {
+        !fresh -> CircularProgressIndicator(color = Creso.colors.accent)
+        providers.none { it.installed } ->
+            EmptyState("No installed and enabled agents found. Check Settings → Providers in CresoEdit.")
+        else -> {
+            val store = LocalApp.current.platform.settings
+            content(remember { NewChatForm(workspace, providers, session.api, store) })
         }
     }
 }
@@ -56,20 +61,7 @@ private fun NewChatFields(session: ComputerSession, workspace: String, form: New
     val scope = rememberCoroutineScope()
     val actions = remember(session) { ChatActions(session) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(form.provider) { form.loadModels() }
-
-    Select("Provider", form.providers.map { Choice(it, it.displayName) }, form.provider, { it?.let(form::pickProvider) })
-    Select("Account", form.profiles.map { Choice(it, it.label) }, form.profile, { form.profile = it })
-    Select(
-        "Model", listOf(Choice<String?>(null, "Default")) + form.models.map { Choice(it.id, it.label.ifEmpty { it.id }) },
-        form.model, form::pickModel, hint = "Loading models…".takeIf { form.loading },
-    )
-    if (form.levels.isNotEmpty()) {
-        Select(
-            "Thinking", listOf(Choice<ThinkingLevel?>(null, "Default")) + form.levels.map { Choice(it, it.label) },
-            form.level, form::pickLevel,
-        )
-    }
+    NewChatAgent(form)
     OutlinedTextField(
         form.message, { form.message = it }, Modifier.fillMaxWidth(),
         label = { Text("First message (optional)") }, placeholder = { Text("What should the agent work on?") }, minLines = 3, maxLines = 8,
@@ -88,6 +80,24 @@ private fun NewChatFields(session: ComputerSession, workspace: String, form: New
             }
         }
     }, Modifier.fillMaxWidth(), enabled = !busy)
+}
+
+/** Which agent a new chat gets, with its account, model, and thinking level. */
+@Composable
+internal fun NewChatAgent(form: NewChatForm) {
+    LaunchedEffect(form.provider) { form.loadModels() }
+    Select("Provider", form.providers.map { Choice(it, it.displayName) }, form.provider, { it?.let(form::pickProvider) })
+    Select("Account", form.profiles.map { Choice(it, it.label) }, form.profile, { form.profile = it })
+    Select(
+        "Model", listOf(Choice<String?>(null, "Default")) + form.models.map { Choice(it.id, it.label.ifEmpty { it.id }) },
+        form.model, form::pickModel, hint = "Loading models…".takeIf { form.loading },
+    )
+    if (form.levels.isNotEmpty()) {
+        Select(
+            "Thinking", listOf(Choice<ThinkingLevel?>(null, "Default")) + form.levels.map { Choice(it, it.label) },
+            form.level, form::pickLevel,
+        )
+    }
 }
 
 // Model and options of an open chat

@@ -9,6 +9,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 ### Features
 
 - **Copy or share a whole reply:** tap the copy or the share button next to the name of the agent. You get the reply as Markdown, without thinking and tool calls. Your own messages can be copied, too.
+- **Share to CresoEdit (Android):** share text, links, or images from any app, for example a screenshot you just took, and pick the chat they go to, or start a new one. They land in the message field, so you can add something before you send them.
 - **Live in more languages:** talk to your agents in French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, too. Live uses the language of your phone; choose another one in the **Live Options**. In these languages, permissions and plans need a tap instead of a spoken yes. Needs a CresoEdit newer than 4.6.0 on your computer; an older one answers in English.
 - **Paste images:** put an image from the clipboard into your message with **Paste** in the message field or with **+ → Paste Image**. On Android, tapping a screenshot or an image that your keyboard suggests attaches it, too.
 
