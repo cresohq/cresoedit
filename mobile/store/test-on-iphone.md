@@ -44,6 +44,10 @@ from what is written here, take a screenshot.
 5. Tap the plus again, choose **Photo Library**, and pick two pictures. The iPhone does not ask for access to all your photos.
 6. Turn off Wi-Fi on the iPhone for a few seconds. The app says that the computer is not reachable. Turn Wi-Fi on
    again: it connects by itself.
+7. Tap the copy button next to the agent's name above a reply. It turns into a check mark for a moment. Paste into the
+   message field: the whole reply is there.
+8. Tap the share button next to it. The share sheet opens; send the reply to **Notes**. Open the sheet again and close
+   it by swiping down. The app works as before.
 
 ## 4. Talk to it (Live)
 

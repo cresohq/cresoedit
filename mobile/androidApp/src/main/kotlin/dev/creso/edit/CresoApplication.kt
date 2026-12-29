@@ -24,6 +24,7 @@ class CresoApplication : Application() {
         images = AndroidImages(this, requests),
         scanner = CameraQrScanner(requests),
         clipboard = AndroidClipboard(this),
+        sharing = AndroidSharing(this),
         callAudio = AndroidCallAudio(this, requests),
         replyAudio = AndroidReplyAudio(this),
         display = AndroidDisplay,

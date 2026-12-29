@@ -138,11 +138,10 @@ private fun CodeBlock(block: MarkdownBlock.Code) {
 
 @Composable
 private fun CopyButton(code: String) {
-    val clipboard = LocalApp.current.platform.clipboard
+    val texts = LocalApp.current.texts
     var copied by remember { mutableStateOf(false) }
     TextButton({
-        clipboard.copy(code)
-        copied = true
+        copied = texts.copy(code)
     }) { Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium) }
     LaunchedEffect(copied) {
         delay(COPIED_TIME)
@@ -150,7 +149,8 @@ private fun CopyButton(code: String) {
     }
 }
 
-private const val COPIED_TIME = 1_400L
+/** How long a button shows that it copied something. */
+internal const val COPIED_TIME = 1_400L
 
 /** A table as wide as its content; it scrolls sideways when the screen is too narrow. */
 @Composable

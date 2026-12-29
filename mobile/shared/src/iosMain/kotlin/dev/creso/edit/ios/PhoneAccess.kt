@@ -5,14 +5,20 @@ import androidx.compose.runtime.DisposableEffect
 import dev.creso.edit.platform.Clipboard
 import dev.creso.edit.platform.Display
 import dev.creso.edit.platform.LocalNetworkAccess
+import dev.creso.edit.platform.Sharing
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
 import platform.Foundation.currentLocale
+import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 
 /** iOS asks by itself at the first connection, and never tells what the user answered. */
 class IosLocalNetwork : LocalNetworkAccess {
@@ -28,8 +34,29 @@ class IosLocalNetwork : LocalNetworkAccess {
 }
 
 class IosClipboard : Clipboard {
-    override fun copy(text: String) {
+    override val confirmsCopy: Boolean get() = false
+
+    override fun copy(text: String): Boolean {
         UIPasteboard.generalPasteboard.string = text
+        return true
+    }
+}
+
+class IosSharing(private val screen: TopScreen) : Sharing {
+    @OptIn(ExperimentalForeignApi::class)
+    override fun share(text: String): Boolean {
+        val top = screen.current ?: return false
+        // A second tap while the sheet opens.
+        if (top is UIActivityViewController) return true
+        val sheet = UIActivityViewController(listOf(text), applicationActivities = null)
+        // An iPad shows it as a popover, which crashes without a place: the middle of the screen, without an arrow.
+        sheet.popoverPresentationController?.let { popover ->
+            popover.sourceView = top.view
+            popover.sourceRect = top.view.bounds.useContents { CGRectMake(size.width / 2, size.height / 2, 0.0, 0.0) }
+            popover.permittedArrowDirections = 0u
+        }
+        top.presentViewController(sheet, animated = true, completion = null)
+        return true
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,10 +20,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,13 +42,15 @@ import dev.creso.edit.api.ContextChip
 import dev.creso.edit.api.MessageRole
 import dev.creso.edit.api.QueuedPrompt
 import dev.creso.edit.logic.GroupedCalls
+import dev.creso.edit.logic.canBeCopied
+import dev.creso.edit.logic.isFinishedReply
 import dev.creso.edit.logic.isLongMessage
 import dev.creso.edit.logic.isShowable
 import dev.creso.edit.logic.messageAuthor
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.OpenChat
 import dev.creso.edit.session.Reply
-import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 
 private val BubbleShape = RoundedCornerShape(14.dp)
 
@@ -93,36 +106,78 @@ fun MessageRow(
 @Composable
 private fun Author(chat: OpenChat, message: ChatMessage, chatProvider: String, showTime: Boolean) {
     val times = LocalApp.current.times
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // As high as its buttons from the start, so that nothing moves when a reply is finished.
+    Row(Modifier.heightIn(min = ACTION_HEIGHT), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Text(
             messageAuthor(message.role == MessageRole.User, message.provider, chatProvider),
+            Modifier.weight(1f, fill = false),
             color = Creso.colors.muted, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val time = if (showTime) times.message(message.createdAtSecs) else ""
         if (time.isNotEmpty()) Text(time, color = Creso.colors.muted, style = MaterialTheme.typography.labelSmall)
-        val isFinishedReply = message.role == MessageRole.Assistant && !message.isStreaming && message.text.isNotBlank()
-        if (isFinishedReply) ReadAloudButton(Reply(chat.ref, message.id))
+        if (message.canBeCopied) MessageActions(chat, message)
     }
 }
 
-/** Lower than an [IconAction], so that it does not push the reply down; the touch area is larger than it looks. */
+/** What can be done with the whole text of a message. Nothing is prepared before a tap. */
+@Composable
+private fun MessageActions(chat: OpenChat, message: ChatMessage) {
+    val texts = LocalApp.current.texts
+    Row {
+        if (message.isFinishedReply) ReadAloudButton(Reply(chat.ref, message.id))
+        CopyMessageButton(message)
+        if (message.isFinishedReply) SmallAction(Icons.Share, "Share reply", { texts.share(message) })
+    }
+}
+
+@Composable
+private fun CopyMessageButton(message: ChatMessage) {
+    val texts = LocalApp.current.texts
+    var copied by remember { mutableStateOf(false) }
+    if (copied) {
+        LaunchedEffect(Unit) {
+            delay(COPIED_TIME)
+            copied = false
+        }
+    }
+    val label = if (message.role == MessageRole.User) "Copy message" else "Copy reply"
+    // One button in both states, so that screen readers stay on it and say that it copied.
+    SmallAction(
+        if (copied) Icons.Check else Icons.Copy, if (copied) "Copied" else label, { copied = texts.copy(message) },
+        if (copied) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        if (copied) Creso.colors.accent else Creso.colors.muted,
+    )
+}
+
 @Composable
 private fun ReadAloudButton(reply: Reply) {
     val app = LocalApp.current
     val session = app.session ?: return
     val isRead = app.reading.current == reply
     if (!isRead && session.me?.readAloud != true) return
-    Box(
-        Modifier.size(32.dp, 24.dp).clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button) { app.reading.toggle(session.api, reply) },
-        Alignment.Center,
-    ) {
-        Icon(
-            if (isRead) Icons.Stop else Icons.Speaker, if (isRead) "Stop reading" else "Read aloud",
-            Modifier.size(18.dp), if (isRead) Creso.colors.accent else Creso.colors.muted,
-        )
-    }
+    SmallAction(
+        if (isRead) Icons.Stop else Icons.Speaker, if (isRead) "Stop reading" else "Read aloud",
+        { app.reading.toggle(session.api, reply) }, tint = if (isRead) Creso.colors.accent else Creso.colors.muted,
+    )
 }
+
+/** Lower than an [IconAction], so that it does not push the text down; the touch area is larger than it looks. */
+@Composable
+private fun SmallAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Creso.colors.muted,
+) {
+    Box(
+        modifier.size(36.dp, ACTION_HEIGHT).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(18.dp), tint) }
+}
+
+private val ACTION_HEIGHT = 24.dp
 
 @Composable
 private fun UserText(message: ChatMessage, unfolding: Unfolding) {

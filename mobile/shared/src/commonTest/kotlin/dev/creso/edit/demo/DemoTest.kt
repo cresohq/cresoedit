@@ -6,6 +6,7 @@ import dev.creso.edit.api.RunState
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Repeat
 import dev.creso.edit.logic.RoutineAction
+import dev.creso.edit.logic.isFinishedReply
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.HomeTab
 import dev.creso.edit.session.NewChatForm
@@ -64,6 +65,18 @@ class DemoTest {
         advanceTimeBy(10_000)
         assertEquals(before + 1, chat.detail?.messages?.size)
         assertEquals(RunState.Idle, chat.detail?.summary?.runState)
+    }
+
+    @Test
+    fun aWholeReplyIsCopiedAndSharedAsMarkdown() = test { phone ->
+        openWith(phone) { it.hasPendingPermission }
+        val reply = assertNotNull(phone.session.openChat?.detail).messages.last { it.isFinishedReply }
+        assertTrue(reply.thinking.isNotEmpty() && reply.toolCalls.isNotEmpty())
+        phone.app.texts.copy(reply)
+        phone.app.texts.share(reply)
+        val text = assertNotNull(phone.clipboard.text)
+        assertTrue(text.startsWith("The test waits") && "```ts\n" in text && text.endsWith("**50 times** to be sure."), text)
+        assertEquals(text, phone.sharing.text)
     }
 
     @Test

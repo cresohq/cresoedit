@@ -32,6 +32,7 @@ class PhoneApp {
             images = IosImages(screen),
             scanner = CameraQrScanner(),
             clipboard = IosClipboard(),
+            sharing = IosSharing(screen),
             callAudio = IosCallAudio(),
             replyAudio = IosReplyAudio(),
             display = IosDisplay,

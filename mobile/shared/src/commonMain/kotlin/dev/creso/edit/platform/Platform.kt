@@ -29,6 +29,7 @@ class Platform(
     val images: Images,
     val scanner: QrScanner,
     val clipboard: Clipboard,
+    val sharing: Sharing,
     val callAudio: CallAudio,
     val replyAudio: ReplyAudio,
     val display: Display,
@@ -84,7 +85,17 @@ interface LocalNetworkAccess {
 }
 
 interface Clipboard {
-    fun copy(text: String)
+    /** Whether the system itself shows that something was copied. */
+    val confirmsCopy: Boolean
+
+    /** Returns `false` when the system did not take [text], for example because it is too long. */
+    fun copy(text: String): Boolean
+}
+
+/** Hands something to another app that the user chooses. */
+interface Sharing {
+    /** Opens the share sheet of the phone with [text]; `false` when it could not open. */
+    fun share(text: String): Boolean
 }
 
 interface Display {

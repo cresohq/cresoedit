@@ -18,6 +18,7 @@ import dev.creso.edit.platform.Platform
 import dev.creso.edit.platform.QrScanner
 import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
+import dev.creso.edit.platform.Sharing
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -72,6 +73,25 @@ private object NoScanner : QrScanner {
     override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) = Unit
 }
 
+internal class TestClipboard : Clipboard {
+    override var confirmsCopy = false
+    var works = true
+    var text: String? = null
+    override fun copy(text: String): Boolean {
+        if (works) this.text = text
+        return works
+    }
+}
+
+internal class TestSharing : Sharing {
+    var works = true
+    var text: String? = null
+    override fun share(text: String): Boolean {
+        if (works) this.text = text
+        return works
+    }
+}
+
 private object NoDisplay : Display {
     @Composable
     override fun StayOn() = Unit
@@ -91,6 +111,8 @@ internal class TestApp(
     val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val callAudio = FakeCallAudio()
     val replyAudio = FakeReplyAudio()
+    val clipboard = TestClipboard()
+    val sharing = TestSharing()
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
     val computers = mutableMapOf<String, FakeComputer>()
     private val times = Times(clock, { BERLIN })
@@ -103,9 +125,8 @@ internal class TestApp(
     private fun start(): AppController {
         val platform = Platform(
             "Test Phone", updatableVersion, settings, secrets, network, networkChanges, NoImages, NoScanner,
-            object : Clipboard {
-                override fun copy(text: String) = Unit
-            },
+            clipboard,
+            sharing,
             callAudio,
             replyAudio,
             NoDisplay,
