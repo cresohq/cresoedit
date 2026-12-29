@@ -5,9 +5,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use async_channel::Sender;
+use async_channel::{Sender, WeakSender};
 use creso_agents::LocalSessionId;
-use creso_kit::{App, Window};
+use creso_kit::{App, BorrowAppContext as _, Global, Window};
 use creso_live::{Listener, LiveCalls, ReadingEnd, SAMPLE_RATE};
 use creso_media::{PcmOutput, Silencer};
 use creso_remote::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
@@ -56,6 +56,69 @@ fn finish(slot: &mut Option<Reading>, number: u64, end: &ReadingEnd) -> bool {
         reading.silencer = None;
     }
     true
+}
+
+/// Sound of a reply that may play on this computer.
+#[derive(Debug)]
+struct Playing {
+    silencer: Silencer,
+    /// Tells the window of the reply how the reading ended. Weak, because the window also has to
+    /// notice when the reading is gone without a word.
+    ended: WeakSender<ReadingEnd>,
+}
+
+/// Everything that is read on this computer, in whatever window: the current reply, and earlier
+/// ones whose last moment still plays.
+#[derive(Debug, Default)]
+struct ReadHere(Vec<Playing>);
+
+impl Global for ReadHere {}
+
+impl ReadHere {
+    fn add(&mut self, playing: Playing) {
+        self.forget_finished();
+        self.0.push(playing);
+    }
+
+    fn forget_finished(&mut self) {
+        self.0
+            .retain(|playing| !playing.silencer.is_silent() && !playing.silencer.is_unused());
+    }
+
+    /// Runs `start` in silence. When it returns that something started, all reading ends;
+    /// otherwise it goes on.
+    fn make_way(&mut self, start: impl FnOnce() -> bool) {
+        for playing in &self.0 {
+            playing.silencer.hold(true);
+        }
+        if start() {
+            for playing in self.0.drain(..) {
+                playing.silencer.silence();
+                if let Some(ended) = playing.ended.upgrade() {
+                    // Fails when the reading has ended by itself, which its window knows then.
+                    let _ = ended.try_send(ReadingEnd::Stopped);
+                }
+            }
+        } else {
+            for playing in &self.0 {
+                playing.silencer.hold(false);
+            }
+        }
+    }
+}
+
+/// Runs `start`, which starts a dictation and returns whether it did. The microphone does not
+/// hear a reply that is read on this computer: it is silent meanwhile, and ends when the
+/// dictation started. A phone reads on.
+pub(crate) fn make_way_for_dictation(cx: &mut App, start: impl FnOnce(&mut App) -> bool) {
+    if cx
+        .try_global::<ReadHere>()
+        .is_none_or(|here| here.0.is_empty())
+    {
+        start(cx);
+        return;
+    }
+    cx.update_global(|here: &mut ReadHere, cx| here.make_way(|| start(cx)));
 }
 
 /// Plays on this computer.
@@ -221,8 +284,12 @@ pub(crate) fn toggle(
     }
     workspace.set_info(tr!("agents.read_aloud.reading_the_reply_aloud"));
     let calls = crate::live_voice::calls(cx);
+    let (ended, end) = async_channel::bounded(1);
+    cx.default_global::<ReadHere>().add(Playing {
+        silencer: silencer.clone(),
+        ended: ended.downgrade(),
+    });
     cx.spawn_in(window, async move |this, cx| {
-        let (ended, end) = async_channel::bounded(1);
         let speakers = Box::new(Speakers {
             silencer,
             output: None,
@@ -267,65 +334,4 @@ pub(crate) fn toggle(
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_live::{Listener, ReadingEnd};
-    use creso_remote::{ReadAloudFrame, ReadAloudReason};
-
-    use super::{Phone, Reading, finish, is_outdated};
-
-    #[test]
-    fn a_reading_is_silent_once_it_is_gone() {
-        let (reading, silencer) = Reading::new(1);
-        assert!(!silencer.is_silent());
-        drop(reading);
-        assert!(silencer.is_silent());
-    }
-
-    #[test]
-    fn the_last_moment_still_plays_when_everything_was_read() {
-        let (reading, silencer) = Reading::new(1);
-        let number = reading.number;
-        let mut slot = Some(reading);
-        assert!(finish(&mut slot, number, &ReadingEnd::Done));
-        assert!(slot.is_none());
-        assert!(!silencer.is_silent());
-    }
-
-    #[test]
-    fn the_end_of_an_earlier_reading_leaves_the_new_one_alone() {
-        let (earlier, _) = Reading::new(1);
-        let (newer, silencer) = Reading::new(1);
-        let mut slot = Some(newer);
-        assert!(!finish(&mut slot, earlier.number, &ReadingEnd::Stopped));
-        assert!(slot.is_some());
-        assert!(!silencer.is_silent());
-    }
-
-    #[test]
-    fn the_notice_goes_with_the_last_reading() {
-        let ours = tr!("agents.read_aloud.reading_the_reply_aloud");
-        let (reading, _) = Reading::new(1);
-        assert!(is_outdated(ours, [None, None].iter()));
-        assert!(!is_outdated(ours, [None, Some(reading)].iter()));
-        assert!(!is_outdated("Saved", [None].iter()));
-    }
-
-    #[test]
-    fn a_phone_hears_how_it_ended() -> Result<(), Box<dyn std::error::Error>> {
-        for (end, reason) in [
-            (ReadingEnd::Done, ReadAloudReason::Done),
-            (ReadingEnd::Stopped, ReadAloudReason::Stopped),
-            (ReadingEnd::TooSlow, ReadAloudReason::Failed),
-            (ReadingEnd::NothingToSay, ReadAloudReason::Failed),
-        ] {
-            let (sender, frames) = async_channel::unbounded();
-            Box::new(Phone(sender)).ended(end);
-            let ReadAloudFrame::Ended(ended) = frames.try_recv()? else {
-                return Err("expected the end".into());
-            };
-            assert_eq!(ended.reason, reason);
-            assert_eq!(ended.message.is_some(), reason == ReadAloudReason::Failed);
-        }
-        Ok(())
-    }
-}
+mod tests;

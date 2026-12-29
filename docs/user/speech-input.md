@@ -48,6 +48,7 @@ Turn on **Read replies aloud** in the **Listen to replies** step of the first-ru
 - The first click after a while takes a few seconds, until the voice is loaded. The sound starts with the first sentence, while the rest is still being made.
 - Code blocks and tables are left out. German and English replies are read in their language.
 - One reply is read at a time: another one takes its place, also when it is started on the phone. Closing the chat stops the reading.
+- Starting a dictation on the computer stops a reply that is read there, in whatever chat or window. It does not continue afterwards; click the speaker button to hear it again from the beginning. A reply that is read on the phone goes on.
 - A running [Live](remote-companion.md#talk-to-your-agents-live) call has the voice to itself; a call that starts ends the reading.
 - Without the voice, the button opens **Settings → Speech**. A computer that cannot speak without gaps stops and says so; [Live](remote-companion.md#talk-to-your-agents-live) lists what it needs.
 

@@ -139,7 +139,12 @@ impl Chat {
                 self.set_speech_model(id, window, cx);
                 // Selecting another model replaced the speech state.
                 let speech = self.agent_state(cx).speech_state.clone();
-                speech.update(cx, SpeechState::toggle);
+                crate::read_aloud::make_way_for_dictation(cx, |cx| {
+                    speech.update(cx, |speech, cx| {
+                        speech.start(cx);
+                        speech.status().is_active()
+                    })
+                });
             }
             DictationModel::Checking => {
                 let probe = SpeechModels::ensure_probed(cx);
