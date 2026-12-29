@@ -170,7 +170,8 @@ impl Document {
                         })
                 }))
             }
-            Input::Select => {
+            // Keys that move the cursor arrive as `Select`, the mouse as `Click`.
+            Input::Select | Input::Click { .. } => {
                 // Typing goes on with the first digit after the cursor was somewhere else.
                 self.half = self.half.filter(|half| *half == offset);
                 Ok(Effect::new())

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use creso_extension_api::editors::{
-    Effect, Input, InputParams, RecoveryAction, RestoreParams, RestoreStep, RowsParams,
+    Effect, Input, InputParams, Modifiers, RecoveryAction, RestoreParams, RestoreStep, RowsParams,
 };
 
 use super::{Bytes, Document, cell, parse_offset};
@@ -69,7 +69,11 @@ fn a_byte_starts_over_after_the_cursor_was_elsewhere() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("a.bin");
     fs::write(&path, [0x11; 9])?;
-    for away in [Input::Select, Input::submit("goto", "7", false)] {
+    for away in [
+        Input::Select,
+        Input::click(cell(7).cursor, 1, Modifiers::default()),
+        Input::submit("goto", "7", false),
+    ] {
         let mut document = open(&path)?;
         type_digits(&mut document, 5, "a")?;
         document.input(&InputParams::new(away.clone(), cell(7)))?;
