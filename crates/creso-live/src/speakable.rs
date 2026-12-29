@@ -51,18 +51,16 @@ pub(crate) fn pieces_of(text: &str, link: &'static str) -> Vec<Piece> {
 /// Whether somebody who only hears `text` knows every word of it: nothing is left out or
 /// shortened. An underscore is spoken as a pause.
 pub(crate) fn is_spoken_in_full(text: &str) -> bool {
-    let words = |text: &str| {
-        let words: Vec<String> = text.split_whitespace().map(ToOwned::to_owned).collect();
-        words.join(" ")
-    };
-    let mut spoken = Vec::new();
+    // Without the spaces, because not every sentence ends with one.
+    let written = |text: &str| text.split_whitespace().collect::<String>();
+    let mut spoken = String::new();
     for piece in pieces_of(text, "Link") {
         let Piece::Say(sentence) = piece else {
             return false;
         };
-        spoken.push(sentence);
+        spoken.push_str(&sentence);
     }
-    words(&spoken.join(" ")) == words(&text.replace('_', " "))
+    written(&spoken) == written(&text.replace('_', " "))
 }
 
 /// Splits a growing reply into [`Piece`]s.

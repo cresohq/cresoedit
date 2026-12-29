@@ -6,9 +6,9 @@ use crate::script::{is_han, is_hangul, is_kana};
 
 /// Frequent words of the languages with spaces between words. One that several of them have is in the
 /// list of each, so it does not decide.
-const FREQUENT: &[(Language, &[&str])] = &[
+const FREQUENT: &[(Option<Language>, &[&str])] = &[
     (
-        Language::German,
+        Some(Language::German),
         &[
             "der", "das", "und", "ist", "nicht", "ich", "ein", "eine", "einen", "mit", "auf",
             "für", "den", "dem", "zu", "von", "im", "wird", "werden", "sind", "auch", "wenn",
@@ -17,7 +17,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::English,
+        Some(Language::English),
         &[
             "the", "and", "is", "not", "of", "to", "a", "it", "for", "with", "that", "this", "are",
             "be", "have", "has", "you", "i", "we", "from", "by", "as", "or", "but", "if", "when",
@@ -25,7 +25,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::French,
+        Some(Language::French),
         &[
             "le",
             "la",
@@ -76,7 +76,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::Spanish,
+        Some(Language::Spanish),
         &[
             "el", "la", "los", "las", "de", "del", "que", "y", "en", "un", "una", "a", "al", "es",
             "no", "se", "con", "por", "para", "su", "sus", "lo", "como", "más", "pero", "está",
@@ -85,7 +85,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::Italian,
+        Some(Language::Italian),
         &[
             "il", "la", "lo", "gli", "le", "l", "i", "di", "del", "della", "dei", "delle", "dell",
             "che", "e", "è", "un", "una", "a", "al", "alla", "da", "dal", "nel", "nella", "non",
@@ -94,7 +94,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::Portuguese,
+        Some(Language::Portuguese),
         &[
             "o", "a", "as", "de", "do", "da", "dos", "que", "e", "é", "em", "um", "uma", "não",
             "no", "na", "nos", "nas", "ao", "à", "se", "por", "para", "como", "mais", "mas",
@@ -103,7 +103,7 @@ const FREQUENT: &[(Language, &[&str])] = &[
         ],
     ),
     (
-        Language::Russian,
+        Some(Language::Russian),
         &[
             "и",
             "в",
@@ -143,6 +143,65 @@ const FREQUENT: &[(Language, &[&str])] = &[
             "нужно",
         ],
     ),
+    // Languages the voice does not speak, so they are not taken for one that it does. Dutch
+    (
+        None,
+        &[
+            "de", "het", "een", "en", "is", "van", "niet", "zijn", "voor", "met", "op", "dat",
+            "maar", "ook", "naar", "wordt", "nog", "je", "te", "of", "in", "kunt", "heb", "dit",
+            "deze", "er", "aan", "nu", "geen", "alle",
+        ],
+    ),
+    // Polish
+    (
+        None,
+        &[
+            "nie", "się", "jest", "że", "w", "z", "na", "do", "i", "a", "to", "są", "już", "ale",
+            "jak", "dla", "od", "po", "przez", "o", "tylko", "teraz", "ma",
+        ],
+    ),
+    // Czech and Slovak
+    (
+        None,
+        &[
+            "je", "se", "sa", "na", "že", "to", "a", "v", "s", "není", "jsou", "sú", "pro", "pre",
+            "ale", "do", "už", "si", "jak", "i", "o", "za", "nie", "po", "teď",
+        ],
+    ),
+    // Romanian
+    (
+        None,
+        &[
+            "și", "nu", "este", "la", "de", "în", "pe", "cu", "un", "o", "a", "mai", "că", "sunt",
+            "pentru", "din", "au", "sau", "care", "dar", "acum", "se", "am", "toate",
+        ],
+    ),
+    // Catalan
+    (
+        None,
+        &[
+            "el", "la", "els", "les", "l", "de", "del", "dels", "que", "i", "en", "un", "una", "a",
+            "al", "és", "no", "amb", "per", "però", "està", "estan", "ja", "més", "ha", "han",
+            "es", "he", "aquest", "aquesta", "o", "totes", "tots", "d",
+        ],
+    ),
+    // Swedish, Danish, and Norwegian
+    (
+        None,
+        &[
+            "och", "og", "att", "at", "det", "den", "de", "är", "er", "som", "på", "för", "inte",
+            "ikke", "en", "ett", "et", "av", "af", "har", "til", "till", "i", "med", "jeg", "jag",
+            "du", "men", "nu", "alla", "alle", "om", "der",
+        ],
+    ),
+    // Turkish
+    (
+        None,
+        &[
+            "ve", "bir", "bu", "için", "ile", "da", "de", "değil", "ama", "çok", "daha", "var",
+            "yok", "tüm", "olarak", "şimdi", "o", "ne",
+        ],
+    ),
 ];
 
 /// Frequent German words that others have as well. They keep a German text from being taken for one
@@ -165,17 +224,17 @@ pub(crate) fn language_of(text: &str) -> Option<Language> {
         let words = text.split(|ch: char| !ch.is_alphanumeric());
         words.filter(|word| list.contains(word)).count()
     };
-    let mut hits: Vec<(Language, usize)> = FREQUENT
+    let mut hits: Vec<(Option<Language>, usize)> = FREQUENT
         .iter()
         .map(|(language, words)| (*language, count(words)))
         .collect();
     if text.contains(NOT_RUSSIAN) || !text.contains(RUSSIAN_ONLY) {
-        hits.retain(|(language, _)| *language != Language::Russian);
+        hits.retain(|(language, _)| *language != Some(Language::Russian));
     }
-    hits.extend(in_syllables(&text));
+    hits.extend(in_syllables(&text).map(|(language, count)| (Some(language), count)));
     let shared = count(SHARED_GERMAN);
-    let with_shared = |(language, count): &(Language, usize)| match language {
-        Language::German => count + shared,
+    let with_shared = |(language, count): &(Option<Language>, usize)| match language {
+        Some(Language::German) => count + shared,
         _ => *count,
     };
     let most = hits
@@ -187,11 +246,11 @@ pub(crate) fn language_of(text: &str) -> Option<Language> {
     if hits.len() > 1 {
         // A short text can have nothing but an "a", which is most likely English here.
         hits.retain(|(language, count)| {
-            matches!(language, Language::German | Language::English) && *count == most
+            matches!(language, Some(Language::German | Language::English)) && *count == most
         });
     }
     match hits.as_slice() {
-        [(language, _)] => Some(*language),
+        [(language, own)] if *own > 0 => *language,
         _ => None,
     }
 }

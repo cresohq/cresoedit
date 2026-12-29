@@ -100,10 +100,19 @@ fn anything_else_is_left_to_the_voice() {
         "Ajout des tests.",
         "No conflicts.",
         "Готово.",
-        // Ukrainian, Bulgarian, and Dutch
+        "Workers die quickly.",
+        // Ukrainian and Bulgarian
         "Я виправив помилку, і тести проходять.",
         "Тестовете минават и всичко е готово за преглед.",
         "De tests zijn groen en de build werkt.",
+        "De build is klaar en je kunt de branch mergen.",
+        "Testy przeszły, a kod na serwerze działa.",
+        "Poprawiłem błąd w parserze i wszystkie testy są zielone.",
+        "Opravil jsem chybu v parseru a všechny testy prošly.",
+        "Am corectat eroarea din parser și toate testele trec acum.",
+        "He corregit l'error del parser i totes les proves passen, però falta la revisió.",
+        "Jag har rättat felet i parsern och alla tester går igenom.",
+        "Parser hatasını düzelttim ve tüm testler şimdi geçiyor.",
     ] {
         assert_eq!(language_of(text), None, "{text}");
     }

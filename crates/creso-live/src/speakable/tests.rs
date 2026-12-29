@@ -183,6 +183,8 @@ fn paths_and_addresses_inside_run_on_text_do_not_take_it_along() {
             "详见https://example.com/a/b。测试在**这里**：`cargo test`。",
             "详见链接。测试在这里：cargo test。",
         ),
+        ("请看 /home/u/文档/readme.md 。", "请看 readme.md 。"),
+        ("请看 docs/文档/readme.md", "请看 readme.md"),
         ("读/写/删除都已经正常了。", "读/写/删除都已经正常了。"),
         ("src/main.rs를 수정했습니다.", "main.rs를 수정했습니다."),
         ("1. 第一步已经完成了", "第一步已经完成了"),

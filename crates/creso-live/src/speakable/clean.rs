@@ -12,7 +12,7 @@ pub(super) fn clean(sentence: &str, link: &str) -> Option<String> {
     let text = replace_links(text);
     let mut words = Vec::new();
     for word in text.split_whitespace() {
-        let word = if has_syllables(word) {
+        let word = if has_syllables(word) && !is_only_path(word) {
             clean_run_on(word, link)
         } else {
             clean_word(word, link)
@@ -73,6 +73,19 @@ fn replace_links(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Whether all of `word` is a path in which some folders have Chinese, Japanese, or Korean names, and
+/// not a sentence around one.
+fn is_only_path(word: &str) -> bool {
+    let core = word.trim_matches(['<', '>', '(', ')', '`', '*', '"']);
+    let folder_inside = core
+        .rsplit('/')
+        .skip(1)
+        .any(|folder| !folder.is_empty() && !folder.contains(|ch: char| ch.is_ascii()));
+    let begins = core.starts_with(['/', '~', '.'])
+        || (core.starts_with(|ch: char| ch.is_ascii_alphanumeric()) && core.contains('.'));
+    folder_inside && begins && is_path(core)
 }
 
 /// Cleans words written without spaces between them, in which a path or an address can stand
