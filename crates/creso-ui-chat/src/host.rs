@@ -38,7 +38,7 @@ pub struct TargetDiff {
     pub title: String,
     pub revision: String,
     pub files: Vec<DiffFile>,
-    /// See [`super::targets`]: tells whether the shown diff is still this one.
+    /// Tells whether the shown diff is still this one.
     pub fingerprint: u64,
 }
 

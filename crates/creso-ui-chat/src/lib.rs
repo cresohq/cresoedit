@@ -357,7 +357,7 @@ impl Chat {
         Some(self.update_agent_state(cx, |agents| update(agents.ui_for_chat_mut(&chat_id))))
     }
 
-    /// Like [`Self::agent_session`], but also finds an open archive preview. Only for actions
+    /// Like `agent_session`, but also finds an open archive preview. Only for actions
     /// that read a message or change how it is shown.
     pub(crate) fn agent_session_or_preview<'a>(
         &self,

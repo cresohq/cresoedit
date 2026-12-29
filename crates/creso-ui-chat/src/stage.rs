@@ -470,7 +470,7 @@ impl Chat {
         self.show_stage(AgentPanelView::open_routines, window, cx);
     }
 
-    /// The Open Creso Pilot shortcut: opens Creso Pilot like [`Self::open_pilot_view`], or closes
+    /// The Open Creso Pilot shortcut: opens Creso Pilot like `open_pilot_view`, or closes
     /// the fullscreen AI workspace when it already shows Pilot (like ⌘I).
     pub fn toggle_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         if self.is_chat_fullscreen() && self.panel().read(cx).shows_pilot() {

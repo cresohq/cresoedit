@@ -2,7 +2,7 @@
 //!
 //! The model loads in the background as soon as recording starts, so it is
 //! usually ready when the user stops, and stays loaded between takes until
-//! [`MODEL_IDLE_UNLOAD`] passes without dictation.
+//! `MODEL_IDLE_UNLOAD` passes without dictation.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;

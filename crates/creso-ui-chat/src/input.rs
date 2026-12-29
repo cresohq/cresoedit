@@ -236,7 +236,7 @@ impl Chat {
     /// multi-line code selection copied from a CresoEdit editor, attaches it as a context chip
     /// instead of pasting raw lines into the input box.
     ///
-    /// `⌘⇧V` / `Ctrl+⇧V` bypasses this path (see [`Self::paste_agent_clipboard`]) so the
+    /// `⌘⇧V` / `Ctrl+⇧V` bypasses this path (see `paste_agent_clipboard`) so the
     /// textarea inserts the plain clipboard text.
     pub(crate) fn try_paste_editor_snippet_to_agent(
         &mut self,
@@ -276,7 +276,7 @@ impl Chat {
     ///
     /// Pastes with more than [`super::inline_attachments::LARGE_PASTE_LINE_THRESHOLD`] lines become an attachment labeled from
     /// the first word of the text (e.g. `@error (52 lines)`). Shorter pastes still go into the
-    /// composer. `⌘⇧V` / `Ctrl+⇧V` bypasses this via [`Self::paste_agent_clipboard`].
+    /// composer. `⌘⇧V` / `Ctrl+⇧V` bypasses this via `paste_agent_clipboard`.
     fn try_paste_large_text_as_attachment(
         &mut self,
         item: &ClipboardItem,
