@@ -6,10 +6,12 @@
 
 use super::model::truncate_utf8;
 use creso_core::agent_delegation::AgentDelegationSettings;
+use creso_core::thinking::ThinkingLevel;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{AccountProfile, AgentProfilesConfig, ProviderId};
+use crate::thinking::resolve_thinking;
+use crate::{AccountProfile, AgentProfilesConfig, ConfigOption, ProviderId};
 
 mod guidance;
 mod limits;
@@ -104,10 +106,12 @@ pub struct ResolvedTarget {
     pub model: Option<String>,
     /// Role tags (`fast`, `review`).
     pub roles: Vec<String>,
+    /// Reasoning effort to start with; `None` keeps the provider's default.
+    pub effort: Option<ThinkingLevel>,
 }
 
 impl ResolvedTarget {
-    /// `Codex · Work · gpt-5`: which agent runs, as shown on the subagent block.
+    /// `Codex · Work · gpt-5 · effort high`: which agent runs, as shown on the subagent block.
     #[must_use]
     pub fn label(&self) -> String {
         let mut parts = vec![self.provider.display_name().to_owned()];
@@ -117,13 +121,21 @@ impl ResolvedTarget {
         if let Some(model) = &self.model {
             parts.push(model.clone());
         }
+        if let Some(effort) = &self.effort {
+            parts.push(format!("effort {}", effort.value));
+        }
         parts.join(" · ")
     }
 }
 
-/// Builds the id of a target from its provider, profile id, and model.
+/// Builds the id of a target from its provider, profile id, model, and configured effort.
 #[must_use]
-pub fn target_id(provider: ProviderId, profile: Option<&str>, model: Option<&str>) -> String {
+pub fn target_id(
+    provider: ProviderId,
+    profile: Option<&str>,
+    model: Option<&str>,
+    effort: Option<&ThinkingLevel>,
+) -> String {
     let mut id = provider.as_str().to_owned();
     if let Some(profile) = profile {
         id.push(':');
@@ -132,6 +144,12 @@ pub fn target_id(provider: ProviderId, profile: Option<&str>, model: Option<&str
     if let Some(model) = model {
         id.push('@');
         id.push_str(model);
+    }
+    if let Some(effort) = effort {
+        id.push('#');
+        id.push_str(&effort.option);
+        id.push('=');
+        id.push_str(&effort.value);
     }
     id
 }
@@ -160,7 +178,12 @@ pub fn resolve_targets(
             },
             None => profiles.active_profile(provider).cloned(),
         };
-        let id = target_id(provider, target.profile.as_deref(), target.model.as_deref());
+        let id = target_id(
+            provider,
+            target.profile.as_deref(),
+            target.model.as_deref(),
+            target.effort.as_ref(),
+        );
         if resolved.iter().any(|known| known.id == id) {
             continue;
         }
@@ -170,9 +193,27 @@ pub fn resolve_targets(
             profile,
             model: target.model.clone(),
             roles: target.roles.clone(),
+            effort: target.effort.clone(),
         });
     }
     resolved
+}
+
+/// Drops the effort of each target whose provider does not offer it for the model, so its run
+/// uses the provider's default. Ids stay as configured.
+///
+/// `known` returns the thought options reported for a provider and model, empty when nothing is
+/// known (the effort then stays). It is only asked about targets with an effort.
+pub fn fit_efforts(
+    targets: &mut [ResolvedTarget],
+    known: impl Fn(ProviderId, Option<&str>) -> Vec<ConfigOption>,
+) {
+    for target in targets {
+        if let Some(effort) = target.effort.take() {
+            let known = known(target.provider, target.model.as_deref());
+            target.effort = resolve_thinking(None, Some(&effort), &known);
+        }
+    }
 }
 
 /// The prompt a subagent receives, with optional paths and a read-only reminder.

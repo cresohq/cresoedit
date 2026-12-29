@@ -1,5 +1,6 @@
-//! Interactive list picker popup for `/provider`, `/profile`, and `/model`.
+//! Interactive list picker popup for `/provider`, `/profile`, `/model`, `/mode`, and `/effort`.
 
+use crate::commands::ValueKind;
 use crate::switching::PickerOption;
 
 /// Which session setting the open picker edits.
@@ -11,6 +12,10 @@ pub(crate) enum PickerKind {
     Profile,
     /// Switch model live via `set_config_option`.
     Model,
+    /// Switch how much the agent may do without asking.
+    Mode,
+    /// Switch how much the model thinks.
+    Effort,
 }
 
 impl PickerKind {
@@ -20,6 +25,19 @@ impl PickerKind {
             Self::Provider => " Switch Provider (↑/↓ Enter · Esc close) ",
             Self::Profile => " Switch Profile (↑/↓ Enter · Esc close) ",
             Self::Model => " Switch Model (↑/↓ Enter · Esc close) ",
+            Self::Mode => " Switch Mode (↑/↓ Enter · Esc close) ",
+            Self::Effort => " Switch Effort (↑/↓ Enter · Esc close) ",
+        }
+    }
+
+    /// What the list contains.
+    pub(crate) const fn values(self) -> ValueKind {
+        match self {
+            Self::Provider => ValueKind::Provider,
+            Self::Profile => ValueKind::Profile,
+            Self::Model => ValueKind::Model,
+            Self::Mode => ValueKind::Mode,
+            Self::Effort => ValueKind::Effort,
         }
     }
 }

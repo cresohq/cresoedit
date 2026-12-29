@@ -4,11 +4,12 @@
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
+use creso_agents::thinking::menu_choices;
 use creso_kit::component::Sizable;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, ElementId, IntoElement};
-use creso_pilot::{PilotThinking, ThinkingChoice};
+use creso_pilot::PilotThinking;
 
 use super::{ModelCatalog, live_catalog_menu};
 
@@ -19,37 +20,8 @@ pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
 pub(super) fn button_label(thinking: Option<&PilotThinking>) -> String {
     thinking.map_or_else(
         || String::from(tr!("pilot.thinking_menu.default_thinking")),
-        |t| {
-            tr!(
-                "pilot.thinking_menu.thinking",
-                value = capitalized(&t.value)
-            )
-        },
+        |t| tr!("pilot.thinking_menu.thinking", value = t.label()),
     )
-}
-
-fn capitalized(value: &str) -> String {
-    let mut chars = value.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
-/// Menu entries: "Default", the provider's levels, and a saved level the CLI did not report.
-pub(super) fn menu_choices(
-    known: Vec<ThinkingChoice>,
-    current: Option<&PilotThinking>,
-) -> Vec<Option<ThinkingChoice>> {
-    let mut choices: Vec<Option<ThinkingChoice>> = vec![None];
-    let saved_missing = current.filter(|saved| !known.iter().any(|c| &c.thinking == *saved));
-    choices.extend(known.into_iter().map(Some));
-    if let Some(saved) = saved_missing {
-        choices.push(Some(ThinkingChoice {
-            thinking: saved.clone(),
-            label: capitalized(&saved.value),
-        }));
-    }
-    choices
 }
 
 /// Thinking picker for runs of `provider` with `model` (`None` = default model): an outlined
@@ -114,9 +86,9 @@ pub(crate) fn thinking_button(
 
 #[cfg(test)]
 mod tests {
-    use creso_pilot::{PilotThinking, ThinkingChoice};
+    use creso_pilot::PilotThinking;
 
-    use super::{button_label, menu_choices};
+    use super::button_label;
 
     fn level(value: &str) -> PilotThinking {
         PilotThinking {
@@ -130,20 +102,5 @@ mod tests {
         assert_eq!(button_label(None), "Default thinking");
         assert_eq!(button_label(Some(&level("high"))), "Thinking: High");
         assert_eq!(button_label(Some(&level(""))), "Thinking: ");
-    }
-
-    #[test]
-    fn saved_levels_stay_selectable() {
-        let known = vec![ThinkingChoice {
-            thinking: level("low"),
-            label: String::from("Low"),
-        }];
-        let choices = menu_choices(known.clone(), Some(&level("max")));
-        let labels: Vec<_> = choices
-            .iter()
-            .map(|c| c.as_ref().map(|c| c.label.as_str()))
-            .collect();
-        assert_eq!(labels, [None, Some("Low"), Some("Max")]);
-        assert_eq!(menu_choices(known, Some(&level("low"))).len(), 2);
     }
 }

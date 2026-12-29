@@ -10,13 +10,20 @@
 //!
 //! Links that the provider does not state (Copilot agent IDs, Antigravity prefixes, Grok and
 //! `OpenCode` child sessions without a stated launch) go to the oldest launch without one.
+//!
+//! [`lifecycle`] keeps the state of subagents that go on after their launch was answered.
 
 mod launch;
+mod lifecycle;
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+pub(super) use self::lifecycle::{
+    CLAUDE_MESSAGE_METHOD, COPILOT_EVENT_METHOD, claude_raw_messages, copilot_client_meta,
+};
+use self::lifecycle::{Lifecycle, Signal};
 use super::mapping::acp_update_kind;
 use crate::{ProviderId, SubagentInfo, SubagentState, ToolCallInfo, ToolCallStatus};
 
@@ -49,6 +56,8 @@ pub(super) struct SubagentRouter {
     closed: HashSet<String>,
     /// Claude's handback calls, shown as the subagent's answer instead of a row.
     handbacks: HashSet<String>,
+    /// States of subagents that go on after their launch was answered.
+    lifecycle: Lifecycle,
 }
 
 impl SubagentRouter {
@@ -93,14 +102,16 @@ impl SubagentRouter {
             if let Some(id) = call_id {
                 self.handbacks.insert(id.to_owned());
             }
-            return Route::Launches(vec![launch_update(
+            let mut updates = Vec::from_iter(self.child_works(&parent));
+            updates.push(launch_update(
                 &parent,
                 ToolCallStatus::Pending,
                 SubagentInfo {
                     answer: Some(answer.to_owned()),
                     ..SubagentInfo::default()
                 },
-            )]);
+            ));
+            return Route::Launches(updates);
         }
         Route::Child(parent)
     }
@@ -115,9 +126,62 @@ impl SubagentRouter {
         }
     }
 
+    /// An agent's report about one of its subagents (see [`lifecycle`]): the launch update it
+    /// stands for. A report that comes before its launch is kept for [`Self::annotate`].
+    pub(super) fn lifecycle_notification(
+        &mut self,
+        method: &str,
+        params: &Value,
+    ) -> Option<ToolCallInfo> {
+        let launch = self.lifecycle.apply(Signal::parse(method, params)?)?;
+        self.launches
+            .contains(&launch)
+            .then(|| self.state_update(&launch))
+            .flatten()
+    }
+
+    /// The subagent of `launch` made a call: the launch update that shows it works again, when
+    /// its card says otherwise.
+    pub(super) fn child_works(&mut self, launch: &str) -> Option<ToolCallInfo> {
+        let changed = if self.launches.iter().any(|known| known == launch) {
+            self.lifecycle.made_call(launch)
+        } else {
+            let adopted = self.lifecycle.adopt_launch(launch, &self.launches);
+            if adopted {
+                self.launches.push(launch.to_owned());
+                self.linked.insert(launch.to_owned());
+            }
+            adopted
+        };
+        changed.then(|| self.state_update(launch)).flatten()
+    }
+
+    /// The launch update that carries the known state of `launch`.
+    fn state_update(&self, launch: &str) -> Option<ToolCallInfo> {
+        let state = self.lifecycle.state(launch)?;
+        let status = match state {
+            SubagentState::Running => ToolCallStatus::Running,
+            SubagentState::Completed => ToolCallStatus::Completed,
+            SubagentState::Failed | SubagentState::Stopped | SubagentState::Skipped => {
+                ToolCallStatus::Failed
+            }
+        };
+        let info = SubagentInfo {
+            state: Some(state),
+            ..SubagentInfo::default()
+        };
+        Some(launch_update(launch, status, info))
+    }
+
+    /// A prompt of ours went out.
+    pub(super) const fn begin_turn(&mut self) {
+        self.lifecycle.begin_turn();
+    }
+
     /// The prompt turn ended: a launch that nothing linked to by now never will, so a later
-    /// subagent's work is not attached to it.
-    pub(super) fn end_turn(&mut self) {
+    /// subagent's work is not attached to it. Returns the updates of the launches that end with
+    /// the turn; `finished` is `false` for a turn that was cancelled or failed.
+    pub(super) fn end_turn(&mut self, finished: bool) -> Vec<ToolCallInfo> {
         let open = self
             .launches
             .iter()
@@ -125,6 +189,11 @@ impl SubagentRouter {
             .cloned()
             .collect::<Vec<_>>();
         self.closed.extend(open);
+        self.lifecycle
+            .end_turn(finished)
+            .iter()
+            .filter_map(|launch| self.state_update(launch))
+            .collect()
     }
 
     /// Marks a main-agent tool call that starts a subagent, and records its launch.
@@ -145,7 +214,22 @@ impl SubagentRouter {
         if let Some(agent) = launch::background_agent_id(update) {
             self.link(agent, &tool.call_id);
         }
-        tool.subagent = Some(launch::launch_info(update));
+        let answered = tool.status == ToolCallStatus::Completed;
+        if tool.status == ToolCallStatus::Failed {
+            self.lifecycle.launch_failed(&tool.call_id);
+        } else if let Some(started) = Signal::from_launch(&tool.call_id, update) {
+            // A repeated answer does not start it again.
+            if self.lifecycle.state(&tool.call_id).is_none() {
+                self.lifecycle.apply(started);
+            }
+        } else if lifecycle::goes_on_after_launch(update) || (answered && self.prefix_links) {
+            // Antigravity answers every launch at once.
+            self.lifecycle.launch_answered(&tool.call_id);
+        }
+        tool.subagent = Some(SubagentInfo {
+            state: self.lifecycle.state(&tool.call_id),
+            ..launch::launch_info(update)
+        });
     }
 
     /// The launch a subagent's update names, directly or through a link.

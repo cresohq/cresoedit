@@ -93,18 +93,87 @@ cresocli --provider claude     # start a chat
 | `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
 | `--profile <name>` | Account to use, by its ID or label |
 | `--model <id>` | Model for this chat |
+| `--mode <mode>` | Start in `ask` (default), `auto`, `plan`, or `full-auto` (see [Modes](#modes)) |
+| `--effort <level>` | Start with this reasoning effort (see [Model and effort](#model-and-effort)) |
 | `--plain` | Use plain-text output instead of the interactive terminal UI |
-| `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (prints a warning and logs every approval; plans and unrecognized requests still ask) |
+| `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (see [the difference to Full Auto](#full-auto-or---dangerously-skip-permissions)) |
 | `--delegate` | Let the agent hand subtasks to other agents (terminal UI only, see [Subagents](#subagents)) |
 | `--help`, `--version` | Show the help or the version |
 
-In an interactive terminal, `cresocli` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/provider [id]`, `/profile [name]`, and `/model [id]` switch agents, accounts, or models in place (the current session stays until the new one is connected and a running answer has ended; the next message hands over the chat history). `/usage` displays reported tokens and quota windows. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
+In an interactive terminal, `cresocli` opens a full-screen chat. Replies are shown formatted: headings, bold text, lists, tables, and code. Select and copy text with the mouse as in any terminal. The line above the message names the model in use and its effort, the line at the bottom the mode.
+
+With `--plain`, or when input or output is not a terminal, `cresocli` writes plain, unformatted text instead. There, only `/mode`, `/effort`, `/cancel`, and `/quit` are commands.
+
+## Commands and keys
+
+Type `/` to see all commands, those of `cresocli` first and then the commands and skills the agent offers. After a command, its values are suggested: modes, effort levels, models, agents, and accounts. `Down` and `Up` highlight an entry, `Enter` runs it, and `Tab` only completes it. Without a highlighted entry, `Enter` runs exactly what you typed. If nothing has that name, you see similar commands, and your text stays. To send a text that starts with `/` as a message, put a space in front; paths such as `/tmp/file` are always sent.
+
+Type `@` to add the path of a project file to your message. Files that Git ignores are not suggested.
+
+| Command | Does |
+|---|---|
+| `/mode [mode]` | Chooses what the agent may do without asking (see [Modes](#modes)) |
+| `/effort [level]` | Chooses how much the model thinks (see [Model and effort](#model-and-effort)) |
+| `/model [id]` | Switches the model |
+| `/provider [id]`, `/profile [name]` | Switches the agent or the account. The current session stays until the new one is connected and a running answer has ended; your next message hands over the chat history |
+| `/usage` | Shows tokens and quota windows |
+| `/delegate [on\|off]`, `/agents` | Allows subagents and lists them (see [Subagents](#subagents)) |
+| `/cancel` | Stops the answer and denies every open request |
+| `/clear` | Clears the transcript |
+| `/thinking` | Shows or hides the agent's thinking |
+| `/help` | Lists all commands and keys |
+| `/quit`, `/exit` | Ends the chat and the agent |
+
+Without a value, `/mode`, `/effort`, `/model`, `/provider`, and `/profile` open a list.
+
+| Key | Does |
+|---|---|
+| `Enter` | Sends the message, or runs the highlighted entry |
+| `Alt+Enter`, `Shift+Enter` | New line |
+| `Tab` | Completes the highlighted entry, or the first one |
+| `Shift+Tab` | Next [mode](#modes) |
+| `Up`, `Down` | Move through the suggestions or the lines of your message; from its first and last line, through earlier messages |
+| `PageUp`, `PageDown` | Scroll the transcript |
+| `Ctrl+T` | Shows or hides the agent's thinking |
+| `Ctrl+L` | Clears the transcript |
+| `Esc` | Stops the answer, or closes a list |
+| `Ctrl+C`, `Ctrl+D` | End the chat |
+
+## Modes
+
+The mode decides what the agent may do without asking you. The modes are the same as in the app (see [Approvals](agents.md#approvals)):
+
+| Mode | What the agent may do |
+|---|---|
+| **Ask** (`ask`) | Asks before commands, edits, and other tool calls |
+| **Auto** (`auto`) | Allows safe actions in the project and asks for risky ones |
+| **Plan** (`plan`) | Plans before it changes files. Only Claude Code has this mode |
+| **Full Auto** (`full-auto`) | Runs everything without asking |
+
+- Every chat starts in **Ask**, whatever the app is set to. Start in another mode with `--mode auto`.
+- `/mode` opens the list, `/mode plan` switches directly, and `Shift+Tab` goes to the next mode: Ask, Auto, Plan. It never turns on Full Auto.
+- You can switch during an answer. A request that is already open still waits for you: with `Shift+Tab`, the new mode starts after your answer.
+- The mode stays when you switch the agent, the account, or the model. If the new one has no plan mode, the chat goes back to Ask and tells you.
+- [Subagents](#subagents) follow the mode; read-only ones always ask, and in Plan all of them do.
+
+Which actions an agent asks about also depends on the agent. Codex, for example, runs commands inside its sandbox without asking.
+
+### Full Auto or `--dangerously-skip-permissions`
+
+- **Full Auto** is a mode: you can turn it on and off in the chat, and it approves everything, including what an agent asks in an unusual way. Claude Code then no longer asks at all.
+- **`--dangerously-skip-permissions`** applies to the whole run and works next to the mode. The agent still asks, and `cresocli` answers for you: only requests with exactly one option to allow something once, each with an `[auto-approved]` line in the chat. Plans, unclear requests, and requests of read-only subagents still wait for you. It prints a warning at the start.
+
+Neither changes the settings of the app.
+
+## Model and effort
+
+The model in use and its effort stand above the message. `/effort` lists the levels the model has, and `/effort high` sets one. Not every model has levels; `cresocli` then tells you so. After a switch to a model without the current level, you see the level that applies instead.
+
+The choice applies to this chat only. For the model new chats start with, use [`cresocli config provider model`](#providers).
 
 ## Permissions and plans
 
-`cresocli` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. In the terminal UI, keys do not count as an answer while you are typing: pause briefly, then answer. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
-
-Passing `--dangerously-skip-permissions` opts in for that single run only: `cresocli` prints a warning at startup, auto-approves requests that have a unique `AllowOnce` option, and logs every auto-approval. It never writes desktop settings and still asks for plans and ambiguous or unrecognized requests.
+When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. In the terminal UI, keys do not count as an answer while you are typing: pause briefly, then answer. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
 
 If several requests arrive at once, they wait in line and are asked one after the other. Commands are shown complete: control and invisible characters appear as text such as `\x1b`, so nothing in a command stays hidden.
 
@@ -126,7 +195,7 @@ cresocli config             # show the settings and where they are stored
 cresocli config --help      # all commands
 ```
 
-Only `cresocli config` commands change settings. Starting a chat, `/provider`, `/profile`, `/model`, and `/delegate` never do. A wrong value or a settings file that cannot be read changes nothing: the command names the problem and ends with an exit code other than 0, so it also works in scripts. `<account>` is the ID or the name of an account. API keys are never shown.
+Only `cresocli config` commands change settings. Starting a chat and the commands inside a chat never do. A wrong value or a settings file that cannot be read changes nothing: the command names the problem and ends with an exit code other than 0, so it also works in scripts. `<account>` is the ID or the name of an account. API keys are never shown.
 
 ### Accounts
 
@@ -163,6 +232,8 @@ Only `cresocli config` commands change settings. Starting a chat, `/provider`, `
 - `--model <model>`: the model; `default` leaves the choice to the CLI
 - `--role <role>`: a role such as `fast` or `review`, repeated for several. With `set`, they replace the old ones; `--no-roles` removes all
 - `--provider <provider>`, `--enable`, `--disable`: only with `set`
+
+The reasoning effort of an agent can be chosen in the app or in [`config.toml`](settings.md#delegation). The list shows it.
 
 ```bash
 cresocli config account add claude Work

@@ -61,6 +61,8 @@ pub fn parse_ollama_tags(value: &Value) -> Vec<ModelInfo> {
             display_name: name.to_owned(),
             description,
             is_default: false,
+            efforts: Vec::new(),
+            default_effort: None,
         });
     }
     models

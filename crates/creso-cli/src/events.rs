@@ -2,9 +2,12 @@
 
 use std::collections::HashMap;
 use std::io::{self, Write};
+use std::path::PathBuf;
 
 use creso_agents::{AgentEvent, ConfigOption, ToolCallInfo, ToolCallStatus};
 
+use crate::chat_settings::{ChatSettings, Outcome, SettingChange};
+use crate::commands::is_normal_end;
 use crate::permissions::{auto_approve_option_id, format_auto_approved_log};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
@@ -55,6 +58,14 @@ pub(crate) struct CliSessionState {
     pub(crate) skip_permissions: bool,
     /// Pending `(request_id, option_id)` auto-approvals to send back to the agent hub.
     pub(crate) auto_approvals: Vec<(String, String)>,
+    /// Mode, model, and effort of the chat.
+    pub(crate) settings: ChatSettings,
+    /// Changes of the settings to send to the agent.
+    pub(crate) changes: Vec<SettingChange>,
+    /// Messages that wait until the settings chosen before the connection apply.
+    pub(crate) waiting: Vec<String>,
+    /// Folder of the chat, which the rules of Auto depend on.
+    pub(crate) cwd: PathBuf,
 }
 
 /// Applies a single [`AgentEvent`] to `state` and writes sanitized plain-text output to `out`.
@@ -81,12 +92,15 @@ pub(crate) fn handle_event(
         AgentEvent::Connected {
             remote_session_id,
             account_label,
+            models,
             config_options,
             ..
         } => {
             state.connected = true;
             state.has_agent_mode = has_agent_mode(config_options);
             print_connected(remote_session_id, account_label.as_deref(), out)?;
+            let outcome = state.settings.connect(models, config_options);
+            apply_settings(state, outcome, out)?;
         }
         AgentEvent::TextDelta { .. }
         | AgentEvent::ThinkingDelta { .. }
@@ -105,7 +119,7 @@ pub(crate) fn handle_event(
                 writeln!(out, "{PROMPT_CLOSED}")?;
             }
             if let Some(reason) = stop_reason.as_deref()
-                && reason != "end_turn"
+                && !is_normal_end(reason)
             {
                 writeln!(out, "[turn ended: {}]", sanitize_line(reason))?;
             }
@@ -114,43 +128,21 @@ pub(crate) fn handle_event(
         AgentEvent::Error { message, .. } => {
             release_held(state, out)?;
             finish_stream(state, out)?;
+            let is_setting = state.settings.note_error(message);
             let message = for_terminal(message);
-            if !state.connected && state.failure.is_none() {
+            // A setting that did not change is no reason to stop.
+            if !is_setting && !state.connected && state.failure.is_none() {
                 state.failure = Some(sanitize_line(&message));
             }
             writeln!(out, "[error] {}", sanitize_multiline(&message))?;
             // The error may be recoverable, so open prompts still wait for their answer.
             show_front(state, out)?;
         }
-        AgentEvent::Exited { exit_code, .. } => {
-            release_held(state, out)?;
-            finish_stream(state, out)?;
-            state.turn_active = false;
-            state.exited = true;
-            match exit_code {
-                Some(code) if *code != 0 && state.failure.is_none() => {
-                    state.failure = Some(format!("agent exited with code {code}"));
-                }
-                None if state.failure.is_none() => {
-                    state.failure = Some(String::from(if state.connected {
-                        "agent stopped unexpectedly"
-                    } else {
-                        "agent failed to start"
-                    }));
-                }
-                _ => {}
-            }
-            if state.prompts.clear() {
-                writeln!(out, "{PROMPT_CLOSED}")?;
-            }
-            match exit_code {
-                Some(code) => writeln!(out, "[exited] code={code}")?,
-                None => writeln!(out, "[exited]")?,
-            }
-            out.flush()?;
-        }
+        AgentEvent::Exited { exit_code, .. } => print_exited(state, *exit_code, out)?,
         AgentEvent::ConfigOptionsUpdated { options, .. } => {
             state.has_agent_mode = has_agent_mode(options);
+            let outcome = state.settings.observe(options);
+            apply_settings(state, outcome, out)?;
         }
         AgentEvent::SteerFinished { .. }
         | AgentEvent::TitleUpdated { .. }
@@ -167,7 +159,58 @@ pub(crate) fn handle_event(
     Ok(())
 }
 
-fn has_agent_mode(options: &[ConfigOption]) -> bool {
+fn print_exited(
+    state: &mut CliSessionState,
+    exit_code: Option<i32>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    release_held(state, out)?;
+    finish_stream(state, out)?;
+    state.turn_active = false;
+    state.exited = true;
+    match exit_code {
+        Some(code) if code != 0 && state.failure.is_none() => {
+            state.failure = Some(format!("agent exited with code {code}"));
+        }
+        None if state.failure.is_none() => {
+            state.failure = Some(String::from(if state.connected {
+                "agent stopped unexpectedly"
+            } else {
+                "agent failed to start"
+            }));
+        }
+        _ => {}
+    }
+    if state.prompts.clear() {
+        writeln!(out, "{PROMPT_CLOSED}")?;
+    }
+    match exit_code {
+        Some(code) => writeln!(out, "[exited] code={code}")?,
+        None => writeln!(out, "[exited]")?,
+    }
+    out.flush()
+}
+
+/// Tells what the agent changed on its own and keeps what it has to be told.
+fn apply_settings(
+    state: &mut CliSessionState,
+    outcome: Outcome,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    state.changes.extend(outcome.changes);
+    if outcome.notices.is_empty() {
+        return Ok(());
+    }
+    release_held(state, out)?;
+    finish_stream(state, out)?;
+    for notice in outcome.notices {
+        writeln!(out, "[notice] {notice}")?;
+    }
+    show_front(state, out)
+}
+
+/// Whether the session has a mode that carries plans out.
+pub(crate) fn has_agent_mode(options: &[ConfigOption]) -> bool {
     options.iter().any(|option| {
         option.id == "mode" && option.choices.iter().any(|choice| choice.value == "agent")
     })
@@ -249,12 +292,20 @@ fn handle_permission_requested(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     if state.skip_permissions
+        // Plans always ask.
+        && !request.is_plan_approval()
         && let Some(option_id) = auto_approve_option_id(request)
     {
         let log = format_auto_approved_log(request);
         finish_stream(state, out)?;
         writeln!(out, "{log}")?;
         out.flush()?;
+        state
+            .auto_approvals
+            .push((request.request_id.clone(), option_id));
+        return Ok(());
+    }
+    if let Some(option_id) = state.settings.auto_answer(request, &state.cwd, false) {
         state
             .auto_approvals
             .push((request.request_id.clone(), option_id));

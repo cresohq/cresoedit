@@ -4,11 +4,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use creso_agents::{
-    ALL_PROVIDERS, AccountProfile, AgentProfilesConfig, ApprovalMode, ProviderId,
-    SessionLaunchSpec, detect_clis, resolve_binary,
+    ALL_PROVIDERS, AccountProfile, AgentProfilesConfig, ProviderId, SessionLaunchSpec, detect_clis,
+    resolve_binary,
 };
 
 use crate::args::ChatOptions;
+use crate::chat_settings::{ChatMode, has_plan_mode, no_plan_mode};
 
 /// Detects installed providers and writes a plain-text summary (strictly read-only).
 pub(crate) fn list_providers(
@@ -119,7 +120,8 @@ pub(crate) fn resolve_profile(
 }
 
 /// Builds a [`SessionLaunchSpec`] for `cresocli` using shared interactive defaults from
-/// `creso-agents`, while always enforcing [`ApprovalMode::Ask`] (never silently approve).
+/// `creso-agents`. The mode comes only from `opts`: without one, the chat asks, whatever the
+/// app's settings say.
 pub(crate) fn resolve_launch_spec(
     opts: &ChatOptions,
     profiles: &AgentProfilesConfig,
@@ -132,6 +134,10 @@ pub(crate) fn resolve_launch_spec(
             provider.display_name(),
             provider.as_str()
         ));
+    }
+    let mode = opts.mode.unwrap_or(ChatMode::Ask);
+    if mode == ChatMode::Plan && !has_plan_mode(provider) {
+        return Err(no_plan_mode(provider));
     }
     let profile = resolve_profile(profiles, provider, opts.profile.as_deref())?;
     let custom = profiles
@@ -153,8 +159,7 @@ pub(crate) fn resolve_launch_spec(
         opts.model.clone(),
         profiles,
     );
-    // PR #1 default: never silently approve permission prompts even if desktop config uses AutoApprove.
-    spec.approval_mode = ApprovalMode::Ask;
+    spec.approval_mode = mode.approval();
     Ok(spec)
 }
 

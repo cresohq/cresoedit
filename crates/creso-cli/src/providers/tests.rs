@@ -4,6 +4,7 @@ use creso_agents::{AccountProfile, AgentProfilesConfig, ApprovalMode, ProviderId
 
 use super::{resolve_launch_spec, resolve_profile};
 use crate::args::ChatOptions;
+use crate::chat_settings::ChatMode;
 
 fn config_with_work_profile() -> AgentProfilesConfig {
     let mut config = AgentProfilesConfig::default();
@@ -90,16 +91,24 @@ fn launch_spec_always_forces_ask_approval_mode() -> Result<(), Box<dyn std::erro
     let mut config = AgentProfilesConfig::default();
     config.approval_mode = ApprovalMode::AutoApprove;
     config.custom_binaries.insert(ProviderId::Codex, bin);
-    let opts = ChatOptions {
+    let mut opts = ChatOptions {
         provider: Some(ProviderId::Codex),
-        profile: None,
         model: Some(String::from("gpt-5.4")),
-        plain: false,
-        skip_permissions: false,
-        delegate: false,
+        ..ChatOptions::default()
     };
     let spec = resolve_launch_spec(&opts, &config, dir.path())?;
     assert_eq!(spec.approval_mode, ApprovalMode::Ask);
     assert_eq!(spec.initial_model.as_deref(), Some("gpt-5.4"));
+
+    opts.mode = Some(ChatMode::Auto);
+    let spec = resolve_launch_spec(&opts, &config, dir.path())?;
+    assert_eq!(spec.approval_mode, ApprovalMode::Auto);
+    opts.mode = Some(ChatMode::Plan);
+    assert_eq!(
+        resolve_launch_spec(&opts, &config, dir.path()).err(),
+        Some(String::from(
+            "Codex has no plan mode. Available: ask, auto, full-auto."
+        ))
+    );
     Ok(())
 }

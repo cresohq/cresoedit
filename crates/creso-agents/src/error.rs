@@ -60,3 +60,37 @@ pub enum AgentError {
         expected: u32,
     },
 }
+
+/// Start of the error for an option (model, effort) the agent did not take.
+const OPTION_ERROR: &str = "Failed to update option";
+
+/// The message for an option the agent did not take.
+pub(crate) fn option_error(option_id: &str, err: &AgentError) -> String {
+    format!("{OPTION_ERROR} '{option_id}': {err}")
+}
+
+/// Whether the message of an [`AgentEvent::Error`](crate::AgentEvent::Error) only says that a
+/// setting did not change. A running answer goes on after it.
+pub fn is_setting_error(message: &str) -> bool {
+    [
+        OPTION_ERROR,
+        crate::claude_mode::MODE_ERROR,
+        crate::claude_mode::MODE_STUCK,
+    ]
+    .iter()
+    .any(|start| message.starts_with(start))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AgentError, is_setting_error, option_error};
+
+    #[test]
+    fn only_a_refused_setting_leaves_the_answer_running() {
+        let refused = option_error("effort", &AgentError::UnknownSession(1));
+        assert!(is_setting_error(&refused), "{refused}");
+        let mode = "Claude Code stays in its 'plan' mode instead of 'auto'";
+        assert!(is_setting_error(mode));
+        assert!(!is_setting_error("The agent exited"));
+    }
+}

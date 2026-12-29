@@ -7,7 +7,6 @@ use creso_agents::{
 };
 use creso_kit::{BorrowAppContext, Context, Window};
 
-use super::events::pick_auto_approve_option;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::account_switch::AccountSwitchOutcome;
 use crate::{
@@ -50,7 +49,7 @@ impl CresoWorkspace {
                 });
             for (local_id, cwd, req) in pending {
                 let allowed = req.can_auto_approve(mode, Some(&cwd));
-                if allowed && let Some(opt_id) = pick_auto_approve_option(&req) {
+                if allowed && let Some(opt_id) = req.auto_approve_option() {
                     self.respond_agent_permission(local_id, req.request_id, opt_id, cx);
                 }
             }

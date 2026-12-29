@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use creso_agents::{
     AgentEvent, AgentPlan, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
-    PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ToolCallInfo,
+    PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ProviderId, ToolCallInfo,
     clamp_chat_title, place_in_launch_message,
 };
 
@@ -300,7 +300,7 @@ fn reduce_permission(
         .as_deref()
         .is_some_and(|session| session.mcp.builtin_attached);
     if request.can_auto_approve_with_builtin_mcp(mode, cwd, builtin_mcp_attached)
-        && let Some(option_id) = pick_auto_approve_option(&request)
+        && let Some(option_id) = request.auto_approve_option()
     {
         return Effect::Approve {
             request_id: request.request_id,
@@ -401,6 +401,10 @@ fn apply_todos(session: &mut AgentSessionState, todos: Vec<PlanTodo>, merge: boo
 }
 
 fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
+    // Codex and Grok are not known to report an end after every start.
+    if !matches!(session.provider, ProviderId::Codex | ProviderId::Grok) {
+        session.background.observe_subagent(&incoming);
+    }
     mark_text_break(session);
     // A tool that ran when a message was steered in stays above that message.
     if let Some(existing) = session.steered_turn_tool_call(&incoming.call_id) {
@@ -491,8 +495,7 @@ pub fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
     session.settle_model_restart();
     session.send_now = None;
-    // Background work and wake-ups end with the CLI process.
-    session.background.clear();
+    session.end_background_work();
     session.autonomous_notice = None;
     // The CLI that would answer pending steers is gone: send them as normal prompts later.
     session.requeue_pending_steers();
@@ -549,27 +552,4 @@ pub(super) fn pick_reject_option(req: &PermissionRequest) -> Option<String> {
     .into_iter()
     .find_map(|kind| req.options.iter().find(|option| option.kind == kind))
     .map(|option| option.option_id.clone())
-}
-
-pub fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {
-    if (req.crosses_sandbox_boundary || req.is_builtin_cresoedit_mcp())
-        && let Some(once) = req
-            .options
-            .iter()
-            .find(|option| option.kind == PermissionOptionKind::AllowOnce)
-    {
-        // Keep a later switch to Auto or disabling the built-in MCP server effective.
-        return Some(once.option_id.clone());
-    }
-
-    req.options
-        .iter()
-        .find(|o| o.kind == PermissionOptionKind::AllowAlways)
-        .or_else(|| {
-            req.options
-                .iter()
-                .find(|o| o.kind == PermissionOptionKind::AllowOnce)
-        })
-        .or_else(|| req.options.first())
-        .map(|o| o.option_id.clone())
 }

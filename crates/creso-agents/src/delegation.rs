@@ -29,7 +29,7 @@ mod tests;
 
 use creso_core::agent_delegation::AgentDelegationSettings;
 
-use crate::creso_mcp::delegation::{ResolvedTarget, resolve_targets};
+use crate::creso_mcp::delegation::{ResolvedTarget, fit_efforts, resolve_targets};
 
 pub use book::DelegationBook;
 pub use card::settle_interrupted_runs;
@@ -89,12 +89,17 @@ pub struct ChildLink {
     pub parent_chat_id: String,
     /// Tool call in that chat that shows the run.
     pub launch_call_id: String,
-    /// Which agent runs (`Codex · Work · gpt-5`).
+    /// Which agent runs (`Codex · Work · gpt-5 · effort high`).
     pub agent: String,
 }
 
 /// The targets `host` may delegate to right now.
 fn targets<H: DelegationHost>(host: &H, settings: &AgentDelegationSettings) -> Vec<ResolvedTarget> {
-    host.profiles()
-        .map_or_default(|profiles| resolve_targets(settings, profiles))
+    let mut targets = host
+        .profiles()
+        .map_or_default(|profiles| resolve_targets(settings, profiles));
+    fit_efforts(&mut targets, |provider, model| {
+        host.thought_options(provider, model)
+    });
+    targets
 }

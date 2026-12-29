@@ -24,7 +24,7 @@ use super::mapping::{
     session_usage_update, todos_to_json,
 };
 use super::steering::steering_outcome;
-use super::subagents::{Route, SubagentRouter};
+use super::subagents::{CLAUDE_MESSAGE_METHOD, COPILOT_EVENT_METHOD, Route, SubagentRouter};
 use super::transport::spawn;
 use crate::claude_mode::ClaudeModeSync;
 use crate::credentials::turn_error;
@@ -41,10 +41,13 @@ use crate::{
 
 use claude_mode::{change_approval_mode, observe_current_mode, resync_claude_mode};
 use load::{LoadReplay, STDERR_TAIL_LINES};
-use options::set_acp_config_option;
+use options::{is_outdated_report, set_acp_config_option};
 use setup::{SetupFailure, initialize_acp_session};
 use steer::steer_acp_prompt;
-use tasks::{cancel_acp_turn, finish_task_stop, forward_async_task_event, stop_background_task};
+use tasks::{
+    cancel_acp_turn, end_subagent_turn, finish_task_stop, forward_async_task_event,
+    forward_tool_calls, stop_background_task,
+};
 
 struct AcpSession {
     remote_id: String,
@@ -81,6 +84,8 @@ struct AcpEventLoopState {
     server: Option<ServerChat>,
     /// Claude Code's permission mode, for Claude chats.
     claude_mode: Option<ClaudeModeSync>,
+    /// Place of the last answer that listed the options, see [`is_outdated_report`].
+    options_at: u64,
     /// MCP tool names of open tool calls, for permission requests that leave them out.
     announced_tools: AnnouncedTools,
     /// Hidden context the next message still has to carry.
@@ -201,7 +206,10 @@ fn run_acp_event_loop(
                     break;
                 }
             }
-            SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+            SessionInput::Rpc(IncomingRpc::Notification { method, params, at }) => {
+                if is_outdated_report(&params, at, state.options_at) {
+                    continue;
+                }
                 handle_acp_notification(
                     local_id,
                     &session.remote_id,
@@ -228,7 +236,7 @@ fn run_acp_event_loop(
             }
             SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
                 if state.prompts_in_flight.remove(&id) {
-                    state.subagents.end_turn();
+                    end_subagent_turn(local_id, outcome.as_ref().ok(), &mut state, event_tx);
                     let key_sent =
                         AgentProfilesConfig::sends_api_key(spec.profile.as_ref(), &spec.cwd);
                     let outcome = outcome.map_err(|raw| turn_error(key_sent, spec.provider, raw));
@@ -417,6 +425,7 @@ fn send_acp_prompt(
         state.pending_context = None;
     }
     state.prompts_in_flight.insert(id);
+    state.subagents.begin_turn();
     Ok(())
 }
 
@@ -508,12 +517,8 @@ fn handle_acp_notification(
 ) {
     match method {
         "_x.ai/session_notification" => {
-            for tool_call in state.subagents.extension_notification(params) {
-                let _ = event_tx.send_blocking(AgentEvent::ToolCallUpdated {
-                    local_id,
-                    tool_call,
-                });
-            }
+            let launches = state.subagents.extension_notification(params);
+            forward_tool_calls(local_id, launches, event_tx);
         }
         TASK_BACKGROUNDED_METHOD | TASK_COMPLETED_METHOD => {
             if let Some(task) = state.grok_tasks.observe(method, params) {
@@ -527,22 +532,21 @@ fn handle_acp_notification(
         "session/update" => {
             let update = params.get("update").unwrap_or(params);
             state.announced_tools.observe(update);
+            let report = state.subagents.lifecycle_notification(method, params);
+            forward_tool_calls(local_id, report, event_tx);
             if let Some(event) = state.async_tasks.apply(update) {
                 forward_async_task_event(local_id, event, state, event_tx);
                 return;
             }
             let parent = match state.subagents.route(params, remote_session_id) {
                 Route::Main => None,
-                Route::Child(launch) => Some(launch),
+                Route::Child(launch) => {
+                    forward_tool_calls(local_id, state.subagents.child_works(&launch), event_tx);
+                    Some(launch)
+                }
                 Route::Drop => return,
                 Route::Launches(launches) => {
-                    for tool_call in launches {
-                        let _ = event_tx.send_blocking(AgentEvent::ToolCallUpdated {
-                            local_id,
-                            tool_call,
-                        });
-                    }
-                    return;
+                    return forward_tool_calls(local_id, launches, event_tx);
                 }
             };
             if parent.is_none() {
@@ -594,6 +598,10 @@ fn handle_acp_notification(
                     usage: guard.clone(),
                 });
             }
+        }
+        CLAUDE_MESSAGE_METHOD | COPILOT_EVENT_METHOD => {
+            let launch = state.subagents.lifecycle_notification(method, params);
+            forward_tool_calls(local_id, launch, event_tx);
         }
         _ => debug!(method, "Ignoring unrecognized ACP notification"),
     }

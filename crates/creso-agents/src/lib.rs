@@ -33,6 +33,7 @@ mod server_http;
 mod test_fixtures;
 #[cfg(all(test, unix))]
 mod test_support;
+pub mod thinking;
 mod workspace_trust;
 
 pub use chat_store::{
@@ -54,7 +55,8 @@ pub use custom_server::{
     LM_STUDIO_BASE_URL, ServerCheck, ServerModel, check_server, custom_server_profile_id,
     normalize_base_url, supports_custom_server,
 };
-pub use error::AgentError;
+pub(crate) use error::option_error;
+pub use error::{AgentError, is_setting_error};
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{
     ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, PLAN_CONTINUE_PROMPT, SessionAccess,
@@ -78,7 +80,7 @@ pub use model::{
     collect_chat_edited_files, decide_usage_limit_continue, extract_usage_limit_notice,
     group_tool_calls, is_safe_workspace_path, is_usage_limit_error, last_non_empty_assistant_text,
     parse_reset_time_from_text, place_in_launch_message, resolve_reset_time, split_tool_calls,
-    subagent_status,
+    stop_orphaned_subagents, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use ollama::{

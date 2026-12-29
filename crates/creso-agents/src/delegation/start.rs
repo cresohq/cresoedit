@@ -20,6 +20,7 @@ use crate::creso_mcp::delegation::{
     DelegateRequest, DelegationOutcome, DelegationRequest, ResolvedTarget, SelectError,
     SelectionContext, select_target, subagent_prompt,
 };
+use crate::thinking::config_with_thinking;
 use crate::{
     ApprovalMode, LocalSessionId, ProviderId, SessionAccess, SessionLaunchSpec, SubagentInfo,
 };
@@ -187,7 +188,7 @@ pub(super) fn launch_spec<H: DelegationHost>(
         cwd: parent.cwd.clone(),
         resume_remote_id: None,
         initial_model: target.model.clone(),
-        initial_config: BTreeMap::new(),
+        initial_config: config_with_thinking(BTreeMap::new(), target.effort.as_ref(), &[]),
         approval_mode,
         codex_network_access: !request.read_only
             && (parent.full_auto || profiles.codex_network_access),

@@ -1,31 +1,25 @@
-//! Thinking level (reasoning effort) of Pilot runs.
+//! Thinking level (reasoning effort) of runs CresoEdit starts: Creso Pilot, routines, and
+//! delegated subagents.
 //!
-//! The choices a provider offers, which level a run uses (issue override → provider entry → the
-//! workspace's preferred config), and how it is merged into the CLI's start config.
+//! The choices a provider offers, which level a run uses (for the Pilot: issue override →
+//! provider entry → the workspace's preferred config), and how it is merged into the CLI's start
+//! config.
 
 use std::collections::BTreeMap;
 
-use creso_agents::ConfigOption;
-use serde::{Deserialize, Serialize};
+use creso_core::thinking::ThinkingLevel;
 
-/// Option ids the CLIs use for their thinking level; replaced when a Pilot level is applied, so
+use crate::{ConfigOption, ConfigOptionChoice};
+
+/// Option ids the CLIs use for their thinking level; replaced when a chosen level is applied, so
 /// the workspace's preferred level cannot win over it.
 const THOUGHT_OPTION_IDS: [&str; 4] = ["reasoning_effort", "thought_level", "thinking", "effort"];
-
-/// A chosen thinking level: the provider's config option and its value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PilotThinking {
-    /// Config option id the provider reported (e.g. `reasoning_effort`).
-    pub option: String,
-    /// Value of that option (e.g. `high`).
-    pub value: String,
-}
 
 /// One selectable thinking level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThinkingChoice {
     /// The level that is stored when chosen.
-    pub thinking: PilotThinking,
+    pub thinking: ThinkingLevel,
     /// Display label.
     pub label: String,
 }
@@ -74,7 +68,7 @@ pub fn thinking_choices<'a>(
             }
             let label = choice.label.trim();
             out.push(ThinkingChoice {
-                thinking: PilotThinking {
+                thinking: ThinkingLevel {
                     option: option.id.clone(),
                     value: value.to_owned(),
                 },
@@ -85,11 +79,40 @@ pub fn thinking_choices<'a>(
     out
 }
 
+/// Menu entries: "Default" (`None`), the `known` levels, and a `current` level the CLI did not
+/// report.
+pub fn menu_choices(
+    known: Vec<ThinkingChoice>,
+    current: Option<&ThinkingLevel>,
+) -> Vec<Option<ThinkingChoice>> {
+    let missing = current
+        .filter(|current| !known.iter().any(|choice| &choice.thinking == *current))
+        .map(|current| ThinkingChoice {
+            thinking: current.clone(),
+            label: current.label(),
+        });
+    std::iter::once(None)
+        .chain(known.into_iter().map(Some))
+        .chain(missing.map(Some))
+        .collect()
+}
+
+/// Limits the levels of `options` to the `efforts` the provider lists for the chosen model. An
+/// option that shares no level with them stays as it is.
+pub fn keep_model_efforts(options: &mut [ConfigOption], efforts: &[ConfigOptionChoice]) {
+    for option in options {
+        let listed = |choice: &ConfigOptionChoice| efforts.iter().any(|e| e.value == choice.value);
+        if option.choices.iter().any(listed) {
+            option.choices.retain(listed);
+        }
+    }
+}
+
 /// `thinking` as a provider whose CLI reported `known` options understands it: unchanged when
 /// nothing is known about the provider or it has the same option and value; mapped onto another
 /// thought option that offers the same value (a level chosen for another provider); `None` when
 /// the provider does not offer that value.
-fn fit(thinking: &PilotThinking, known: &[ConfigOption]) -> Option<PilotThinking> {
+fn fit(thinking: &ThinkingLevel, known: &[ConfigOption]) -> Option<ThinkingLevel> {
     let offers = |opt: &&ConfigOption| {
         opt.choices.is_empty() || opt.choices.iter().any(|c| c.value == thinking.value)
     };
@@ -102,7 +125,7 @@ fn fit(thinking: &PilotThinking, known: &[ConfigOption]) -> Option<PilotThinking
     thought_options(known)
         .filter(|opt| !opt.choices.is_empty())
         .find(offers)
-        .map(|opt| PilotThinking {
+        .map(|opt| ThinkingLevel {
             option: opt.id.clone(),
             value: thinking.value.clone(),
         })
@@ -113,10 +136,10 @@ fn fit(thinking: &PilotThinking, known: &[ConfigOption]) -> Option<PilotThinking
 /// Each counts only when the provider (with the `known` options its CLI reported) offers it.
 /// `None` keeps the workspace's preferred config.
 pub fn resolve_thinking(
-    issue: Option<&PilotThinking>,
-    entry: Option<&PilotThinking>,
+    issue: Option<&ThinkingLevel>,
+    entry: Option<&ThinkingLevel>,
     known: &[ConfigOption],
-) -> Option<PilotThinking> {
+) -> Option<ThinkingLevel> {
     issue
         .and_then(|t| fit(t, known))
         .or_else(|| entry.and_then(|t| fit(t, known)))
@@ -126,7 +149,7 @@ pub fn resolve_thinking(
 /// place of any preferred thinking level.
 pub fn config_with_thinking(
     mut config: BTreeMap<String, String>,
-    thinking: Option<&PilotThinking>,
+    thinking: Option<&ThinkingLevel>,
     known: &[ConfigOption],
 ) -> BTreeMap<String, String> {
     let Some(thinking) = thinking else {

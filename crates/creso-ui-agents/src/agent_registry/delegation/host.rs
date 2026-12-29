@@ -11,8 +11,8 @@ use creso_agents::delegation::{
     SessionDelegation, Timer, on_timer,
 };
 use creso_agents::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, LocalSessionId,
-    PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
+    LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
 use creso_kit::{App, BorrowAppContext, Global, Task};
@@ -20,6 +20,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::model_catalog::ModelCatalog;
 
 /// Delegated runs and their timers; created on the first delegation call.
 #[derive(Debug, Default)]
@@ -82,6 +83,10 @@ impl DelegationHost for RunHost<'_> {
 
     fn binary(&self, provider: ProviderId) -> Option<PathBuf> {
         SharedCliState::resolve_binary(provider, self.profiles()?, self.0)
+    }
+
+    fn thought_options(&self, provider: ProviderId, model: Option<&str>) -> Vec<ConfigOption> {
+        ModelCatalog::thought_options(provider, model, self.0)
     }
 
     fn launch_env(&self, project: &Path, own: &[(String, String)]) -> Vec<(String, String)> {

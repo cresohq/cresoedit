@@ -146,6 +146,10 @@ fn describe(target: &DelegationTarget) -> String {
         target.profile.as_deref().unwrap_or("active"),
         target.model.as_deref().unwrap_or("default")
     );
+    if let Some(effort) = &target.effort {
+        text.push_str(", effort ");
+        text.push_str(&effort.value);
+    }
     if !target.roles.is_empty() {
         text.push_str(", roles ");
         text.push_str(&target.roles.join(" "));
@@ -210,10 +214,11 @@ fn apply(
     if let Some(provider) = options.provider
         && provider.as_str() != target.provider
     {
-        // Accounts and models belong to the old provider.
+        // Accounts, models, and efforts belong to the old provider.
         provider.as_str().clone_into(&mut target.provider);
         target.profile = None;
         target.model = None;
+        target.effort = None;
     }
     if let Some(account) = &options.account {
         let provider = ProviderId::parse(&target.provider)

@@ -293,8 +293,7 @@ fn runs_saved_while_going_on_end_as_stopped() {
         vec![
             (ToolCallStatus::Failed, Some(SubagentState::Stopped)),
             (ToolCallStatus::Failed, None),
-            // A provider's own subagent is not CresoEdit's to end.
-            (ToolCallStatus::Pending, Some(SubagentState::Running)),
+            (ToolCallStatus::Failed, Some(SubagentState::Stopped)),
         ]
     );
 }

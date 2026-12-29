@@ -221,7 +221,7 @@ fn collect_title(
     let mut title = None;
     while Instant::now() < deadline {
         match incoming.try_recv() {
-            Ok(IncomingRpc::Notification { method, params })
+            Ok(IncomingRpc::Notification { method, params, .. })
                 if params.get("threadId").and_then(Value::as_str) == Some(thread_id) =>
             {
                 match method.as_str() {

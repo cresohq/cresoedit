@@ -1,40 +1,31 @@
 //! Pure state and event reducer for the `cresocli` interactive TUI.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use creso_agents::{
-    AgentEvent, ModelInfo, PLAN_CONTINUE_PROMPT, PermissionRequest, ProviderId, ToolCallInfo,
+    AgentCommand, AgentEvent, PLAN_CONTINUE_PROMPT, PermissionRequest, ProviderId, ToolCallInfo,
     ToolCallStatus, UsageSnapshot, extract_usage_limit_notice,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::composer::Composer;
+use super::input::{Choices, ProjectFiles, SuggestState};
 use super::picker::{PickerKind, PickerState};
+use super::transcript::TranscriptView;
+use crate::chat_settings::{ChatMode, ChatSettings, Outcome, SettingChange};
+use crate::commands::is_normal_end;
+use crate::events::has_agent_mode;
 use crate::permissions::{auto_approve_option_id, deny_option_id, format_auto_approved_log};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
-use crate::switching::{HistoryTracker, detect_usage_limit, format_usage_summary};
+use crate::switching::{HistoryTracker, detect_usage_limit};
 use crate::wording::for_terminal;
 
 /// Grace period after a prompt appears during which approval/deny keys are ignored so typing
 /// cannot approve a command by accident.
 pub(crate) const PROMPT_GUARD_DURATION: Duration = Duration::from_millis(350);
-
-/// Built-in slash commands shown in the composer autocomplete popup.
-pub(crate) const SLASH_COMMANDS: &[(&str, &str)] = &[
-    ("/provider", "Switch provider (with history handoff)"),
-    ("/profile", "Switch account profile"),
-    ("/model", "Switch model for this chat"),
-    ("/usage", "Show tokens and quota windows"),
-    ("/delegate", "Toggle subagent delegation (on/off)"),
-    ("/agents", "Show running and completed subagents"),
-    ("/cancel", "Cancel the active turn and deny open prompts"),
-    ("/clear", "Clear the transcript view"),
-    ("/thinking", "Toggle thinking block visibility (Ctrl+T)"),
-    ("/help", "Show shortcuts and commands"),
-    ("/quit", "Quit cleanly"),
-];
 
 /// A single entry displayed in the scrollable transcript pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,14 +66,16 @@ pub(crate) enum AppAction {
     LeavePlanMode,
     /// Refresh usage/quota telemetry from the active session.
     RefreshUsage,
-    /// Open the `/provider`, `/profile`, or `/model` picker popup.
+    /// Open the popup that lists the values of a command.
     OpenPicker(PickerKind),
     /// Switch to another provider (spawns a new session with history handoff).
     SwitchProvider(ProviderId),
     /// Switch to another profile on the active provider.
     SwitchProfile(String),
-    /// Switch the active model live via `set_config_option`.
-    SwitchModel(String),
+    /// Tell the agent about a new mode, model, or effort.
+    ChangeSettings(Vec<SettingChange>),
+    /// Read the project's files for the `@` suggestions.
+    ReadFiles,
     /// Toggle cross-provider subagent delegation for this chat.
     SetDelegation(bool),
     /// Print the current delegated subagent summary (`/agents`).
@@ -96,7 +89,8 @@ pub(crate) enum AppAction {
 pub(crate) struct SessionMeta {
     pub(crate) provider: ProviderId,
     pub(crate) profile: String,
-    pub(crate) model: String,
+    /// Model the session was asked to start with.
+    pub(crate) model: Option<String>,
     pub(crate) cwd: String,
 }
 
@@ -116,7 +110,7 @@ pub(crate) struct TuiApp {
     pub(crate) prompt_shown_at: Option<Instant>,
     pub(crate) picker: Option<PickerState>,
     pub(crate) composer: Composer,
-    pub(crate) slash_selected: usize,
+    pub(crate) suggest: SuggestState,
     pub(crate) scroll_from_bottom: usize,
     pub(crate) connected: bool,
     pub(crate) turn_started_at: Option<Instant>,
@@ -128,7 +122,18 @@ pub(crate) struct TuiApp {
     pub(crate) failure: Option<String>,
     pub(crate) spinner_tick: usize,
     pub(crate) skip_permissions: bool,
-    pub(crate) models: Vec<ModelInfo>,
+    /// Mode, model, and effort of the chat.
+    pub(crate) settings: ChatSettings,
+    /// A mode chosen while a request was open.
+    pub(crate) deferred_mode: Option<ChatMode>,
+    /// Messages that wait until the settings chosen before the connection apply.
+    pub(super) held: Vec<String>,
+    /// Commands and skills the agent reported.
+    pub(super) agent_commands: Vec<AgentCommand>,
+    pub(crate) choices: Choices,
+    pub(super) files: ProjectFiles,
+    /// The formatted transcript.
+    pub(crate) view: TranscriptView,
     pub(crate) usage: Option<UsageSnapshot>,
     pub(crate) usage_limit_notice: Option<String>,
     pub(crate) history: HistoryTracker,
@@ -141,6 +146,7 @@ impl TuiApp {
     /// Creates a fresh TUI state for `meta`.
     pub(crate) fn new(meta: SessionMeta) -> Self {
         Self {
+            settings: ChatSettings::new(meta.provider, ChatMode::Ask, None),
             meta,
             items: Vec::new(),
             tool_index: HashMap::new(),
@@ -150,7 +156,7 @@ impl TuiApp {
             prompt_shown_at: None,
             picker: None,
             composer: Composer::default(),
-            slash_selected: 0,
+            suggest: SuggestState::default(),
             scroll_from_bottom: 0,
             connected: false,
             turn_started_at: None,
@@ -162,7 +168,12 @@ impl TuiApp {
             failure: None,
             spinner_tick: 0,
             skip_permissions: false,
-            models: Vec::new(),
+            deferred_mode: None,
+            held: Vec::new(),
+            agent_commands: Vec::new(),
+            choices: Choices::default(),
+            files: ProjectFiles::default(),
+            view: TranscriptView::default(),
             usage: None,
             usage_limit_notice: None,
             history: HistoryTracker::default(),
@@ -187,45 +198,20 @@ impl TuiApp {
         self.spinner_tick = self.spinner_tick.wrapping_add(1);
     }
 
-    /// Returns slash commands matching the current composer prefix, if any.
-    pub(crate) fn matching_slash_commands(&self) -> Vec<(&'static str, &'static str)> {
-        if self.prompts.front().is_some()
-            || self.picker.is_some()
-            || self.usage_limit_notice.is_some()
-            || !self.composer.text.starts_with('/')
-            || self.composer.text.contains([' ', '\n'])
-        {
-            return Vec::new();
-        }
-        let query = self.composer.text.to_ascii_lowercase();
-        SLASH_COMMANDS
-            .iter()
-            .copied()
-            .filter(|(cmd, _)| cmd.starts_with(&query))
-            .collect()
-    }
-
-    /// Handles a bracketed paste string into the composer.
-    pub(crate) fn handle_paste(&mut self, text: &str) {
-        if self.prompts.front().is_some() || self.picker.is_some() {
-            return;
-        }
-        self.composer.insert_paste(text);
-        self.slash_selected = 0;
-    }
-
     /// Updates session metadata after a completed provider/profile switch.
     pub(crate) fn reset_for_switch(
         &mut self,
         provider: ProviderId,
         profile_label: String,
-        model: String,
+        model: Option<String>,
     ) {
         self.meta.provider = provider;
         self.meta.profile = profile_label;
         self.meta.model = model;
         self.connected = false;
-        self.models.clear();
+        self.settings.switch_to(provider);
+        self.agent_commands.clear();
+        self.suggest.outdated();
         self.usage = None;
         self.usage_limit_notice = None;
         self.has_agent_mode = false;
@@ -242,7 +228,6 @@ impl TuiApp {
 
     /// Applies an [`AgentEvent`] to the transcript and session state.
     pub(crate) fn handle_agent_event(&mut self, event: &AgentEvent) -> Vec<AppAction> {
-        let actions = Vec::new();
         match event {
             AgentEvent::Connected {
                 remote_session_id,
@@ -252,14 +237,27 @@ impl TuiApp {
                 ..
             } => {
                 self.connected = true;
-                self.models.clone_from(models);
-                self.has_agent_mode = config_options.iter().any(|opt| opt.id == "mode");
+                self.has_agent_mode = has_agent_mode(config_options);
                 let mut msg = format!("Connected (session {})", sanitize_line(remote_session_id));
                 if let Some(label) = account_label.as_deref().filter(|s| !s.is_empty()) {
                     msg.push_str(" · ");
                     msg.push_str(&sanitize_line(label));
                 }
                 self.items.push(TranscriptItem::Notice(msg));
+                let outcome = self.settings.connect(models, config_options);
+                let mut actions = self.apply_settings(outcome);
+                let held = std::mem::take(&mut self.held);
+                actions.extend(held.into_iter().map(AppAction::SendPrompt));
+                return actions;
+            }
+            AgentEvent::ConfigOptionsUpdated { options, .. } => {
+                self.has_agent_mode = has_agent_mode(options);
+                let outcome = self.settings.observe(options);
+                return self.apply_settings(outcome);
+            }
+            AgentEvent::CommandsUpdated { commands, .. } => {
+                self.agent_commands = commands.to_vec();
+                self.suggest.outdated();
             }
             AgentEvent::TextDelta { delta, .. } => self.push_text(delta),
             AgentEvent::ThinkingDelta { delta, .. } => self.push_thinking(delta),
@@ -268,7 +266,7 @@ impl TuiApp {
                 self.usage = Some(usage.clone());
             }
             AgentEvent::PermissionRequested { request, .. } => {
-                return self.handle_permission_requested(request);
+                return self.handle_permission_requested(request, false);
             }
             AgentEvent::PlanRequested { plan, .. } => {
                 let was_empty = self.prompts.front().is_none();
@@ -279,6 +277,12 @@ impl TuiApp {
             }
             AgentEvent::TurnCompleted { stop_reason, .. } => {
                 return self.handle_turn_completed(stop_reason.as_deref());
+            }
+            AgentEvent::Error { message, .. } if self.settings.note_error(message) => {
+                // A running answer goes on.
+                self.suggest.outdated();
+                let shown = sanitize_multiline(&for_terminal(message));
+                self.items.push(TranscriptItem::Error(shown));
             }
             AgentEvent::Error { message, .. } => {
                 self.finish_turn();
@@ -314,25 +318,45 @@ impl TuiApp {
             | AgentEvent::TitleUpdated { .. }
             | AgentEvent::TodosUpdated { .. }
             | AgentEvent::AcpPlanUpdated { .. }
-            | AgentEvent::ConfigOptionsUpdated { .. }
-            | AgentEvent::CommandsUpdated { .. }
             | AgentEvent::CodexCheckpointRecorded { .. }
             | AgentEvent::AutonomousTurnStarted { .. }
             | AgentEvent::BackgroundTaskUpdated { .. }
             | AgentEvent::WakeupChanged { .. } => {}
         }
-        actions
+        Vec::new()
+    }
+
+    /// Shows what follows from the agent's report and returns what it has to be told.
+    fn apply_settings(&mut self, outcome: Outcome) -> Vec<AppAction> {
+        self.suggest.outdated();
+        for notice in outcome.notices {
+            self.notice(notice);
+        }
+        if outcome.changes.is_empty() {
+            return Vec::new();
+        }
+        vec![AppAction::ChangeSettings(outcome.changes)]
     }
 
     pub(super) fn handle_permission_requested(
         &mut self,
         request: &PermissionRequest,
+        from_subagent: bool,
     ) -> Vec<AppAction> {
         if self.skip_permissions
+            // Plans always ask.
+            && !request.is_plan_approval()
             && let Some(option_id) = auto_approve_option_id(request)
         {
             self.items
                 .push(TranscriptItem::Notice(format_auto_approved_log(request)));
+            return vec![AppAction::RespondPermission {
+                request_id: request.request_id.clone(),
+                option_id,
+            }];
+        }
+        let cwd = Path::new(&self.meta.cwd);
+        if let Some(option_id) = self.settings.auto_answer(request, cwd, from_subagent) {
             return vec![AppAction::RespondPermission {
                 request_id: request.request_id.clone(),
                 option_id,
@@ -355,6 +379,13 @@ impl TuiApp {
 
     /// Processes a single keyboard event and returns actions for the runtime loop.
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+        let mut actions: Vec<AppAction> = self.refresh_suggestions().into_iter().collect();
+        actions.extend(self.route_key(key));
+        actions.extend(self.refresh_suggestions());
+        actions
+    }
+
+    fn route_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('c') => return vec![AppAction::Quit],
@@ -370,9 +401,7 @@ impl TuiApp {
                     return Vec::new();
                 }
                 KeyCode::Char('l') => {
-                    self.items.clear();
-                    self.tool_index.clear();
-                    self.scroll_from_bottom = 0;
+                    self.clear_transcript();
                     return Vec::new();
                 }
                 KeyCode::Char('a') if self.prompts.front().is_none() => {
@@ -385,7 +414,6 @@ impl TuiApp {
                 }
                 KeyCode::Char('w') if self.prompts.front().is_none() => {
                     self.composer.delete_prev_word();
-                    self.slash_selected = 0;
                     return Vec::new();
                 }
                 _ => {
@@ -393,6 +421,12 @@ impl TuiApp {
                     return Vec::new();
                 }
             }
+        }
+
+        let shift_tab = key.code == KeyCode::BackTab
+            || (key.code == KeyCode::Tab && key.modifiers.contains(KeyModifiers::SHIFT));
+        if shift_tab && self.picker.is_none() {
+            return self.cycle_mode();
         }
 
         if self.prompts.front().is_some() {
@@ -445,178 +479,11 @@ impl TuiApp {
             .is_some_and(|shown| shown.elapsed() < PROMPT_GUARD_DURATION)
     }
 
-    fn handle_composer_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
-        let matches = self.matching_slash_commands();
-        match key.code {
-            KeyCode::Esc if self.is_working() => self.cancel_all(),
-            KeyCode::Tab if !matches.is_empty() => {
-                if let Some((cmd, _)) = matches.get(self.slash_selected) {
-                    self.composer.set_text((*cmd).to_owned());
-                }
-                Vec::new()
-            }
-            KeyCode::Up if !matches.is_empty() => {
-                self.slash_selected = self.slash_selected.saturating_sub(1);
-                Vec::new()
-            }
-            KeyCode::Down if !matches.is_empty() => {
-                if self.slash_selected + 1 < matches.len() {
-                    self.slash_selected += 1;
-                }
-                Vec::new()
-            }
-            KeyCode::Up => {
-                self.composer.history_prev();
-                Vec::new()
-            }
-            KeyCode::Down => {
-                self.composer.history_next();
-                Vec::new()
-            }
-            KeyCode::Left => {
-                self.composer.move_left();
-                Vec::new()
-            }
-            KeyCode::Right => {
-                self.composer.move_right();
-                Vec::new()
-            }
-            KeyCode::Home => {
-                self.composer.move_home();
-                Vec::new()
-            }
-            KeyCode::End => {
-                self.composer.move_end();
-                Vec::new()
-            }
-            KeyCode::Backspace => {
-                self.composer.backspace();
-                self.slash_selected = 0;
-                Vec::new()
-            }
-            KeyCode::Delete => {
-                self.composer.delete();
-                self.slash_selected = 0;
-                Vec::new()
-            }
-            KeyCode::Enter
-                if key.modifiers.contains(KeyModifiers::SHIFT)
-                    || key.modifiers.contains(KeyModifiers::ALT) =>
-            {
-                self.composer.insert_char('\n');
-                Vec::new()
-            }
-            KeyCode::Enter => self.submit_composer(),
-            KeyCode::Char(ch)
-                if !key.modifiers.contains(KeyModifiers::CONTROL)
-                    && !key.modifiers.contains(KeyModifiers::ALT) =>
-            {
-                self.composer.insert_char(ch);
-                self.slash_selected = 0;
-                Vec::new()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn submit_composer(&mut self) -> Vec<AppAction> {
-        let matches = self.matching_slash_commands();
-        let override_text = (!matches.is_empty() && self.composer.text != "/")
-            .then(|| {
-                matches
-                    .get(self.slash_selected)
-                    .map(|(cmd, _)| (*cmd).to_owned())
-            })
-            .flatten();
-        let raw = self.composer.take_and_record(override_text);
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Vec::new();
-        }
-        self.slash_selected = 0;
+    pub(super) fn clear_transcript(&mut self) {
+        self.items.clear();
+        self.tool_index.clear();
+        self.view.clear();
         self.scroll_from_bottom = 0;
-
-        if let Some(arg) = trimmed.strip_prefix("/provider") {
-            return parse_provider_command(arg);
-        }
-        if let Some(arg) = trimmed.strip_prefix("/profile") {
-            let name = arg.trim();
-            return if name.is_empty() {
-                vec![AppAction::OpenPicker(PickerKind::Profile)]
-            } else {
-                vec![AppAction::SwitchProfile(name.to_owned())]
-            };
-        }
-        if let Some(arg) = trimmed.strip_prefix("/model") {
-            let id = arg.trim();
-            return if id.is_empty() {
-                vec![AppAction::OpenPicker(PickerKind::Model)]
-            } else {
-                vec![AppAction::SwitchModel(id.to_owned())]
-            };
-        }
-
-        if let Some(arg) = trimmed.strip_prefix("/delegate") {
-            let next = match arg.trim().to_ascii_lowercase().as_str() {
-                "on" | "true" | "1" => true,
-                "off" | "false" | "0" => false,
-                "" => !self.delegation_enabled,
-                _ => {
-                    self.items.push(TranscriptItem::Notice(String::from(
-                        "Usage: /delegate [on|off]",
-                    )));
-                    return Vec::new();
-                }
-            };
-            return vec![AppAction::SetDelegation(next)];
-        }
-        if trimmed == "/agents" {
-            return vec![AppAction::ShowAgents];
-        }
-
-        match trimmed {
-            "/quit" | "/exit" => vec![AppAction::Quit],
-            "/cancel" => self.cancel_all(),
-            "/usage" => {
-                let summary = self.usage.as_ref().map_or_else(
-                    || String::from("Usage: refreshing quota telemetry…"),
-                    format_usage_summary,
-                );
-                self.items.push(TranscriptItem::Notice(summary));
-                vec![AppAction::RefreshUsage]
-            }
-            "/clear" => {
-                self.items.clear();
-                self.tool_index.clear();
-                self.history.clear();
-                Vec::new()
-            }
-            "/thinking" => {
-                self.show_thinking = !self.show_thinking;
-                let state = if self.show_thinking {
-                    "shown"
-                } else {
-                    "hidden"
-                };
-                self.items
-                    .push(TranscriptItem::Notice(format!("Thinking blocks {state}.")));
-                Vec::new()
-            }
-            "/help" => {
-                self.items.push(TranscriptItem::Notice(String::from(
-                    "Commands: /provider, /profile, /model, /usage, /cancel, /clear, /thinking, /help, /quit",
-                )));
-                Vec::new()
-            }
-            _ => {
-                self.items.push(TranscriptItem::User(raw.clone()));
-                // Build handoff BEFORE recording the new message so it isn't sent twice.
-                let wire = self.history.prepare_wire_prompt(&raw);
-                self.history.record_user(raw);
-                self.start_turn();
-                vec![AppAction::SendPrompt(wire)]
-            }
-        }
     }
 
     pub(crate) fn cancel_all(&mut self) -> Vec<AppAction> {
@@ -634,6 +501,7 @@ impl TuiApp {
             }
         }
         self.plan_accepted = false;
+        self.held.clear();
         self.finish_turn();
         self.items
             .push(TranscriptItem::Notice(String::from("Cancelled.")));
@@ -656,7 +524,7 @@ impl TuiApp {
             )));
         }
         if let Some(reason) = stop_reason
-            && reason != "end_turn"
+            && !is_normal_end(reason)
         {
             self.items.push(TranscriptItem::Notice(format!(
                 "Turn ended: {}",
@@ -740,15 +608,4 @@ impl TuiApp {
             self.tool_index.insert(tool.call_id.clone(), idx);
         }
     }
-}
-
-fn parse_provider_command(arg: &str) -> Vec<AppAction> {
-    let trimmed = arg.trim();
-    if trimmed.is_empty() {
-        return vec![AppAction::OpenPicker(PickerKind::Provider)];
-    }
-    ProviderId::parse(trimmed).map_or_else(
-        || vec![AppAction::OpenPicker(PickerKind::Provider)],
-        |provider| vec![AppAction::SwitchProvider(provider)],
-    )
 }

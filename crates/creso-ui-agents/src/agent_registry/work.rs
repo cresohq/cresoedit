@@ -28,7 +28,7 @@ impl WorkspaceAgentRuntime {
         self.sessions
             .iter()
             .map(|session| {
-                if !session.background.tasks().is_empty() {
+                if session.background.is_running() {
                     return AgentWork::Running;
                 }
                 session

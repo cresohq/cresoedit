@@ -13,8 +13,8 @@ use crate::delegation::{
     SessionDelegation, Timer, on_timer,
 };
 use crate::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, LocalSessionId,
-    PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
+    LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 
 pub(in crate::delegation) const PROJECT: &str = "/repo";
@@ -168,6 +168,7 @@ pub(super) struct FakeHost {
     pub(super) knowledge: Option<DelegationKnowledge>,
     pub(super) settings: AgentDelegationSettings,
     pub(super) profiles: AgentProfilesConfig,
+    pub(super) thought_options: BTreeMap<ProviderId, Vec<ConfigOption>>,
     pub(super) sessions: Vec<FakeSession>,
     pub(super) timers: BTreeMap<Timer, Duration>,
     pub(super) spawned: Vec<SessionLaunchSpec>,
@@ -198,6 +199,7 @@ impl FakeHost {
             knowledge: None,
             settings,
             profiles: AgentProfilesConfig::default(),
+            thought_options: BTreeMap::new(),
             sessions: vec![chat],
             timers: BTreeMap::new(),
             spawned: Vec::new(),
@@ -243,6 +245,12 @@ impl DelegationHost for FakeHost {
     }
     fn binary(&self, provider: ProviderId) -> Option<PathBuf> {
         Some(PathBuf::from(provider.as_str()))
+    }
+    fn thought_options(&self, provider: ProviderId, _: Option<&str>) -> Vec<ConfigOption> {
+        self.thought_options
+            .get(&provider)
+            .cloned()
+            .unwrap_or_default()
     }
     fn launch_env(&self, _: &Path, own: &[(String, String)]) -> Vec<(String, String)> {
         own.to_vec()

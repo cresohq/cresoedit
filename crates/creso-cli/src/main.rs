@@ -1,6 +1,8 @@
 //! Headless CLI binary (`cresocli`) for CresoEdit agent sessions.
 
 mod args;
+mod chat_settings;
+mod commands;
 mod config;
 mod delegation;
 mod events;
@@ -52,7 +54,7 @@ where
 
     // Fast path: exit immediately with zero agent discovery, network calls, or model loading.
     match action {
-        CliAction::Help => write_or_fail(out, err, help_text()),
+        CliAction::Help => write_or_fail(out, err, &help_text()),
         CliAction::Version => write_or_fail(out, err, &version_text()),
         CliAction::ListProviders => {
             let profiles = AgentProfilesConfig::load_read_only_default();
@@ -91,9 +93,9 @@ where
             }
             let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
             let result = if use_tui {
-                tui::run_tui(spec, opts.skip_permissions, opts.delegate)
+                tui::run_tui(spec, &opts)
             } else {
-                session::run_chat(spec, stdin, out, err, opts.skip_permissions)
+                session::run_chat(spec, stdin, out, err, &opts)
             };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");

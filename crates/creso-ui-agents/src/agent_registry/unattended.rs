@@ -587,7 +587,7 @@ fn turn_end_of(
 
 /// When the agent only waits for a wake-up: the time that wake-up stops counting.
 fn wakeup_only_deadline(session: &AgentSessionState, now: SystemTime) -> Option<SystemTime> {
-    if !session.background.tasks().is_empty() {
+    if session.background.is_running() {
         return None;
     }
     session

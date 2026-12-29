@@ -445,6 +445,8 @@ pub(super) fn parse_acp_models(value: &Value) -> Vec<ModelInfo> {
                 display_name,
                 description,
                 is_default,
+                efforts: Vec::new(),
+                default_effort: None,
             })
         })
         .collect()
@@ -536,6 +538,8 @@ pub(super) fn extract_models_from_config_options(options: &[ConfigOption]) -> Ve
             display_name: choice.label.clone(),
             description: None,
             is_default: choice.value == model_opt.current_value,
+            efforts: Vec::new(),
+            default_effort: None,
         })
         .collect()
 }

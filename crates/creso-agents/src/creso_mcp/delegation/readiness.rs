@@ -120,8 +120,13 @@ pub fn targets_json(
             "ready": problem.is_none(),
             "other_provider": chat_provider.is_some_and(|chat| chat != target.provider),
         });
-        if let (Some(object), Some(problem)) = (entry.as_object_mut(), problem) {
-            object.insert("problem".to_owned(), Value::String(problem));
+        if let Some(object) = entry.as_object_mut() {
+            if let Some(effort) = &target.effort {
+                object.insert("effort".to_owned(), json!(effort.value));
+            }
+            if let Some(problem) = problem {
+                object.insert("problem".to_owned(), Value::String(problem));
+            }
         }
         entry
     }).collect::<Vec<_>>();

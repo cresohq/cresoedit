@@ -88,6 +88,7 @@ fn problems_prefer_a_recent_probe_over_the_usage_limit() {
         profile: None,
         model: None,
         roles: Vec::new(),
+        effort: None,
     };
     let mut limits = AccountLimits::default();
     limits.record(

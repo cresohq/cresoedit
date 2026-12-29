@@ -20,21 +20,37 @@ pub fn live_catalog_menu<F>(
 where
     F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
 {
-    if let Some(provider) = provider {
-        ModelCatalog::ensure(provider, cx);
-        if ModelCatalog::is_loading(provider, cx) {
-            let open_menu = cx.weak_entity();
-            let window = window.window_handle();
-            let fill = Rc::clone(fill);
-            ModelCatalog::when_settled(provider, cx, move |cx| {
-                // The menu or its window may be closed by now.
-                let _ = window.update(cx, |_, window, cx| {
-                    let _ = open_menu.update(cx, |menu, cx| {
-                        menu.rebuild(window, cx, |menu, _, cx| fill(menu, cx));
-                    });
+    let Some(provider) = provider else {
+        return fill(menu, cx);
+    };
+    ModelCatalog::ensure(provider, cx);
+    known_catalog_menu(menu, provider, window, cx, fill)
+}
+
+/// Like [`live_catalog_menu`], but never fetches the list: it only waits for one that is already
+/// loading.
+pub fn known_catalog_menu<F>(
+    menu: PopupMenu,
+    provider: ProviderId,
+    window: &Window,
+    cx: &mut Context<'_, PopupMenu>,
+    fill: &Rc<F>,
+) -> PopupMenu
+where
+    F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
+{
+    if ModelCatalog::is_loading(provider, cx) {
+        let open_menu = cx.weak_entity();
+        let window = window.window_handle();
+        let fill = Rc::clone(fill);
+        ModelCatalog::when_settled(provider, cx, move |cx| {
+            // The menu or its window may be closed by now.
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = open_menu.update(cx, |menu, cx| {
+                    menu.rebuild(window, cx, |menu, _, cx| fill(menu, cx));
                 });
             });
-        }
+        });
     }
     fill(menu, cx)
 }
@@ -98,6 +114,8 @@ mod tests {
             display_name: id.to_owned(),
             description: None,
             is_default: false,
+            efforts: Vec::new(),
+            default_effort: None,
         });
         let probed = ProbedModels {
             models: models.to_vec(),

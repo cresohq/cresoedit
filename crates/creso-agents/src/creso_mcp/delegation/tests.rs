@@ -1,4 +1,5 @@
 use creso_core::agent_delegation::{AgentDelegationSettings, DelegationTarget};
+use creso_core::thinking::ThinkingLevel;
 use serde_json::json;
 
 use super::{
@@ -22,6 +23,7 @@ fn target(
         profile: profile.map(str::to_owned),
         model: model.map(str::to_owned),
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        effort: None,
     }
 }
 
@@ -96,15 +98,56 @@ fn allowlist_keeps_only_configured_enabled_targets() {
 
 #[test]
 fn target_ids_are_stable() {
-    assert_eq!(target_id(ProviderId::Codex, None, None), "codex");
+    assert_eq!(target_id(ProviderId::Codex, None, None, None), "codex");
     assert_eq!(
-        target_id(ProviderId::Codex, Some("codex-work"), None),
+        target_id(ProviderId::Codex, Some("codex-work"), None, None),
         "codex:codex-work"
     );
     assert_eq!(
-        target_id(ProviderId::Codex, None, Some("gpt-5")),
+        target_id(ProviderId::Codex, None, Some("gpt-5"), None),
         "codex@gpt-5"
     );
+}
+
+#[test]
+fn agents_that_differ_only_in_effort_are_told_apart() {
+    let with_effort = |value: &str, role: &str| DelegationTarget {
+        effort: Some(ThinkingLevel {
+            option: String::from("effort"),
+            value: value.to_owned(),
+        }),
+        ..target("claude", None, Some("opus"), &[role])
+    };
+    let settings = settings(vec![
+        with_effort("low", "fast"),
+        with_effort("high", "review"),
+        target("claude", None, Some("opus"), &["docs"]),
+    ]);
+    let targets = resolve_targets(&settings, &AgentProfilesConfig::default());
+    let listing = targets_json(&targets, &settings, None, |_| None);
+    let field = |index: usize, key: &str| {
+        let value = listing.pointer(&format!("/targets/{index}/{key}"));
+        value.and_then(|value| value.as_str()).map(str::to_owned)
+    };
+    for (index, id, agent, effort) in [
+        (
+            0,
+            "claude@opus#effort=low",
+            "opus · effort low",
+            Some("low"),
+        ),
+        (
+            1,
+            "claude@opus#effort=high",
+            "opus · effort high",
+            Some("high"),
+        ),
+        (2, "claude@opus", "opus", None),
+    ] {
+        assert_eq!(field(index, "id").as_deref(), Some(id));
+        assert!(field(index, "agent").is_some_and(|text| text.ends_with(agent)));
+        assert_eq!(field(index, "effort").as_deref(), effort, "{id}");
+    }
 }
 
 #[test]

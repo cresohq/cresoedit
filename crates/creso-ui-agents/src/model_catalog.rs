@@ -1,15 +1,18 @@
-//! Models and thinking levels per provider for the Pilot's pickers, fetched from each CLI once
-//! per app session (on first use) and merged with what open chats reported. Nothing is
-//! hard-coded.
+//! Models and thinking levels per provider for the pickers of the Pilot and the settings.
+//!
+//! Fetched from each CLI once per app session (on first use) and merged with what open chats
+//! reported. Nothing is hard-coded.
 
 mod live_menu;
-pub use live_menu::live_catalog_menu;
+pub use live_menu::{known_catalog_menu, live_catalog_menu};
 
 use std::collections::HashMap;
 
+use creso_agents::thinking::{
+    ThinkingChoice, keep_model_efforts, model_thought_options, thinking_choices,
+};
 use creso_agents::{ConfigOption, ModelInfo, ProbedModels, ProviderId, probe_models};
 use creso_kit::{App, BorrowAppContext, Global};
-use creso_pilot::{ThinkingChoice, model_thought_options, thinking_choices};
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -183,14 +186,12 @@ impl ModelCatalog {
                 ModelFetch::Ready(probed) => Some(probed),
                 ModelFetch::Loading | ModelFetch::Failed(_) => None,
             });
-        let probe_source = probed.map(|probed| {
-            let default_model = probed
-                .models
-                .iter()
-                .find(|m| m.is_default)
-                .map(|m| m.id.as_str());
-            (default_model, probed.thought_options.as_slice())
-        });
+        let default_model = probed
+            .and_then(|probed| probed.models.iter().find(|model| model.is_default))
+            .map(|model| model.id.as_str());
+        // Levels of chats on other models do not count for the default one.
+        let model = model.or(default_model);
+        let probe_source = probed.map(|probed| (default_model, probed.thought_options.as_slice()));
         let sessions = cx
             .try_global::<AgentRegistry>()
             .into_iter()
@@ -203,10 +204,19 @@ impl ModelCatalog {
                     session.config_options.as_slice(),
                 )
             });
-        model_thought_options(probe_source.into_iter().chain(sessions), model)
-            .into_iter()
-            .cloned()
-            .collect()
+        let mut options: Vec<ConfigOption> =
+            model_thought_options(probe_source.into_iter().chain(sessions), model)
+                .into_iter()
+                .cloned()
+                .collect();
+        let chosen = probed.and_then(|probed| {
+            let mut models = probed.models.iter();
+            models.find(|info| Some(info.id.as_str()) == model)
+        });
+        if let Some(chosen) = chosen {
+            keep_model_efforts(&mut options, &chosen.efforts);
+        }
+        options
     }
 
     /// Thinking levels for a menu of `provider` with `model` (read when the menu opens).
@@ -284,6 +294,8 @@ mod tests {
             display_name: name.to_owned(),
             description: None,
             is_default: false,
+            efforts: Vec::new(),
+            default_effort: None,
         }
     }
 

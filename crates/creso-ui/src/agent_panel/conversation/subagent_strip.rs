@@ -17,7 +17,7 @@ use crate::agent_panel::session_tab::one_line_capped;
 /// Renders the strip, or `None` when no subagent runs.
 pub(super) fn render_active_subagents_strip(session: AgentSessionRef<'_>, cx: &App) -> Option<Div> {
     let state = session.state;
-    if state.run_state == AgentRunState::Idle && state.background.tasks().is_empty() {
+    if state.run_state == AgentRunState::Idle && !state.background.is_running() {
         return None;
     }
     let active = active_subagents(&state.messages);

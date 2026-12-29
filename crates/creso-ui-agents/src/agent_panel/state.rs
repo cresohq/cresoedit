@@ -556,8 +556,7 @@ impl AgentSessionState {
         self.hub_connected = false;
         self.settle_model_restart();
         self.turn_started_at = None;
-        // The CLI process took its background work and wake-up timer with it.
-        self.background.clear();
+        self.end_background_work();
         self.requeue_pending_steers();
         if self.run_state != AgentRunState::Error {
             self.run_state = AgentRunState::Idle;

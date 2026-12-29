@@ -11,11 +11,14 @@ use ratatui::backend::TestBackend;
 use super::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
 use super::render::render;
 
+mod input;
+mod sessions;
+
 fn test_app() -> TuiApp {
     TuiApp::new(SessionMeta {
         provider: ProviderId::Antigravity,
         profile: String::from("Default"),
-        model: String::from("default"),
+        model: None,
         cwd: String::from("/tmp/project"),
     })
 }
@@ -126,7 +129,7 @@ fn permission_overlay_queues_and_renders_queued_badge() -> Result<(), Box<dyn st
 
     let backend = TestBackend::new(80, 24);
     let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &app))?;
+    terminal.draw(|frame| render(frame, &mut app))?;
     let buffer = terminal.backend().buffer();
     let rendered: String = buffer
         .content()
@@ -185,7 +188,7 @@ fn transcript_scrolls_to_end_after_wrapping_long_lines() -> Result<(), Box<dyn s
 
     let backend = TestBackend::new(40, 12);
     let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &app))?;
+    terminal.draw(|frame| render(frame, &mut app))?;
     let rendered: String = terminal
         .backend()
         .buffer()
@@ -205,7 +208,7 @@ fn composer_grows_and_shows_tail_of_wrapped_input() -> Result<(), Box<dyn std::e
 
     let backend = TestBackend::new(40, 16);
     let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &app))?;
+    terminal.draw(|frame| render(frame, &mut app))?;
     let rendered: String = terminal
         .backend()
         .buffer()
@@ -246,7 +249,7 @@ fn plan_overlay_shows_scroll_indicator_and_phases() -> Result<(), Box<dyn std::e
     });
     let backend = TestBackend::new(70, 16);
     let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &app))?;
+    terminal.draw(|frame| render(frame, &mut app))?;
     let rendered: String = terminal
         .backend()
         .buffer()
@@ -333,18 +336,6 @@ fn typing_that_starts_after_the_guard_does_not_answer() {
             option_id: String::from("allow_once"),
         }]
     );
-}
-
-#[test]
-fn slash_popup_matches_and_tab_completes() {
-    let mut app = test_app();
-    for ch in "/th".chars() {
-        let _ = app.handle_key(key(KeyCode::Char(ch)));
-    }
-    let matches = app.matching_slash_commands();
-    assert_eq!(matches.len(), 1);
-    let _ = app.handle_key(key(KeyCode::Tab));
-    assert_eq!(app.composer.text, "/thinking");
 }
 
 #[test]
@@ -439,19 +430,19 @@ fn switch_waits_for_the_running_answer() {
         creso_core::agent_delegation::AgentDelegationSettings::default(),
     );
     let mut local_id = 1;
-    let mut pending = Some(super::PendingSwitch {
+    let mut pending = Some(super::switch::PendingSwitch {
         new_id: 2,
         provider: ProviderId::Codex,
         profile_id: None,
         profile_label: String::from("default"),
-        model: String::from("default"),
+        model: None,
         handoff: crate::switching::HandoffKind::Provider,
-        connected: None,
+        events: Vec::new(),
     });
     app.start_turn();
     let mut step = |app: &mut TuiApp, event: &AgentEvent| {
-        super::handle_loop_agent_event(app, &mut delegation, local_id, &mut pending, event);
-        super::finish_ready_switch(&mut delegation, &mut local_id, &mut pending, app);
+        super::switch::handle_loop_agent_event(app, &mut delegation, local_id, &mut pending, event);
+        super::switch::finish_ready_switch(&mut delegation, &mut local_id, &mut pending, app);
         local_id
     };
 

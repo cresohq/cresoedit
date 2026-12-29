@@ -48,6 +48,7 @@ pub mod search_path;
 pub mod sharing;
 pub mod text;
 pub mod theme;
+pub mod thinking;
 pub mod tool_install;
 pub use folder_move::{FolderMove, move_stored_data};
 pub use font::resolve_mono_font;

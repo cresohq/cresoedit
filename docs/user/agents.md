@@ -116,7 +116,7 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 ## Background work and wake-ups
 
-When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work. Subagents that go on in the background count as well.
 
 While only such work is left, the chat's status is **Background** instead of Ready or Idle, also in the Remote Companion. The status bar then shows how many chats work in the background, for example `✦ AI (1 background)`, unless another chat is working or needs an approval.
 
@@ -133,9 +133,11 @@ If delegation is on in Settings but no allowed agent is usable (none added, all 
 
 **Which agent runs a task.** When the agent names only a role, CresoEdit picks the agent. It skips agents it knows cannot run now: an account in its usage limit, or a readiness problem found when the agent last listed the available agents. For read-only roles (`review`, `explore`, and your own read-only roles), CresoEdit prefers an agent from another provider than the chat's, so a review in a Claude chat goes to Codex if one is ready. If only same-provider agents are ready, the result says the run came from the same provider. When the agent names a specific agent, CresoEdit runs exactly that one, but refuses it while its account is in its usage limit. The agent list marks such agents as not ready (for example "Usage limit, resets at 14:30") and shows which agents use another provider.
 
+**Effort.** Each allowed agent can have its own reasoning effort, for example a fast model on low effort with the role `fast` and a strong model on high effort with the role `review`. Choose it next to the agent's model in **Settings → AI → Delegation**. The subagent card and the list the chat's agent sees name the effort (`Codex · Work · gpt-5 · effort high`). If the task moves to another agent, that agent uses its own effort. An effort the model does not offer is ignored, and the subagent runs with the provider's default.
+
 **Usage limits.** CresoEdit knows an account is in its usage limit when a chat, Creso Pilot run, or subagent on that account hit it, until the reset time it saw. For Codex it also uses the limits it already reads. It never waits for a reset. If a subagent hits its usage limit mid-run, CresoEdit retries the task once on the next ready agent with the same role, on the same card, and the result says so. If no agent is ready, the reminder says so with the reason and reset time, and the agent uses its own subagents. It switches back once an agent is ready again.
 
-Switch an agent off to keep its account, model and roles but exclude it from new tasks. When the chat asks for available agents, CresoEdit checks readiness and reports problems such as a missing CLI, a signed-out account or an untrusted folder. For Cursor, run `agent` once in the project folder to review its trust prompt.
+Switch an agent off to keep its account, model, effort and roles but exclude it from new tasks. When the chat asks for available agents, CresoEdit checks readiness and reports problems such as a missing CLI, a signed-out account or an untrusted folder. For Cursor, run `agent` once in the project folder to review its trust prompt.
 
 Use `fast` for small tasks, `implement` for a focused change with tests and `docs` for writing. The `review` and `explore` roles are read-only. You can also define your own roles with a description and a read-only switch. Deleting a role removes it from all agents. Read-only tasks require a compatible agent (Codex or Claude Code). CresoEdit uses the provider's restricted mode, refuses permission requests and flags any file changes reported despite the restriction.
 
@@ -146,6 +148,8 @@ Ask a follow-up within ten minutes of a successful run to reuse that subagent’
 All subagents share the project folder. Give parallel editors separate files and check their results. The chat receives a warning if concurrent runs report edits to the same file. Writable agents follow the chat’s approval mode and ask for permission in the chat. Subagents cannot delegate further. Stop one with **■** on its card or stop the chat’s turn to cancel its active tasks.
 
 A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider), or **Skipped**. **Skipped** means no agent could run the task, for example because every agent with that role is in its usage limit. The card shows the reason (such as "No agent ready for `review`: Codex · Work (Usage limit, resets at 14:30)"). The chat's agent then does the task itself, with its own subagent if it wants, and tells you the cross-provider review was skipped. The Remote Companion shows the same status.
+
+**Background subagents of the provider itself.** Claude, for example, can start a subagent and go on without waiting for it. The subagent stays in the strip above the message box, and its card shows **Running**, until it is done, also between its tool calls and after the main answer has ended. Then the card shows **Done**, **Failed**, or **Stopped**. If the agent gives it more work, its card shows **Running** again. When the agent's process ends, for example because you close CresoEdit, subagents that were still working show **Stopped**. Antigravity, Cursor, and OpenCode do not report when a background subagent ends, so CresoEdit shows it as **Running** until the agent's turn ends.
 
 ## MCP servers
 

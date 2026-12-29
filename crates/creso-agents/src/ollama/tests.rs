@@ -14,6 +14,8 @@ fn model(name: &str) -> ModelInfo {
         display_name: name.to_owned(),
         description: None,
         is_default: false,
+        efforts: Vec::new(),
+        default_effort: None,
     }
 }
 

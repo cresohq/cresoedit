@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY;
 use crate::creso_mcp::delegation::{DelegationOutcome, DelegationStatus, TOOL_DELEGATE_TASK};
-use crate::{ChatMessage, SubagentInfo, SubagentState, ToolCallInfo, ToolCallStatus};
+use crate::{
+    ChatMessage, SubagentInfo, SubagentState, ToolCallInfo, ToolCallStatus, stop_orphaned_subagents,
+};
 
 /// Launch ids CresoEdit makes when the delegating agent's own tool call is not in the chat.
 pub(super) const LAUNCH_PREFIX: &str = "creso-delegate-";
@@ -196,6 +198,32 @@ pub(super) fn finish_launch(
     }
 }
 
+/// The subagent details of block `launch_call_id`.
+fn launch_details<'a>(
+    messages: &'a mut [Arc<ChatMessage>],
+    launch_call_id: &str,
+) -> Option<&'a mut SubagentInfo> {
+    let is_launch = |call: &ToolCallInfo| call.call_id == launch_call_id;
+    let message = messages
+        .iter_mut()
+        .rev()
+        .find(|message| message.tool_calls.iter().any(is_launch))?;
+    let calls = &mut Arc::make_mut(message).tool_calls;
+    calls
+        .iter_mut()
+        .find(|call| is_launch(call))?
+        .subagent
+        .as_mut()
+}
+
+/// Names `agent` on block `launch_call_id`.
+pub(super) fn rename_launch(messages: &mut [Arc<ChatMessage>], launch_call_id: &str, agent: &str) {
+    if let Some(info) = launch_details(messages, launch_call_id) {
+        agent.clone_into(&mut info.label);
+        info.agent = Some(agent.to_owned());
+    }
+}
+
 /// Shows on block `launch_call_id` that its run moved to `agent`, with `note` saying why.
 pub(super) fn retarget_launch(
     messages: &mut [Arc<ChatMessage>],
@@ -203,29 +231,15 @@ pub(super) fn retarget_launch(
     agent: &str,
     note: &str,
 ) {
-    let Some(message) = messages.iter_mut().rev().find(|message| {
-        message
-            .tool_calls
-            .iter()
-            .any(|call| call.call_id == launch_call_id)
-    }) else {
-        return;
-    };
-    if let Some(info) = Arc::make_mut(message)
-        .tool_calls
-        .iter_mut()
-        .find(|call| call.call_id == launch_call_id)
-        .and_then(|call| call.subagent.as_mut())
-    {
-        agent.clone_into(&mut info.label);
-        info.agent = Some(agent.to_owned());
+    rename_launch(messages, launch_call_id, agent);
+    if let Some(info) = launch_details(messages, launch_call_id) {
         info.state = Some(SubagentState::Running);
         info.answer = Some(note.to_owned());
     }
 }
 
-/// Ends the blocks of delegated runs that were going on when the chat was saved: their runs
-/// ended with the app, and nothing else would end the blocks.
+/// Ends the subagents that were working when the chat was saved: they ended with the app, and
+/// nothing else would end their blocks.
 #[must_use]
 pub fn settle_interrupted_runs(mut messages: Vec<Arc<ChatMessage>>) -> Vec<Arc<ChatMessage>> {
     for message in &mut messages {
@@ -247,6 +261,7 @@ pub fn settle_interrupted_runs(mut messages: Vec<Arc<ChatMessage>>) -> Vec<Arc<C
             finish_launch(std::slice::from_mut(message), &launch_call_id, &outcome);
         }
     }
+    stop_orphaned_subagents(&mut messages);
     messages
 }
 

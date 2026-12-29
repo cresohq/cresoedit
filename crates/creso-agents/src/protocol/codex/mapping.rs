@@ -7,8 +7,9 @@ use tracing::debug;
 
 use crate::protocol::{mcp_call, tool_output_preview};
 use crate::{
-    AgentEvent, LocalSessionId, McpCall, ModelInfo, PermissionOption, PermissionOptionKind,
-    PermissionRequest, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow,
+    AgentEvent, ConfigOptionChoice, LocalSessionId, McpCall, ModelInfo, PermissionOption,
+    PermissionOptionKind, PermissionRequest, ToolCallInfo, ToolCallStatus, UsageSnapshot,
+    UsageWindow,
 };
 
 pub(super) fn map_notification(
@@ -266,9 +267,35 @@ pub(super) fn parse_codex_models(val: &Value) -> Vec<ModelInfo> {
                 display_name,
                 description,
                 is_default,
+                efforts: codex_model_efforts(item),
+                default_effort: trimmed_text(item, "defaultReasoningEffort").map(ToOwned::to_owned),
             })
         })
         .collect()
+}
+
+/// The reasoning efforts `model/list` reports for one model, in its order.
+fn codex_model_efforts(model: &Value) -> Vec<ConfigOptionChoice> {
+    let efforts = model.get("supportedReasoningEfforts");
+    efforts
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|effort| trimmed_text(effort, "reasoningEffort"))
+        .map(|value| ConfigOptionChoice {
+            value: value.to_owned(),
+            label: capitalized(value),
+        })
+        .collect()
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_default(|first| {
+        let mut label: String = first.to_uppercase().collect();
+        label.push_str(chars.as_str());
+        label
+    })
 }
 
 pub(super) fn parse_codex_account(val: &Value, usage: &mut UsageSnapshot) -> Option<String> {

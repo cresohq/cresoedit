@@ -5,6 +5,8 @@ use std::fmt;
 
 use creso_agents::ProviderId;
 
+use crate::chat_settings::{ChatMode, mode_values};
+use crate::commands::help_list;
 use crate::config::args::{self as config_args, ConfigCommand};
 
 /// Parsed CLI command.
@@ -33,6 +35,10 @@ pub(crate) struct ChatOptions {
     pub(crate) profile: Option<String>,
     /// Requested model ID (`--model <id>`).
     pub(crate) model: Option<String>,
+    /// Requested mode (`--mode <mode>`). Without it, the chat starts in Ask.
+    pub(crate) mode: Option<ChatMode>,
+    /// Requested effort (`--effort <level>`), checked once the agent reports its levels.
+    pub(crate) effort: Option<String>,
     /// Force plain-text line mode instead of the interactive TUI.
     pub(crate) plain: bool,
     /// Explicitly opt in to auto-approving unique `AllowOnce` permission requests for this chat.
@@ -52,6 +58,8 @@ pub(crate) enum ArgError {
     MissingValue(&'static str),
     /// `--provider` value did not match a known provider.
     UnknownProvider(String),
+    /// `--mode` value is no mode.
+    UnknownMode(String),
     /// A word after `cresocli config` that is no command.
     UnknownCommand(String),
     /// Unexpected positional argument.
@@ -67,6 +75,11 @@ impl fmt::Display for ArgError {
             Self::UnknownProvider(value) => write!(
                 f,
                 "unknown provider '{value}' (run `cresocli --list-providers` to see available providers)"
+            ),
+            Self::UnknownMode(value) => write!(
+                f,
+                "unknown mode '{value}' (available: {})",
+                mode_values(&ChatMode::ALL)
             ),
             Self::UnknownCommand(word) => write!(
                 f,
@@ -117,6 +130,14 @@ where
                 let value = next_value(&mut iter, "--model")?;
                 opts.model = Some(value);
             }
+            "--mode" => {
+                let value = next_value(&mut iter, "--mode")?;
+                opts.mode = Some(parse_mode(&value)?);
+            }
+            "--effort" => {
+                let value = next_value(&mut iter, "--effort")?;
+                opts.effort = Some(value);
+            }
             "--plain" => opts.plain = true,
             "--dangerously-skip-permissions" => opts.skip_permissions = true,
             "--delegate" => opts.delegate = true,
@@ -127,6 +148,10 @@ where
                     opts.profile = Some(value.to_owned());
                 } else if let Some(value) = other.strip_prefix("--model=") {
                     opts.model = Some(value.to_owned());
+                } else if let Some(value) = other.strip_prefix("--mode=") {
+                    opts.mode = Some(parse_mode(value)?);
+                } else if let Some(value) = other.strip_prefix("--effort=") {
+                    opts.effort = Some(value.to_owned());
                 } else if other.starts_with('-') {
                     return Err(ArgError::UnknownFlag(other.to_owned()));
                 } else {
@@ -176,9 +201,16 @@ pub(crate) fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
     ProviderId::parse(raw).ok_or_else(|| ArgError::UnknownProvider(raw.to_owned()))
 }
 
-/// Static help text for `cresocli --help`.
-pub(crate) const fn help_text() -> &'static str {
-    "Usage: cresocli [OPTIONS]
+fn parse_mode(raw: &str) -> Result<ChatMode, ArgError> {
+    ChatMode::parse(raw).ok_or_else(|| ArgError::UnknownMode(raw.to_owned()))
+}
+
+/// Help text for `cresocli --help`.
+pub(crate) fn help_text() -> String {
+    format!("{OPTIONS_HELP}\n\nIn the chat\n\n{}", help_list("  "))
+}
+
+const OPTIONS_HELP: &str = "Usage: cresocli [OPTIONS]
        cresocli update
        cresocli config [COMMAND]
 
@@ -196,25 +228,13 @@ Options:
       --provider <id>    Provider ID to start (e.g. codex, claude, cursor, antigravity)
       --profile <name>   Account profile ID or label (read-only lookup)
       --model <id>       Model ID override for the session
+      --mode <mode>      Start in ask (default), auto, plan, or full-auto
+      --effort <level>   Reasoning effort, one of the levels the model has
       --plain            Use plain-text output instead of the interactive TUI
       --dangerously-skip-permissions
                          Auto-approve unique allow-once permission requests for this run only
                          (prints a warning and logs every approval; plans still ask)
-      --delegate         Enable cross-provider subagent delegation for this chat
-
-Interactive commands:
-  /provider [id]         Switch provider (with in-memory history handoff)
-  /profile [name]        Switch account profile
-  /model [id]            Switch model for this chat
-  /usage                 Show tokens and quota windows
-  /delegate [on|off]     Toggle subagent delegation for this chat
-  /agents                Show running and completed subagents
-  /cancel                Cancel the active turn (and deny any pending prompt)
-  /clear                 Clear the transcript view
-  /thinking              Toggle thinking block visibility (Ctrl+T)
-  /help                  Show shortcuts and commands
-  /quit, /exit           Exit cleanly"
-}
+      --delegate         Enable cross-provider subagent delegation for this chat";
 
 /// Static version text for `cresocli --version` (zero I/O or agent discovery).
 pub(crate) fn version_text() -> String {

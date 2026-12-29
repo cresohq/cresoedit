@@ -10,7 +10,7 @@ use crate::workspace::{CresoWorkspace, pull_requests};
 
 pub(crate) use creso_ui_pilot::pilot::{
     Follow, ModelCatalog, ModelChoice, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor,
-    PilotSettingsPage, PilotView, live_catalog_menu, remote,
+    PilotSettingsPage, PilotView, known_catalog_menu, live_catalog_menu, remote,
 };
 
 pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowActions {

@@ -13,6 +13,7 @@ fn update(params: Value) -> SessionInput {
     SessionInput::Rpc(IncomingRpc::Notification {
         method: String::from("session/update"),
         params,
+        at: 0,
     })
 }
 
