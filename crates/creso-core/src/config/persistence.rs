@@ -38,11 +38,14 @@ impl AppConfig {
             });
         }
         let raw = fs::read_to_string(path)?;
-        let (mut parsed, ignored) = if let Ok(parsed) = toml::from_str::<Self>(&raw) {
+        let mut table: toml::Table = toml::from_str(&raw)?;
+        // Read apart: `extra_keybindings` is not a field (see `keybindings`).
+        let extra = super::keybindings::read_extra(table.remove("extra_keybindings"));
+        let (mut parsed, ignored) = if let Ok(parsed) = toml::Value::Table(table.clone()).try_into()
+        {
             (parsed, Vec::new())
         } else {
             // Only a file with an invalid value pays for the slower, value-by-value read.
-            let table: toml::Table = toml::from_str(&raw)?;
             if let Some(found) = table
                 .get("schema_version")
                 .and_then(toml::Value::as_integer)
@@ -52,8 +55,6 @@ impl AppConfig {
             }
             super::recovery::salvage(table)
         };
-        // A second, cheap pass: `extra_keybindings` is not a field (see `keybindings`).
-        let extra = super::keybindings::ExtraKeys::read(&raw);
         super::keybindings::merge_extra(&mut parsed.keybindings, extra);
         check_schema(parsed.schema_version)?;
         parsed.clamp_values();

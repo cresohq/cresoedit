@@ -214,7 +214,7 @@ impl AppSession {
     fn parse(raw: &[u8]) -> Result<Self, CoreError> {
         let text = std::str::from_utf8(raw)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-        let parsed: Self = toml::from_str(text)?;
+        let parsed: Self = crate::toml_text::read(text)?;
         if parsed.schema_version != SCHEMA_VERSION {
             return Err(CoreError::UnsupportedSchema {
                 found: parsed.schema_version,

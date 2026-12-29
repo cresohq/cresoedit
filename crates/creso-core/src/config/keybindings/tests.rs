@@ -163,12 +163,10 @@ proptest! {
             .iter()
             .map(|(id, key)| ((*id).to_owned(), super::cleaned([(*key).to_owned()])))
             .collect();
-        let extra = super::ExtraKeys {
-            extra_keybindings: extra
-                .into_iter()
-                .map(|(id, more)| (id.to_owned(), super::StoredKeys::Many(more.to_vec())))
-                .collect(),
-        };
+        let extra = extra
+            .into_iter()
+            .map(|(id, more)| (id.to_owned(), super::StoredKeys::Many(more.to_vec())))
+            .collect();
         super::merge_extra(&mut restored, extra);
         prop_assert_eq!(restored, original);
     }

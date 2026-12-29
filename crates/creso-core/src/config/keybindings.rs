@@ -19,16 +19,20 @@ use std::collections::BTreeMap;
 
 use serde::ser::SerializeMap as _;
 use serde::{Deserialize, Deserializer, Serializer};
+use toml::Value;
 use tracing::warn;
 
 /// Keys per shortcut action id. Each key is a keystroke string as GPUI writes it, with `cmd` or
 /// `secondary` for the main modifier (`"cmd-shift-p"`, `"cmd-k cmd-0"`).
 pub type KeyOverrides = BTreeMap<String, Vec<String>>;
 
+/// The stored `extra_keybindings`.
+pub(super) type ExtraKeys = BTreeMap<String, StoredKeys>;
+
 /// One stored `keybindings` value: the old single string or a list.
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum StoredKeys {
+pub(super) enum StoredKeys {
     One(String),
     Many(Vec<String>),
 }
@@ -79,29 +83,25 @@ pub(super) fn serialize<S: Serializer>(
     map.end()
 }
 
-/// `extra_keybindings` of a stored file (see the module docs), a string or a list per action.
-#[derive(Deserialize, Default)]
-#[serde(default)]
-pub(super) struct ExtraKeys {
-    extra_keybindings: BTreeMap<String, StoredKeys>,
-}
-
-impl ExtraKeys {
-    /// The `extra_keybindings` of `raw`. Since they only add keys, a malformed table is skipped
-    /// with a warning instead of rejecting the whole file.
-    pub(super) fn read(raw: &str) -> Self {
-        toml::from_str(raw).unwrap_or_else(|err| {
+/// The further keys per action, each a string or a list, of a stored `extra_keybindings` value
+/// (see the module docs). Since they only add keys, a malformed value is skipped with a warning
+/// instead of rejecting the whole file.
+pub(super) fn read_extra(stored: Option<Value>) -> ExtraKeys {
+    stored
+        .map(Value::try_into)
+        .transpose()
+        .unwrap_or_else(|err| {
             warn!(?err, "Ignoring malformed extra_keybindings in config.toml");
-            Self::default()
+            None
         })
-    }
+        .unwrap_or_default()
 }
 
 /// Appends the further keys of `extra` to the actions that were read with a single key. An
 /// entry for an action without one (reset by a version that ignores `extra_keybindings`) is
 /// dropped.
 pub(super) fn merge_extra(overrides: &mut KeyOverrides, extra: ExtraKeys) {
-    for (id, more) in extra.extra_keybindings {
+    for (id, more) in extra {
         if let Some(keys) = overrides.get_mut(&id)
             && keys.len() == 1
         {

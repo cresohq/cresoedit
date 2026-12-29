@@ -203,7 +203,7 @@ impl WorkspaceProfiles {
         };
         let text = std::str::from_utf8(&raw)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-        let mut parsed: Self = toml::from_str(text)?;
+        let mut parsed: Self = crate::toml_text::read(text)?;
         if parsed.schema_version != PROFILES_SCHEMA_VERSION {
             return Err(CoreError::UnsupportedSchema {
                 found: parsed.schema_version,

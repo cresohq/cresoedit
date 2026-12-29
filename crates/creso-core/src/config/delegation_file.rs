@@ -120,7 +120,9 @@ fn stored_targets(item: Option<&Item>) -> Result<Vec<StoredTarget>, CoreError> {
         .map(|value| {
             let target = value
                 .as_inline_table()
-                .and_then(|table| toml::from_str::<DelegationTarget>(&table_text(table)).ok())
+                .and_then(|table| {
+                    crate::toml_text::read::<DelegationTarget>(&table_text(table)).ok()
+                })
                 .map(|mut target| {
                     target.sanitize();
                     target

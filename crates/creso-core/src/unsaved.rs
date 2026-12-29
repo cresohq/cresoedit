@@ -503,7 +503,7 @@ fn read_manifest(path: &Path) -> Result<Option<Manifest>, CoreError> {
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err.into()),
     };
-    let manifest: Manifest = toml::from_str(&raw)?;
+    let manifest: Manifest = crate::toml_text::read(&raw)?;
     if manifest.version != MANIFEST_VERSION {
         return Err(CoreError::UnsupportedSchema {
             found: manifest.version,
