@@ -274,6 +274,34 @@ Measured on an Intel graphics chip with Mesa, this repository open in a window o
 
 **Closed editors.** A strong `Entity<InputState>` in a closure or a global keeps the whole text and its line data after the tab is closed. Capture a weak handle in menu builders and callbacks that an element or window keeps.
 
+## Memory on macOS
+
+`scripts/bench-macos.py` measures two CresoEdit programs against each other and prints a Markdown table. Build both as release builds, copy each program away, and pass them:
+
+```bash
+python3 -I scripts/bench-macos.py /tmp/before/cresoedit /tmp/after/cresoedit
+python3 -I scripts/bench-macos.py BEFORE AFTER --scenario repository-chat --runs 3 --json result.json
+python3 -I scripts/bench-macos.py BEFORE AFTER --pictures /tmp/pictures
+```
+
+- **Values.** Memory is the physical footprint, the *Memory* value of Activity Monitor, 14 s after the first image, and again 8 s after the window was hidden. The parts come from `footprint`. Resident memory is listed too, because it is the only value with program code in it. Typing and scrolling are counted in CPU time and in instructions, which vary less, without what the idle app uses.
+- **Isolation.** A small library loaded into the app (`scripts/macos-bench/driver.m`) keeps the window invisible and without the focus and stands in for the display, so the script also works while the screen is locked. Every launch gets a throwaway home folder, no network, and no agent CLIs. The library cannot be loaded into a signed CresoEdit; measure what Cargo built.
+- **Parallel launches.** Memory is measured with four launches at a time (`--jobs`), start, typing, and scrolling with one.
+- **Pictures.** `--pictures` measures nothing. It compares what both builds draw, pixel by pixel, with the text cursor shown and hidden, and ends with exit code 1 if anything differs.
+
+@@TABLE@@
+
+What this repository with an open chat needs, in MiB:
+
+@@PARTS@@
+
+- **The graphics driver** charges every program about 104 MiB with its first Metal command, however small, and takes them back about a second after the last one. A text cursor that blinked twice a second kept them forever. A window that rests is therefore not drawn for its cursor (`kit/creso-kit-apple/src/fast/rest.rs`): its last frame has none, and a small layer above it is shown and hidden. A frame that is the same as the one before is not drawn either. The first frame after a rest takes no longer than others.
+- **So nothing may draw a resting window all the time.** An animation, or an entity that is notified every second and changes a pixel, brings the 104 MiB back for as long as it runs. An agent at work does that as well.
+- **Window images:** macOS needs two, 20 MiB each for a window of 1440×900 points on a Retina display. A window that was hidden for five seconds keeps the one that Mission Control shows (`fast/hidden_window.rs`).
+- **The buffers for scene data** start with 512 KiB instead of 2 MiB and double when a frame needs more.
+- **Freed memory** goes back to the system without our help. `malloc_zone_pressure_relief` found nothing to release after indexing, after closing a 10 MB file, and after scrolling through a long chat, so `crate::memory::release_soon` does nothing on macOS.
+- **Tried and dropped:** ordering the functions by use as on Linux. Apple's linker can do it (`-order_file`), but program code is not part of the footprint. It stayed the same (109.2 and 109.4 MiB), and resident memory changed by less than it differs between two launches. Starting the glyph atlas at 512×512: the glyphs of one window do not fit, and with the second texture it needs more than before.
+
 ## Memory under terminal load (1.4.0)
 
 Each build ran three 15-second `seq` tests in the integrated terminal on an Apple M3 Pro with the CresoEdit workspace open.
