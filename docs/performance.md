@@ -354,6 +354,20 @@ These are debug-build measurements from December 11, 2026 on Linux; release buil
 cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-threads=1
 ```
 
+## Chat store for several programs
+
+`crates/creso-agents/src/chat_files.rs` is not used by the app yet. Measured on December 29, 2026 with 500 active chats of 300 messages (about 90 MB) in one project, on Linux with btrfs on an SSD, release profile, median of 7 runs:
+
+| | Today's store | New store |
+|---|---|---|
+| List the chats of the project | 262 ms (reads all messages) | 2.8 ms |
+| Save one chat | 82 ms (writes all active chats, not flushed to disk) | 10 ms (this chat, flushed to disk) |
+| Load one chat | | 0.09 ms |
+| Take over all chats, once | | 0.7 s |
+| Take over again without changes | | under 0.01 ms |
+
+Files are flushed to disk 16 at a time during the takeover; one by one it took 4.6 s. Measure again with `cargo test --release -p creso-agents --lib chat_files::tests::measure -- --ignored --nocapture`.
+
 ## Editor comparison
 
 A side-by-side comparison with other editors will be published together with the next CresoEdit release. It will measure every editor in its normal, signed-in setup with the same project open, using the macOS memory footprint (the *Memory* value in Activity Monitor) of the whole process tree.
