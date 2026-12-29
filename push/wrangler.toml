@@ -1,0 +1,31 @@
+# The push server of the phone app. README.md explains how to deploy it and replace its keys.
+name = "cresoedit-push"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+workers_dev = false
+preview_urls = false
+
+# CresoEdit and the app know only this address, so the host can change.
+routes = [{ pattern = "push.creso.dev", custom_domain = true }]
+
+# Nothing is logged but what the code logs itself, and only while someone watches (`wrangler tail`).
+[observability]
+enabled = false
+
+[limits]
+cpu_ms = 10
+
+# Keeps the short-lived token for Apple, which may not change often. `wrangler deploy` creates it.
+[[kv_namespaces]]
+binding = "TOKENS"
+
+# Requests per minute: for one phone, and from one IP address.
+[[ratelimits]]
+name = "PER_PHONE"
+namespace_id = "6881"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "PER_SENDER"
+namespace_id = "6882"
+simple = { limit = 60, period = 60 }
