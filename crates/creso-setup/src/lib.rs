@@ -29,10 +29,9 @@ mod update;
 
 pub use error::SetupError;
 pub use install::{InstallOptions, Installed, install};
-pub use integration::{Integrations, UNINSTALL_KEY};
+pub use integration::{Integrations, UNINSTALL_KEY, set_user_path};
 pub use locations::Locations;
 pub use manifest::{MANIFEST_NAME, Manifest};
-pub use path_env::{add_entry, remove_entry};
 pub use payload::Payload;
 #[cfg(windows)]
 pub use registry::UserRegistry;

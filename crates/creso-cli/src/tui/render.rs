@@ -15,6 +15,7 @@ use super::overlays::{build_permission_lines, build_plan_lines, render_approval_
 use super::popup;
 use crate::chat_settings::ChatMode;
 use crate::client::Link;
+use crate::commands::NEW_LINE_KEYS;
 use crate::prompts::PendingPrompt;
 use crate::sanitize::sanitize_line;
 use crate::switching::compact_usage_badge;
@@ -367,7 +368,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     let paragraph = if app.composer.is_empty() {
         Paragraph::new(Line::from(Span::styled(
-            "Ask anything…  (Alt+Enter or Shift+Enter for newline)",
+            format!("Ask anything…  ({NEW_LINE_KEYS}: new line)"),
             Style::default().fg(TEXT_MUTED),
         )))
     } else {

@@ -87,6 +87,7 @@ creso-speech = { path = "crates/creso-speech" }
 creso-remote = { path = "crates/creso-remote" }
 creso-live = { path = "crates/creso-live" }
 creso-update = { path = "crates/creso-update" }
+creso-setup = { path = "crates/creso-setup" }
 creso-media = { path = "crates/creso-media" }
 creso-ssh = { path = "crates/creso-ssh" }
 creso-workbook = { path = "crates/creso-workbook" }

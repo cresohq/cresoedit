@@ -1,4 +1,4 @@
-//! Installs and removes the `cresocli` terminal program (Linux and macOS), for Settings →
+//! Installs and removes the `cresocli` terminal program for Settings →
 //! Application → Terminal Command and the command palette. Not to be confused with the
 //! `cresoedit` command that opens the editor ([`crate::shell_command`]).
 //!
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use creso_core::APP_VERSION;
 use creso_kit::{App, Context, Global, Subscription, Window};
-use creso_update::{CliReport, ManagedCli, UpdateError, Version};
+use creso_update::{CliReport, ManagedCli, PathHint, UpdateError, Version};
 
 use crate::home_path::compact_home_path;
 use crate::settings_modal::SettingsCategory;
@@ -28,6 +28,9 @@ pub(crate) enum Activity {
     Looking,
     Installing,
     Removing,
+    /// Adds its folder to the user's `PATH`.
+    #[cfg_attr(not(windows), expect(dead_code, reason = "only Windows has one"))]
+    AddingToPath,
 }
 
 /// What is known about `cresocli` on this computer.
@@ -50,7 +53,7 @@ impl Global for CliCommand {}
 
 impl CliCommand {
     const fn is_changing(&self) -> bool {
-        matches!(self.activity, Activity::Installing | Activity::Removing)
+        !matches!(self.activity, Activity::None | Activity::Looking)
     }
 
     /// Notes that `activity` begins and returns its ticket; `None` while a change is running.
@@ -140,6 +143,16 @@ pub(crate) fn remove(cx: &mut App) {
     run(Activity::Removing, ManagedCli::remove, cx);
 }
 
+/// Adds the folder of the installed `cresocli` to the user's `PATH`.
+#[cfg(windows)]
+pub(crate) fn add_to_path(cx: &mut App) {
+    run(
+        Activity::AddingToPath,
+        |cli| cli.add_to_path().map(|()| true),
+        cx,
+    );
+}
+
 /// The palette command: shows the settings row and installs.
 pub(crate) fn show_and_install(
     workspace: &mut CresoWorkspace,
@@ -207,6 +220,12 @@ fn outcome(
             Some(Err(tr!("settings.cli_command.could_not_remove", err)))
         }
         (Activity::Installing, Err(err)) => Some(Err(install_error(err))),
+        (Activity::AddingToPath, Ok(_)) => {
+            Some(Ok(tr!("settings.cli_command.added_to_path").to_owned()))
+        }
+        (Activity::AddingToPath, Err(err)) => {
+            Some(Err(tr!("settings.cli_command.could_not_add_to_path", err)))
+        }
     }
 }
 
@@ -238,17 +257,25 @@ pub(crate) fn status(report: &CliReport) -> String {
     }
 }
 
-/// The sentence above the line to add to the shell's settings.
-pub(crate) fn path_hint(report: &CliReport) -> Option<(String, &'static str)> {
-    let hint = report.path_hint?;
+/// What to say when a terminal does not find the program, and the line to add to the shell's
+/// settings. Without a line, a button does it (Windows).
+pub(crate) fn path_hint(report: &CliReport) -> Option<(String, Option<&'static str>)> {
     let folder = report.cli.as_ref()?.path.parent().map(Path::to_path_buf)?;
-    let (folder, file) = (compact_home_path(&folder), hint.file);
+    let folder = compact_home_path(&folder);
+    let hint = match report.path_hint? {
+        PathHint::Line(line) => line,
+        PathHint::UserPath => {
+            let text = tr!("settings.cli_command.not_in_user_path", folder);
+            return Some((text, None));
+        }
+    };
+    let file = hint.file;
     let text = match (hint.certain, hint.at_login) {
         (false, _) => tr!("settings.cli_command.maybe_not_in_path", folder, file),
         (true, false) => tr!("settings.cli_command.not_in_path", folder, file),
         (true, true) => tr!("settings.cli_command.not_in_path_login", folder, file),
     };
-    Some((text, hint.line))
+    Some((text, Some(hint.line)))
 }
 
 #[cfg(test)]

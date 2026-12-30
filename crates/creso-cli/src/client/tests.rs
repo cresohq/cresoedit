@@ -10,7 +10,7 @@ use creso_chats_client::words::ChatError;
 use super::testing::{
     CHAT, Rig, TestResult, allowed, assistant, decided, done, permission, plan, user,
 };
-use super::{Delta, Event, Goal, Link, Switch, Wishes};
+use super::{Delta, Event, GOES_ON_ALONE, Goal, Link, Switch, Wishes};
 use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
 use crate::link::LinkEvent;
 
@@ -532,7 +532,12 @@ fn a_chat_archived_elsewhere_stays_on_the_screen() {
 
 #[test]
 fn the_last_words_name_the_way_back() {
-    for (asks, words) in [(false, "keeps working"), (true, "waits for your answer")] {
+    let words = if GOES_ON_ALONE {
+        ["keeps working", "waits for your answer"]
+    } else {
+        ["The agent stops, unless"; 2]
+    };
+    for (asks, words) in [false, true].into_iter().zip(words) {
         let mut rig = Rig::ready(ProviderId::Claude);
         rig.view.send(String::from("Go"));
         for (number, _) in rig.numbered_actions() {

@@ -13,7 +13,7 @@ fn same_entry(a: &str, b: &str) -> bool {
 
 /// `path` with `entry` appended, or `None` when it is already there. Trailing separators stay
 /// at the end, so [`remove_entry`] gives back exactly the original value.
-pub fn add_entry(path: &str, entry: &str) -> Option<String> {
+pub(crate) fn add_entry(path: &str, entry: &str) -> Option<String> {
     if path.split(';').any(|existing| same_entry(existing, entry)) {
         return None;
     }
@@ -30,7 +30,7 @@ pub fn add_entry(path: &str, entry: &str) -> Option<String> {
 }
 
 /// `path` without `entry`, or `None` when it is not there.
-pub fn remove_entry(path: &str, entry: &str) -> Option<String> {
+pub(crate) fn remove_entry(path: &str, entry: &str) -> Option<String> {
     let kept: Vec<&str> = path
         .split(';')
         .filter(|existing| !same_entry(existing, entry))

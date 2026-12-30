@@ -329,7 +329,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 
-The page also has **Report a Bug…**, **Terminal Command** (installs or removes the [`cresocli` program](cli.md#from-the-cresoedit-app) on Linux and macOS, and on macOS the `cresoedit` command, which opens files in the editor), and the **Config** copy buttons.
+The page also has **Report a Bug…**, **Terminal Command** (installs or removes the [`cresocli` program](cli.md#from-the-cresoedit-app), and on macOS the `cresoedit` command, which opens files in the editor), and the **Config** copy buttons.
 
 ### Keep computer awake
 

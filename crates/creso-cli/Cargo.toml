@@ -15,7 +15,6 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-async-signal.workspace = true
 creso-agents.workspace = true
 creso-chats.workspace = true
 creso-chats-client.workspace = true
@@ -31,6 +30,13 @@ markdown.workspace = true
 ratatui.workspace = true
 tracing.workspace = true
 unicode-width.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+async-signal.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+crossterm_winapi = "0.9"
+tokio = { workspace = true, features = ["signal"] }
 
 [dev-dependencies]
 proptest.workspace = true

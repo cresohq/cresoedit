@@ -159,6 +159,10 @@ tips_in_new_chats_off_settings = "新对话中的提示：关（设置 → 智�
 tips_in_new_chats_on = "新对话中的提示：开"
 
 [cli_command]
+add_to_path = "添加到 PATH"
+added_to_path = "已添加。打开新的终端即可使用“cresocli”。"
+adding_to_path = "正在添加到 PATH…"
+could_not_add_to_path = "无法将“cresocli”添加到 PATH：{err}"
 could_not_install = "无法安装“cresocli”：{err}"
 could_not_remove = "无法移除“cresocli”：{err}"
 cresocli_command = "“cresocli”命令"
@@ -175,6 +179,7 @@ no_permission_to_remove = "无法移除“cresocli”：没有更改 {folder} �
 not_available = "“cresocli”不适用于这台计算机上的 CresoEdit {version}。未做任何更改。"
 not_in_path = "{folder} 不在终端的 PATH 中。将这一行添加到 {file}，然后打开新的终端："
 not_in_path_login = "{folder} 不在终端的 PATH 中。将这一行添加到 {file}，然后重新登录："
+not_in_user_path = "{folder} 不在你的 PATH 中，因此终端无法通过名称找到“cresocli”。单击“添加到 PATH”后，新打开的终端即可找到它。"
 not_installed = "未安装。单击“安装”会从 GitHub 下载到 {path}。"
 path_line_copied = "已将该行复制到剪贴板。"
 path_unknown = "Shell 没有返回其 PATH，因此其他文件夹中可能已安装“cresocli”，而 CresoEdit 无法得知。未做任何更改。"

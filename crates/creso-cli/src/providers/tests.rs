@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use creso_agents::{AccountProfile, AgentProfilesConfig, ProviderId};
 
-use super::{resolve_profile, resolve_start};
+use super::{not_installed, resolve_profile, resolve_start};
 use crate::args::ChatOptions;
 use crate::chat_settings::ChatMode;
 
@@ -71,6 +71,18 @@ fn ambiguous_profile_label_returns_error() {
         .err()
         .unwrap_or_default();
     assert!(err.contains("ambiguous"), "{err}");
+}
+
+#[test]
+fn a_missing_agent_names_the_way_on_windows() {
+    for (provider, part) in [
+        (ProviderId::Codex, "Run `irm https://chatgpt.com/codex/"),
+        (ProviderId::Claude, "local\\share\\claude-agent-acp`"),
+        (ProviderId::Cursor, "does not work on Windows"),
+    ] {
+        let text = not_installed(provider, true);
+        assert!(text.contains(part), "{text}");
+    }
 }
 
 #[test]

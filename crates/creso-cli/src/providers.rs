@@ -118,6 +118,31 @@ pub(crate) fn resolve_profile(
     }
 }
 
+/// Why the agent does not start, and how to get its CLI.
+fn not_installed(provider: ProviderId, on_windows: bool) -> String {
+    let name = provider.display_name();
+    if !on_windows {
+        return format!("{name} CLI is not installed (run `cresocli --list-providers` to check)");
+    }
+    let command = provider.windows_install_command();
+    match command.filter(|command| command.starts_with("irm ")) {
+        Some(command) => format!(
+            "{name} CLI is not installed. Run `{command}` in PowerShell, then open a new terminal."
+        ),
+        // The app downloads the adapter and checks it.
+        None if command.is_some() => format!(
+            "the adapter for {name} (claude-agent-acp) is not installed. Install it in CresoEdit \
+             under Settings → Agents, or unpack the Windows archive of {} into \
+             `%USERPROFILE%\\.local\\share\\claude-agent-acp`.",
+            provider.install_shell_command()
+        ),
+        None => format!(
+            "{name} does not work on Windows: its CLI comes as a script, and CresoEdit starts \
+             agents only as `.exe` files."
+        ),
+    }
+}
+
 /// The agent of a new chat and the account it was asked to use. The manager would refuse the same,
 /// but only after the chat is on the screen.
 pub(crate) fn resolve_start(
@@ -142,10 +167,7 @@ pub(crate) fn resolve_start(
         .get(&provider)
         .map(PathBuf::as_path);
     if resolve_binary(provider, custom).is_none() {
-        return Err(format!(
-            "{} CLI is not installed (run `cresocli --list-providers` to check)",
-            provider.display_name()
-        ));
+        return Err(not_installed(provider, cfg!(windows)));
     }
     Ok((provider, profile.transpose()?.flatten()))
 }

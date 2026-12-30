@@ -30,6 +30,7 @@ use creso_remote::{
 
 use self::args::RemoteCommand;
 use self::line::{Connect, Happened, Line, told};
+use crate::client::GOES_ON_ALONE;
 use crate::link;
 use crate::place::known_projects;
 use crate::sanitize::sanitize_line;
@@ -70,11 +71,21 @@ struct Desk<'a> {
     find_firewall: fn(u16) -> Option<LinuxFirewallHint>,
     /// The code this program asked for. Another terminal may have asked for the next one.
     own_code: Option<String>,
+    /// Whether the manager serves the phones without this program. Without that, the program
+    /// stays until the user ends it.
+    goes_on_alone: bool,
+    /// Nothing is left to do but to stay.
+    is_paired: bool,
 }
 
 pub(crate) fn run(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     if *command == RemoteCommand::Help {
-        return match writeln!(out, "{HELP}") {
+        let stays = if GOES_ON_ALONE {
+            "It stays on after this program ends, until `cresocli remote off`."
+        } else {
+            "Phones reach your chats while this program, a chat, or CresoEdit is open."
+        };
+        return match writeln!(out, "{HELP}\n\n{stays}\n\n{HELP_SETTINGS}") {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         };
@@ -138,13 +149,17 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
         screen,
         find_firewall: detect_linux_firewall_hint,
         own_code: None,
+        goes_on_alone: GOES_ON_ALONE,
+        is_paired: false,
     };
     desk.carry_out(command, &mut line)
 }
 
 /// The size of the terminal, when it can show a QR code.
 fn screen() -> Option<(u16, u16)> {
-    let is_simple = std::env::var_os("TERM").is_none_or(|term| term.is_empty() || term == "dumb");
+    // The console of Windows does not name itself.
+    let is_simple =
+        std::env::var_os("TERM").map_or(cfg!(unix), |term| term.is_empty() || term == "dumb");
     if is_simple || !io::stdout().is_terminal() {
         return None;
     }
@@ -204,6 +219,9 @@ impl Desk<'_> {
                 return Err(Stop::Failed(self.why_not_serving(&line.status().server)));
             }
         }
+        if self.is_paired {
+            return self.stay(line);
+        }
         let address = address(line.status());
         writeln!(self.out, "The Remote Companion is on: {address}")?;
         self.warn_about_network()?;
@@ -213,12 +231,42 @@ impl Desk<'_> {
                 let now = line.status().pairing.as_ref().map(|now| &now.code);
                 let is_own = now == self.own_code.as_ref();
                 line.finish(is_own.then_some(PhoneCommand::CancelPairing));
+                self.say_last(if self.goes_on_alone { STAYS } else { ENDS });
+                return Ok(());
             }
             paired => paired?,
         }
-        // The terminal may be gone by now.
-        let _ = writeln!(self.out, "\n{STAYS}").and_then(|()| self.out.flush());
-        Ok(())
+        if self.goes_on_alone {
+            self.say_last(STAYS);
+            return Ok(());
+        }
+        self.is_paired = true;
+        self.say_last(HOLDS);
+        self.stay(line)
+    }
+
+    /// Keeps the manager and its phones until the user leaves or somebody turns it off.
+    fn stay(&mut self, line: &mut Line<'_>) -> Result<(), Stop> {
+        const LOOKS_AGAIN: Duration = Duration::from_secs(3600);
+        loop {
+            match line.wait(LOOKS_AGAIN, |status| !status.is_serving()) {
+                Ok(false) => {}
+                Ok(true) => {
+                    writeln!(self.out, "The Remote Companion was turned off elsewhere.")?;
+                    return Ok(());
+                }
+                Err(Stop::Interrupted) => {
+                    self.say_last(ENDS);
+                    return Ok(());
+                }
+                Err(other) => return Err(other),
+            }
+        }
+    }
+
+    /// The terminal may be gone by now.
+    fn say_last(&mut self, text: &str) {
+        let _ = writeln!(self.out, "\n{text}").and_then(|()| self.out.flush());
     }
 
     fn why_not_serving(&self, server: &RemoteServerStatus) -> String {
@@ -403,7 +451,9 @@ impl Desk<'_> {
                 writeln!(
                     self.out,
                     "Without CresoEdit: {}",
-                    if self.remote.stay_reachable {
+                    if !self.goes_on_alone {
+                        "reachable only while a cresocli is open"
+                    } else if self.remote.stay_reachable {
                         "stays reachable until `cresocli remote off`"
                     } else {
                         "reachable only while an agent works (`cresocli remote` changes that)"
@@ -464,6 +514,11 @@ fn address(status: &PhoneStatus) -> String {
 const STAYS: &str =
     "Paired phones reach your chats from now on, also after you close this terminal,
 until you run `cresocli remote off`.";
+/// Where the manager ends with the last program.
+const HOLDS: &str =
+    "Paired phones reach your chats as long as this window is open. Ctrl+C ends it.";
+const ENDS: &str = "Phones reach your chats while CresoEdit or a cresocli is open, until you run
+`cresocli remote off`.";
 
 const HELP: &str = "Usage: cresocli remote [COMMAND]
 
@@ -473,8 +528,8 @@ the Remote Companion on and show a code to pair a phone.
 Commands:
   off                    Turn it off and close its port
   status                 Show whether it is on, its address, and the paired devices
-  revoke <device>        Remove a device, by its ID or name
+  revoke <device>        Remove a device, by its ID or name";
 
-It stays on after this program ends, until `cresocli remote off`. The port, the network it listens
-on, a public address, and approvals from the phone are under [remote] in config.toml, shared with
-the app.";
+const HELP_SETTINGS: &str =
+    "The port, the network it listens on, a public address, and approvals from the phone are under
+[remote] in config.toml, shared with the app.";

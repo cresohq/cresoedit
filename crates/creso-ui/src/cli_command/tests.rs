@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use creso_update::{FoundCli, PathHint};
+use creso_update::{FoundCli, PathHint, PathLine};
 
 use super::*;
 
@@ -67,23 +67,32 @@ fn the_status_names_version_and_place() {
         let knows_version = report.cli.is_some_and(|cli| cli.version.is_some());
         assert_eq!(text.contains("5.0.0"), knows_version, "{text}");
     }
-    assert!(status(&CliReport::default()).contains(".local/bin/cresocli"));
+    let place = if cfg!(windows) {
+        r"Programs\cresocli\cresocli.exe"
+    } else {
+        ".local/bin/cresocli"
+    };
+    assert!(status(&CliReport::default()).contains(place));
 }
 
 #[test]
 fn the_path_hint_names_folder_file_and_line() {
     let mut report = report(None, true);
     assert_eq!(path_hint(&report), None);
-    report.path_hint = Some(PathHint {
+    report.path_hint = Some(PathHint::Line(PathLine {
         file: "~/.zshrc",
         line: "export PATH=x",
         at_login: false,
         certain: true,
-    });
+    }));
     let (text, line) = path_hint(&report).unwrap_or_default();
     assert!(text.starts_with("/opt/tools "), "{text}");
     assert!(text.contains("~/.zshrc"), "{text}");
-    assert_eq!(line, "export PATH=x");
+    assert_eq!(line, Some("export PATH=x"));
+    report.path_hint = Some(PathHint::UserPath);
+    let (text, line) = path_hint(&report).unwrap_or_default();
+    assert!(text.starts_with("/opt/tools "), "{text}");
+    assert_eq!(line, None);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use creso_projects::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files};
+#[cfg(not(windows))]
 use crossterm::event;
 
 use super::LoopMessage;
@@ -40,10 +41,17 @@ fn read_terminal(tx: mpsc::Sender<LoopMessage>) -> io::Result<()> {
     thread::Builder::new()
         .name(String::from("creso-tui-input"))
         .spawn(move || {
+            #[cfg(not(windows))]
             while let Ok(event) = event::read() {
                 if tx.send(LoopMessage::Term(event)).is_err() {
                     break;
                 }
+            }
+            #[cfg(windows)]
+            if let Err(err) =
+                super::console_keys::read(|event| tx.send(LoopMessage::Term(event)).is_ok())
+            {
+                tracing::warn!(%err, "Could not read the keys of the console");
             }
         })
         .map(drop)

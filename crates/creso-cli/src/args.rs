@@ -6,6 +6,7 @@ use std::fmt;
 use creso_agents::ProviderId;
 
 use crate::chat_settings::{ChatMode, mode_values};
+use crate::client::GOES_ON_ALONE;
 use crate::commands::help_list;
 use crate::config::args::{self as config_args, ConfigCommand};
 use crate::remote::args::{self as remote_args, RemoteCommand};
@@ -235,18 +236,24 @@ fn parse_mode(raw: &str) -> Result<ChatMode, ArgError> {
 
 /// Help text for `cresocli --help`.
 pub(crate) fn help_text() -> String {
-    format!("{OPTIONS_HELP}\n\nIn the chat\n\n{}", help_list("  "))
+    let goes_on = if GOES_ON_ALONE {
+        "The editor shows the same chats, and a\nchat goes on when this program ends."
+    } else {
+        "The editor shows the same chats."
+    };
+    format!(
+        "{USAGE}\n\nStart a CresoEdit agent chat in the current directory. {goes_on}\n\n\
+         {OPTIONS_HELP}\n\nIn the chat\n\n{}",
+        help_list("  ")
+    )
 }
 
-const OPTIONS_HELP: &str = "Usage: cresocli [OPTIONS]
+const USAGE: &str = "Usage: cresocli [OPTIONS]
        cresocli update
        cresocli config [COMMAND]
-       cresocli remote [COMMAND]
+       cresocli remote [COMMAND]";
 
-Start a CresoEdit agent chat in the current directory. The editor shows the same chats, and a
-chat goes on when this program ends.
-
-Commands:
+const OPTIONS_HELP: &str = "Commands:
   update                 Install the latest release of cresocli
   config                 Show or change accounts, providers, and delegation
                          (see `cresocli config --help`)

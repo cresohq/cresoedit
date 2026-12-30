@@ -47,6 +47,7 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
     let status = match (activity, report) {
         (Activity::Installing, _) => tr!("settings.cli_command.downloading").to_owned(),
         (Activity::Removing, _) => tr!("settings.cli_command.removing").to_owned(),
+        (Activity::AddingToPath, _) => tr!("settings.cli_command.adding_to_path").to_owned(),
         (_, Some(report)) => status(report),
         (_, None) => tr!("settings.cli_command.looking").to_owned(),
     };
@@ -69,6 +70,15 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
                 ));
             }
             Some(Some(cli)) if cli.by_app => {
+                #[cfg(windows)]
+                if report.is_some_and(|report| report.path_hint.is_some()) {
+                    actions = actions.child(CresoWorkspace::render_step_button(
+                        "settings-add-cresocli-to-path",
+                        tr!("settings.cli_command.add_to_path"),
+                        cx,
+                        |_, _, cx| crate::cli_command::add_to_path(cx),
+                    ));
+                }
                 actions = actions.child(CresoWorkspace::render_step_button(
                     "settings-remove-cresocli",
                     tr!("common.remove"),
@@ -96,7 +106,7 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
     {
         details = details
             .child(div().text_color(theme.foreground).child(text))
-            .child(render_path_line(line, cx));
+            .children(line.map(|line| render_path_line(line, cx)));
     }
     div()
         .rounded_md()

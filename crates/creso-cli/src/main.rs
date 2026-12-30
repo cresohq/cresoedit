@@ -31,7 +31,6 @@ use creso_agents::AgentProfilesConfig;
 
 fn main() -> ExitCode {
     // Asked by `ssh` on behalf of the chat manager.
-    #[cfg(unix)]
     if let Some(code) = creso_ssh::askpass::run_client_from_env() {
         return ExitCode::from(code);
     }

@@ -4,11 +4,11 @@
 //! every function that touches the network or the disk blocks and belongs on a background
 //! thread.
 //!
-//! It also updates the `cresocli` command on Linux and macOS ([`apply_cli_update`]) and installs
-//! and removes it for the app (`ManagedCli`).
+//! It also updates the `cresocli` command ([`apply_cli_update`]) and installs
+//! and removes it for the app ([`ManagedCli`]).
 //!
 //! macOS updates of the app go through Sparkle and do not use this crate. Windows updates must be
-//! signed with [`WINDOWS_RELEASE_KEY`].
+//! signed with [`WINDOWS_RELEASE_KEY`], those of `cresocli` as well.
 
 mod apply;
 mod checksum;
@@ -26,9 +26,10 @@ mod verify;
 use std::path::PathBuf;
 
 pub use apply::{Installed, apply_update};
-pub use cli::{CliInstall, apply_cli_update, cli_package};
-#[cfg(unix)]
-pub use cli::{CliReport, FoundCli, ManagedCli, PathHint};
+pub use cli::{
+    CliInstall, CliReport, FoundCli, ManagedCli, PathHint, PathLine, apply_cli_update,
+    clean_replaced_cli, cli_package,
+};
 pub use install::{Arch, Installation, PackageKind};
 pub use menu_entry::repair_menu_entry;
 pub use release::{

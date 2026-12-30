@@ -29,7 +29,6 @@ mod breadcrumbs;
 mod bug_report;
 mod chat_host;
 mod chats;
-#[cfg(unix)]
 mod cli_command;
 mod clock_format;
 mod color_preview;

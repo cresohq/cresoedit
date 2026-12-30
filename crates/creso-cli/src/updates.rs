@@ -9,9 +9,7 @@ use std::thread;
 
 use creso_core::clock::unix_secs;
 use creso_core::{APP_VERSION, AppConfig};
-#[cfg(unix)]
-use creso_update::ManagedCli;
-use creso_update::{CliInstall, Package, UpdateError, Version};
+use creso_update::{CliInstall, ManagedCli, Package, UpdateError, Version};
 
 /// File in the state folder with the last check. The app keeps its own.
 const CHECK_FILE: &str = "last-cresocli-update-check";
@@ -67,6 +65,11 @@ impl UpdateCheck {
         else {
             return Self::default();
         };
+        if cfg!(windows)
+            && let CliInstall::Standalone(program) = &install
+        {
+            creso_update::clean_replaced_cli(program);
+        }
         let checks_on = AppConfig::load_checked(&AppConfig::default_config_path())
             .map_or(true, |loaded| loaded.config.auto_check_updates);
         if !checks_on {
@@ -189,7 +192,6 @@ fn update(out: &mut dyn Write) -> Result<(), UpdateError> {
 }
 
 /// Replaces `program`. If the app installed it, the app is still the one that can remove it.
-#[cfg(unix)]
 fn install_update(package: &Package, version: &Version, program: &Path) -> Result<(), UpdateError> {
     std::env::home_dir().map_or_else(
         || creso_update::apply_cli_update(package, version, program),
@@ -200,17 +202,16 @@ fn install_update(package: &Package, version: &Version, program: &Path) -> Resul
     )
 }
 
-/// No `cresocli` is released for other systems.
-#[cfg(not(unix))]
-fn install_update(package: &Package, version: &Version, program: &Path) -> Result<(), UpdateError> {
-    creso_update::apply_cli_update(package, version, program)
-}
-
 fn explain(err: &UpdateError) -> String {
     match err {
         UpdateError::NotWritable(dir) => format!(
-            "no permission to write to {}. Run the update as a user who may, for example with sudo.",
-            dir.display()
+            "no permission to write to {}. Run the update as a user who may, for example {}.",
+            dir.display(),
+            if cfg!(windows) {
+                "in a terminal opened as administrator"
+            } else {
+                "with sudo"
+            }
         ),
         other => other.to_string(),
     }

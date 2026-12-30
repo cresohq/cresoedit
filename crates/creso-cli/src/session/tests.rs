@@ -257,7 +257,10 @@ fn read_stdin(
 
 #[test]
 fn a_line_that_is_not_utf8_is_reported_and_reading_goes_on() -> Result<(), std::io::Error> {
-    let seen = read_stdin(std::io::Cursor::new(b"one\n\xff\xfe\ntwo\n".to_vec()))?;
+    let seen = read_stdin(std::io::Cursor::new(
+        // Windows PowerShell starts what it pipes with a byte order mark.
+        b"\xef\xbb\xbfone\n\xff\xfe\ntwo\n".to_vec(),
+    ))?;
     let unreadable = "unreadable: the line is not UTF-8 text and was not sent";
     assert_eq!(seen, ["one", unreadable, "two", "end"]);
     Ok(())

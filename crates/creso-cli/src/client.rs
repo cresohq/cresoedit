@@ -44,6 +44,9 @@ use crate::wording;
 const LAST_MESSAGE: Duration = Duration::from_secs(5);
 /// How long the connection may take to end after that.
 const LAST_WORDS: Duration = Duration::from_secs(2);
+/// Whether the chat manager and its agents go on without a program that shows chats. On Windows
+/// they end with the last one.
+pub(crate) const GOES_ON_ALONE: bool = cfg!(unix);
 
 /// Something to show or to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -363,12 +366,15 @@ impl Client {
             ));
         }
         let chat = self.chat().filter(|chat| !chat.is_unused())?;
-        Some(if self.prompts.front().is_some() {
-            format!("The agent waits for your answer. {BACK}")
-        } else if self.is_working() || chat.has_background_work(SystemTime::now()) {
-            format!("The agent keeps working. {BACK}")
-        } else {
-            BACK.to_owned()
+        let asks = self.prompts.front().is_some();
+        let works = self.is_working() || chat.has_background_work(SystemTime::now());
+        Some(match (asks, works) {
+            (false, false) => BACK.to_owned(),
+            _ if !GOES_ON_ALONE => {
+                format!("The agent stops, unless CresoEdit or another cresocli is open. {BACK}")
+            }
+            (true, _) => format!("The agent waits for your answer. {BACK}"),
+            (false, true) => format!("The agent keeps working. {BACK}"),
         })
     }
 

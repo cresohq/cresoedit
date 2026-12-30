@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish = false
 rust-version.workspace = true
-description = "In-app updates for the Linux packages of CresoEdit (no UI)"
+description = "In-app updates of CresoEdit and of the cresocli command (no UI)"
 
 [lints]
 workspace = true
@@ -20,7 +20,12 @@ sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+creso-setup.workspace = true
 
 [dev-dependencies]
+creso-setup.workspace = true
 minisign = "0.11.0"
 tempfile.workspace = true

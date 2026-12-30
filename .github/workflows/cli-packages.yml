@@ -1,8 +1,8 @@
 name: CLI Packages
 run-name: CLI Packages ${{ inputs.release_tag || github.ref_name }}
 
-# Builds the downloads of the `cresocli` command (agent chat in the terminal) for Linux and macOS and
-# keeps them as workflow artifacts. It publishes nothing itself: the App Release workflow
+# Builds the downloads of the `cresocli` command (agent chat in the terminal) for Linux, macOS,
+# and Windows and keeps them as workflow artifacts. It publishes nothing itself: the App Release workflow
 # (app-release.yml) calls it for a release tag and uploads the packages to the draft. Run it by hand
 # to test a build. See "cresocli packages" in docs/releasing.md.
 on:
@@ -80,6 +80,38 @@ jobs:
         with:
           name: cresocli-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/cli-packages/
+          if-no-files-found: error
+
+  # The signature for `cresocli update` is made on the maintainer's Mac (app-release.yml).
+  windows:
+    name: windows-x86_64
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows images convert line endings on checkout, which breaks the shell scripts.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install cargo-about
+        run: cargo install --locked --features cli cargo-about --version 0.9.3
+      - name: Build the package
+        run: ./scripts/package-cli.sh --out target/cli-packages
+      - name: Check the package
+        run: ./scripts/check-cli-package.sh target/cli-packages/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cresocli-windows-x86_64
+          path: target/cli-packages/
           if-no-files-found: error
 
   # Signs with the Developer ID certificate and the notarytool profile in the Keychain of the

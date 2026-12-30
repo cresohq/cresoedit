@@ -487,13 +487,13 @@ class AppReleaseTests(unittest.TestCase):
         text = APP_RELEASE.read_text()
         upload = job_block(text, "windows-upload")
         self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", upload)
-        self.assertIn("needs: windows", upload)
+        self.assertIn("needs: [windows, cli]", upload)
         self.assertIn("persist-credentials: false", upload)
-        self.assertIn("./scripts/windows-release-key.sh sign", upload)
+        self.assertIn('for name in "$setup" "$cli"; do\n              ./scripts/windows-release-key.sh sign', upload)
         # GitHub's Windows runner builds the packages and never sees a key.
-        build = WINDOWS_PACKAGES.read_text()
-        for word in ("secrets.", "SIGNING", "windows-release-key"):
-            self.assertNotIn(word, "\n".join(content_lines(build)))
+        for build in (WINDOWS_PACKAGES, CLI_PACKAGES):
+            for word in ("secrets.", "SIGNING", "windows-release-key"):
+                self.assertNotIn(word, "\n".join(content_lines(build.read_text())))
 
     def test_every_package_is_attested(self):
         text = APP_RELEASE.read_text()
@@ -552,7 +552,8 @@ class CliPackageTests(unittest.TestCase):
 
     def test_every_package_is_checked_before_it_is_kept(self):
         text = CLI_PACKAGES.read_text()
-        for job, step in (("linux", "Check the package in clean containers"), ("macos", "Check the package")):
+        for job, step in (("linux", "Check the package in clean containers"), ("macos", "Check the package"),
+                          ("windows", "Check the package")):
             with self.subTest(job=job):
                 block = job_block(text, job)
                 self.assertIn("check-cli-package.sh", step_block(block, step))
@@ -564,15 +565,19 @@ class CliPackageTests(unittest.TestCase):
     def test_the_names_agree_and_match_no_app_package(self):
         root = WORKFLOWS.parent.parent
         script = (root / "scripts/package-cli.sh").read_text()
-        self.assertIn('NAME="cresocli-${VERSION}-${PLATFORM}.tar.gz"', script)
+        self.assertIn('NAME="cresocli-${VERSION}-${PLATFORM}.${FORMAT}"', script)
         upload = job_block(APP_RELEASE.read_text(), "cli-upload")
         self.assertIn('name="cresocli-$version-$platform.tar.gz"', upload)
         platforms = re.search(r"for platform in (.*); do", upload).group(1).split()
-        self.assertEqual(sorted(set(re.findall(r'PLATFORM="([^"]+)"', script))), sorted(platforms))
+        # The one for Windows is signed first, on the Mac.
+        windows = job_block(APP_RELEASE.read_text(), "windows-upload")
+        self.assertIn('cli="cresocli-$version-windows-x86_64.zip"', windows)
+        self.assertEqual(sorted(set(re.findall(r'PLATFORM="([^"]+)"', script))), sorted([*platforms, "windows-x86_64"]))
         # The artifacts must not land in the folder of the app's packages either.
         artifacts = re.findall(r"name: (cresocli-\S+)", CLI_PACKAGES.read_text())
-        self.assertEqual(len(artifacts), 2)
-        self.assertIn("pattern: cresocli-*", upload)
+        self.assertEqual(len(artifacts), 3)
+        self.assertIn("pattern: cresocli-{linux,macos}-*", upload)
+        self.assertIn("name: cresocli-windows-x86_64\n", windows)
         self.assertIn("pattern: cresoedit-linux-*", job_block(APP_RELEASE.read_text(), "linux-upload"))
 
 

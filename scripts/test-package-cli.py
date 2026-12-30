@@ -9,9 +9,11 @@ import hashlib
 import io
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -44,6 +46,20 @@ def package_files(platform, cresocli):
     return files
 
 
+def write_zip(folder, files, version="1.2.3"):
+    path = Path(folder) / f"cresocli-{version}-windows-x86_64.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, text in files.items():
+            archive.writestr(name, text)
+    return with_checksum(path)
+
+
+def with_checksum(path):
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    Path(f"{path}.sha256").write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+    return path
+
+
 def write_package(folder, files, platform="linux-x86_64", version="1.2.3", mode=0o755):
     path = Path(folder) / f"cresocli-{version}-{platform}.tar.gz"
     with tarfile.open(path, "w:gz") as archive:
@@ -52,9 +68,7 @@ def write_package(folder, files, platform="linux-x86_64", version="1.2.3", mode=
             info.size = len(text.encode())
             info.mode = mode if name == "cresocli/cresocli" else 0o644
             archive.addfile(info, io.BytesIO(text.encode()))
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    Path(f"{path}.sha256").write_text(f"{digest}  {path.name}\n", encoding="utf-8")
-    return path
+    return with_checksum(path)
 
 
 @unittest.skipIf(os.name == "nt", "cresocli packages are built on Linux and macOS")
@@ -83,6 +97,17 @@ class CheckPackageTests(unittest.TestCase):
                 path = write_package(self.folder, package_files(platform, program()), platform)
                 result = self.check(path, "v1.2.3")
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_the_files_of_the_windows_package_are_checked(self):
+        # Its program only starts on Windows; cli-packages.yml checks that there.
+        files = {
+            "cresocli/LICENSE.txt": "GPL",
+            "cresocli/Third-Party-Notices/Cargo.txt": "notices",
+            "cresocli/cresocli.exe": "",
+        }
+        self.assert_refused(self.check(write_zip(self.folder, files)), "cresocli.exe in")
+        del files["cresocli/cresocli.exe"]
+        self.assert_refused(self.check(write_zip(self.folder, files)), "instead of")
 
     def test_refuses_another_version_than_the_release(self):
         path = write_package(self.folder, package_files("linux-x86_64", program()))
@@ -126,6 +151,23 @@ class CheckPackageTests(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "cresocli packages are built on Linux and macOS")
 class PackageScriptTests(unittest.TestCase):
+    def test_a_zip_has_one_top_folder_and_the_same_bytes_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "cresocli/notices").mkdir(parents=True)
+            (root / "cresocli/cresocli.exe").write_text("program", encoding="utf-8")
+            (root / "cresocli/notices/Cargo.txt").write_text("notices", encoding="utf-8")
+            packed = []
+            for name in ("one.zip", "two.zip"):
+                subprocess.run(
+                    [sys.executable, "-I", str(SCRIPTS / "pack-zip.py"), directory, "cresocli", str(root / name)],
+                    check=True, env={**os.environ, "SOURCE_DATE_EPOCH": "1800000000"},
+                )
+                packed.append((root / name).read_bytes())
+            self.assertEqual(packed[0], packed[1])
+            names = zipfile.ZipFile(root / "one.zip").namelist()
+            self.assertEqual(names, ["cresocli/cresocli.exe", "cresocli/notices/Cargo.txt"])
+
     def test_a_release_is_never_built_unsigned(self):
         # Both refusals come before any build.
         result = subprocess.run(

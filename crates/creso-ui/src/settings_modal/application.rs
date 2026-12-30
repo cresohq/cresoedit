@@ -51,7 +51,6 @@ impl CresoWorkspace {
         settings_page([
             self.render_settings_language_section(query, cx),
             self.render_settings_updates_section(query, cx),
-            #[cfg(unix)]
             self.render_settings_terminal_command_section(query, cx),
             self.render_settings_config_share_section(query, cx),
             self.render_settings_power_section(query, cx),
@@ -159,8 +158,7 @@ impl CresoWorkspace {
     }
 
     /// The `cresoedit` command (macOS, see [`crate::shell_command`]) and the `cresocli` program
-    /// (Linux and macOS, see [`crate::cli_command`]). The buttons do nothing until clicked.
-    #[cfg(unix)]
+    /// (see [`crate::cli_command`]). The buttons do nothing until clicked.
     fn render_settings_terminal_command_section(
         &self,
         query: &str,
@@ -178,7 +176,6 @@ impl CresoWorkspace {
         section.finish(cx.theme().muted_foreground)
     }
 
-    #[cfg(unix)]
     fn add_cresoedit_command_row(&self, section: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         section.row(
             tr_key!("settings.application.cresoedit_command"),

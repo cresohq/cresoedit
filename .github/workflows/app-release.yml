@@ -171,7 +171,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: cresocli-*
+          pattern: cresocli-{linux,macos}-*
           path: cli
           merge-multiple: true
       # The Homebrew formula (release.yml) needs exactly these names.
@@ -202,10 +202,10 @@ jobs:
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
 
-  # GitHub builds the Windows packages; the key that signs the setup program for in-app updates
-  # stays on the maintainer's Mac (scripts/windows-release-key.sh).
+  # GitHub builds the Windows packages; the key that signs the setup program and `cresocli` for
+  # updates stays on the maintainer's Mac (scripts/windows-release-key.sh).
   windows-upload:
-    needs: windows
+    needs: [windows, cli]
     runs-on: [self-hosted, macOS, ARM64, creso-mac]
     timeout-minutes: 30
     permissions:
@@ -225,15 +225,20 @@ jobs:
         with:
           name: cresoedit-windows-x86_64
           path: ${{ runner.temp }}/windows-release
-      # The in-app updater looks for these names and refuses a setup program without its .sha256
-      # file or, once a release key is pinned, without its signature.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cresocli-windows-x86_64
+          path: ${{ runner.temp }}/windows-release
+      # The in-app updater and `cresocli update` look for these names and refuse a file without its
+      # .sha256 file or, once a release key is pinned, without its signature.
       - name: Check and sign the packages
         run: |
           version="${RELEASE_TAG#v}"
           cd "$RUNNER_TEMP/windows-release"
           setup="cresoedit-$version-windows-x86_64-setup.exe"
+          cli="cresocli-$version-windows-x86_64.zip"
           : > "$RUNNER_TEMP/windows-files"
-          for name in "$setup" "cresoedit-$version-windows-x86_64.zip"; do
+          for name in "$setup" "cresoedit-$version-windows-x86_64.zip" "$cli"; do
             [ -s "$name" ] && [ -s "$name.sha256" ] || { echo "::error::Missing $name or $name.sha256"; exit 1; }
             shasum -a 256 --check "$name.sha256"
             printf '%s\n%s\n' "$PWD/$name" "$PWD/$name.sha256" >> "$RUNNER_TEMP/windows-files"
@@ -241,8 +246,10 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           key="$(cargo run --locked --quiet -p creso-update --example sign_setup -- release-key)"
           if [ -n "$key" ]; then
-            ./scripts/windows-release-key.sh sign "$RUNNER_TEMP/windows-release/$setup"
-            printf '%s\n' "$RUNNER_TEMP/windows-release/$setup.minisig" >> "$RUNNER_TEMP/windows-files"
+            for name in "$setup" "$cli"; do
+              ./scripts/windows-release-key.sh sign "$RUNNER_TEMP/windows-release/$name"
+              printf '%s\n' "$RUNNER_TEMP/windows-release/$name.minisig" >> "$RUNNER_TEMP/windows-files"
+            done
           else
             echo "::warning::No Windows release key is pinned: this release cannot update itself on Windows (docs/releasing.md)"
           fi

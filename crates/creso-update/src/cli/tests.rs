@@ -29,7 +29,7 @@ fn takes_the_archive_of_the_platform_with_its_checksum() {
         "cresocli-5.0.0-linux-x86_64.tar.gz",
         "cresocli-5.0.0-linux-x86_64.tar.gz.sha256",
     ]);
-    let package = package_for(&full, "linux-x86_64");
+    let package = package_for(&full, "linux-x86_64", false);
     assert_eq!(
         package.as_ref().map(|package| package.asset.name.as_str()),
         Some("cresocli-5.0.0-linux-x86_64.tar.gz")
@@ -41,15 +41,81 @@ fn takes_the_archive_of_the_platform_with_its_checksum() {
         ))
     );
     // Without a checksum, or for another platform, there is nothing to install.
-    assert_eq!(package_for(&full, "linux-aarch64"), None);
-    assert_eq!(package_for(&full, "macos-arm64"), None);
+    assert_eq!(package_for(&full, "linux-aarch64", false), None);
+    assert_eq!(package_for(&full, "macos-arm64", false), None);
+}
+
+#[test]
+fn the_archive_for_windows_needs_a_signature_and_a_key() {
+    let name = "cresocli-5.0.0-windows-x86_64.zip";
+    let (checksum, signature) = (format!("{name}.sha256"), format!("{name}.minisig"));
+    let signed = release(&[name, &checksum, &signature]);
+    let find = |release: &Release, key| package_for(release, "windows-x86_64", key);
+    let package = find(&signed, true);
+    assert_eq!(
+        package.and_then(|package| package.signature_url),
+        Some(format!("https://github.com/{signature}"))
+    );
+    assert_eq!(find(&signed, false), None);
+    assert_eq!(find(&release(&[name, &checksum]), true), None);
+}
+
+#[test]
+fn nothing_unsigned_is_downloaded_for_windows() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let unsigned = Package {
+        asset: asset("cresocli-5.0.0-windows-x86_64.zip"),
+        checksum_url: String::new(),
+        signature_url: None,
+    };
+    let result = replace_program(
+        &unsigned,
+        &Version::new(5, 0, 0),
+        &dir.path().join("cresocli.exe"),
+        |_, _| Err(UpdateError::RateLimited),
+    );
+    assert!(
+        matches!(result, Err(UpdateError::Signature(_))),
+        "{result:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn unpacks_the_program_from_the_archive_for_windows() -> TestResult {
+    use std::io::Write as _;
+
+    let dir = tempfile::tempdir()?;
+    let write = |names: &[&str]| -> Result<PathBuf, Box<dyn Error>> {
+        let path = dir.path().join("archive");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&path)?);
+        for name in names {
+            archive.start_file(*name, zip::write::SimpleFileOptions::default())?;
+            archive.write_all(name.as_bytes())?;
+        }
+        archive.finish()?;
+        Ok(path)
+    };
+    let without = write(&["cresocli/LICENSE.txt"])?;
+    let result = unpack_zip(&without, dir.path());
+    assert!(matches!(result, Err(UpdateError::Archive(_))), "{result:?}");
+    let archive = write(&["cresocli/LICENSE.txt", PROGRAM_IN_ZIP])?;
+    let program = unpack_zip(&archive, dir.path())?;
+    assert_eq!(program, dir.path().join("cresocli.exe"));
+    assert_eq!(fs::read_to_string(program)?, PROGRAM_IN_ZIP);
+    Ok(())
 }
 
 #[test]
 fn the_archive_name_is_the_one_the_release_script_writes() {
     let script = include_str!("../../../../scripts/package-cli.sh");
-    assert!(script.contains("NAME=\"cresocli-${VERSION}-${PLATFORM}.tar.gz\""));
-    for platform in ["linux-x86_64", "linux-aarch64", "macos-arm64"] {
+    assert!(script.contains("NAME=\"cresocli-${VERSION}-${PLATFORM}.${FORMAT}\""));
+    for platform in [
+        "linux-x86_64",
+        "linux-aarch64",
+        "macos-arm64",
+        "windows-x86_64",
+    ] {
         assert!(
             script.contains(&format!("PLATFORM=\"{platform}\"")),
             "{platform}"

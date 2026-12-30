@@ -408,6 +408,7 @@ fn spawn_stdin_reader<R: BufRead + Send + 'static>(
         .name(String::from("creso-cli-stdin"))
         .spawn(move || {
             let mut buf = String::new();
+            let mut is_first = true;
             loop {
                 buf.clear();
                 match stdin.read_line(&mut buf) {
@@ -428,7 +429,12 @@ fn spawn_stdin_reader<R: BufRead + Send + 'static>(
                         break;
                     }
                     Ok(_) => {
-                        let line = buf.trim_end_matches(['\r', '\n']).to_owned();
+                        let mut line = buf.trim_end_matches(['\r', '\n']);
+                        // Windows PowerShell puts a byte order mark in front of what it pipes.
+                        if std::mem::take(&mut is_first) {
+                            line = line.strip_prefix('\u{feff}').unwrap_or(line);
+                        }
+                        let line = line.to_owned();
                         if tx.send(LoopMessage::Input(line)).is_err() {
                             break;
                         }

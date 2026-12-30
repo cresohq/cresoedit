@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The key that signs the Windows setup program for in-app updates. Runs on the maintainer's Mac:
+# The key that signs the Windows setup program and `cresocli` for their updates. Runs on the maintainer's Mac:
 # the encrypted secret key lives in a folder of the user, its password in the login Keychain.
 #
 #   scripts/windows-release-key.sh create          Make the key once and print the public key
-#   scripts/windows-release-key.sh sign <setup>    Write <setup>.minisig and check it with the
+#   scripts/windows-release-key.sh sign <file>     Write <file>.minisig and check it with the
 #                                                  key pinned in this checkout
 #
 # See docs/releasing.md, "Signed Windows updates".
@@ -19,7 +19,7 @@ KEYCHAIN=()
 if [ -n "${CRESO_WINDOWS_KEYCHAIN:-}" ]; then KEYCHAIN=("$CRESO_WINDOWS_KEYCHAIN"); fi
 
 usage() {
-    echo "usage: $0 create | sign <setup.exe>" >&2
+    echo "usage: $0 create | sign <file>" >&2
     exit 2
 }
 
