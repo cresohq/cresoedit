@@ -20,9 +20,6 @@ pub struct LiveStart {
     /// The chat to talk to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_id: Option<String>,
-    /// Voice (`None` or unknown = the default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<String>,
     /// Language the user speaks, as a tag such as `de-DE`.
     #[serde(default)]
     pub language: String,
@@ -201,10 +198,6 @@ pub enum LiveServerMessage {
         call_id: String,
         /// Name of the agent.
         agent: String,
-        /// The voice that speaks.
-        voice: String,
-        /// Voices to choose from.
-        voices: Vec<String>,
         /// Whether the computer writes down the user's words itself and wants to get their sound.
         takes_sound: bool,
     },

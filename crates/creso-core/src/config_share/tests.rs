@@ -416,15 +416,18 @@ fn is_empty_collection(value: &toml::Value) -> bool {
 }
 
 #[test]
-fn voice_speed_round_trips_and_is_clamped() -> Result<(), Box<dyn Error>> {
+fn voice_and_its_speed_round_trip() -> Result<(), Box<dyn Error>> {
     let missing: AppConfig = toml::from_str("")?;
     assert_eq!(missing.voice_speed, 100);
+    assert_eq!(missing.voice, None);
     let cfg = AppConfig {
+        voice: Some(String::from("ryan")),
         voice_speed: 125,
         ..AppConfig::default()
     };
     let mut loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
     assert_eq!(loaded.voice_speed, 125);
+    assert_eq!(loaded.voice.as_deref(), Some("ryan"));
     for (written, used) in [(0, 50), (900, 200)] {
         loaded.voice_speed = written;
         loaded.clamp_values();

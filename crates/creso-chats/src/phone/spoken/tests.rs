@@ -47,8 +47,6 @@ fn start(desk: &Desk) {
     let started = creso_remote::LiveServerMessage::Started {
         call_id: "call".into(),
         agent: "Claude".into(),
-        voice: "Serena".into(),
-        voices: Vec::new(),
         takes_sound: false,
     };
     desk.host.update(|cx| {

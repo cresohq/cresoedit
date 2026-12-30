@@ -354,3 +354,10 @@ impl ShortcutStyle {
         *self == Self::default()
     }
 }
+
+/// Slowest [`AppConfig::voice_speed`](super::AppConfig::voice_speed), in percent.
+pub const MIN_VOICE_SPEED: u16 = 50;
+/// Fastest [`AppConfig::voice_speed`](super::AppConfig::voice_speed), in percent.
+pub const MAX_VOICE_SPEED: u16 = 200;
+/// The voice's own tempo.
+pub const DEFAULT_VOICE_SPEED: u16 = 100;

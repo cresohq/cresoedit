@@ -29,8 +29,6 @@ impl Scene {
         let info = CallInfo {
             call_id: String::from("c1"),
             agent: String::from("Codex"),
-            voice: String::from("serena"),
-            voices: Vec::new(),
             takes_sound: false,
         };
         let mut scene = Self {
