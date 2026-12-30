@@ -46,6 +46,7 @@
 - 查看对话改动过的所有文件，并撤销单条消息的修改。
 - 通过 **Settings → Providers → Custom servers** 连接 LM Studio、llama.cpp 等服务器，使用自己的模型；同一页面的 **Local models** 可以设置 Ollama。
 - 定时发送消息，或按计划运行提示词。
+- 在 macOS 和 Linux 上，关闭 CresoEdit 后智能体会继续工作。
 - 下载 Whisper 模型后，可以离线语音输入。
 
 ### Creso Pilot
@@ -105,7 +106,7 @@ brew install --cask cresohq/tap/cresoedit
 
 ### 终端命令 `cresocli`
 
-`cresocli` 可以在 macOS 和 Linux 的终端中与智能体对话，不需要 CresoEdit 应用或图形界面，例如通过 SSH 使用。可以在应用的“设置 → 应用 → 终端命令”中安装，用 `brew install cresohq/tap/cresocli` 安装，或下载安装包，详见 [cresocli 文档](docs/user/cli.md)（英文）。
+`cresocli` 可以在 macOS、Linux 和 Windows 的终端中与智能体对话，不需要 CresoEdit 应用或图形界面，例如通过 SSH 使用。可以在应用的“设置 → 应用 → 终端命令”中安装，用 `brew install cresohq/tap/cresocli` 安装，或下载安装包，详见 [cresocli 文档](docs/user/cli.md)（英文）。
 
 ## 隐私
 

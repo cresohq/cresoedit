@@ -204,23 +204,24 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 CresoEdit draws its interface on the GPU with its own UI kit, [`creso-kit`](kit/README.md). It grew out of [GPUI](https://www.gpui.rs/), [gpui-kit](https://github.com/longbridge/gpui-kit), and [gpui-fast](https://github.com/longbridge/gpui-fast).
 
-Compared with Zed and VS Code on the same Linux desktop and project (Intel Core Ultra 9 285K, warm start, median of three launches):
+Compared with Zed and VS Code on the same Linux desktop and project (Intel Core Ultra 9 285K, warm start, median of five launches):
 
 | Editor | Code on screen | Memory after 14 s |
 | --- | ---: | ---: |
-| CresoEdit 2.9.0 | 0.29 s | 128 MiB |
-| Zed (stable, Dec 2026) | 0.27 s | 246 MiB |
-| VS Code 1.150 | 0.99 s | 1,228 MiB |
+| CresoEdit 5.0.0 | 0.18 s | 97 MiB |
+| Zed 1.33.0 | 0.24 s | 258 MiB |
+| VS Code 1.151.1 | 0.69 s | 1,195 MiB |
 
-After a few minutes of real work (the whole repository with ten files open, a terminal run, a project search, one minute idle), the editors used:
+After a bit of real work (ten files open, a terminal run, a project search, one minute idle), median of three runs:
 
-| Editor | Project open | After terminal and search |
-| --- | ---: | ---: |
-| CresoEdit 2.9.0 | 165 MiB | 203 MiB |
-| Zed | 275 MiB | 1,458 MiB |
-| VS Code 1.150 | 1,029 MiB | 900 MiB |
+| | CresoEdit | Zed | VS Code |
+| --- | ---: | ---: | ---: |
+| Project and ten files open | 106 MiB | 276 MiB | 1,266 MiB |
+| After two million lines in the terminal | 147 MiB | 324 MiB | 967 MiB |
+| After a project search | 164 MiB | 1,514 MiB | 968 MiB |
+| One minute later | 164 MiB | 1,514 MiB | 962 MiB |
 
-Memory is the proportional set size of every process the editor started. Zed ran without language servers and VS Code without extensions. CresoEdit's project search lists at most 200 matches, Zed and VS Code found all 998. Video, method, and what is still slow: [Half the RAM of Zed](https://edit.creso.dev/blog/editor-race-linux/).
+Memory is the proportional set size of every process the editor started, in CresoEdit including the program that runs your agents. Zed ran without language servers and VS Code without extensions and AI features. CresoEdit's project search lists at most 200 matches, Zed and VS Code listed all 1,100. More: [How fast is CresoEdit?](https://edit.creso.dev/performance/)
 
 Release builds are checked against fixed budgets with `./scripts/bench.sh --check-budgets`:
 
