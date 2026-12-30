@@ -6,6 +6,16 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+## 1.2.0
+
+### Highlights
+
+- **Notifications while the app is closed:** know when an agent needs you, stops with an error, or is done. Your computer encrypts each one, and they are off until you turn them on.
+- **Live in every chat:** go on by voice with the same agent, now in ten languages, and hang up from the lock screen of the iPhone.
+- **Dictate messages:** your computer writes down what you say, and the app reads the answer to you.
+- **Made for the iPad:** the chat list sits next to the open chat, and a keyboard works as on a computer.
+- **Share, search, and rename:** send text, links, and images from other apps to a chat, find old chats, and give them your own titles.
+
 ### Features
 
 - **Notifications while the app is closed:** the phone tells you when an agent waits for an approval or a plan, stops with an error, or is done, and what Creso Pilot does. A tap opens the chat. Turn it on for each computer in the settings of the app, where you also choose what you hear about. The lock screen shows no names unless you allow it. Your computer encrypts every notification, so neither our server nor Google or Apple can read it. Needs a CresoEdit newer than 4.6.0 on your computer, and on Android the Google Play services.
