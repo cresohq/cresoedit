@@ -54,6 +54,16 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
 
     let mut actions = button_group().items_center();
     if matches!(activity, Activity::None | Activity::Looking) {
+        // Also for one the user unpacked into the same folder.
+        #[cfg(windows)]
+        if report.is_some_and(|report| report.path_hint == Some(creso_update::PathHint::UserPath)) {
+            actions = actions.child(CresoWorkspace::render_step_button(
+                "settings-add-cresocli-to-path",
+                tr!("settings.cli_command.add_to_path"),
+                cx,
+                |_, _, cx| crate::cli_command::add_to_path(cx),
+            ));
+        }
         match report.map(|report| report.cli.as_ref()) {
             Some(None) => {
                 let unsure = state.is_some_and(|state| state.unsure);
@@ -70,15 +80,6 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
                 ));
             }
             Some(Some(cli)) if cli.by_app => {
-                #[cfg(windows)]
-                if report.is_some_and(|report| report.path_hint.is_some()) {
-                    actions = actions.child(CresoWorkspace::render_step_button(
-                        "settings-add-cresocli-to-path",
-                        tr!("settings.cli_command.add_to_path"),
-                        cx,
-                        |_, _, cx| crate::cli_command::add_to_path(cx),
-                    ));
-                }
                 actions = actions.child(CresoWorkspace::render_step_button(
                     "settings-remove-cresocli",
                     tr!("common.remove"),

@@ -54,9 +54,12 @@ struct TerminalGuard;
 impl TerminalGuard {
     fn enter() -> io::Result<Self> {
         enable_raw_mode()?;
+        let guard = Self;
+        #[cfg(windows)]
+        console_keys::report_size(true)?;
         let mut stdout = io::stdout();
         execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
-        Ok(Self)
+        Ok(guard)
     }
 }
 
@@ -64,6 +67,8 @@ impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let mut stdout = io::stdout();
         let _ = execute!(stdout, DisableBracketedPaste, LeaveAlternateScreen);
+        #[cfg(windows)]
+        let _ = console_keys::report_size(false);
         let _ = disable_raw_mode();
         let _ = stdout.flush();
     }

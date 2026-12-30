@@ -137,6 +137,12 @@ fn run_where(
     let mut line = Line::new(rx, connect, EditorState::default(), &mut notice);
     let mut desk = Desk {
         remote,
+        read_settings: || {
+            Ok(RemoteAccessConfig {
+                allow_approvals: false,
+                ..on()
+            })
+        },
         projects: vec!["/work/shop".into()],
         out: &mut out,
         screen: || None,
@@ -144,6 +150,7 @@ fn run_where(
         own_code: None,
         goes_on_alone,
         is_paired: false,
+        starts_within: Duration::from_millis(50),
     };
     let result = desk.carry_out(command, &mut line);
     drop(line);
@@ -280,8 +287,21 @@ fn on_windows_it_stays_open_for_the_phones() {
                     Does::Ends(LineEnd::HandedOver),
                 ],
             },
-            // The next manager gets no second code.
-            |_| vec![Does::Tells(running()), DONE, Does::Signal],
+            // The next manager gets no second code, and the settings of now. A server that starts
+            // again is not turned off.
+            |command| {
+                let PhoneCommand::Follow { remote, .. } = command else {
+                    return Vec::new();
+                };
+                assert!(!remote.allow_approvals);
+                vec![
+                    Does::Tells(running()),
+                    DONE,
+                    Does::Tells(PhoneStatus::none()),
+                    Does::Tells(running()),
+                    Does::Signal,
+                ]
+            },
         ],
     );
     assert_eq!(ran.result, Ok(()));
@@ -289,6 +309,26 @@ fn on_windows_it_stays_open_for_the_phones() {
     assert_eq!(ran.asked.iter().filter(codes).count(), 1);
     assert!(ran.output.contains(HOLDS), "{}", ran.output);
     assert!(ran.output.trim_end().ends_with(ENDS), "{}", ran.output);
+}
+
+#[test]
+fn on_windows_it_ends_when_the_companion_is_turned_off() {
+    let ran = run_where(
+        false,
+        &RemoteCommand::On,
+        on(),
+        &[|command| match command {
+            PhoneCommand::Follow { .. } => vec![Does::Tells(running()), DONE],
+            _ => vec![
+                Does::Tells(with_code("AAAA")),
+                DONE,
+                Does::Tells(with_device("a1", "Pixel")),
+                Does::Tells(PhoneStatus::none()),
+            ],
+        }],
+    );
+    assert_eq!(ran.result, Ok(()));
+    assert!(ran.output.contains(OFF_ELSEWHERE), "{}", ran.output);
 }
 
 #[test]

@@ -136,12 +136,12 @@ fn folders() -> Folders<impl Fn() -> Option<Vec<PathBuf>>> {
 #[cfg(unix)]
 use search_path::{terminal_dirs, terminal_shell};
 
-/// The folders of the user's `PATH` in the registry are among [`search_path::enriched_dirs`].
-/// Terminals opened from now on have them, whether this program does or not.
+/// Terminals opened from now on have the `PATH` of the registry, whatever this program was started
+/// with.
 #[cfg(windows)]
 #[expect(clippy::unnecessary_wraps, reason = "a shell may not answer")]
 fn terminal_dirs() -> Option<Vec<PathBuf>> {
-    Some(search_path::enriched_dirs().to_vec())
+    Some(search_path::registry_dirs())
 }
 
 /// Every shell of Windows has the same `PATH`.
@@ -240,7 +240,8 @@ impl ManagedCli {
             dirs.iter()
                 .any(|dir| folder.is_some_and(|folder| is_same_folder(dir, folder)))
         };
-        if lists(&folders.process) {
+        // On Windows, the entry may have been removed since this program started.
+        if !cfg!(windows) && lists(&folders.process) {
             return Some(true);
         }
         (folders.terminal)().map(|dirs| lists(&dirs))

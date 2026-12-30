@@ -15,7 +15,7 @@ const SYSTEM_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Envi
 const USER_KEY: &str = "Environment";
 
 /// Existing folders of the system's and then the user's `PATH` in the registry, in their order.
-pub(super) fn dirs() -> Vec<PathBuf> {
+pub fn dirs() -> Vec<PathBuf> {
     [
         path_value(&HKEY::LOCAL_MACHINE, SYSTEM_KEY),
         path_value(&HKEY::CURRENT_USER, USER_KEY),

@@ -103,8 +103,8 @@ fn a_key_means_what_was_typed() {
         ("Shift alone", down(code::SHIFT, 0)),
         ("a dead key", down(0xDC, 0)),
         (
-            "Ctrl+Alt without a character",
-            with(down(0x4B, 0), false, true, false),
+            "AltGr+C, which makes nothing",
+            with(down(0x43, 0), true, true, false),
         ),
     ] {
         assert_eq!(events([typed]), [], "{name}");

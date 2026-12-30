@@ -151,6 +151,10 @@ impl Keys {
             0x09 if key.code == 0 => return Some(plain(KeyCode::Tab)),
             _ => {}
         }
+        // AltGr and a key without a third character. It must not count as Ctrl+C.
+        if key.alt {
+            return None;
+        }
         // Ctrl+C is the control character 3, and Ctrl+Shift+C on some keyboards nothing.
         let letter = if (code::A..=code::Z).contains(&key.code) {
             u8::try_from(key.code).ok()?.to_ascii_lowercase()
@@ -195,7 +199,7 @@ fn pasted(key: &KeyEvent) -> Option<char> {
 }
 
 #[cfg(windows)]
-pub(super) use console::read;
+pub(super) use console::{read, report_size};
 
 #[cfg(windows)]
 mod console {
@@ -204,7 +208,7 @@ mod console {
     use std::time::Duration;
 
     use crossterm::event::Event;
-    use crossterm_winapi::{Console, Handle, InputRecord, KeyEventRecord};
+    use crossterm_winapi::{Console, ConsoleMode, Handle, InputRecord, KeyEventRecord};
 
     use super::{ConsoleKey, Keys};
 
@@ -213,6 +217,20 @@ mod console {
     const TOGETHER: Duration = Duration::from_millis(8);
     /// A long paste may stop for a moment.
     const PASTE_GOES_ON: Duration = Duration::from_millis(50);
+
+    /// `ENABLE_WINDOW_INPUT`: the console reports a new size of its window.
+    const WINDOW_INPUT: u32 = 0x0008;
+
+    /// Asks the console to report a new size of its window, or not any more.
+    pub(in crate::tui) fn report_size(wanted: bool) -> io::Result<()> {
+        let mode = ConsoleMode::from(Handle::current_in_handle()?);
+        let flags = mode.mode()?;
+        mode.set_mode(if wanted {
+            flags | WINDOW_INPUT
+        } else {
+            flags & !WINDOW_INPUT
+        })
+    }
 
     /// Reads the console and gives its events to `send` until that says no.
     pub(in crate::tui) fn read(mut send: impl FnMut(Event) -> bool) -> io::Result<()> {
