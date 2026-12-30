@@ -523,7 +523,7 @@ stay_reachable = "CresoEdit 关闭后仍可访问"
 stay_reachable_explained = "退出 CresoEdit 后，一个小型后台程序会让已配对的设备继续访问此计算机上的对话（默认关闭）。"
 step_by_step_instructions_for_home = "家庭 Wi-Fi、nginx HTTPS（全屏 PWA 安装）和 Tailscale 的分步说明。"
 tcp_port_for_the_companion_http = "Remote Companion 的 HTTP 和 WebSocket 服务器所用的 TCP 端口（默认为 4789）。"
-the_native_app_has_everything_the = "原生应用具备网页端的全部功能，还能连接多台计算机，并可与智能体语音对话（Live）。获取方式请查看对应手机的指南。"
+the_native_app_has_everything_the = "原生应用具备网页端的全部功能，还能连接多台计算机，并可与智能体语音对话（Live）。"
 
 [remote_projects]
 add_folder = "添加文件夹…"

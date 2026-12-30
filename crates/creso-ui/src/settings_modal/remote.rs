@@ -36,10 +36,10 @@ use crate::workspace::CresoWorkspace;
 const REMOTE_GUIDE_URL: &str =
     "https://github.com/cresohq/cresoedit/blob/main/docs/remote-companion.md";
 
-/// How to get the phone app. The guide follows the state of the app stores, so an installed
-/// `CresoEdit` never shows an outdated way.
-const ANDROID_APP_URL: &str = "https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#get-the-android-app-as-a-tester";
-const IPHONE_APP_URL: &str = "https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#phone-app-for-android-and-iphone";
+/// How to get the phone app. The website page follows the state of the app stores and shows a
+/// QR code on desktop, so an installed `CresoEdit` never shows an outdated link.
+const ANDROID_APP_URL: &str = "https://edit.creso.dev/phone/#android";
+const IPHONE_APP_URL: &str = "https://edit.creso.dev/phone/#iphone";
 
 impl CresoWorkspace {
     pub(crate) fn build_remote_settings_inputs(
@@ -124,8 +124,10 @@ impl CresoWorkspace {
             &[
                 "android",
                 "iphone",
+                "ipad",
                 "ios",
                 "mobile",
+                "app store",
                 "google play",
                 "native",
             ],

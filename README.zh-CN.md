@@ -68,6 +68,8 @@
 
 用手机扫描二维码完成配对，就可以查看智能体的回复、批准操作和开始新对话。此功能默认关闭，在你自己的网络中运行。详见 [Remote Companion 指南](docs/remote-companion.md)（英文）。
 
+此外还提供原生[手机应用（iPhone、iPad 和 Android）](https://edit.creso.dev/phone/)，支持连接多台计算机、Live 语音对话、语音听写和通知：iPhone / iPad 版可在 [App Store](https://apps.apple.com/app/id6852706717) 免费下载（中国大陆地区暂不可用）；Android 版正在 Google Play 开放测试，任何人都可以[加入测试群组](https://groups.google.com/g/cresoedit-android-testers/about)后[前往 Google Play 安装](https://play.google.com/apps/testing/dev.creso.edit)（[说明](docs/user/remote-companion.md#get-the-android-app-as-a-tester)）。
+
 ## 安装
 
 安装包可以从[下载页面](https://edit.creso.dev/download/)或 [GitHub Releases](https://github.com/cresohq/cresoedit/releases/latest) 获取。
