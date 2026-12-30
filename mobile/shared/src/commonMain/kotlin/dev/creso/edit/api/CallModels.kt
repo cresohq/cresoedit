@@ -27,7 +27,6 @@ sealed interface CallCommand : CallMessage {
         val callId: String? = null,
         val workspaceId: String,
         val chatId: String,
-        val voice: String? = null,
         val language: String,
     ) : CallCommand
 
@@ -118,8 +117,6 @@ sealed interface CallEvent {
     data class Started(
         val callId: String,
         val agent: String = "",
-        val voice: String = "",
-        val voices: List<String> = emptyList(),
         /** The computer writes down what the user says itself, from a [CallRecording]. */
         val takesSound: Boolean = false,
     ) : CallEvent

@@ -74,7 +74,7 @@ fn sentences_are_read_in_order_without_code_and_tables() -> TestResult {
     let reader = Reader::default();
     let (ear, heard, _) = ear();
     let text = "Die Tests sind grün.\n\n```sh\ncargo test\n```\n| a | b |\n|---|---|\n\nIch habe **nichts** weiter geändert.";
-    reader.start(text, voice(&server), ear);
+    reader.start((text, "ryan"), voice(&server), ear);
     assert_eq!(heard.recv_timeout(WAIT)?, Heard::Sound);
     assert_eq!(end_of(&heard)?, ReadingEnd::Done);
     assert!(!reader.is_reading());
@@ -85,6 +85,7 @@ fn sentences_are_read_in_order_without_code_and_tables() -> TestResult {
             request.get("language").and_then(Value::as_str),
             Some("German")
         );
+        assert_eq!(request.get("voice").and_then(Value::as_str), Some("ryan"));
         spoken.extend(
             request
                 .get("input")
@@ -117,7 +118,7 @@ fn the_voice_is_told_the_language_and_addresses_are_named_in_it() -> TestResult 
     ] {
         let server = VoiceServer::start("me", SHORT)?;
         let (ear, heard, _) = ear();
-        Reader::default().start(text, voice(&server), ear);
+        Reader::default().start((text, "serena"), voice(&server), ear);
         assert_eq!(end_of(&heard)?, ReadingEnd::Done);
         let requests = server.requests();
         let request: Value = serde_json::from_str(requests.first().ok_or("no request")?)?;
@@ -133,7 +134,7 @@ fn a_reply_without_text_to_read_starts_no_voice() -> TestResult {
     let reader = Reader::default();
     let (ear, heard, _) = ear();
     let never = || Err(VoiceError::NotReady);
-    reader.start("```\ncode\n```", never, ear);
+    reader.start(("```\ncode\n```", "serena"), never, ear);
     assert_eq!(
         heard.recv_timeout(WAIT)?,
         Heard::End(ReadingEnd::NothingToSay)
@@ -148,7 +149,7 @@ fn only_a_little_is_made_ahead_and_stopping_is_quick() -> TestResult {
     let (ear, heard, _) = ear();
     // Too long for one passage.
     let text = "This is one more sentence. ".repeat(40);
-    reader.start(&text, voice(&server), ear);
+    reader.start((&text, "serena"), voice(&server), ear);
     assert_eq!(heard.recv_timeout(WAIT)?, Heard::Sound);
     std::thread::sleep(Duration::from_millis(500));
     assert!(reader.is_reading());
@@ -170,9 +171,13 @@ fn another_reply_takes_over() -> TestResult {
     let reader = Reader::default();
     let (first, first_heard, _) = ear();
     let (second, second_heard, _) = ear();
-    reader.start("This is the first one.", voice(&server), first);
+    reader.start(("This is the first one.", "serena"), voice(&server), first);
     assert_eq!(first_heard.recv_timeout(WAIT)?, Heard::Sound);
-    reader.start("This is the second one.", voice(&server), second);
+    reader.start(
+        ("This is the second one.", "serena"),
+        voice(&server),
+        second,
+    );
     assert_eq!(end_of(&first_heard)?, ReadingEnd::Stopped);
     assert_eq!(second_heard.recv_timeout(WAIT)?, Heard::Sound);
     assert!(
@@ -187,7 +192,7 @@ fn it_ends_when_the_listener_is_gone() -> TestResult {
     let server = VoiceServer::start("me", LONG)?;
     let reader = Reader::default();
     let (ear, heard, is_gone) = ear();
-    reader.start("This is the first one.", voice(&server), ear);
+    reader.start(("This is the first one.", "serena"), voice(&server), ear);
     assert_eq!(heard.recv_timeout(WAIT)?, Heard::Sound);
     is_gone.store(true, Ordering::Release);
     assert_eq!(end_of(&heard)?, ReadingEnd::Stopped);
@@ -199,13 +204,17 @@ fn it_ends_when_the_listener_is_gone() -> TestResult {
 fn problems_are_reported() -> TestResult {
     let reader = Reader::default();
     let (no_voice, heard, _) = ear();
-    reader.start("This is a reply.", || Err(VoiceError::NotReady), no_voice);
+    reader.start(
+        ("This is a reply.", "serena"),
+        || Err(VoiceError::NotReady),
+        no_voice,
+    );
     assert!(matches!(end_of(&heard)?, ReadingEnd::Failed(_)));
 
     let server = VoiceServer::start("me", SHORT)?;
     let (mut no_sound, heard, _) = ear();
     no_sound.problem = Some("no speakers");
-    reader.start("This is a reply.", voice(&server), no_sound);
+    reader.start(("This is a reply.", "serena"), voice(&server), no_sound);
     assert_eq!(end_of(&heard)?, ReadingEnd::Failed("no speakers".into()));
     Ok(())
 }
@@ -218,11 +227,11 @@ fn a_computer_that_cannot_keep_up_says_so() -> TestResult {
     let (ear, heard, _) = ear();
     // One passage, which does not count because it also loads the model, and then single sentences.
     let text = &"This is one more sentence. ".repeat(40);
-    reader.start(text, voice(&server), ear);
+    reader.start((text, "serena"), voice(&server), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);
     assert_eq!(server.requests().len(), 4);
     let (ear, heard, _) = self::ear();
-    reader.start(text, || Err(VoiceError::TooSlow), ear);
+    reader.start((text, "serena"), || Err(VoiceError::TooSlow), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);
     Ok(())
 }

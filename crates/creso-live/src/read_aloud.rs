@@ -17,7 +17,7 @@ use creso_speech::VoiceModelFiles;
 use tracing::{debug, warn};
 
 use crate::phrases::Language;
-use crate::session::{LiveCalls, chosen_voice};
+use crate::session::LiveCalls;
 use crate::speakable::{Piece, pieces_of};
 use crate::spoken_language::language_of;
 use crate::voice::{Passage, Speech, VoiceClient, VoiceError, VoiceUse};
@@ -99,11 +99,11 @@ impl Reader {
         self.lock().reading.take_if(|reading| reading.id == id);
     }
 
-    /// Reads `text` to `listener` with the voice that `start` gets ready, instead of what is
+    /// Reads `text` to `listener` as `speaker`, with the voice that `start` gets ready, instead of what is
     /// read now. Does not block.
     pub(crate) fn start(
         &self,
-        text: &str,
+        (text, speaker): (&str, &'static str),
         start: impl FnOnce() -> Result<VoiceClient, VoiceError> + Send + 'static,
         mut listener: Box<dyn Listener>,
     ) {
@@ -125,7 +125,13 @@ impl Reader {
             .spawn(move || {
                 let end = match start() {
                     Ok(client) => {
-                        read(&client, (&sentences, language), &stopped, listener.as_mut())
+                        let mut speech = Speech::new(&client, speaker);
+                        read(
+                            &mut speech,
+                            (&sentences, language),
+                            &stopped,
+                            listener.as_mut(),
+                        )
                     }
                     Err(err) => end_of(&err),
                 };
@@ -157,7 +163,7 @@ impl LiveCalls {
         let used = Arc::new(self.engine.hold());
         let voice = Arc::clone(&used);
         self.reader.start(
-            text,
+            (text, self.voice()),
             move || voice.start(&program, &files),
             Box::new(Holding { listener, used }),
         );
@@ -221,13 +227,11 @@ fn end_of(err: &VoiceError) -> ReadingEnd {
 }
 
 fn read(
-    client: &VoiceClient,
+    speech: &mut Speech<'_>,
     (sentences, language): (&[String], Option<Language>),
     stopped: &Receiver<()>,
     listener: &mut dyn Listener,
 ) -> ReadingEnd {
-    let voice = chosen_voice(None);
-    let mut speech = Speech::new(client, &voice);
     let mut sentences = sentences.iter().peekable();
     while let Some(sentence) = sentences.next() {
         let mut passage = Passage::new(sentence);

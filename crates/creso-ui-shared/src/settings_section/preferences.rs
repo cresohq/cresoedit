@@ -110,6 +110,7 @@ preferences! {
     agent_prompt_suggestions => tr_key!("settings.shared.suggest_next_message"),
     agent_message_times => tr_key!("settings.shared.message_times"),
     read_aloud => tr_key!("settings.shared.read_replies_aloud"),
+    voice => tr_key!("settings.shared.speaking_voice"),
     voice_speed => tr_key!("settings.shared.speaking_speed"),
     agent_chat_tips => tr_key!("settings.shared.tips_in_new_chats"),
     agent_delegation.enabled => tr_key!("settings.shared.let_chats_delegate_to_other_agents"),

@@ -7,17 +7,14 @@ import dev.creso.edit.platform.KeyValueStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
-/** How the user talks to one computer. What is `null` is left to the computer or the phone. */
+/** How the user talks to one computer. Who answers is a setting of the computer. */
 @Serializable
 data class CallChoice(
-    val voice: String? = null,
-    /** Language the user speaks, for example `de-DE`. */
+    /** Language the user speaks, for example `de-DE`; `null` is that of the phone. */
     val language: String? = null,
-    /** Voices the computer offered in the last call. */
-    val voices: List<String> = emptyList(),
 ) {
     fun start(callId: String?, chat: ChatRef, phoneLanguage: String) =
-        CallCommand.Start(callId, chat.workspaceId, chat.chatId, voice, language ?: phoneLanguage)
+        CallCommand.Start(callId, chat.workspaceId, chat.chatId, language ?: phoneLanguage)
 
     companion object {
         /** The languages the voice speaks. */

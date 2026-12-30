@@ -79,8 +79,6 @@ enum Work {
 pub(crate) struct CallInfo {
     pub(crate) call_id: String,
     pub(crate) agent: String,
-    pub(crate) voice: String,
-    pub(crate) voices: Vec<String>,
     /// Whether the phone should send what the user says as sound.
     pub(crate) takes_sound: bool,
 }
@@ -211,15 +209,11 @@ impl Call {
         let CallInfo {
             call_id,
             agent,
-            voice,
-            voices,
             takes_sound,
         } = self.info.clone();
         self.send(LiveServerMessage::Started {
             call_id,
             agent,
-            voice,
-            voices,
             takes_sound,
         });
         for line in self.transcript.lines.clone() {

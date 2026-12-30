@@ -87,7 +87,7 @@ fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &
 pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     crate::interface_language::apply(&config.language, cx);
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
-    creso_ui_chat::live_voice::set_voice_speed(config.voice_speed, cx);
+    creso_ui_chat::live_voice::apply(config, cx);
     crate::pilot::PilotHub::apply_setting(config.ai_workspace.pilot, cx);
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
     creso_ui_agents::chats::about_changed(cx);

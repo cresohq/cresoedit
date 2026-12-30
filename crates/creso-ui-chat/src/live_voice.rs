@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use creso_core::AppConfig;
 use creso_kit::{App, Global};
 use creso_live::LiveCalls;
 
@@ -18,17 +19,19 @@ pub fn calls(cx: &mut App) -> Arc<LiveCalls> {
     if !cx.has_global::<LiveCallService>() {
         let calls = LiveCalls::default();
         if let Some(config) = config(cx) {
-            calls.set_voice_speed(config.voice_speed);
+            calls.set_voice(config.voice.as_deref(), config.voice_speed);
         }
         cx.set_global(LiveCallService(Arc::new(calls)));
     }
     Arc::clone(&cx.global::<LiveCallService>().0)
 }
 
-/// Applies the speaking speed to a voice that is in use. A later one starts with it.
-pub fn set_voice_speed(percent: u16, cx: &App) {
+/// Applies the settings of the voice to one that is in use. A later one starts with them.
+pub fn apply(config: &AppConfig, cx: &App) {
     if let Some(service) = cx.try_global::<LiveCallService>() {
-        service.0.set_voice_speed(percent);
+        service
+            .0
+            .set_voice(config.voice.as_deref(), config.voice_speed);
     }
 }
 

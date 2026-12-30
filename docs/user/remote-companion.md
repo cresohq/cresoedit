@@ -158,7 +158,7 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 
 **Permissions:** when the chat of the call needs one, Live reads the question out and shows it. A clear spoken "yes" or "no" is enough for harmless requests, such as reading files, editing a file of the project, or running tests. Plans can be accepted that way too, once Live has read out what the plan is about. Spoken answers work in calls in German and English, with the words of that language. In the other languages every permission and plan needs a tap, and Live says so. Everything else needs a tap in every language: deleting or moving files, pushing, publishing, commands that are long or name a folder or a web address, and whatever CresoEdit cannot judge. An answer only counts after you heard the whole question; if you interrupt it, Live asks again later. Commands that are too long to be shown on the phone are answered on the computer. With **Allow remote approvals** off, Live only says that the chat waits. Requests of other chats show in the app as usual.
 
-**Options** (the button at the top right of the call) apply from the next call on: the language and the voice. Agent, account, and model are those of the chat. A fast model answers sooner. How fast the voice talks is set on the computer with [**Speaking speed**](speech-input.md#voice).
+**Options** (the button at the top right of the call) set the language, from the next call on. Agent, account, and model are those of the chat. A fast model answers sooner. Who speaks and how fast is set on the computer with [**Speaking voice** and **Speaking speed**](speech-input.md#voice).
 
 **What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text and, when your computer has a Whisper model, also the sound of your sentences, over the connection the app already uses. The computer turns it into text itself and does not save it. The voice of the answers is made on your computer. What you say goes to the provider of the chat's agent, like every message, and is saved with the chat; the sound is not saved.
 
@@ -189,7 +189,7 @@ While you speak, a bar in place of the message field shows how loud you are and 
 
 ## Read replies aloud on the phone
 
-The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
+The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
 
 The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call. The web app in the browser does not have the button.
 

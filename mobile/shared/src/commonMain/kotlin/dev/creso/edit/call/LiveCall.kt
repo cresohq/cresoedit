@@ -59,7 +59,6 @@ class LiveCall(
     val chat: ChatRef,
     private val clock: TimeSource = TimeSource.Monotonic,
     private val now: () -> Instant = Clock.System::now,
-    private val onStarted: (CallEvent.Started) -> Unit = {},
 ) {
     var status by mutableStateOf(CallStatus.Connecting)
         private set
@@ -259,7 +258,6 @@ class LiveCall(
                 requests.clear()
                 question = null
                 turn = 0
-                onStarted(event)
             }
             is CallEvent.State -> showState(event)
             is CallEvent.Line -> showLine(CallLine(event.id, event.who, event.text))

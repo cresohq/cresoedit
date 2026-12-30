@@ -9,7 +9,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 ### Features
 
 - **Notifications while the app is closed:** the phone tells you when an agent waits for an approval or a plan, stops with an error, or is done, and what Creso Pilot does. A tap opens the chat. Turn it on for each computer in the settings of the app, where you also choose what you hear about. The lock screen shows no names unless you allow it. Your computer encrypts every notification, so neither our server nor Google or Apple can read it. Needs a CresoEdit newer than 4.6.0 on your computer, and on Android the Google Play services.
-- **Live in every chat:** open a chat and tap the sound wave to go on by voice with the same agent, which knows everything written before. After you hang up, type on in the same chat; what you both said is there, on the computer, too. **Interrupt** only silences the voice, and the new **Stop Work** button stops the agent. The separate Live area with its own conversations is gone, and the **Live Options** keep the language and the voice. Needs a CresoEdit newer than 4.6.0 on your computer.
+- **Live in every chat:** open a chat and tap the sound wave to go on by voice with the same agent, which knows everything written before. After you hang up, type on in the same chat; what you both said is there, on the computer, too. **Interrupt** only silences the voice, and the new **Stop Work** button stops the agent. The separate Live area with its own conversations is gone, and the **Live Options** keep the language. Needs a CresoEdit newer than 4.6.0 on your computer.
 - **Dictate messages:** tap the microphone in the message field and speak. Your computer writes it down with the Whisper model, the vocabulary, and the language you use for dictation there, and only your computer gets the recording. Put the text into the message field or send it at once. If the connection breaks or something interrupts you, the recording stays until you try again or discard it. Needs a CresoEdit newer than 4.6.0 with a Whisper model on your computer.
 - **Hear the answer to a dictated message:** when the agent has finished, the app reads its answer aloud, without the work before it. A short sound tells you when the agent needs you first. Needs **Read replies aloud** and the voice on your computer; turn it off in the settings of the app with **Read Replies to Dictated Messages**.
 - **Made for the iPad:** the app fills the screen, upright and sideways, and shows the chat list next to the open chat. It also works in a window next to another app: when it is narrow, you get the layout of the phone, and your chat, draft, and place in it stay. On a real keyboard, Enter sends and Shift+Enter starts a new line.
@@ -25,6 +25,10 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 - **Paste images:** put an image from the clipboard into your message with **Paste** in the message field or with **+ → Paste Image**. On Android, tapping a screenshot or an image that your keyboard suggests attaches it, too.
 - **Reject a plan with a reason:** tap **Reject** and write what should be different, and the agent changes its plan. A second tap on **Reject** without a text just rejects it. Needs a CresoEdit newer than 4.6.0 on your computer.
 - **Confirm setup changes:** when an agent proposes changes to CresoEdit, its chat shows every change with its current and new value. Check the ones you want and tap **Apply**, or reject them. New MCP servers can only be confirmed on the computer. Needs a CresoEdit newer than 4.6.0 on your computer.
+
+### Changes
+
+- **One voice everywhere:** Live and replies that are read aloud now use the same voice. Choose it on your computer under **Settings → Speech → Voice → Speaking voice**, no longer in the **Live Options**.
 
 ### Fixes
 

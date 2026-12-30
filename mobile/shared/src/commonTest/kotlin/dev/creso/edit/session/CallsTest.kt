@@ -109,23 +109,22 @@ class CallsTest {
     fun theChoiceIsRememberedPerComputer() = test { phone ->
         val desk = phone.paired("desk")
         val id = assertNotNull(phone.app.selectedId)
-        phone.app.calls.choose(id) { it.copy(voice = "ryan") }
+        phone.app.calls.choose(id) { it.copy(language = "fr-FR") }
         open(phone)
         desk.calls.single().start()
         runCurrent()
-        val start = CallCommand.Start(null, "w1", "c1", "ryan", "de-DE")
+        val start = CallCommand.Start(null, "w1", "c1", "fr-FR")
         assertEquals<CallCommand>(start, desk.calls.single().said.first())
         phone.restart()
-        assertEquals(listOf("serena", "ryan"), phone.app.calls.choice(id).voices)
-        assertEquals("ryan", phone.app.calls.choice(id).voice)
+        assertEquals("fr-FR", phone.app.calls.choice(id).language)
         phone.app.remove(id)
-        assertNull(phone.app.calls.choice(id).voice)
+        assertNull(phone.app.calls.choice(id).language)
     }
 
     @Test
-    fun theChoiceOfAnOlderAppKeepsItsLanguageAndVoice() = test { phone ->
+    fun theChoiceOfAnOlderAppKeepsItsLanguage() = test { phone ->
         val old = """{"provider":"codex","profile_id":"work","model":"fast","voice":"ryan","language":"fr-FR","voices":["ryan"]}"""
         phone.settings.set("call.desk", old)
-        assertEquals(CallChoice("ryan", "fr-FR", listOf("ryan")), CallChoice.load(phone.settings, "desk"))
+        assertEquals(CallChoice("fr-FR"), CallChoice.load(phone.settings, "desk"))
     }
 }

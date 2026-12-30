@@ -16,12 +16,7 @@
       "agent": "Codex",
       "call_id": "call-1",
       "takes_sound": true,
-      "type": "started",
-      "voice": "serena",
-      "voices": [
-        "serena",
-        "ryan"
-      ]
+      "type": "started"
     },
     {
       "state": "connecting",
@@ -163,7 +158,7 @@
   ],
   "sent": [
     {
-      "message": "Start(LiveStart { call_id: None, workspace_id: Some(\"ws-1\"), chat_id: Some(\"chat-1\"), voice: None, language: \"de-DE\" })",
+      "message": "Start(LiveStart { call_id: None, workspace_id: Some(\"ws-1\"), chat_id: Some(\"chat-1\"), language: \"de-DE\" })",
       "send": {
         "chat_id": "chat-1",
         "language": "de-DE",
@@ -172,13 +167,12 @@
       }
     },
     {
-      "message": "Start(LiveStart { call_id: Some(\"call-1\"), workspace_id: Some(\"ws-1\"), chat_id: Some(\"chat-1\"), voice: Some(\"ryan\"), language: \"en-US\" })",
+      "message": "Start(LiveStart { call_id: Some(\"call-1\"), workspace_id: Some(\"ws-1\"), chat_id: Some(\"chat-1\"), language: \"en-US\" })",
       "send": {
         "call_id": "call-1",
         "chat_id": "chat-1",
         "language": "en-US",
         "type": "start",
-        "voice": "ryan",
         "workspace_id": "ws-1"
       }
     },

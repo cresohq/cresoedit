@@ -45,6 +45,7 @@ fn populated() -> AppConfig {
         shortcut_style: ShortcutStyle::Macos,
         capture_desktop_shortcuts: true,
         speech_locale: Some(String::from("en-US")),
+        voice: Some(String::from("ryan")),
         remote_helper_declined: vec![String::from("host")],
         chat_tips: crate::chat_tips::ChatTipsProgress {
             last_day: String::from("2026-12-23"),
