@@ -8,6 +8,7 @@ use creso_agents::ProviderId;
 use crate::chat_settings::{ChatMode, mode_values};
 use crate::commands::help_list;
 use crate::config::args::{self as config_args, ConfigCommand};
+use crate::remote::args::{self as remote_args, RemoteCommand};
 
 /// Parsed CLI command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub(crate) enum CliAction {
     Update,
     /// Show or change settings (`cresocli config`).
     Config(ConfigCommand),
+    /// Use the phone app without the editor (`cresocli remote`).
+    Remote(RemoteCommand),
     /// Start an interactive chat session in the current directory.
     Chat(ChatOptions),
 }
@@ -65,6 +68,8 @@ pub(crate) enum ArgError {
     UnknownMode(String),
     /// A word after `cresocli config` that is no command.
     UnknownCommand(String),
+    /// A word after `cresocli remote` that is no command.
+    UnknownRemoteCommand(String),
     /// Unexpected positional argument.
     UnexpectedArgument(String),
     /// The chat to continue has an agent and an account already.
@@ -89,6 +94,10 @@ impl fmt::Display for ArgError {
             Self::UnknownCommand(word) => write!(
                 f,
                 "unknown command '{word}' (run `cresocli config --help` to see the commands)"
+            ),
+            Self::UnknownRemoteCommand(word) => write!(
+                f,
+                "unknown command '{word}' (run `cresocli remote --help` to see the commands)"
             ),
             Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
             Self::NotWithContinue(flag) => write!(
@@ -125,6 +134,7 @@ where
         match arg.as_str() {
             "update" if is_first => return parse_update(iter),
             "config" if is_first => return config_args::parse(iter).map(CliAction::Config),
+            "remote" if is_first => return remote_args::parse(iter).map(CliAction::Remote),
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
             "--list-providers" => list_providers = true,
@@ -231,6 +241,7 @@ pub(crate) fn help_text() -> String {
 const OPTIONS_HELP: &str = "Usage: cresocli [OPTIONS]
        cresocli update
        cresocli config [COMMAND]
+       cresocli remote [COMMAND]
 
 Start a CresoEdit agent chat in the current directory. The editor shows the same chats, and a
 chat goes on when this program ends.
@@ -239,6 +250,8 @@ Commands:
   update                 Install the latest release of cresocli
   config                 Show or change accounts, providers, and delegation
                          (see `cresocli config --help`)
+  remote                 Follow and answer your chats from your phone
+                         (see `cresocli remote --help`)
 
 Options:
   -h, --help             Print this help message and exit

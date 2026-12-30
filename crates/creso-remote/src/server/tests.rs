@@ -204,7 +204,7 @@ fn a_device_removed_during_its_upload_is_refused() -> Result<(), Box<dyn std::er
         let mut asked = [0; 25];
         stream.read_exact(&mut asked).await?;
         assert_eq!(&asked, b"HTTP/1.1 100 Continue\r\n\r\n");
-        bridge.revoke_all_devices();
+        bridge.revoke_all_devices()?;
         stream.write_all(body.as_bytes()).await?;
         let mut answer = String::new();
         stream.read_to_string(&mut answer).await?;

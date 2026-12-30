@@ -31,7 +31,7 @@ use tokio::sync::Notify;
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::clients::ClientId;
-use crate::context::{AsyncCx, Cx, ReadCx, Reads, Task};
+use crate::context::{AsyncCx, Cx, Reads, Task};
 use crate::editors::{Editors, PhoneViews as _};
 use crate::words::ChatError;
 use calls::Call;
@@ -143,7 +143,9 @@ impl Phone {
         if let Some(bridge) = &phone.bridge {
             bridge.cancel_pairing();
             bridge.clear_workspaces();
-            bridge.set_server_status(RemoteServerStatus::Stopped);
+            if config.is_some() || before.is_none() {
+                bridge.set_server_status(RemoteServerStatus::Stopped);
+            }
         }
         if let Some(config) = config {
             // Phones list the installed agents.
@@ -151,10 +153,41 @@ impl Phone {
             let task = cx.spawn(async move |cx| serve(config, approvals, before, cx).await);
             cx.global_mut::<Self>().tasks.push(task);
         } else if before.is_some() {
-            let stop = cx.background_executor().spawn(async move { drop(before) });
+            let (closing, closed) = async_channel::bounded::<()>(1);
+            let stop = cx.background_executor().spawn(async move {
+                drop(before);
+                drop(closing);
+            });
             stop.detach();
+            // Whoever turned it off relies on a port that is closed.
+            let stopped = cx.spawn(async move |cx| {
+                // It closes without a message.
+                let _ = closed.recv().await;
+                cx.update(Self::stopped);
+            });
+            cx.global_mut::<Self>().tasks.push(stopped);
         }
         Self::refresh_status(cx);
+    }
+
+    fn stopped(cx: &mut Cx<'_>) {
+        if let Some(bridge) = &cx.global::<Self>().bridge {
+            bridge.cancel_pairing();
+            bridge.set_server_status(RemoteServerStatus::Stopped);
+        }
+        Self::refresh_status(cx);
+    }
+
+    /// The user asks for the Companion again: what kept it from starting may be gone, and the
+    /// next try by itself may be minutes away.
+    pub(crate) fn try_again(cx: &mut Cx<'_>) {
+        if cx.has_global::<Self>() {
+            let phone = cx.global::<Self>();
+            let has_failed = matches!(phone.status.server, RemoteServerStatus::Failed(_));
+            if let Some(config) = phone.config.clone().filter(|_| has_failed) {
+                Self::start(Some(config), cx);
+            }
+        }
     }
 
     fn forget_shown(&mut self) {
@@ -268,22 +301,55 @@ impl Phone {
         }
     }
 
-    /// Does what the user asks for in the settings.
-    pub(crate) fn command(command: PhoneCommand, cx: &mut Cx<'_>) -> Result<Answer, ChatError> {
+    /// Does what the user asks for in the settings or a terminal. `None` when the answer goes to
+    /// `later`, because the devices have to be read first.
+    pub(crate) fn command(
+        command: PhoneCommand,
+        later: impl FnOnce(Result<Answer, ChatError>, &mut Cx<'_>) + 'static,
+        cx: &mut Cx<'_>,
+    ) -> Option<Result<Answer, ChatError>> {
         if !cx.has_global::<Self>() {
-            return Ok(Answer::Nothing);
+            return Some(Ok(Answer::Nothing));
+        }
+        if let PhoneCommand::Follow { remote, projects } = command {
+            cx.follow_phones(*remote, projects);
+            return Some(Ok(Answer::Nothing));
         }
         if command == PhoneCommand::Restart {
             let config = cx.global::<Self>().config.clone();
             Self::start(config, cx);
-            return Ok(Answer::Nothing);
+            return Some(Ok(Answer::Nothing));
         }
-        let Some(bridge) = cx.global::<Self>().bridge.clone() else {
-            Self::read_devices(cx);
-            return Ok(Answer::Nothing);
-        };
+        if let Some(bridge) = cx.global::<Self>().bridge.clone() {
+            return Some(Self::command_with(&bridge, command, cx));
+        }
+        // They are not known while the Companion was never on.
+        let read = cx
+            .background_executor()
+            .spawn(async { RemoteBridge::with_default_store(true) });
+        let task = cx.spawn(async move |cx| {
+            let read = read.await;
+            cx.update(|cx| {
+                if cx.global::<Self>().bridge.is_none() {
+                    Self::use_bridge(&read, cx);
+                }
+                let bridge = cx.global::<Self>().bridge.clone().unwrap_or(read);
+                let answer = Self::command_with(&bridge, command, cx);
+                later(answer, cx);
+            });
+        });
+        task.detach();
+        None
+    }
+
+    fn command_with(
+        bridge: &RemoteBridge,
+        command: PhoneCommand,
+        cx: &mut Cx<'_>,
+    ) -> Result<Answer, ChatError> {
         // Another program that serves the phones keeps a list of its own.
         let own = bridge.server_status() != RemoteServerStatus::Standby;
+        let mut revoked = Ok(());
         match command {
             PhoneCommand::StartPairing => {
                 let started = bridge.start_pairing();
@@ -291,32 +357,23 @@ impl Phone {
             }
             PhoneCommand::CancelPairing => bridge.cancel_pairing(),
             PhoneCommand::Revoke { device_id } if own => {
-                bridge.revoke_device(&device_id);
+                revoked = bridge.revoke_device(&device_id).map(|_| ());
             }
-            PhoneCommand::RevokeAll if own => bridge.revoke_all_devices(),
+            PhoneCommand::RevokeAll if own => revoked = bridge.revoke_all_devices(),
             PhoneCommand::Look
             | PhoneCommand::Restart
+            | PhoneCommand::Follow { .. }
             | PhoneCommand::Revoke { .. }
             | PhoneCommand::RevokeAll => {}
         }
         Self::refresh_status(cx);
+        revoked.map_err(|err| {
+            ChatError::Message(format!(
+                "The access ended, but the list of devices could not be saved ({err}). It comes \
+                 back when the Remote Companion starts again."
+            ))
+        })?;
         Ok(Answer::Nothing)
-    }
-
-    /// Reads which devices are paired, for the settings of a Companion that is off.
-    fn read_devices(cx: &ReadCx<'_>) {
-        let read = cx
-            .background_executor()
-            .spawn(async { RemoteBridge::with_default_store(true) });
-        let task = cx.spawn(async move |cx| {
-            let bridge = read.await;
-            cx.update(|cx| {
-                if cx.global::<Self>().bridge.is_none() {
-                    Self::use_bridge(&bridge, cx);
-                }
-            });
-        });
-        task.detach();
     }
 
     /// The messages the last manager took from the phones: one that is sent again because its

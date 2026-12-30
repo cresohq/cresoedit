@@ -132,7 +132,7 @@ fn revoke_closes_the_live_session_of_that_device_only() -> TestResult {
         let mut socket_b = connect_live(addr, &token_b, None).await?;
         wait_for_clients(&bridge, 2).await?;
 
-        assert!(bridge.revoke_device(&device_id_of(&bridge, 0)?));
+        assert!(bridge.revoke_device(&device_id_of(&bridge, 0)?)?);
 
         assert_eq!(close_code(&mut socket_a).await?, CLOSE_CODE_REVOKED);
         assert_alive(&mut socket_b).await?;
@@ -155,7 +155,7 @@ fn revoke_all_closes_every_session() -> TestResult {
         let mut socket_a = connect_live(addr, &token_a, None).await?;
         let mut socket_b = connect_live(addr, &token_b, None).await?;
 
-        bridge.revoke_all_devices();
+        bridge.revoke_all_devices()?;
 
         assert_eq!(close_code(&mut socket_a).await?, CLOSE_CODE_REVOKED);
         assert_eq!(close_code(&mut socket_b).await?, CLOSE_CODE_REVOKED);

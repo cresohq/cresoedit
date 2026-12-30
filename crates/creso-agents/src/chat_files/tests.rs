@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use super::*;
 use crate::{ChatMessage, ChatMessageRole, ProviderId, StoredChat, StoredPromptQueue};
 
-type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
 /// A folder that does not exist, so its name is the same on every computer.
 const PROJECT: &str = "/work/example";
@@ -43,7 +43,7 @@ fn message(id: u64, role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
 }
 
 /// A chat with a user message for each of `texts`.
-fn chat(id: &str, texts: &[&str]) -> StoredChat {
+pub(super) fn chat(id: &str, texts: &[&str]) -> StoredChat {
     StoredChat {
         id: id.to_owned(),
         provider: ProviderId::Claude,

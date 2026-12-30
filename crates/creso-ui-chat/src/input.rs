@@ -60,6 +60,40 @@ impl Chat {
             .update(cx, |input, cx| input.focus(window, cx));
     }
 
+    /// Inserts the active chat's suggested next message into the empty composer as plain text so
+    /// the user can edit or send it. Returns `false` when no suggestion is visible.
+    pub(super) fn accept_prompt_suggestion(
+        &self,
+        chat_key: ChatKey,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        if !self.config().agent_prompt_suggestions {
+            return false;
+        }
+        let agents = self.agent_state(cx);
+        let input = agents.prompt_input.clone();
+        let fill = super::prompt_suggestion::ComposerFill::of(input.read(cx));
+        let context = super::prompt_suggestion::SuggestionContext {
+            enabled: true,
+            is_read_only: self.panel().read(cx).archive_preview.is_some(),
+            dictating: agents.speech_state.read(cx).status().is_active(),
+        };
+        let Some(suggestion) = self.agent_session(chat_key, cx).and_then(|chat| {
+            super::prompt_suggestion::visible_suggestion(chat, context, fill).map(ToOwned::to_owned)
+        }) else {
+            return false;
+        };
+        input.update(cx, |state, cx| {
+            state.replace_all(suggestion, window, cx);
+            let end = state.text().len();
+            state.set_selected_range(end..end, cx);
+        });
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+        true
+    }
+
     /// Attaches one or more workspace/Finder file paths (e.g. from drag-and-drop) to the active agent.
     pub(crate) fn attach_dropped_paths_to_agent(
         &mut self,

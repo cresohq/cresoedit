@@ -21,7 +21,7 @@ use crate::words::{ChatError, ChatText};
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::chat_files::SavedChat;
 use creso_agents::{
@@ -47,6 +47,28 @@ pub enum PlanHandoff {
     None,
     TurnEndedWhilePending,
     ContinueAfterAccept,
+}
+
+/// Whether this chat accepts a late next-message suggestion for the turn that just finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SuggestionWindow {
+    #[default]
+    Closed,
+    /// The turn ended at this time.
+    Open(Instant),
+}
+
+/// How long the agent of a finished turn is kept for its suggestion, which takes about a second.
+/// Shorter than the delay after which every finished turn is parked.
+const SUGGESTION_WAIT: Duration = Duration::from_secs(5);
+
+/// Live prompt-suggestion tracking for one agent session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct PromptSuggestionState {
+    /// Whether the running CLI subprocess was launched with prompt suggestions enabled.
+    pub launched_enabled: bool,
+    /// Whether this chat accepts a late next-message suggestion for the turn that just finished.
+    pub window: SuggestionWindow,
 }
 
 /// Live data for one agent session: what views may know ([`ChatInfo`], reached like own fields),
@@ -94,6 +116,8 @@ pub struct AgentSessionState {
     pub model_restart: ModelRestart,
     /// Changes of CresoEdit's setup the agent proposed.
     pub(crate) setup: setup::ChatSetup,
+    /// Live prompt-suggestion state for the running subprocess and last finished turn.
+    pub(crate) prompt_suggestions: PromptSuggestionState,
 }
 
 impl Deref for AgentSessionState {
@@ -197,6 +221,7 @@ impl AgentSessionState {
             autonomous_notice: None,
             model_restart: ModelRestart::default(),
             setup: setup::ChatSetup::default(),
+            prompt_suggestions: PromptSuggestionState::default(),
         }
     }
 
@@ -485,10 +510,64 @@ impl AgentSessionState {
         !self.is_read_only() && self.info.can_rewind(message)
     }
 
+    /// Takes over a next-message suggestion when this chat is idle after a finished turn with
+    /// nothing open or queued. An empty update clears any current suggestion.
+    pub fn apply_prompt_suggestion(&mut self, suggestion: Option<String>) {
+        let Some(text) = suggestion.filter(|text| !text.trim().is_empty()) else {
+            self.prompt_suggestion = None;
+            return;
+        };
+        if self.prompt_suggestions.window == SuggestionWindow::Closed
+            || !self.provider.supports_prompt_suggestions()
+            || self.ephemeral
+            || self.full_auto
+            || self.run_state != AgentRunState::Idle
+            || self.pending_permission.is_some()
+            || self.pending_plan.is_some()
+            || !self.prompt_queue.is_empty()
+            || !self.pending_steers.is_empty()
+        {
+            return;
+        }
+        self.prompt_suggestion = Some(text);
+    }
+
+    /// Clears any shown suggestion and rejects late ones from earlier turns until a new turn ends.
+    pub fn clear_prompt_suggestion(&mut self) {
+        if self.prompt_suggestion.is_some() {
+            self.prompt_suggestion = None;
+        }
+        self.prompt_suggestions.window = SuggestionWindow::Closed;
+    }
+
+    /// Whether the agent just finished a turn and its suggestion may still arrive, so that its
+    /// process has to stay for a moment.
+    pub fn is_awaiting_prompt_suggestion(&self, now: Instant) -> bool {
+        self.prompt_suggestions.launched_enabled
+            && self.info.prompt_suggestion.is_none()
+            && matches!(self.prompt_suggestions.window, SuggestionWindow::Open(since)
+                if now.saturating_duration_since(since) < SUGGESTION_WAIT)
+    }
+
+    /// Whether this connected suggestion-capable chat was launched with a different
+    /// prompt-suggestions setting than `setting_enabled` and can safely restart before its next
+    /// prompt.
+    pub fn is_prompt_suggestions_restart_due(
+        &self,
+        setting_enabled: bool,
+        now: SystemTime,
+    ) -> bool {
+        self.provider.supports_prompt_suggestions()
+            && !self.full_auto
+            && self.prompt_suggestions.launched_enabled != setting_enabled
+            && self.can_restart_before_prompt(now)
+    }
+
     /// Marks the UI session as dormant after its hub subprocess has been closed.
     pub fn mark_parked(&mut self) {
         self.end_of_agent();
         self.hub_connected = false;
+        self.prompt_suggestions = PromptSuggestionState::default();
         self.setup.turn_ended();
         self.settle_model_restart();
         self.turn_started_at = None;

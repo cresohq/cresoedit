@@ -266,6 +266,7 @@
         "lower_priority": false,
         "notify_questions": true,
         "planned_messages": true,
+        "prompt_suggestions": false,
         "read_aloud": false,
         "remote": {
           "allow_approvals": true,

@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat_tips::ChatTipsProgress;
 
-mod delegation_file;
 mod extension_lists;
 mod extension_settings;
 mod extension_status;
+mod file_edit;
 mod file_sync;
 mod folder_move;
 mod keybindings;
@@ -31,15 +31,14 @@ mod terminal;
 mod todo_markers;
 mod types;
 
-pub use delegation_file::edit_agent_delegation;
 pub use extension_settings::{ExtensionSettings, ExtensionValues};
+pub use file_edit::{edit_agent_delegation, turn_remote_access};
 pub use file_sync::{ConfigChange, ConfigFileSync, DiskCheck, WriteOutcome, merge_three_way};
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
 pub use terminal::TerminalSettings;
 pub use todo_markers::DEFAULT_TODO_MARKERS;
-
 pub use types::{
     AutosaveTiming, ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
     KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, StatusBarItems,
@@ -272,6 +271,8 @@ pub struct AppConfig {
     pub agent_setup_mcp_servers: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
+    /// Whether the empty message box suggests the next message after a finished agent turn.
+    pub agent_prompt_suggestions: bool,
     /// Whether agent chat messages show the time they were sent next to the author.
     pub agent_message_times: bool,
     /// Whether a new agent chat may show a tip: a prompt to try, at most one a day.
@@ -477,6 +478,7 @@ impl Default for AppConfig {
             agent_setup_changes: false,
             agent_setup_mcp_servers: false,
             agent_file_mentions: true,
+            agent_prompt_suggestions: false,
             agent_message_times: true,
             agent_chat_tips: true,
             chat_tips: ChatTipsProgress::default(),

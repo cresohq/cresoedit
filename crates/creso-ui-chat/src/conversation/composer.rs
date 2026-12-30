@@ -14,12 +14,14 @@ use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{Enter, Escape, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
+    input::{Enter, Escape, IndentInline, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
+    tooltip::Tooltip,
 };
 use creso_kit::{
-    Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
+    Context, Div, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
+    prelude::FluentBuilder as _, px, rems,
 };
 use creso_ui_shared::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 
@@ -33,7 +35,6 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let chat_key = session.state.chat_key;
         let controls = if self.speech_ui.status.is_active() {
             self.render_recording_bar(cx)
                 .child(self.render_send_button(session))
@@ -71,7 +72,7 @@ impl AgentPanelView {
             .border_color(theme.border)
             .children(self.render_context_chips_row(session, cx))
             .children(self.render_skill_picker(cx))
-            .child(self.render_prompt_field(chat_key, cx))
+            .child(self.render_prompt_field(session, cx))
             .children(self.state.skill_command_error.as_ref().map(|message| {
                 div()
                     .text_xs()
@@ -269,7 +270,9 @@ impl AgentPanelView {
         crate::schedule::resolve_send_at(&jiff::ZonedDateTime::now(), hour, minute)
     }
 
-    fn render_prompt_field(&self, chat_key: ChatKey, cx: &Context<'_, Self>) -> Div {
+    fn render_prompt_field(&self, session: AgentSessionRef<'_>, cx: &Context<'_, Self>) -> Div {
+        let chat_key = session.state.chat_key;
+        let suggestion_shown = self.visible_prompt_suggestion(session.state).is_some();
         let token_icons = inline_token_icons(&self.state.inline_attachments);
         let textarea = self
             .agent_textarea(&self.state.prompt_input)
@@ -277,6 +280,15 @@ impl AgentPanelView {
             .on_token_click(composer_token_click(cx));
         with_file_menu(&self.file_menu, textarea, cx)
             .key_context(AGENT_COMPOSER_CONTEXT)
+            .capture_action(
+                self.workspace_listener(move |this, _: &IndentInline, window, cx| {
+                    if this.accept_prompt_suggestion(chat_key, window, cx) {
+                        cx.stop_propagation();
+                    } else {
+                        cx.propagate();
+                    }
+                }),
+            )
             .capture_action(self.workspace_listener(|this, enter: &Enter, window, cx| {
                 if !enter.secondary && this.handle_skill_enter(enter.shift, window, cx) {
                     cx.stop_propagation();
@@ -300,6 +312,68 @@ impl AgentPanelView {
                 self.workspace_listener(move |this, _: &SteerAgentPrompt, window, cx| {
                     this.send_agent_prompt(chat_key, true, window, cx);
                 }),
+            )
+            .when(suggestion_shown, |field| {
+                field.child(self.render_prompt_suggestion_hint(chat_key, cx))
+            })
+    }
+
+    fn render_prompt_suggestion_hint(&self, chat_key: ChatKey, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let hover_fg = theme.foreground;
+        let hover_border = theme.muted_foreground;
+        // The color of the field may let the box behind it through.
+        let field = theme.tab_bar.blend(theme.input_background());
+        let tooltip = tr!("agents.composer.use_suggested_message_tab");
+        div()
+            .absolute()
+            // Inside the border of the field. A suggestion that is too long for it fades out
+            // before the hint.
+            .top_px()
+            .bottom_px()
+            .right_px()
+            .pr_1p5()
+            .rounded_r(theme.radius)
+            .flex()
+            .items_center()
+            .bg(field)
+            .child(
+                div()
+                    .absolute()
+                    .right_full()
+                    .top_0()
+                    .bottom_0()
+                    .w_8()
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(field.opacity(0.), 0.),
+                        linear_color_stop(field, 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .id(("agent-prompt-suggestion-tab", chat_key.number()))
+                    .debug_selector(|| String::from("agent-prompt-suggestion-tab"))
+                    .px_1p5()
+                    .py_0p5()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.tab_bar)
+                    .text_size(rems(0.6875))
+                    .line_height(rems(0.85))
+                    .text_color(theme.muted_foreground)
+                    .cursor_pointer()
+                    .hover(move |style| style.text_color(hover_fg).border_color(hover_border))
+                    .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        this.accept_prompt_suggestion(chat_key, window, cx);
+                    }))
+                    .child(tr!("agents.composer.tab_key")),
             )
     }
 

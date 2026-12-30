@@ -457,7 +457,7 @@ fn a_revoked_phone_gets_nothing_and_its_address_is_deleted() -> TestResult {
         Some(iphone('a', ALL)),
         "it is still there after a start"
     );
-    assert!(computer.bridge.revoke_device(&computer.phone));
+    assert!(computer.bridge.revoke_device(&computer.phone)?);
     assert!(!computer.bridge.wants_push());
     assert!(!std::fs::read_to_string(&computer.path)?.contains(KEY));
     assert!(

@@ -35,6 +35,9 @@ impl Session {
         self.is_open.then(|| now + PAUSE)
     }
 
+    #[expect(clippy::unused_self, reason = "other systems have to remember")]
+    pub(crate) const fn look(&self) {}
+
     pub(crate) fn is_over(&self) -> bool {
         self.is_open && !has_screen() && !has_login_window()
     }

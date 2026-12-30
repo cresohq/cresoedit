@@ -26,6 +26,7 @@ impl AgentSessionState {
         if !attachments.is_empty() {
             self.attachments.clear();
         }
+        self.clear_prompt_suggestion();
         self.prompt_queue.enqueue(prompt, attachments);
         tracing::info!(
             chat_id = %self.chat_id,

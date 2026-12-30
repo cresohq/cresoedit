@@ -13,6 +13,7 @@ mod permissions;
 mod place;
 mod prompts;
 mod providers;
+mod remote;
 mod sanitize;
 mod session;
 mod signals;
@@ -80,6 +81,7 @@ where
         }
         CliAction::Update => updates::run_update(out, err),
         CliAction::Config(command) => config::run(command, out, err),
+        CliAction::Remote(command) => remote::run(&command, out, err),
         CliAction::Chat(opts) => {
             let cwd = match std::env::current_dir() {
                 Ok(dir) => dir,

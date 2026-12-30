@@ -21,6 +21,7 @@ impl ChatSettings {
             lower_priority: config.agent_lower_priority,
             notify_questions: config.notify_agent_questions,
             file_mentions: config.agent_file_mentions,
+            prompt_suggestions: config.agent_prompt_suggestions,
             skills: config.prompt_skills.clone(),
             remote: config.remote.clone(),
             read_aloud: config.read_aloud,

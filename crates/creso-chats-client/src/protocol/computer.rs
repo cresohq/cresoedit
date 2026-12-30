@@ -18,7 +18,7 @@ use super::{Batch, ToLogic};
 
 /// Counts up with every change of what goes over the connection: commands, answers, changes, and
 /// everything in them. A test compares it with the saved examples.
-pub const COMPUTER_PROTOCOL: u32 = 3;
+pub const COMPUTER_PROTOCOL: u32 = 5;
 
 /// Which messages a side speaks. This never changes, because it is read before anything is known
 /// about the other side.

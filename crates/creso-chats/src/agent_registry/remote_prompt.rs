@@ -191,6 +191,7 @@ fn queue_remote_prompt(
     text: String,
     attachments: Vec<ContextAttachment>,
 ) {
+    session.clear_prompt_suggestion();
     let id = session.prompt_queue.enqueue(text, attachments);
     if session.full_auto && session.automatic_prompt.is_none() {
         session.automatic_prompt = Some(id);

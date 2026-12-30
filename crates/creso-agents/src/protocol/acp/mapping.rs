@@ -10,6 +10,7 @@ pub(super) use super::plan::{
     cursor_create_plan_result, cursor_todos_event, parse_cursor_create_plan, parse_plan_todos,
     todos_to_json,
 };
+use super::suggestions::{ParsedSuggestion, parse_prompt_suggestions};
 use crate::protocol::{mcp_call, truncate_preview};
 use crate::{
     AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, McpCall, ModelInfo, ToolCallInfo,
@@ -50,6 +51,19 @@ pub(super) fn map_session_update(
                 local_id,
                 commands: parse_available_commands(update).into(),
             })
+        }
+        "prompt_suggestions_update" | "promptSuggestionsUpdate" => {
+            match parse_prompt_suggestions(update) {
+                ParsedSuggestion::Suggested(text) => Some(AgentEvent::PromptSuggestionsUpdated {
+                    local_id,
+                    suggestion: Some(text),
+                }),
+                ParsedSuggestion::Cleared => Some(AgentEvent::PromptSuggestionsUpdated {
+                    local_id,
+                    suggestion: None,
+                }),
+                ParsedSuggestion::Unknown => None,
+            }
         }
         "plan" => Some(AgentEvent::AcpPlanUpdated {
             local_id,

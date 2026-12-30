@@ -56,4 +56,17 @@ impl AgentPanelView {
         };
         test_support::add_replies(&cwd, count, filler, cx);
     }
+
+    /// Sets the transient next-message suggestion on `chat_id` (`perf_harness`).
+    pub fn set_prompt_suggestion_for_perf(
+        &self,
+        chat_id: Option<&str>,
+        suggestion: Option<&str>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(cwd) = self.state.attached_cwd.clone() else {
+            return;
+        };
+        test_support::set_prompt_suggestion(&cwd, chat_id, suggestion, cx);
+    }
 }

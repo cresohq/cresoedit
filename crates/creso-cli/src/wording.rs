@@ -59,9 +59,13 @@ const UPDATE: &str = "A newer version of CresoEdit saved these chats. Update thi
 
 /// Why a chat has to wait before it is there, and for which chats.
 pub(crate) fn older_works(report: &WorkReport) -> String {
+    older_version_works(report, "this chat starts after that")
+}
+
+/// What an older version still works on, and what happens `then`.
+pub(crate) fn older_version_works(report: &WorkReport, then: &str) -> String {
     let titles: Vec<&str> = report.work.iter().map(|work| work.title.as_str()).collect();
-    let mut line =
-        String::from("An older version of CresoEdit still works, and this chat starts after that");
+    let mut line = format!("An older version of CresoEdit still works, and {then}");
     if !titles.is_empty() {
         line.push_str(": ");
         line.push_str(&sanitize_line(&titles.join(", ")));

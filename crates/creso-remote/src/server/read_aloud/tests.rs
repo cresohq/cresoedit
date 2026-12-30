@@ -128,7 +128,7 @@ fn it_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let mut socket = listen(addr, &token, REPLY).await?;
         let _caller = caller(&bridge).await?;
-        assert!(bridge.revoke_device(&device_id_of(&bridge, 0)?));
+        assert!(bridge.revoke_device(&device_id_of(&bridge, 0)?)?);
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
         Ok(())
     })

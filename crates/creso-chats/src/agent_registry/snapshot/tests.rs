@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
+use std::error::Error;
 use std::path::Path;
 
 use creso_agents::{AgentProfilesConfig, ProviderId, UsageSnapshot};
-use creso_remote::{ChatDetailDto, ChatSummaryDto, GitOverviewDto, RemoteRunState};
+use creso_remote::{ChatDetailDto, ChatSummaryDto, GitOverviewDto, PromptMentions, RemoteRunState};
 
 use super::{build_workspace_snapshot, sort_active_chats_newest_first};
+use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::runtime::WorkspaceAgentRuntime;
+use crate::testing::desk::Desk;
 
 fn ctx<'a>(
     profiles: &'a AgentProfilesConfig,
@@ -296,4 +299,46 @@ fn snapshot_exposes_usage_limit_continue_and_suppresses_error_count() {
             .and_then(|c| c.summary.usage_limit_continue_at_secs),
         Some(1_800_000_030)
     );
+}
+
+/// Only an editor tells its Git state again by itself.
+#[test]
+fn a_turn_in_a_terminal_refreshes_the_git_state_a_phone_asked_for() -> Result<(), Box<dyn Error>> {
+    for asked in [true, false] {
+        let desk = Desk::new()?;
+        desk.connect()?;
+        let old = GitOverviewDto {
+            is_repo: true,
+            branch: String::from("old"),
+            detached: false,
+            upstream: None,
+            ahead: 0,
+            behind: 0,
+            in_merge: false,
+            in_rebase: false,
+            staged: Vec::new(),
+            unstaged: Vec::new(),
+            untracked: Vec::new(),
+            conflicted: Vec::new(),
+        };
+        desk.host.update(|cx| {
+            cx.update_global::<AgentRegistry, _>(|registry, _| {
+                let project = registry.workspaces.get_mut(&desk.project);
+                let project = project.ok_or("no project")?;
+                assert!(project.is_window_open());
+                project.git_cache = asked.then_some(old);
+                Ok::<_, &str>(())
+            })
+        })?;
+        let sent = desk.send("hello", PromptMentions::default())?;
+        assert!(sent.is_ok(), "{sent:?}");
+        desk.end_turn()?;
+        let git = desk.host.update(|cx| {
+            let project = cx.global::<AgentRegistry>().workspace(&desk.project);
+            project.and_then(|project| project.git_cache.clone())
+        });
+        // The folder is no repository.
+        assert_eq!(git.map(|git| git.is_repo), asked.then_some(false));
+    }
+    Ok(())
 }

@@ -159,6 +159,8 @@ pub struct SessionLaunchSpec {
     /// `AGENTS.md` once the session starts): appended to Claude's system prompt and Codex's
     /// developer instructions; other providers get it with the first message of a new session.
     pub system_instructions: Option<String>,
+    /// Whether the client asks the agent for next-message suggestions after a turn.
+    pub prompt_suggestions: bool,
 }
 
 /// Prompt that starts the work on an approved plan once the planning turn has ended.
@@ -199,6 +201,7 @@ impl SessionLaunchSpec {
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: false,
         }
     }
 }

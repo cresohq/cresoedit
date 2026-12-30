@@ -26,6 +26,8 @@ mod sys;
 #[path = "children/windows.rs"]
 mod sys;
 
+pub use sys::computer_start;
+
 /// How long ended programs may take to disappear.
 const END_LIMIT: Duration = Duration::from_secs(2);
 

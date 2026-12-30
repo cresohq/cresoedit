@@ -100,6 +100,7 @@ impl Change {
     /// Looks at the files. Returns whether another program waits for the work to end. One that
     /// waits for the connected programs (`alone`: there are none) holds nothing up.
     pub(crate) fn look(&mut self, alone: bool) -> bool {
+        self.session.look();
         let Some(own) = &self.own else {
             return false;
         };

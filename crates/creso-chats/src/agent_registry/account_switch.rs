@@ -48,6 +48,7 @@ struct SwitchSource {
     environment: Vec<(String, String)>,
     approval: ApprovalMode,
     can_switch: bool,
+    full_auto: bool,
 }
 
 /// Checks that the chat on `provider` may move to `profile_id`, and returns that profile.
@@ -115,6 +116,7 @@ impl AgentRegistry {
                 environment: cx.launch_environment(&canonical, &s.run_env),
                 approval: s.approval_mode(&canonical, &profiles),
                 can_switch: s.can_switch_account(),
+                full_auto: s.full_auto,
             })
             .ok_or(ChatError::ChatNotOpen)?;
         let provider = source.provider;
@@ -152,6 +154,7 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: !source.full_auto && Self::asks_for_suggestions(provider, cx),
         };
         let live_id = Self::switch_session_account(
             &canonical,
@@ -219,6 +222,7 @@ impl AgentRegistry {
             }
             None => creso_chats_client::mcp::SessionMcp::default(),
         };
+        let launched_suggestions = spec.prompt_suggestions;
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {
                 reg.close_hub_session(local_id);
@@ -231,6 +235,7 @@ impl AgentRegistry {
                         s.adopt_switched_account(live_id, profile, cx.now());
                         s.selected_model = start_model;
                         s.set_mcp(mcp);
+                        s.prompt_suggestions.launched_enabled = launched_suggestions;
                     }
                     reg.session_index.remove(&local_id);
                     reg.session_index.insert(live_id, canonical.clone());

@@ -34,9 +34,22 @@ impl AgentRegistry {
             return;
         }
         let profiles = cx.profiles().cloned().unwrap_or_default();
+        let prompt_suggestions = cx
+            .settings()
+            .is_some_and(|settings| settings.prompt_suggestions);
         let clock = cx.clock();
 
         for event in events {
+            if matches!(
+                event,
+                AgentEvent::PromptSuggestionsUpdated {
+                    suggestion: Some(_),
+                    ..
+                }
+            ) && !prompt_suggestions
+            {
+                continue;
+            }
             // Before the session lookup: a deleted chat's tasks still end their follow tabs.
             Self::end_background_follows(&event, cx);
             let local_id = event_session_id(&event);
@@ -335,11 +348,12 @@ impl AgentRegistry {
         if outcome == TurnOutcome::Finished {
             Self::fire_turn_watcher(canonical_cwd, local_id, None, cancelled, cx);
         }
-        let is_headless = cx
-            .global::<Self>()
-            .workspaces
-            .get(canonical_cwd)
-            .is_some_and(|rt| !rt.is_window_open());
+        // A phone asked for the state of a project that only a terminal shows.
+        let runtime = cx.global::<Self>().workspaces.get(canonical_cwd);
+        let is_headless = runtime.is_some_and(|rt| {
+            !rt.is_window_open()
+                || (rt.git_cache.is_some() && Self::no_editor_shows(canonical_cwd, cx))
+        });
         if is_headless {
             Self::refresh_headless_git_async(canonical_cwd.to_path_buf(), cx);
         }

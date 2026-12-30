@@ -29,6 +29,7 @@ mod file;
 mod moving;
 mod old_folder;
 mod ops;
+mod projects;
 mod shape;
 mod takeover;
 #[cfg(test)]

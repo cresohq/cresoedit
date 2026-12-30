@@ -61,6 +61,7 @@ impl AgentSessionState {
         self.clear_permissions();
         self.pending_plan = None;
         self.plan_handoff = PlanHandoff::None;
+        self.clear_prompt_suggestion();
         self.last_error = None;
         self.usage_limit_continue = None;
         self.end_background_work();

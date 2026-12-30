@@ -11,6 +11,7 @@ mod plan;
 mod session;
 mod steering;
 mod subagents;
+mod suggestions;
 mod transport;
 
 pub(crate) use models::{probe_acp_models, probe_acp_readiness};

@@ -49,6 +49,7 @@ pub(super) fn apply_autonomous_turn(
         .push_message(ChatMessageRole::System, notice, Vec::new(), false)
         .id;
     session.autonomous_notice = Some(id);
+    session.clear_prompt_suggestion();
     session.run_state = AgentRunState::Working;
     session.turn_started_at = Some(now);
     session.last_turn_duration = None;

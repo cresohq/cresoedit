@@ -341,31 +341,39 @@ impl AuthManager {
     }
 
     /// Revokes a single paired device by ID. Returns `true` if a device was removed.
-    pub fn revoke_device(&mut self, device_id: &str) -> bool {
+    ///
+    /// # Errors
+    /// The device has no access any more, but the list could not be saved.
+    pub fn revoke_device(&mut self, device_id: &str) -> Result<bool, RemoteError> {
         let before = self.devices.len();
         self.devices.retain(|d| d.id != device_id);
         let removed = self.devices.len() != before;
-        if removed && let Err(err) = self.save() {
-            warn!(?err, "Failed to persist paired remote devices after revoke");
+        if removed {
+            self.save().inspect_err(|err| {
+                warn!(?err, "Failed to persist paired remote devices after revoke");
+            })?;
         }
-        removed
+        Ok(removed)
     }
 
     /// Revokes all paired devices and cancels any active pairing challenge. Returns `true` if a
     /// device was removed.
-    pub fn revoke_all(&mut self) -> bool {
+    ///
+    /// # Errors
+    /// No device has access any more, but the list could not be saved.
+    pub fn revoke_all(&mut self) -> Result<bool, RemoteError> {
         self.active_pairing = None;
         if self.devices.is_empty() {
-            return false;
+            return Ok(false);
         }
         self.devices.clear();
-        if let Err(err) = self.save() {
+        self.save().inspect_err(|err| {
             warn!(
                 ?err,
                 "Failed to persist paired remote devices after revoke_all"
             );
-        }
-        true
+        })?;
+        Ok(true)
     }
 
     fn check_rate_limit(&mut self, ip: IpAddr) -> bool {

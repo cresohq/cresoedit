@@ -2,6 +2,7 @@
 
 use super::RemoteBridge;
 use crate::auth::PairedDeviceInfo;
+use crate::error::RemoteError;
 
 impl RemoteBridge {
     /// Lists all paired devices safe for UI display.
@@ -31,28 +32,37 @@ impl RemoteBridge {
     }
 
     /// Revokes a single paired device by ID and closes its open WebSocket sessions.
-    pub fn revoke_device(&self, device_id: &str) -> bool {
-        let removed = self.inner.auth.write().is_ok_and(|mut guard| {
-            let removed = guard.revoke_device(device_id);
-            self.inner.push.follow(&guard);
-            removed
-        });
-        if removed {
+    ///
+    /// # Errors
+    /// The device has no access any more, but the list could not be saved.
+    pub fn revoke_device(&self, device_id: &str) -> Result<bool, RemoteError> {
+        let Ok(mut guard) = self.inner.auth.write() else {
+            return Ok(false);
+        };
+        let removed = guard.revoke_device(device_id);
+        self.inner.push.follow(&guard);
+        drop(guard);
+        if !matches!(removed, Ok(false)) {
             self.notify_revoked();
         }
         removed
     }
 
     /// Revokes all paired devices and closes every open WebSocket session.
-    pub fn revoke_all_devices(&self) {
-        let removed = self.inner.auth.write().is_ok_and(|mut guard| {
-            let removed = guard.revoke_all();
-            self.inner.push.follow(&guard);
-            removed
-        });
-        if removed {
+    ///
+    /// # Errors
+    /// No device has access any more, but the list could not be saved.
+    pub fn revoke_all_devices(&self) -> Result<(), RemoteError> {
+        let Ok(mut guard) = self.inner.auth.write() else {
+            return Ok(());
+        };
+        let removed = guard.revoke_all();
+        self.inner.push.follow(&guard);
+        drop(guard);
+        if !matches!(removed, Ok(false)) {
             self.notify_revoked();
         }
+        removed.map(|_| ())
     }
 
     /// Wakes every open WebSocket session so it checks whether its device is still paired.

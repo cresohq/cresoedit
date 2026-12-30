@@ -108,6 +108,20 @@ pub fn set_quota(project: &Path, windows: &[UsageWindow], cx: &mut App) {
     });
 }
 
+/// Sets the transient next-message suggestion on `chat_id` (or every chat when `chat_id` is `None`).
+pub fn set_prompt_suggestion(
+    project: &Path,
+    chat_id: Option<&str>,
+    suggestion: Option<&str>,
+    cx: &mut App,
+) {
+    change_chats(project, cx, |chat| {
+        if chat_id.is_none_or(|id| chat.chat_id == id) {
+            chat.prompt_suggestion = suggestion.map(str::to_owned);
+        }
+    });
+}
+
 /// Makes the project have exactly one chat, which does what `state` says and waits for the
 /// wake-up `wakeup`.
 pub fn set_only_chat(

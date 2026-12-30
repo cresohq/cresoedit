@@ -1196,7 +1196,7 @@ function renderPilotInto(container, workspaceId) {
     });
     if (sent) state.pilotOpenedFor = workspaceId;
   }
-  renderPilotTab(container, state.pilotByWs.get(workspaceId), {
+  renderPilotTab(container, state.pilotByWs.get(workspaceId), state.chatsByWs.has(workspaceId), {
     openChat: (chatId) => openChatView(workspaceId, chatId),
     control: (action) => socket.send({ type: "pilot_control", workspace_id: workspaceId, action }),
   });

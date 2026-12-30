@@ -22,7 +22,7 @@ Mac keyboards in Windows mode swap Cmd and Option, so the key labeled Cmd sends 
 - **Quick Open** (`⌘T` or `⌘P`) also takes `:42` (go to line), `@name` (symbol in this file), `#name` (symbol in the project), `!` (TODO markers), and `>` (commands).
 - **Go to Definition:** `⌘`-click (`Ctrl`-click on Linux) or `F12`.
 - **Edit with Agent** (`⌘⇧I`): `Enter` sends the instruction, `⌘Enter` (`Ctrl+Enter`) accepts the proposal, `Esc` rejects or cancels. The last two also work on an agent's proposal for the merge conflict at the cursor.
-- **Agent message box:** `Enter` sends, `Shift+Enter` adds a line, `⌘Enter` (`Ctrl+Enter`) steers a message into the running turn, `/` opens skills and agent commands, `@` mentions files.
+- **Agent message box:** `Enter` sends, `Shift+Enter` adds a line, `⌘Enter` (`Ctrl+Enter`) steers a message into the running turn, `/` opens skills and agent commands, `@` mentions files, `Tab` inserts a suggested next message when one is shown.
 - **Zoom:** `⌘+`, `⌘-`, and `⌘0` zoom the whole window (interface zoom), not only the editor text.
 
 ## Default shortcuts

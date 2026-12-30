@@ -178,6 +178,7 @@ impl AgentRegistry {
         (spec, mcp): (SessionLaunchSpec, creso_chats_client::mcp::SessionMcp),
         cx: &mut Cx<'_>,
     ) -> LocalSessionId {
+        let launched_suggestions = spec.prompt_suggestions;
         let new_id = cx.update_global::<Self, _>(|reg, cx| match reg.hub.spawn_session(spec) {
             Ok(live_id) => {
                 if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
@@ -186,6 +187,7 @@ impl AgentRegistry {
                     s.local_id = live_id;
                     s.apply_profile(profile);
                     s.set_mcp(mcp);
+                    s.prompt_suggestions.launched_enabled = launched_suggestions;
                     s.hub_connected = true;
                     s.run_state = AgentRunState::Connecting;
                     s.turn_started_at = Some(cx.now());

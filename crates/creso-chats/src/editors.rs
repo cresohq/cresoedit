@@ -49,6 +49,8 @@ pub struct Editors {
     known: BTreeSet<PathBuf>,
     /// The projects phones go on seeing although no editor shows them.
     for_phones: BTreeSet<PathBuf>,
+    /// The projects phones see because of `cresocli remote`, until the Companion is turned off.
+    told_for_phones: BTreeSet<PathBuf>,
     /// The logins to other computers of editors that are gone. This program ends them.
     left_hosts: Vec<SharedConnection>,
     /// All editors of a user share these; the newest ones count, whoever sent them.
@@ -131,6 +133,8 @@ pub(crate) struct ForNext {
     pub(crate) sent: Vec<String>,
     #[serde(default)]
     for_phones: BTreeSet<PathBuf>,
+    #[serde(default)]
+    told_for_phones: BTreeSet<PathBuf>,
     /// Open chats without a message, which are not on the disk.
     #[serde(default)]
     empty: Vec<Value>,
@@ -231,8 +235,10 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> + Reads<Tools> {
     #[must_use]
     fn lacks_editor(&self, project: &Path) -> bool {
         // A program without editors has none to miss.
-        self.editors()
-            .is_some_and(|e| e.last.is_some() && !e.any() && !e.known.contains(project))
+        self.editors().is_some_and(|e| {
+            let is_known = e.known.contains(project) || e.told_for_phones.contains(project);
+            e.last.is_some() && !e.any() && !is_known
+        })
     }
 
     /// The environment the editor of `project` runs in, as far as this program runs in another
@@ -358,6 +364,7 @@ impl dyn Host + '_ {
 
     /// An editor tells what changed about it.
     pub(crate) fn editor_changed(&mut self, id: ClientId, changes: Vec<EditorChange>) {
+        let prompt_suggestions_before = self.settings().is_some_and(|s| s.prompt_suggestions);
         let mut servers = false;
         let mut hosts = false;
         let mut pinned = false;
@@ -376,8 +383,12 @@ impl dyn Host + '_ {
                 EditorChange::Servers(_) | EditorChange::ProjectServers(..) => servers = true,
                 EditorChange::Hosts(_) => hosts = true,
                 EditorChange::Settings(settings) => {
-                    pinned =
-                        state.settings.remote.pinned_projects != settings.remote.pinned_projects;
+                    let (before, now) = (&state.settings.remote, &settings.remote);
+                    pinned = before.pinned_projects != now.pinned_projects
+                        || before.enabled != now.enabled;
+                    if before.enabled && !now.enabled {
+                        editors.told_for_phones.clear();
+                    }
                     servers |= state.settings.tools != settings.tools;
                     priority = true;
                 }
@@ -405,6 +416,10 @@ impl dyn Host + '_ {
         if servers {
             AgentRegistry::mark_changed_servers(self);
         }
+        let prompt_suggestions_after = self.settings().is_some_and(|s| s.prompt_suggestions);
+        if prompt_suggestions_before != prompt_suggestions_after {
+            AgentRegistry::follow_prompt_suggestions_setting(prompt_suggestions_after, self);
+        }
         if came {
             phones::editor_came(self);
         }
@@ -423,6 +438,7 @@ impl dyn Host + '_ {
         {
             return;
         }
+        let prompt_suggestions_before = self.settings().is_some_and(|s| s.prompt_suggestions);
         let clients = Reads::<Clients>::try_state(self);
         let (open, at_end) =
             clients.map_or_default(|clients| (clients.open_in(id), clients.open_at_end(id)));
@@ -450,6 +466,10 @@ impl dyn Host + '_ {
         self.pin_projects();
         if others {
             AgentRegistry::mark_changed_servers(self);
+        }
+        let prompt_suggestions_after = self.settings().is_some_and(|s| s.prompt_suggestions);
+        if prompt_suggestions_before != prompt_suggestions_after {
+            AgentRegistry::follow_prompt_suggestions_setting(prompt_suggestions_after, self);
         }
         Phone::editor_left(id, self);
     }
@@ -487,6 +507,7 @@ impl dyn Host + '_ {
             known: editors.known.clone(),
             sent: Vec::new(),
             for_phones: self.projects_for_next(),
+            told_for_phones: editors.told_for_phones.clone(),
             empty: self
                 .try_global::<AgentRegistry>()
                 .map_or_default(AgentRegistry::empty_for_next),
@@ -513,6 +534,7 @@ impl dyn Host + '_ {
         editors.profiles.clone_from(&before.state.profiles);
         editors.known = before.known;
         editors.for_phones = before.for_phones;
+        editors.told_for_phones = before.told_for_phones;
         let settings = before.state.settings.clone();
         let mut last = before.state;
         editors.left_hosts = std::mem::take(&mut last.hosts);
@@ -589,6 +611,7 @@ impl dyn Host + '_ {
                     .into_iter()
                     .flat_map(|e| e.for_phones.iter().cloned()),
             )
+            .chain(editors.map_or_default(Editors::told_for_phones))
             .collect();
         pinned.sort_unstable();
         pinned.dedup();

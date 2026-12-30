@@ -56,7 +56,7 @@ pub(super) fn initialize_acp_session(
     let failed = SetupFailure::Failed { exit_code: None };
     let init_res = match initialize(
         rpc,
-        &acp_client_capabilities(spec.provider),
+        &acp_client_capabilities(spec.provider, spec.prompt_suggestions && !spec.oneshot_text),
         RPC_INIT_TIMEOUT,
     ) {
         Ok(res) => res,
@@ -371,6 +371,7 @@ fn open_or_resume_acp_session(
             &cwd,
             None,
             spec.oneshot_text,
+            spec.prompt_suggestions,
             &spec.mcp_servers,
         );
         append_system_instructions(&mut params, spec.provider, instructions);
@@ -384,6 +385,7 @@ fn open_or_resume_acp_session(
         &cwd,
         Some(existing_id),
         spec.oneshot_text,
+        spec.prompt_suggestions,
         &spec.mcp_servers,
     );
     append_system_instructions(&mut params, spec.provider, instructions);

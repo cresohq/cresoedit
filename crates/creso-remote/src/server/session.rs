@@ -142,7 +142,8 @@ pub(super) async fn handle_logout(
     headers: HeaderMap,
 ) -> Response {
     if let Some(device) = authenticate(&state.bridge, &headers) {
-        state.bridge.revoke_device(&device.id);
+        // It was logged there, and the phone cannot do anything about it.
+        let _ = state.bridge.revoke_device(&device.id);
     }
     let secure = is_https_request(&headers, state.public_url_is_https);
     let clear_cookie = build_clear_cookie(secure);

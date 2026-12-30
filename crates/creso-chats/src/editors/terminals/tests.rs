@@ -27,6 +27,7 @@ fn told(kind: &str, environment: Env) -> EditorState {
         settings: ChatSettings {
             planned_messages: kind == "editor",
             tools: ToolAccess::INSPECT,
+            prompt_suggestions: true,
             remote: RemoteAccessConfig {
                 enabled: true,
                 ..RemoteAccessConfig::default()
@@ -64,6 +65,7 @@ fn a_terminal_alone_brings_accounts_and_settings_but_no_editor() {
         let settings = cx.settings().cloned().unwrap_or_default();
         assert!(!settings.planned_messages);
         assert!(!settings.tools.inspect && !settings.remote.enabled);
+        assert!(!settings.prompt_suggestions, "a terminal shows none");
         assert!(!cx.has_editor() && !cx.lacks_editor(Path::new(PROJECT)));
         assert!(!clients::is_any_shown(cx));
         let clients = Reads::<Clients>::state(cx);

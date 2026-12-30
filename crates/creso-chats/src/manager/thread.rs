@@ -136,8 +136,10 @@ impl Logic {
         if !self.resumed && self.program.update(|cx| cx.profiles().is_some()) {
             self.resumed = true;
             let waiting = self.around.work.file.read();
-            self.program
-                .update(|cx| AgentRegistry::resume_waiting(waiting, cx));
+            self.program.update(|cx| {
+                cx.phones_after_crash(waiting.phones(creso_manager::computer_start));
+                AgentRegistry::resume_waiting(waiting, cx);
+            });
             self.around.work.keeps_waiting.set(false);
         }
     }
@@ -222,7 +224,7 @@ impl Logic {
                     AgentRegistry::hold_everything(cx);
                     Phone::finish(cx)
                 });
-                self.around.work.end();
+                self.around.work.end(follows);
                 let state = self.program.update(|cx| {
                     Tools::finish(cx);
                     let mut state = cx.editors_for_next();

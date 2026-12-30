@@ -185,6 +185,8 @@ send_immediately_instead = "改为立即发送"
 send_prompt_enter = "发送消息（Enter）"
 stop_transcribe_and_send = "停止、转写并发送"
 stop_turn = "停止本轮"
+tab_key = "Tab"
+use_suggested_message_tab = "填入建议的消息（Tab）"
 
 [conversation]
 approval = "等待批准 · {elapsed}"

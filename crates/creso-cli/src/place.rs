@@ -19,12 +19,7 @@ impl Place {
     /// The place of a chat that is started in `folder`.
     pub(crate) fn of(folder: &Path) -> Self {
         let folder = canonicalize_project_path(folder);
-        // Only read: a file that is damaged is up to the editor.
-        let opened: Vec<PathBuf> = ProjectStore::load(ProjectStore::default_store_path())
-            .map_or_default(|store| {
-                let projects = store.sorted_projects().into_iter();
-                projects.map(|entry| entry.root_path.clone()).collect()
-            });
+        let opened = opened_in_app();
         let chats = ChatFiles::default_dir();
         let has_chats = |project: &Path| {
             let file = ChatFiles::file_of(&chats, project, "");
@@ -54,9 +49,64 @@ impl Place {
     }
 }
 
+/// The projects the app opened, the last one first. Only read: a file that is damaged is up to
+/// the editor.
+fn opened_in_app() -> Vec<PathBuf> {
+    ProjectStore::load(ProjectStore::default_store_path()).map_or_default(|store| {
+        let projects = store.sorted_projects().into_iter();
+        projects.map(|entry| entry.root_path.clone()).collect()
+    })
+}
+
+/// The projects of this computer that phones may see: the ones the app opened, the ones with
+/// chats, and the one of `folder`. Those on other computers need a connection of the app, and the
+/// worktrees of Creso Pilot belong to it.
+pub(crate) fn known_projects(folder: &Path) -> Vec<PathBuf> {
+    let with_chats = ChatFiles::projects(&ChatFiles::default_dir())
+        .inspect_err(|err| tracing::warn!(%err, "Could not look for projects with chats"))
+        .unwrap_or_default();
+    let all = opened_in_app().into_iter().chain(with_chats);
+    let pilot = canonicalize_project_path(&creso_core::pilot_dir());
+    reachable(Place::of(folder).project, all, &pilot)
+}
+
+fn reachable(own: PathBuf, others: impl Iterator<Item = PathBuf>, pilot: &Path) -> Vec<PathBuf> {
+    let others = others
+        .filter(|project| !creso_ssh::is_remote(project) && project.is_dir())
+        .map(|project| canonicalize_project_path(&project))
+        .filter(|project| !project.starts_with(pilot));
+    let mut projects = vec![own];
+    for project in others {
+        if !projects.contains(&project) {
+            projects.push(project);
+        }
+    }
+    projects
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phones_see_the_folders_that_are_here() -> std::io::Result<()> {
+        let home = tempfile::tempdir()?;
+        let home = canonicalize_project_path(home.path());
+        for folder in ["shop", "blog", "pilot/worktree"] {
+            std::fs::create_dir_all(home.join(folder))?;
+        }
+        std::fs::write(home.join("file"), "")?;
+        let others =
+            ["blog", "shop", "blog", "gone", "file", "pilot/worktree"].map(|name| home.join(name));
+        let far = PathBuf::from("ssh://host/tmp");
+        let found = reachable(
+            home.join("shop"),
+            others.into_iter().chain([far]),
+            &home.join("pilot"),
+        );
+        assert_eq!(found, [home.join("shop"), home.join("blog")]);
+        Ok(())
+    }
 
     #[test]
     fn a_chat_belongs_to_the_nearest_known_project() {

@@ -250,6 +250,7 @@ fn chat_changes() -> TestResult {
             InfoChange::LastError(Some(ChatError::CliExited)),
             InfoChange::LastTurnDuration(Some(Duration::from_secs(3))),
             InfoChange::Models([model()].into()),
+            InfoChange::PromptSuggestion(Some(String::from("write step 2 as code"))),
         ]),
         ChatChange::Step(Step::Thinking),
         ChatChange::Step(Step::Tool(Some("Read a file".into()))),

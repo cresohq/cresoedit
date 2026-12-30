@@ -107,6 +107,7 @@ preferences! {
     routines_enabled => tr_key!("settings.shared.routines"),
     clock_format => tr_key!("settings.shared.clock_format"),
     agent_file_mentions => tr_key!("settings.shared.file_menu_on"),
+    agent_prompt_suggestions => tr_key!("settings.shared.suggest_next_message"),
     agent_message_times => tr_key!("settings.shared.message_times"),
     read_aloud => tr_key!("settings.shared.read_replies_aloud"),
     voice_speed => tr_key!("settings.shared.speaking_speed"),

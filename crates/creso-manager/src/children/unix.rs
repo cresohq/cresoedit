@@ -13,6 +13,9 @@ use tracing::warn;
 
 /// Reads which groups run (`+ 12`, `- 12`) and ends them once its input closes. Only the manager
 /// holds the other end, so that happens however the manager ends.
+#[cfg(target_os = "linux")]
+const BOOT: &str = "/proc/sys/kernel/random/boot_id";
+
 const GUARD: &str = r#"
 trap '' HUP INT TERM
 groups=
@@ -245,6 +248,24 @@ fn parse_record(record: &str) -> impl Iterator<Item = (u32, &str)> {
         .filter_map(|(group, started)| Some((group.parse().ok()?, started)))
 }
 
+/// Tells the time from one start of the computer to the next apart from every other. `None` when
+/// the system does not say. May block for a moment.
+#[cfg(target_os = "linux")]
+#[must_use]
+pub fn computer_start() -> Option<String> {
+    let boot = fs::read_to_string(BOOT)
+        .inspect_err(|err| warn!(%err, "Could not tell when the computer started"));
+    Some(boot.ok()?.trim().to_owned())
+}
+
+/// Tells the time from one start of the computer to the next apart from every other: the first
+/// process starts with it. `None` when the system does not say. May block for a moment.
+#[cfg(not(target_os = "linux"))]
+#[must_use]
+pub fn computer_start() -> Option<String> {
+    start_time(1)
+}
+
 /// When the process started, in a form that no other process with its number ever has. `None`
 /// when there is no such process.
 #[cfg(target_os = "linux")]
@@ -258,7 +279,7 @@ fn start_time(process: u32) -> Option<String> {
             })
             .ok()
     };
-    let boot = read("/proc/sys/kernel/random/boot_id")?;
+    let boot = read(BOOT)?;
     let stat = read(&format!("/proc/{process}/stat"))?;
     // The name in parentheses may contain anything, so the fields count from its end.
     let (_, fields) = stat.rsplit_once(')')?;
@@ -289,7 +310,14 @@ mod tests {
     use std::os::unix::process::CommandExt as _;
     use std::process::{Command, Stdio};
 
-    use super::{GUARD, Keeper, parse_record, start_time};
+    use super::{GUARD, Keeper, computer_start, parse_record, start_time};
+
+    #[test]
+    fn the_start_of_the_computer_stays_the_same() {
+        let start = computer_start();
+        assert!(start.as_ref().is_some_and(|start| !start.is_empty()));
+        assert_eq!(start, computer_start());
+    }
 
     #[test]
     fn half_a_line_is_not_a_record() {

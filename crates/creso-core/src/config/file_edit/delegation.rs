@@ -1,16 +1,12 @@
 //! Changes the delegation settings in `config.toml` and nothing else in the file.
-//!
-//! `cresocli` has no running copy of the settings to merge with, so it edits the document itself:
-//! every other section, comments, and entries only a newer version knows stay as they are.
 
-use std::fs;
-use std::io;
 use std::path::Path;
 
 use toml::Table;
-use toml_edit::{Array, DocumentMut, InlineTable, Item, TableLike, Value};
+use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 
-use super::AppConfig;
+use super::{invalid, read_text, section, set};
+use crate::AppConfig;
 use crate::agent_delegation::{AgentDelegationSettings, DelegationTarget};
 use crate::{CoreError, atomic_write, with_settings_lock};
 
@@ -33,12 +29,7 @@ pub fn edit_agent_delegation<T, E: From<CoreError>>(
     change: impl FnOnce(&mut AgentDelegationSettings) -> Result<T, E>,
 ) -> Result<T, E> {
     with_settings_lock(path, || {
-        // A file that does not exist yet reads as empty; any other unusable one is an error.
-        let text = match fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(err) => return Err(CoreError::from(err).into()),
-        };
+        let text = read_text(path)?;
         let before = AppConfig::load_checked(path)?.config.agent_delegation;
         let mut after = before.clone();
         let answer = change(&mut after)?;
@@ -56,11 +47,7 @@ fn edit_text(
     after: &AgentDelegationSettings,
 ) -> Result<String, CoreError> {
     let mut document: DocumentMut = text.parse().map_err(|err| invalid(&err))?;
-    let section = document
-        .entry(SECTION)
-        .or_insert_with(|| Item::Table(toml_edit::Table::new()))
-        .as_table_like_mut()
-        .ok_or_else(|| invalid(&"agent_delegation in config.toml is not a table"))?;
+    let section = section(&mut document, SECTION)?;
     if after.enabled != before.enabled {
         set(section, ENABLED, after.enabled.into());
     }
@@ -81,18 +68,6 @@ fn edit_text(
         return Err(invalid(&"the changed config.toml did not read back"));
     }
     Ok(edited)
-}
-
-fn invalid(reason: &impl ToString) -> CoreError {
-    io::Error::new(io::ErrorKind::InvalidData, reason.to_string()).into()
-}
-
-/// Replaces a value but keeps the comment behind it.
-fn set(table: &mut dyn TableLike, key: &str, mut value: Value) {
-    if let Some(old) = table.get(key).and_then(Item::as_value) {
-        *value.decor_mut() = old.decor().clone();
-    }
-    table.insert(key, Item::Value(value));
 }
 
 /// A target as written in the file, with its reading when this version understands it.

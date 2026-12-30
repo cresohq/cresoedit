@@ -99,6 +99,8 @@ mod outside_change;
 mod pilot_manual_tests;
 // Settings → Creso Pilot; checks state, not render counts.
 mod pilot_settings;
+// Next-message suggestions in the agent composer; checks state, takeover, and typing renders.
+mod prompt_suggestions;
 mod quick_open_list;
 mod remote_files;
 mod session_restore;

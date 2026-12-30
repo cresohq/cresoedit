@@ -188,6 +188,24 @@
           "device_id": "device-1"
         }
       }
+    },
+    {
+      "phone": {
+        "follow": {
+          "projects": [
+            "/work/example"
+          ],
+          "remote": {
+            "allow_approvals": true,
+            "bind_mode": "lan",
+            "enabled": true,
+            "pinned_projects": [],
+            "port": 4789,
+            "public_url": "",
+            "stay_reachable": true
+          }
+        }
+      }
     }
   ],
   "pilot": [

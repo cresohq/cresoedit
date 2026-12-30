@@ -116,6 +116,13 @@ pub enum AgentEvent {
         /// Complete command list in the provider's order.
         commands: Arc<[AgentCommand]>,
     },
+    /// The agent suggested a next message after a finished turn, or cleared its suggestion.
+    PromptSuggestionsUpdated {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// Suggested next message as plain text, or `None` when cleared.
+        suggestion: Option<String>,
+    },
     /// Updated session token counters or account quota telemetry arrived.
     UsageUpdated {
         /// Local hub session ID.

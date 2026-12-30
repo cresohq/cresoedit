@@ -151,7 +151,10 @@ impl AgentRegistry {
 
     /// Holds the chat back while its files are being rewound, until [`Self::finish_rewind`].
     pub fn begin_rewind(cwd: &Path, local_id: LocalSessionId, cx: &mut Cx<'_>) {
-        Self::with_session_mut(cwd, local_id, cx, |chat| chat.rewinding = true);
+        Self::with_session_mut(cwd, local_id, cx, |chat| {
+            chat.rewinding = true;
+            chat.clear_prompt_suggestion();
+        });
     }
 
     /// Adds a note for the reader to the transcript and saves it.
