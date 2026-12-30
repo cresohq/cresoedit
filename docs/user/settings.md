@@ -1,6 +1,6 @@
 # Settings
 
-Open Settings with `⌘,` (`Ctrl+,` on Linux), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
+Open Settings with `⌘,` (`Ctrl+,` on Linux and Windows), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
 
 - **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back. In a small window or with a large interface zoom, the search field has a row of its own, and long page names in the left column are shortened with `…`.
 - **Modified** lists the common preferences you changed, next to their defaults, with a reset button for each.
@@ -266,7 +266,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 
 | Key | Default | Meaning |
 |---|---|---|
-| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. Turn on **Delegation** in the header of each chat that should use it. |
+| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. Then turn it on with the **Delegation** icon in the header of each chat that should use it. |
 | `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
 | `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask or follow-up in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
 | `agent_delegation.wake_on_finish` | `true` | **Wake the chat when a background subagent finishes**. CresoEdit starts a turn when the last background task finishes or one fails. Tasks the agent is waiting for do not wake the chat. |
@@ -324,7 +324,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 
 | Key | Default | Meaning |
 |---|---|---|
-| `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. Also turns the update notice of the [`cresocli` command](cli.md#updates) on or off. |
+| `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux and Windows. Also turns the update notice of the [`cresocli` command](cli.md#updates) on or off. |
 | `auto_update_agent_clis` | `true` | **Update agent CLIs automatically**: installs new versions of Claude Code, Codex, and the other agent CLIs as soon as the four-hourly check finds them. Off: a toast offers the updates instead. |
 | `language` | `"en"` | **Interface language**: the language of menus, buttons, and messages: `"en"` (**English**) or `"zh-CN"` (**简体中文 (Beta)**, Simplified Chinese). Applies at once. Agent replies, error details, and this documentation stay in their own language. An unknown value uses English. On the first start, before `config.toml` exists, CresoEdit uses the language of your system when it has it. |
 | `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |

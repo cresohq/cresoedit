@@ -1,6 +1,6 @@
 # Agent chats
 
-CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) in one chat interface. Agents work in your project folder with your user's permissions; you decide how much they may do without asking. Shortcuts are the macOS ones; on Linux use Ctrl in place of `⌘`.
+CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) in one chat interface. Agents work in your project folder with your user's permissions; you decide how much they may do without asking. Shortcuts are the macOS ones; on Linux and Windows use Ctrl in place of `⌘`.
 
 ## Dock and AI workspace
 

@@ -1,12 +1,6 @@
 # Git and GitHub
 
-CresoEdit has a Git panel for everyday Git work and, through the GitHub CLI (`gh`), views for pull requests and GitHub Actions. Git runs in the background with the `git` installed on your computer. Shortcuts are the macOS ones; on Linux use Ctrl in place of `⌘`.
-
-## Windows debug builds
-
-The GitHub Stars extension also looks for `git.exe` and `gh.exe` on PATH. Install Git for Windows and put `git.exe` on PATH. For GitHub views, put `gh.exe` on PATH or set `GH_BIN` to its full path. Restart CresoEdit after changing PATH. GitHub commands run without interactive prompts. If signed out, sign in with the GitHub CLI in a terminal.
-
-The Windows gutter ignores LF versus CRLF differences when comparing the editor with HEAD. This leaves your Git line-ending settings unchanged. For case-only renames, use `git mv -f Old.txt old.txt` after checking the destination. If another program locks a file, close it before retrying a discard.
+CresoEdit has a Git panel for everyday Git work and, through the GitHub CLI (`gh`), views for pull requests and GitHub Actions. Git runs in the background with the `git` installed on your computer. Shortcuts are the macOS ones; on Linux and Windows use Ctrl in place of `⌘`.
 
 ## The Git panel
 
@@ -85,6 +79,12 @@ When the changes of the files or the comments on the code cannot be loaded, the 
 AI workspace → **Actions** lists the latest GitHub Actions runs with workflow, branch, commit, and status. Open a run to see its jobs and failed steps, read or copy a job's log, rerun failed jobs, cancel a run, or start a `workflow_dispatch` workflow with its inputs. Every action asks first.
 
 Nothing GitHub-related runs while these views are closed.
+
+## Git on Windows
+
+The GitHub Stars extension also looks for `git.exe` and `gh.exe` on PATH. Install Git for Windows and put `git.exe` on PATH. For GitHub views, put `gh.exe` on PATH or set `GH_BIN` to its full path. Restart CresoEdit after changing PATH. GitHub commands run without interactive prompts. If signed out, sign in with the GitHub CLI in a terminal.
+
+The Windows gutter ignores LF versus CRLF differences when comparing the editor with HEAD. This leaves your Git line-ending settings unchanged. For case-only renames, use `git mv -f Old.txt old.txt` after checking the destination. If another program locks a file, close it before retrying a discard.
 
 ## Creso Pilot
 

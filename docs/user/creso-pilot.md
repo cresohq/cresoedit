@@ -2,10 +2,6 @@
 
 Creso Pilot turns GitHub issues into pull requests (or merges) while you do something else. It picks the repository's issues labeled `agent:ready`, runs each one as a normal agent chat in its own Git worktree, and ends with an open pull request or a merge into the base branch. It works for any GitHub repository.
 
-## Windows checks
-
-When **Checks one at a time** is enabled, run project-wide checks through the gate in the agent’s shell. In PowerShell use `& $env:CRESO_PILOT_GATE cargo test --workspace`. In Command Prompt use `"%CRESO_PILOT_GATE%" cargo test --workspace`. For Bash scripts, pass Bash as the program, for example `& $env:CRESO_PILOT_GATE bash ./scripts/check.sh`. The gate waits for other slots, then forwards the command’s output and exit status.
-
 ## Requirements
 
 - The GitHub CLI `gh`, installed and signed in. **Settings → Git & GitHub** shows its state and has **Install…** and **Sign in…**.
@@ -92,6 +88,10 @@ Pilot data is stored per project in CresoEdit's app data (`pilot/` folder), neve
 ## Safety
 
 Pilot runs are full-auto: agents run commands with your user's permissions and push without asking, and in merge mode they change the base branch. Use it only on repositories and issues you trust, and keep **Open a PR** when you want to review first. Runs happen in separate worktrees, so your checkout and open editors are never touched.
+
+## Windows checks
+
+When **Checks one at a time** is enabled, run project-wide checks through the gate in the agent’s shell. In PowerShell use `& $env:CRESO_PILOT_GATE cargo test --workspace`. In Command Prompt use `"%CRESO_PILOT_GATE%" cargo test --workspace`. For Bash scripts, pass Bash as the program, for example `& $env:CRESO_PILOT_GATE bash ./scripts/check.sh`. The gate waits for other slots, then forwards the command’s output and exit status.
 
 ## Troubleshooting
 

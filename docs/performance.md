@@ -185,7 +185,7 @@ dock scrolling. The typing improvement did not carry over to dock scroll p95.
 | Median startup, exec → first window | ≤ 800 ms |
 | Idle process-tree memory (RSS) after 30 s | ≤ 220 MiB |
 | Idle CPU | ≤ 2 % |
-| Release binary size | ≤ 75 MiB |
+| Release binary size (macOS) | ≤ 75 MiB |
 
 ```bash
 ./scripts/bench.sh --check-budgets

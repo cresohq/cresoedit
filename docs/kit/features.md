@@ -270,7 +270,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Branches | Search, switch with changed files, create, delete. | [Branches](../user/git-and-github.md#branches) `shortcut:open_branch_switcher` `command:git_switch_branch` `menu:git_branches` |
 | Commit identities | Add two, switch in the status bar, the commit has the right one. | [Commit identities](../user/git-and-github.md#commit-identities-git-profiles) `setting:git_profiles` `setting:git_profile_bindings` |
 | Folder Git does not trust | A repository of another user: the panel shows the command. | [Trust](../user/git-and-github.md#git-does-not-trust-this-folder-yet) |
-| Windows | Line ends in the gutter, renames that only change case. | [Windows debug builds](../user/git-and-github.md#windows-debug-builds) |
+| Windows | Line ends in the gutter, renames that only change case. | [Git on Windows](../user/git-and-github.md#git-on-windows) |
 
 ## GitHub
 
