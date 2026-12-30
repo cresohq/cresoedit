@@ -55,7 +55,11 @@ import kotlinx.serialization.json.put
  * A made-up computer inside the app, to try it without CresoEdit (and for store reviews). It
  * answers the same requests as the real one, so the demo runs through all of the app's code.
  */
-class DemoTransport(private val scope: CoroutineScope, private val times: Times) : Transport {
+class DemoTransport(
+    private val scope: CoroutineScope,
+    private val times: Times,
+    private val deviceLabel: String = "This phone",
+) : Transport {
     private val content = DemoContent(times.nowSecs())
     private val routines = DemoRoutines(scope, times, content.routines, content.providers) { workspace, list ->
         live?.emit("routines_updated") {
@@ -371,7 +375,6 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         val OK: JsonElement = buildJsonObject { put("ok", true) }
         val NOT_FOUND = ApiResponse(404, """{"error":"The demo does not have this."}""")
         val ME = Me(
-            deviceLabel = "This phone",
             plannedMessages = true,
             hostName = "Demo Computer",
             hostTheme = DemoContent.THEMES.first(),

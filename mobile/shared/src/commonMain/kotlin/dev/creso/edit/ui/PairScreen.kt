@@ -193,7 +193,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
                 Spacer(Modifier.height(4.dp))
                 Card {
                     Text("No computer at hand?", fontWeight = FontWeight.SemiBold)
-                    Muted("The demo shows the app with sample chats. Nothing leaves your phone.")
+                    Muted("The demo shows the app with sample chats. Nothing leaves your ${app.platform.device.word}.")
                     QuietAction("Try the Demo", {
                         app.openDemo()
                         onLeave()

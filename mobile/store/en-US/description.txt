@@ -1,4 +1,4 @@
-CresoEdit is a free, open-source code editor for your computer in which coding agents work on your projects. This app is its companion: it shows the agent chats of your computer on your iPhone and lets you answer them.
+CresoEdit is a free, open-source code editor for your computer in which coding agents work on your projects. This app is its companion: it shows the agent chats of your computer on your iPhone or iPad and lets you answer them.
 
 You need CresoEdit on a Mac, Linux, or Windows computer. To look around first, tap "Try the Demo": it shows the app with sample chats, without a computer.
 
@@ -8,6 +8,7 @@ WHAT YOU CAN DO
 • Approve or reject what an agent asks for: commands, file changes, and plans
 • Get a notification when an agent needs you, also while the app is closed
 • Attach photos and screenshots, or share text, links, and images from other apps to a chat
+• On the iPad, see the chat list next to the open chat, and send with Enter on a keyboard
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
 • Call your computer with Live and talk to your agents, in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, or Korean
@@ -20,7 +21,7 @@ PRIVATE BY DESIGN
 • The app connects only to the computers you pair, without an account.
 • Notifications are off until you turn them on. Your computer encrypts them, so neither our server, which passes them on, nor Apple can read them.
 • No ads, no tracking, no analytics
-• Access tokens stay in the Keychain of your iPhone and are not part of backups
+• Access tokens stay in the Keychain of your device and are not part of backups
 • The app is connected only while it is open. Only a Live call that you started goes on in the background until you hang up.
 • The microphone is on only while you dictate a message and during a Live call. A dictated message goes only to your computer, which turns it into text. In a Live call, the speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. With a speech model on your computer, the app also sends your computer the sound, which it turns into text itself. No recordings are stored.
 

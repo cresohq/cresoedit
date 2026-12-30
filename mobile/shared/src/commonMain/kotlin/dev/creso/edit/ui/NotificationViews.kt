@@ -33,9 +33,9 @@ fun NotificationSettings(app: AppController, computer: Computer, me: Me?) {
     val isBlocked by produceState(false, app.isForeground, choice.on) { value = notifications.isBlocked(computer.id) }
     val problem = notifications.problem?.takeIf { it.computer == computer.id }
     problem?.let { Muted(it.text) }
-    if (isBlocked && problem == null) Muted(PhoneNotifications.BLOCKED)
+    if (isBlocked && problem == null) Muted(PhoneNotifications.blocked(app.platform.device))
     if (isBlocked || problem?.isBlocked == true) {
-        QuietAction("Open the Phone's Settings", notifications::openSettings, Modifier.fillMaxWidth())
+        QuietAction("Open the ${app.platform.device.title}'s Settings", notifications::openSettings, Modifier.fillMaxWidth())
     }
     if (!choice.on) return
     val kinds = choice.kinds

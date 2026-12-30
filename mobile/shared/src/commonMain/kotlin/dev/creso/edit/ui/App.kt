@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +44,10 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.creso.edit.logic.Appearance
 import dev.creso.edit.logic.Palette
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.session.AppController
+import dev.creso.edit.session.ComputerSession
+import dev.creso.edit.session.OpenChat
 import dev.creso.edit.session.Toast
 import dev.creso.edit.session.ToastKind
 import dev.creso.edit.session.Toasts
@@ -60,7 +68,7 @@ fun CresoApp(app: AppController) {
         OpenTapped(app, navigator)
         CresoTheme(currentPalette(app)) {
             CompositionLocalProvider(LocalContentColor provides Creso.colors.text) {
-                Box(Modifier.fillMaxSize().background(Creso.colors.background)) {
+                Box(Modifier.fillMaxSize().background(Creso.colors.background).withoutSideMargins(app)) {
                     WithCall(app) {
                         val routineForm = app.session?.routineForm
                         if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
@@ -85,6 +93,15 @@ fun CresoApp(app: AppController) {
     }
 }
 
+/**
+ * On the iPad, Compose counts the system's margins for text as system bars. The app has margins of its
+ * own, and its bars reach the edges.
+ */
+@Composable
+private fun Modifier.withoutSideMargins(app: AppController): Modifier =
+    if (app.platform.device != DeviceKind.IPad) this
+    else consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+
 /** Whether the pairing screen is what the user sees. It tells itself that shared content waits. */
 private fun isPairing(app: AppController, navigator: Navigator): Boolean =
     (navigator.pairing != null || app.computers.isEmpty()) && app.session?.routineForm == null &&
@@ -98,24 +115,31 @@ private fun Screens(app: AppController, navigator: Navigator) {
         PairScreen(address = pairing.orEmpty(), onLeave = { navigator.pairing = null }, canLeave = canLeave)
         return
     }
+    // Turning the device or changing the size of the window moves them: they keep where they are scrolled to.
+    val home = remember { movableContentOf<Modifier> { HomeScreen(it) } }
+    val openChat = remember {
+        movableContentOf<ComputerSession, OpenChat, Boolean> { session, chat, showBack ->
+            key(chat) { ChatScreen(session, chat, showBack) }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPanes = maxWidth >= 840.dp && maxHeight >= 480.dp
         val session = app.session
         val chat = session?.openChat
         when {
             twoPanes -> Row(Modifier.fillMaxSize()) {
-                HomeScreen(Modifier.width(380.dp).fillMaxHeight())
+                home(Modifier.width(380.dp).fillMaxHeight())
                 VerticalDivider(color = Creso.colors.border)
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (session != null && chat != null) {
-                        key(chat) { ChatScreen(session, chat, showBack = false) }
+                        openChat(session, chat, false)
                     } else {
                         EmptyState("Select a chat, or start a new one.", Modifier.align(Alignment.Center))
                     }
                 }
             }
-            session != null && chat != null -> key(chat) { ChatScreen(session, chat, showBack = true) }
-            else -> HomeScreen(Modifier.fillMaxSize())
+            session != null && chat != null -> openChat(session, chat, true)
+            else -> home(Modifier.fillMaxSize())
         }
         BackHandler(enabled = chat != null) { session?.closeChat() }
     }

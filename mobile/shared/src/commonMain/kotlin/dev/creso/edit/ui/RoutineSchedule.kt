@@ -48,7 +48,7 @@ internal fun ScheduleFields(draft: RoutineDraft, details: RoutineDetails, edit: 
     TimeField(draft.time) { edit { copy(time = it) } }
     val zone = remember(times, details) { times.otherZone(details.timeZone, details.utcOffsetSecs) }
     if (zone != null) {
-        Muted("Time and dates are those of the computer ($zone), not of this phone. Today is ${times.date(draft.today)} there.")
+        Muted("Time and dates are those of the computer ($zone), not of this ${LocalApp.current.platform.device.word}. Today is ${times.date(draft.today)} there.")
     }
     if (draft.repeat == Repeat.Custom) CustomFields(draft.custom) { change -> edit { copy(custom = custom.change()) } }
 }

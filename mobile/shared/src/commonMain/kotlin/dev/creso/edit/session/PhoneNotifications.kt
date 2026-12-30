@@ -14,6 +14,7 @@ import dev.creso.edit.logic.NotificationKey
 import dev.creso.edit.logic.NotificationKeys
 import dev.creso.edit.logic.NotificationKinds
 import dev.creso.edit.logic.NotificationTarget
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.KeyValueStore
 import dev.creso.edit.platform.Notifications
 import dev.creso.edit.platform.Secret
@@ -47,6 +48,7 @@ class PhoneNotifications(
     private val settings: KeyValueStore,
     private val secrets: SecretStore,
     private val phone: Notifications,
+    private val device: DeviceKind,
     /** Runs on the main thread for as long as the app lives. */
     private val scope: CoroutineScope,
     private val work: CoroutineDispatcher,
@@ -101,11 +103,11 @@ class PhoneNotifications(
 
     private suspend fun tryTurnOn(computer: String): NotificationProblem? {
         phone.unavailable?.let { return NotificationProblem(computer, it) }
-        if (!phone.allow()) return NotificationProblem(computer, BLOCKED, isBlocked = true)
+        if (!phone.allow()) return NotificationProblem(computer, blocked(device), isBlocked = true)
         val way = api(computer) ?: return NotificationProblem(computer, CompanionApi.NO_ANSWER)
         val choice = choice(computer).copy(on = true)
         return try {
-            val address = register(way.notificationKey()) ?: return NotificationProblem(computer, NO_ADDRESS)
+            val address = register(way.notificationKey()) ?: return NotificationProblem(computer, noAddress(device))
             val error = tell(computer, way, address, choice.kinds)
             if (error == null) choose(computer, choice)
             error?.let { NotificationProblem(computer, it) }
@@ -227,11 +229,11 @@ class PhoneNotifications(
 
     /** Gives a computer the address and a key. Returns why this phone could not store the key. */
     private suspend fun tell(computer: String, way: CompanionApi, address: String, kinds: NotificationKinds): String? {
-        val sent = sent() ?: return NOT_STORED
-        val keys = keys() ?: return NOT_STORED
+        val sent = sent() ?: return notStored(device)
+        val keys = keys() ?: return notStored(device)
         val key = keys.computers[computer]?.key ?: ENCODING.encode(phone.newKey())
         // First here: the first notification may arrive before the answer.
-        if (!changeKeys { it.copy(computers = it.computers + (computer to NotificationKey(key))) }) return NOT_STORED
+        if (!changeKeys { it.copy(computers = it.computers + (computer to NotificationKey(key))) }) return notStored(device)
         way.turnOnNotifications(NotificationRequest(phone.system, address, key, kinds))
         saveSent(sent + (computer to mark(address, kinds)))
         return null
@@ -337,9 +339,9 @@ class PhoneNotifications(
         private val SENT_JSON = MapSerializer(String.serializer(), String.serializer())
         private val ENCODING = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
-        const val BLOCKED = "The phone does not let CresoEdit show notifications. Allow them in its settings."
-        const val NO_ADDRESS = "The phone could not register for notifications. Check its internet connection and try again."
-        const val NOT_STORED = "This phone could not store the key for notifications."
+        fun blocked(device: DeviceKind) = "The ${device.word} does not let CresoEdit show notifications. Allow them in its settings."
+        fun noAddress(device: DeviceKind) = "The ${device.word} could not register for notifications. Check its internet connection and try again."
+        fun notStored(device: DeviceKind) = "This ${device.word} could not store the key for notifications."
 
         private fun mark(address: String, kinds: NotificationKinds) = "$address $kinds"
     }

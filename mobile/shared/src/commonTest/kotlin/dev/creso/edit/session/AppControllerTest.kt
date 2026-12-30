@@ -4,6 +4,7 @@ import dev.creso.edit.api.FileMention
 import dev.creso.edit.api.SkillMention
 import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.live.ChatRef
+import dev.creso.edit.platform.DeviceKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -86,7 +87,7 @@ class AppControllerTest {
         for (address in listOf("192.168.1.99", "creso.example.com")) {
             val problem = assertNotNull(phone.app.pair(address, "CODE", ""))
             assertTrue(problem.needsLocalNetwork)
-            assertContains(problem.text, AppController.MAY_BE_BLOCKED)
+            assertContains(problem.text, AppController.mayBeBlocked(DeviceKind.Android))
         }
         phone.network.isCertain = true
         assertFalse(assertNotNull(phone.app.pair("192.168.1.99", "CODE", "")).needsLocalNetwork)
@@ -94,10 +95,21 @@ class AppControllerTest {
 
     @Test
     fun theIPhoneIsToldWhenItNeedsHttps() = runTest {
-        val phone = TestApp(this, allowsHttpEverywhere = false)
+        val phone = TestApp(this, allowsHttpEverywhere = false, device = DeviceKind.IPhone)
         phone.computer("100.101.102.103")
-        assertEquals(AppController.HTTPS_NEEDED, phone.app.pair("100.101.102.103", "CODE", "")?.text)
+        assertEquals(AppController.httpsNeeded(DeviceKind.IPhone), phone.app.pair("100.101.102.103", "CODE", "")?.text)
         phone.paired("192.168.1.20")
+    }
+
+    @Test
+    fun anIPadIsNotCalledAPhone() = runTest {
+        val tablet = TestApp(this, allowsHttpEverywhere = false, device = DeviceKind.IPad)
+        tablet.network.isCertain = false
+        val problems = listOf("100.101.102.103", "192.168.1.99").map { assertNotNull(tablet.app.pair(it, "CODE", "")).text }
+        for (problem in problems) {
+            assertContains(problem, "iPad")
+            assertFalse(problem.contains("phone", ignoreCase = true), problem)
+        }
     }
 
     @Test

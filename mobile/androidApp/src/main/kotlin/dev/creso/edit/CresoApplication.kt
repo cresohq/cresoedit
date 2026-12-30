@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
 import dev.creso.edit.logic.NotificationTarget
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.platform.SecretStore
 import dev.creso.edit.session.AppController
@@ -39,6 +40,7 @@ class CresoApplication : Application() {
 
     private fun platform(secrets: SecretStore = KeystoreSecretStore(this)) = Platform(
         deviceName = deviceName(),
+        device = DeviceKind.Android,
         updatableVersion = updatableVersion(this),
         settings = PreferencesStore(this),
         secrets = secrets,

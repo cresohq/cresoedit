@@ -88,6 +88,18 @@ final class RootViewController: UIViewController {
 
     override var preferredStatusBarStyle: UIStatusBarStyle { isDark ? .lightContent : .darkContent }
 
+    /// Enter on a real keyboard, while the message field takes it. With Shift it is another key.
+    override var keyCommands: [UIKeyCommand]? {
+        guard app.takesEnter else { return super.keyCommands }
+        let enter = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(pressEnter))
+        enter.wantsPriorityOverSystemBehavior = true
+        return [enter]
+    }
+
+    @objc private func pressEnter() {
+        app.pressEnter()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         let content = app.viewController { [weak self] dark in

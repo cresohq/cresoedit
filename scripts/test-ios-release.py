@@ -35,6 +35,7 @@ def info(**changes):
         "CFBundleExecutable": "CresoEdit", "CFBundleIdentifier": "dev.creso.edit",
         "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3",
         "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}},
+        "CFBundleIcons~ipad": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}}, "UIDeviceFamily": [1, 2],
         "CresoAppGroup": GROUP, "CFBundleURLTypes": [{"CFBundleURLSchemes": ["dev.creso.edit"]}],
     }
     return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
@@ -45,7 +46,7 @@ def share_info(**changes):
     built = {
         "CFBundleExecutable": "CresoEditShare", "CFBundleIdentifier": "dev.creso.edit.share",
         "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3",
-        "CresoAppGroup": GROUP, "CresoAppScheme": "dev.creso.edit",
+        "CresoAppGroup": GROUP, "CresoAppScheme": "dev.creso.edit", "UIDeviceFamily": [1, 2],
     }
     return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
 
@@ -54,7 +55,8 @@ def notifications_info(**changes):
     source = plistlib.loads((ROOT / "mobile/iosApp/Notifications-Info.plist").read_bytes())
     built = {
         "CFBundleExecutable": "CresoNotifications", "CFBundleIdentifier": "dev.creso.edit.notifications",
-        "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3", "CresoAppGroup": GROUP,
+        "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3",
+        "CresoAppGroup": GROUP, "UIDeviceFamily": [1, 2],
     }
     return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
 
@@ -103,7 +105,12 @@ class AppCheckTests(unittest.TestCase):
             ({"NSCameraUsageDescription": " "}, "NSCameraUsageDescription"),
             ({"DTSDKName": "iphoneos18.5"}, "update Xcode"),
             ({"DTSDKName": "iphonesimulator27.3"}, "update Xcode"),
-            ({"CFBundleIcons": None}, "no icon"),
+            ({"CFBundleIcons": None}, "no icon for the iPhone"),
+            ({"CFBundleIcons~ipad": None}, "no icon for the iPad"),
+            ({"UIDeviceFamily": [1]}, "TARGETED_DEVICE_FAMILY"),
+            ({"UISupportedInterfaceOrientations~ipad": None}, "turn every way"),
+            ({"UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"]}, "turn every way"),
+            ({"UIRequiresFullScreen": True}, "turn every way"),
             ({"CresoAppGroup": "group.dev.creso.edit.debug"}, "app group"),
         ):
             with self.subTest(changes=changes):
@@ -116,6 +123,7 @@ class AppCheckTests(unittest.TestCase):
         for changes, message in (
             ({"CFBundleVersion": "999"}, "expected dev.creso.edit.share"),
             ({"CresoAppGroup": None}, "app group"),
+            ({"UIDeviceFamily": [1]}, "TARGETED_DEVICE_FAMILY"),
             ({"NSExtension": {}}, "none for the share sheet"),
             ({"NSExtension": {**point, "NSExtensionAttributes": {"NSExtensionActivationRule": "TRUEPREDICATE"}}}, "what it takes"),
             ({"CresoAppScheme": "dev.creso.edit.debug"}, "cannot open the app"),
@@ -129,6 +137,7 @@ class AppCheckTests(unittest.TestCase):
         for changes, message in (
             ({"CFBundleIdentifier": "dev.creso.edit"}, "expected dev.creso.edit.notifications"),
             ({"CFBundleVersion": "999"}, "expected dev.creso.edit.notifications"),
+            ({"UIDeviceFamily": [1]}, "TARGETED_DEVICE_FAMILY"),
             ({"CresoAppGroup": "group.other"}, "app group"),
             ({"NSExtension": share_info()["NSExtension"]}, "none for notifications"),
         ):

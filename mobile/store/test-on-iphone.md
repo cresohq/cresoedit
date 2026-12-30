@@ -1,4 +1,4 @@
-# Test the app on a real iPhone
+# Test the app on a real iPhone and iPad
 
 For someone who has never seen the app. It takes about 45 minutes. Do it with the build from TestFlight before
 the first version goes to the App Store, and again after changes to the camera, the connection, sharing, Live, notifications, or the texts for
@@ -116,7 +116,24 @@ Needs a Whisper model and, for the answer, **Read replies aloud** and the voice,
    No button is read only as "button".
 4. Turn VoiceOver off again.
 
-## 9. Clean up
+## 9. On an iPad
+
+Do sections 1 to 4 on the iPad as well, then:
+
+1. Turn the iPad all four ways. The chat list is next to the open chat; an iPad with a small screen held upright shows one of
+   them at a time. Nothing is cut off.
+2. Open a chat, scroll up a little, and type a few words without sending them. Put the app next to another one, make it narrow,
+   and then wide again. The chat, your words, and the place you scrolled to are still there.
+3. Leave the other app next to CresoEdit and scan a pairing code. The camera works, or the app says that it is not available
+   and to make CresoEdit fill the screen. After that, the camera picture appears.
+4. In the same position, tap the plus and choose **Camera**, then close it. Do the same with **Photo Library**, and turn the
+   iPad while the library is open.
+5. Tap the share button above a reply and turn the iPad. The share sheet stays on the screen; a tap next to it closes it.
+6. Connect a keyboard. **Enter** sends a message, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste.
+   Write a word in Japanese or Chinese: **Enter** takes the word and sends nothing.
+7. Start a Live call next to another app. It hears you, and it goes on when you change the size.
+
+## 10. Clean up
 
 1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
    **Pair a computer**.

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 class Platform(
     /** Suggested name of this device in the computer's list, for example `Pixel 9`. */
     val deviceName: String,
+    val device: DeviceKind,
     /**
      * Version of this app, for example `1.2.0`, when it was downloaded from GitHub and nobody else
      * updates it. `null` for an app from a store and for debug builds: they never look for updates.
@@ -42,7 +43,16 @@ class Platform(
     val allowsHttpEverywhere: Boolean = true,
     /** Whether the system has a button or gesture that closes the on-screen keyboard. */
     val canCloseKeyboard: Boolean = true,
+    /** Only where Compose does not tell about Enter on a real keyboard by itself. */
+    val enterKey: EnterKey? = null,
 )
+
+/** What the texts call the device: "this [word]", and the [model] where the reason is its system. Buttons use [title]. */
+enum class DeviceKind(val word: String, val model: String, val title: String) {
+    Android("phone", "phone", "Phone"),
+    IPhone("phone", "iPhone", "Phone"),
+    IPad("iPad", "iPad", "iPad"),
+}
 
 /** Settings that are no secret. Nothing in it may end up in a backup. */
 interface KeyValueStore {
@@ -107,6 +117,13 @@ interface Display {
     fun StayOn()
 }
 
+/** Enter on a real keyboard. The on-screen keyboard and Enter with Shift start a new line without it. */
+interface EnterKey {
+    /** Calls [onEnter] instead of starting a new line while this is shown and [enabled]. */
+    @Composable
+    fun Handle(enabled: Boolean, onEnter: () -> Unit)
+}
+
 /** Pictures to attach, already scaled down to what may be sent (`ImageLimits`). */
 interface Images {
     /** Lets the user pick up to [limit] pictures; empty when nothing was picked. */
@@ -140,8 +157,9 @@ class PickedImages(val images: List<AttachedImage>, val problem: String? = null)
 interface QrScanner {
     /**
      * Fills [modifier] with the camera picture and calls [onCode] for every code it reads. Asks
-     * for the camera permission itself and calls [onUnavailable] without it.
+     * for the camera permission itself and calls [onUnavailable] without it. `null` tells that the
+     * camera is back.
      */
     @Composable
-    fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit)
+    fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String?) -> Unit)
 }

@@ -1,6 +1,6 @@
 # What is left for iOS
 
-The app runs on the iPhone with the functions of the Android app; [README.md](README.md) explains how to build
+The app runs on the iPhone and iPad with the functions of the Android app; [README.md](README.md) explains how to build
 it, and [docs/releasing.md](../docs/releasing.md#the-iphone-app) how it is signed and sent to Apple. This is what is
 still missing.
 
@@ -16,7 +16,13 @@ still missing.
   are in [push/README.md](../push/README.md#set-it-up), [docs/releasing.md](../docs/releasing.md#notifications-of-the-iphone-app),
   and part 7 of [store/test-on-iphone.md](store/test-on-iphone.md).
 
+- **A real iPad:** the app was only tried in simulators (iPad mini and 13-inch iPad Pro). The camera, also next to
+  another app, and a real keyboard are section 9 of the list.
+
 ## TestFlight and the App Store
+
+The next version is the first one for the iPad. From then on every version has to support it: Apple does not let an app
+drop a device family. The first upload needs the iPad screenshots.
 
 Version 1.0.1 was the first build sent to App Store Connect and was submitted to the App Store review on 2026-12-27;
 it has been in the [App Store](https://apps.apple.com/app/id6852706717) since 2026-12-29.
@@ -33,6 +39,5 @@ without its public tag. See [README.md](README.md#license) for what every publis
 
 ## Not there yet
 
-- **iPad:** the app runs in the iPhone's size. The shared screens already have a layout with two panes.
 - **Icon variants:** iOS 18 and newer tint the one icon by themselves for dark and tinted Home Screens.
 - **iPhone Duo:** from April 2027 the App Store requires screenshots of it, see [store/README.md](store/README.md#screenshots).

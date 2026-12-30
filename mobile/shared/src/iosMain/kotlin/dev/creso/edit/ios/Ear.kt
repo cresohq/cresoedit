@@ -44,9 +44,9 @@ internal class Ear(private val engine: AVAudioEngine) {
 
     suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
-        val locale = recognizerLocale(language, supported) ?: return Heard.Failed(NOT_AVAILABLE)
+        val locale = recognizerLocale(language, supported) ?: return Heard.Failed(notAvailable())
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = locale))
-        if (!recognizer.isAvailable()) return Heard.Failed(NOT_AVAILABLE)
+        if (!recognizer.isAvailable()) return Heard.Failed(notAvailable())
         val input = engine.inputNode
         val format = input.outputFormatForBus(0u)
         // Without a microphone the system would end the app.
@@ -91,7 +91,7 @@ internal class Ear(private val engine: AVAudioEngine) {
     private companion object {
         const val TAP_FRAMES = 1_024u
         const val NO_MICROPHONE = "There is no microphone right now."
-        const val NOT_AVAILABLE = "The iPhone's speech recognition is not available for this language now. " +
+        fun notAvailable() = "The ${currentDevice().model}'s speech recognition is not available for this language now. " +
             "Check the internet, or choose another language in the Live options."
     }
 }

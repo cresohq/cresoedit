@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Takes the App Store screenshots of the iPhone app, in the simulator and without opening a window.
+# Takes the App Store screenshots of the app for the iPhone and iPad, in the simulator and without opening a window.
 # They show only the demo: the script writes the state that the app itself saves (the demo computer
 # and the open screen) and starts the app, so the app needs no code for it.
 #
@@ -14,13 +14,17 @@ BUILD_DIR="$ROOT_DIR/target/ios-screenshots-build"
 OUT_DIR="${1:-$ROOT_DIR/target/ios-screenshots}"
 APP="$BUILD_DIR/Build/Products/Release-iphonesimulator/CresoEdit.app"
 APP_ID="dev.creso.edit"
-# Name for the files, device, size in pixels. The first is required; Apple scales the second one for
-# larger phones without a size of their own.
+BOOT_LIMIT_SECS=240
+# Name for the files, device, size in pixels. The first and the last are required; Apple scales the
+# second one for larger phones without a size of their own, and the last one for smaller iPads.
 DEVICES=(
     "6.3 iPhone-17-Pro 1206x2622"
     "6.9 iPhone-17-Pro-Max 1320x2868"
+    "13 iPad-Pro-13-inch-M5-12GB 2064x2752"
 )
-# Name for the files, tab, open chat, theme. Names as in DemoContent.kt and ComputerSession.kt.
+# Name for the files, tab, open chat, theme. Names as in DemoContent.kt and ComputerSession.kt. The
+# iPad shows a chat next to every tab; without one it takes this:
+TABLET_CHAT="dark"
 SCENES=(
     "1-approve Chats upload dark"
     "2-chats Chats - dark"
@@ -68,14 +72,49 @@ with open(sys.argv[1], "w", encoding="utf-8") as file:
 PYTHON
 }
 
-# Waits until two pictures in a row are the same, so nothing is still loading or moving.
+# On a busy Mac a simulator sometimes never finishes starting. Started again, it needs a few seconds.
+boot() {
+    local simulator="$1" waiting
+    for _ in 1 2 3; do
+        xcrun simctl bootstatus "$simulator" -b >/dev/null &
+        waiting="$!"
+        for _ in $(seq 1 "$BOOT_LIMIT_SECS"); do
+            kill -0 "$waiting" 2>/dev/null || break
+            sleep 1
+        done
+        if kill "$waiting" 2>/dev/null; then
+            echo "A simulator did not start in $BOOT_LIMIT_SECS seconds; trying again."
+        elif wait "$waiting"; then
+            return 0
+        fi
+        xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
+    done
+    fail "a simulator did not start."
+}
+
+# Changing the appearance can crash the Home Screen of a simulator (seen on the iPad). It comes back by
+# itself, but without the status bar of the pictures.
+launch() {
+    local simulator="$1" tries=1
+    until xcrun simctl launch "$simulator" "$APP_ID" >/dev/null; do
+        [ "$tries" -lt 5 ] || fail "the app did not start in the simulator."
+        tries=$((tries + 1))
+        sleep 5
+    done
+    # The real time, because the demo's messages are a few minutes old.
+    xcrun simctl status_bar "$simulator" override --time "$(date +%H:%M)" --batteryState discharging --batteryLevel 100 \
+        --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName ''
+}
+
+# Waits until three pictures in a row are the same, so nothing is still loading or moving.
 take_picture() {
-    local simulator="$1" picture="$2" last="" now
-    for _ in $(seq 1 20); do
+    local simulator="$1" picture="$2" last="" now same=1
+    for _ in $(seq 1 40); do
         sleep 1
         xcrun simctl io "$simulator" screenshot --type=png --mask=ignored "$picture" >/dev/null 2>&1
         now="$(shasum "$picture" | cut -d' ' -f1)"
-        if [ "$now" = "$last" ]; then return 0; fi
+        if [ "$now" = "$last" ]; then same=$((same + 1)); else same=1; fi
+        [ "$same" -lt 3 ] || return 0
         last="$now"
     done
     fail "the screen for $(basename "$picture") never came to rest."
@@ -83,19 +122,17 @@ take_picture() {
 
 photograph() {
     local label="$1" simulator="$2" size="$3" scene name tab chat theme data picture
-    xcrun simctl bootstatus "$simulator" -b >/dev/null
-    # The real time, because the demo's messages are a few minutes old.
-    xcrun simctl status_bar "$simulator" override --time "$(date +%H:%M)" --batteryState discharging --batteryLevel 100 \
-        --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName ''
+    boot "$simulator"
     xcrun simctl install "$simulator" "$APP"
     data="$(xcrun simctl get_app_container "$simulator" "$APP_ID" data)"
     for scene in "${SCENES[@]}"; do
         read -r name tab chat theme <<<"$scene"
+        if [ "$label" = 13 ] && [ "$chat" = - ]; then chat="$TABLET_CHAT"; fi
         picture="$OUT_DIR/$label-$name.png"
         xcrun simctl terminate "$simulator" "$APP_ID" >/dev/null 2>&1 || true
         write_state "$data/Library/Application Support/NotInBackups/settings.json" "$tab" "$chat"
         xcrun simctl ui "$simulator" appearance "$theme"
-        xcrun simctl launch "$simulator" "$APP_ID" >/dev/null
+        launch "$simulator"
         take_picture "$simulator" "$picture"
         # App Store Connect refuses pictures with an alpha channel; JPEG has none.
         sips -s format jpeg -s formatOptions 95 "$picture" --out "${picture%.png}.jpg" >/dev/null
@@ -114,8 +151,8 @@ xcodebuild build -project "$ROOT_DIR/mobile/iosApp/CresoEdit.xcodeproj" -scheme 
 
 RUNTIME="$(xcrun simctl list runtimes available | sed -n 's/^iOS .* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\)$/\1/p' | tail -1)"
 [ -n "$RUNTIME" ] || fail "no iOS simulator is installed (Xcode, Settings, Components)."
-rm -f -- "$OUT_DIR"/6.[39]-[0-9]-*.jpg
-# Both phones at the same time.
+rm -f -- "$OUT_DIR"/6.[39]-[0-9]-*.jpg "$OUT_DIR"/13-[0-9]-*.jpg
+# All devices at the same time.
 JOBS=()
 for device in "${DEVICES[@]}"; do
     read -r label type size <<<"$device"

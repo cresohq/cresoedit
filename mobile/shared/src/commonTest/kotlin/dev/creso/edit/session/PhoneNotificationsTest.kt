@@ -4,6 +4,7 @@ import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.logic.NotificationKinds
 import dev.creso.edit.logic.NotificationMessage
 import dev.creso.edit.logic.NotificationTarget
+import dev.creso.edit.platform.DeviceKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -87,14 +88,14 @@ class PhoneNotificationsTest {
             assertEquals("No Google", problem())
             notifications.unavailable = null
             notifications.userAllows = false
-            assertEquals(PhoneNotifications.BLOCKED, problem())
+            assertEquals(PhoneNotifications.blocked(DeviceKind.Android), problem())
             assertTrue(assertNotNull(app.notifications.problem).isBlocked)
             notifications.userAllows = true
             notifications.answers = false
-            assertEquals(PhoneNotifications.NO_ADDRESS, problem())
+            assertEquals(PhoneNotifications.noAddress(DeviceKind.Android), problem())
             notifications.answers = true
             notifications.keys.works = false
-            assertEquals(PhoneNotifications.NOT_STORED, problem())
+            assertEquals(PhoneNotifications.notStored(DeviceKind.Android), problem())
             notifications.keys.works = true
             computer.answers["PUT $path"] = ApiResponse(500, """{"error":"Disk full"}""")
             assertEquals("Disk full", problem())

@@ -148,7 +148,7 @@ private fun ComputerRow(computer: Computer, status: ComputerStatus, selected: Bo
                     Overlay.Confirm(
                         "Remove ${computer.name}?",
                         if (computer.isDemo) "The sample chats go away. You can add the demo again."
-                        else "This phone loses access to it. To use it again, pair it from Settings → Remote in CresoEdit.",
+                        else "This ${app.platform.device.word} loses access to it. To use it again, pair it from Settings → Remote in CresoEdit.",
                         "Remove", dangerous = true,
                     ) { app.remove(computer.id) },
                 )

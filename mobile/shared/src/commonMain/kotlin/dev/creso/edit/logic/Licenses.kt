@@ -19,7 +19,7 @@ object Licenses {
 
     /** What the app contains, by the systems it is part of. */
     val parts = listOf(
-        "On Every Phone" to listOf(
+        "On Every Device" to listOf(
             Notice("Kotlin and kotlinx libraries", APACHE, APACHE_FILE),
             Notice("ThreeTen backport, in Kotlin", "BSD-3-Clause", "threetenbp"),
             Notice("Compose Multiplatform", APACHE, APACHE_FILE),
@@ -37,7 +37,7 @@ object Licenses {
             Notice("Checker Framework", "MIT", "checker-framework"),
             Notice("SLF4J", "MIT", "slf4j"),
         ),
-        "On the iPhone" to listOf(
+        "On the iPhone and iPad" to listOf(
             Notice("Kotlin/Native runtime", "BSD-2-Clause and BSD-3-Clause", "kotlin-native"),
             Notice("Skiko", APACHE, APACHE_FILE),
             Notice("Skia", "BSD-3-Clause", "skia"),

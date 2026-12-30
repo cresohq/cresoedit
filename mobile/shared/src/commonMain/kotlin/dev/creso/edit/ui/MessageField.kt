@@ -106,6 +106,21 @@ fun MessageField(
         }
     }
 
+    /** Enter on a real keyboard picks or sends; the on-screen one starts a new line. */
+    fun enter() {
+        val first = suggestions.first
+        when {
+            first != null -> suggestions.pick(first)
+            // Half a word must not go out while its list is on the way.
+            !suggestions.isLooking -> send()
+        }
+    }
+
+    // What is open above the chat has fields of its own, and Enter ends a word that is still being composed.
+    val takesEnter = focused && navigator.overlay == null && navigator.sheets == 0 && composer.input.composition == null &&
+        composer.speech?.stage != Take.Stage.Recording
+    app.platform.enterKey?.Handle(takesEnter, ::enter)
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
         ReadingStrip(chat.ref)
@@ -147,17 +162,10 @@ fun MessageField(
                     composer.input,
                     { composer.edit(it, app.times.now()) },
                     modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
-                        // Enter on a real keyboard picks or sends; the on-screen one starts a new line.
                         val isDown = event.type == KeyEventType.KeyDown
                         val enters = isDown && event.key == Key.Enter && !event.isShiftPressed
                         val closes = isDown && event.key == Key.Escape && picks
-                        val first = suggestions.first
-                        when {
-                            !enters -> Unit
-                            first != null -> suggestions.pick(first)
-                            // Half a word must not go out while its list is on the way.
-                            !suggestions.isLooking -> send()
-                        }
+                        if (enters) enter()
                         if (closes) suggestions.close()
                         enters || closes
                     },

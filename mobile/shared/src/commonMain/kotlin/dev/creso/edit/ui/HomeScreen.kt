@@ -152,7 +152,7 @@ internal fun RevokedState(computer: Computer, modifier: Modifier) {
     val navigator = LocalNavigator.current
     Message(
         "This device was removed",
-        "${computer.name} no longer accepts this phone. Pair it again from Settings → Remote in CresoEdit.",
+        "${computer.name} no longer accepts this ${app.platform.device.word}. Pair it again from Settings → Remote in CresoEdit.",
         modifier,
     ) {
         FilledAction("Pair Again", { navigator.pair(computer.address) })

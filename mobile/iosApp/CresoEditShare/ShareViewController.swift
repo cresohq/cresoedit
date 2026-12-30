@@ -122,5 +122,8 @@ final class ShareViewController: UIViewController {
     // The first two are the words of the app (`IncomingShares.kt`, `Images.kt`).
     private static let nothing = "CresoEdit can only take text and images from other apps."
     private static let unreadable = "An image could not be read."
-    private static let notSaved = "The content could not be kept for CresoEdit. Check whether the iPhone has free storage and try again."
+    private static var notSaved: String {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        return "The content could not be kept for CresoEdit. Check whether the \(device) has free storage and try again."
+    }
 }

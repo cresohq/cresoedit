@@ -10,6 +10,7 @@ import dev.creso.edit.logic.ClipboardContent
 import dev.creso.edit.logic.TestClock
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.Clipboard
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.Display
 import dev.creso.edit.platform.Images
 import dev.creso.edit.platform.KeyValueStore
@@ -76,7 +77,7 @@ private object NoImages : Images {
 
 private object NoScanner : QrScanner {
     @Composable
-    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) = Unit
+    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String?) -> Unit) = Unit
 }
 
 internal class TestClipboard : Clipboard {
@@ -110,6 +111,7 @@ internal class TestApp(
     private val allowsHttpEverywhere: Boolean = true,
     /** Installing another version is setting this and [restart]. */
     var updatableVersion: String? = null,
+    private val device: DeviceKind = DeviceKind.Android,
 ) {
     val settings = MemoryStore()
     val secrets = MemorySecrets()
@@ -132,7 +134,7 @@ internal class TestApp(
 
     private fun start(): AppController {
         val platform = Platform(
-            "Test Phone", updatableVersion, settings, secrets, network, networkChanges, NoImages, NoScanner,
+            "Test Phone", device, updatableVersion, settings, secrets, network, networkChanges, NoImages, NoScanner,
             clipboard,
             sharing,
             callAudio,

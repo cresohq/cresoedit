@@ -35,7 +35,7 @@ import java.util.concurrent.Executors
 /** Reads QR codes on the phone itself; no picture leaves it. */
 class CameraQrScanner(private val requests: ActivityRequests) : QrScanner {
     @Composable
-    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) {
+    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String?) -> Unit) {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val currentOnCode by rememberUpdatedState(onCode)

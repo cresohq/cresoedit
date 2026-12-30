@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.QrScanner
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
@@ -59,16 +60,20 @@ internal suspend fun requestCamera(): Boolean = when (AVCaptureDevice.authorizat
 
 private const val TURN_CHECK_MS = 300L
 
+/** Some iPads turn the camera off while another app is on the screen as well. */
+private const val BLOCKED = "The camera is not available right now. Make CresoEdit fill the screen, or type the code instead."
+
 /** Reads QR codes on the phone itself; no picture leaves it. */
 class CameraQrScanner : QrScanner {
     @OptIn(ExperimentalForeignApi::class)
     @Composable
-    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) {
+    override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String?) -> Unit) {
         val currentOnCode by rememberUpdatedState(onCode)
         val currentOnUnavailable by rememberUpdatedState(onUnavailable)
         val session = remember { AVCaptureSession() }
         val reader = remember { QrReader { currentOnCode(it) } }
         val view = remember { CameraView(session) }
+        val isTablet = remember { currentDevice() == DeviceKind.IPad }
         LaunchedEffect(session) {
             if (!requestCamera()) {
                 currentOnUnavailable("Allow the camera for CresoEdit in the system settings, or type the code instead.")
@@ -81,9 +86,14 @@ class CameraQrScanner : QrScanner {
             try {
                 // Starting and stopping block until the camera did it.
                 withContext(Dispatchers.IO) { session.startRunning() }
+                var isBlocked = false
                 // Turning the phone from one side to the other changes no size and causes no layout.
                 while (true) {
                     view.turnPicture()
+                    if (isTablet && session.isInterrupted() != isBlocked) {
+                        isBlocked = !isBlocked
+                        currentOnUnavailable(if (isBlocked) BLOCKED else null)
+                    }
                     delay(TURN_CHECK_MS)
                 }
             } finally {
@@ -103,6 +113,7 @@ class CameraQrScanner : QrScanner {
         val camera = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo) ?: return false
         val input = AVCaptureDeviceInput.deviceInputWithDevice(camera, null) ?: return false
         val output = AVCaptureMetadataOutput()
+        if (isMultitaskingCameraAccessSupported()) setMultitaskingCameraAccessEnabled(true)
         if (!canAddInput(input) || !canAddOutput(output)) return false
         addInput(input)
         addOutput(output)

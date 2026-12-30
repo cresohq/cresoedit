@@ -226,13 +226,13 @@ private fun AnnotatedString.Builder.append(content: List<Inline>, code: SpanStyl
 @Composable
 fun rememberLinkOpener(): (String) -> Unit {
     val handler = LocalUriHandler.current
-    val toasts = LocalApp.current.toasts
-    return remember(handler, toasts) {
+    val app = LocalApp.current
+    return remember(handler, app) {
         { url ->
             try {
                 handler.openUri(url)
             } catch (_: IllegalArgumentException) {
-                toasts.error("No app on this phone can open $url")
+                app.toasts.error("No app on this ${app.platform.device.word} can open $url")
             }
         }
     }

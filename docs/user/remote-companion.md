@@ -42,7 +42,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
+Besides the web app there is a native app for Android 8 and newer and for iPhones and iPads with iOS or iPadOS 16 and newer, with the same features and more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
 **Settings → Remote** links to both under **Pair a Device**.
 
@@ -61,7 +61,8 @@ Without Google Play, you can [build the app from the source code](https://github
 ### Use the phone app
 
 - **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
-- **Addresses on the iPhone:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
+- **On an iPad:** the app fills the screen and shows the chat list next to the open chat. In a narrow window, or on a small iPad held upright, it shows one of them at a time, as on a phone; changing the size keeps the open chat, your draft, and your place in it. On a real keyboard, **Enter** sends, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste. This needs a version of the phone app newer than 1.1.0; an older one runs in the size of an iPhone.
+- **Addresses on the iPhone and iPad:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
 - **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
 - **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
 - **Attach images:** tap **+** next to the message field for **Photo Library** or **Camera**, or for **Paste Image** while the clipboard holds an image. **Paste** in the menu of the message field attaches it as well; when the clipboard also holds text, it pastes the text. On Android you can also tap a screenshot or an image that the keyboard suggests. Large images are scaled down, and a message takes up to six. If the agent accepts no images, the app says so.

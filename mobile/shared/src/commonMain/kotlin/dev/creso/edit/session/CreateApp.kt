@@ -18,6 +18,6 @@ internal fun createApp(platform: Platform, http: HttpClient): AppController {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val times = Times(hour24 = platform.uses24HourClock)
     return AppController(platform, scope, Dispatchers.Default, times) { address, token ->
-        if (address == Computer.DEMO_ADDRESS) DemoTransport(scope, times) else KtorTransport(http, address, token)
+        if (address == Computer.DEMO_ADDRESS) DemoTransport(scope, times, "This ${platform.device.word}") else KtorTransport(http, address, token)
     }
 }

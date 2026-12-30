@@ -13,6 +13,7 @@ import dev.creso.edit.live.LinkStatus
 import dev.creso.edit.logic.Address
 import dev.creso.edit.logic.NotificationTarget
 import dev.creso.edit.logic.Times
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.platform.Secret
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,9 +50,9 @@ class AppController(
     val appearance = Appearances(platform.settings)
     val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
     val reading = ReadingAloud(platform.replyAudio, scope, toasts, platform.settings)
-    val texts = TextActions(platform.clipboard, platform.sharing, toasts)
+    val texts = TextActions(platform.clipboard, platform.sharing, toasts, platform.device)
     val incoming = IncomingShares(scope, toasts)
-    val notifications = PhoneNotifications(platform.settings, platform.secrets, platform.notifications, scope, work) { id ->
+    val notifications = PhoneNotifications(platform.settings, platform.secrets, platform.notifications, platform.device, scope, work) { id ->
         val address = computers.find { it.id == id && !it.revoked }?.address
         val token = address?.let { withContext(work) { store.token(id) } }
         if (address != null && token is Secret.Known) api(address, token.value) else null
@@ -265,7 +266,7 @@ class AppController(
         val target = Address.normalize(address)
             ?: return PairingProblem("Enter the address from Settings → Remote, for example 192.168.1.20.")
         if (code.isBlank()) return PairingProblem("Enter the one-time code from Settings → Remote.")
-        if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(target)) return PairingProblem(HTTPS_NEEDED)
+        if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(target)) return PairingProblem(httpsNeeded(platform.device))
         if (Address.isLocalAddress(target) && !allowLocalNetwork()) {
             return PairingProblem(LOCAL_NETWORK_NEEDED, needsLocalNetwork = true)
         }
@@ -285,7 +286,7 @@ class AppController(
             }
             if (add(target, token, me)) return null
             logout(target, token)
-            return PairingProblem("This phone could not store the access token.")
+            return PairingProblem("This ${platform.device.word} could not store the access token.")
         } catch (error: ApiException) {
             if (error.status != null) return PairingProblem(error.message.orEmpty())
             // Some addresses lead into the local network without looking like it.
@@ -293,11 +294,11 @@ class AppController(
                 platform.localNetwork.request()
                 return PairingProblem(LOCAL_NETWORK_NEEDED, needsLocalNetwork = true)
             }
-            val noAnswer = "No answer from $target. The phone and the computer must be in the same network, " +
+            val noAnswer = "No answer from $target. The ${platform.device.word} and the computer must be in the same network, " +
                 "and Remote Companion must be turned on."
             // The question of the system may even have interrupted this first attempt.
             val mayBeBlocked = !platform.localNetwork.isCertain
-            return PairingProblem(if (mayBeBlocked) "$noAnswer $MAY_BE_BLOCKED" else noAnswer, needsLocalNetwork = mayBeBlocked)
+            return PairingProblem(if (mayBeBlocked) "$noAnswer ${mayBeBlocked(platform.device)}" else noAnswer, needsLocalNetwork = mayBeBlocked)
         }
     }
 
@@ -393,7 +394,7 @@ class AppController(
                 }
                 is Secret.Unreadable -> {
                     tokenUnreadable = true
-                    toasts.error("The phone could not decrypt the access to ${computer.name}. Try again.")
+                    toasts.error("The ${platform.device.word} could not decrypt the access to ${computer.name}. Try again.")
                     return@launch
                 }
                 is Secret.Known, null -> session = newSession(computer, token?.value)
@@ -466,11 +467,12 @@ class AppController(
         const val LOCAL_NETWORK_NEEDED =
             "The system blocks access to your local network. Allow it for CresoEdit to reach your computer."
 
-        const val MAY_BE_BLOCKED =
-            "If the phone asked about your local network, allow it and connect again, or allow it in its settings."
+        fun mayBeBlocked(device: DeviceKind) =
+            "If the ${device.word} asked about your local network, allow it and connect again, or allow it in its settings."
 
-        const val HTTPS_NEEDED =
-            "The iPhone only allows http:// in your local network. For a VPN or the internet, use an https:// address."
+        /** Only for systems that do not allow HTTP everywhere. */
+        fun httpsNeeded(device: DeviceKind) =
+            "The ${device.model} only allows http:// in your local network. For a VPN or the internet, use an https:// address."
 
         @OptIn(ExperimentalUuidApi::class)
         private fun newId(): String = Uuid.random().toString()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks a built iPhone app before it goes to Apple: what an upload needs, as far as it can be
+"""Checks a built app for the iPhone and iPad before it goes to Apple: what an upload needs, as far as it can be
 seen without one. Run on a Mac with Xcode, by scripts/ios-release.sh.
 
     python3 -I scripts/check-ios-app.py <CresoEdit.app>
@@ -37,6 +37,10 @@ TEXTS = (
     "NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription",
     "NSPhotoLibraryUsageDescription", "NSSpeechRecognitionUsageDescription",
 )
+
+TABLET_ORIENTATIONS = {
+    f"UIInterfaceOrientation{name}" for name in ("Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight")
+}
 
 # https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
 # C functions, constants, and classes the binary imports, and Objective-C methods it calls. The
@@ -97,6 +101,8 @@ def check_identity(info, bundle_id, version):
     sdk = re.fullmatch(r"iphoneos(\d+)\.\d+", info.get("DTSDKName", ""))
     if not sdk or int(sdk[1]) < OLDEST_SDK:
         raise Problem(f"Apple takes only apps built with the iOS {OLDEST_SDK} SDK or newer, not {info.get('DTSDKName')}: update Xcode")
+    if info.get("UIDeviceFamily") != [1, 2]:
+        raise Problem(f"{bundle_id} is not built for the iPhone and the iPad (TARGETED_DEVICE_FAMILY)")
     if info.get("CresoAppGroup") != APP_GROUP:
         raise Problem(f"Info.plist of {bundle_id} does not name the app group {APP_GROUP} (CresoAppGroup)")
 
@@ -111,8 +117,11 @@ def check_info(info, version):
     for key in ("UILaunchScreen", "UISupportedInterfaceOrientations"):
         if not info.get(key):
             raise Problem(f"Info.plist has no {key}")
-    if not info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName"):
-        raise Problem("the app has no icon")
+    if not TABLET_ORIENTATIONS <= set(info.get("UISupportedInterfaceOrientations~ipad", [])) or info.get("UIRequiresFullScreen"):
+        raise Problem("an iPad app that shares the screen with others has to turn every way (UISupportedInterfaceOrientations~ipad)")
+    for icons, device in (("CFBundleIcons", "iPhone"), ("CFBundleIcons~ipad", "iPad")):
+        if not info.get(icons, {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName"):
+            raise Problem(f"the app has no icon for the {device}")
 
 
 def check_notifications_info(info, version):

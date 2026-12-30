@@ -34,10 +34,11 @@ whose screens changed.
 |---|---|---|
 | `6.3-….jpg` | 1206 × 2622 | iPhone with Dynamic Island (medium display), **required** |
 | `6.9-….jpg` | 1320 × 2868 | iPhone with Dynamic Island (large display) |
+| `13-….jpg` | 2064 × 2752 | iPad, 13-inch display, **required**; Apple scales them for smaller iPads |
 
 From April 2027, Apple also requires screenshots of the **iPhone Duo** (1398 × 2034 and 2007 × 2853) for apps built
 with the iOS 27.1 SDK or newer. That needs a simulator with iOS 27.1 or newer: add the device to the script then.
 
-## Test on a real iPhone
+## Test on a real iPhone and iPad
 
 [test-on-iphone.md](test-on-iphone.md) is the list for a tester.

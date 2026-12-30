@@ -329,7 +329,7 @@ One key signs every build of the app, wherever people get it. Android installs a
 
 ### The iPhone app
 
-The iPhone app has the version and the tag of the Android app. It is never on GitHub: people get it from TestFlight and the App Store. The job `iphone` of the **Phone App Release** workflow builds and signs it on `creso-mac` after the Android app and leaves `CresoEdit-X.Y.Z-ios.ipa` in `~/Library/Application Support/cresoedit-release/iphone/` on that Mac. It sends nothing to Apple. Without the [credentials](#the-apple-account) it ends with a warning.
+The iPhone app is also the iPad app. It has the version and the tag of the Android app. It is never on GitHub: people get it from TestFlight and the App Store. The job `iphone` of the **Phone App Release** workflow builds and signs it on `creso-mac` after the Android app and leaves `CresoEdit-X.Y.Z-ios.ipa` in `~/Library/Application Support/cresoedit-release/iphone/` on that Mac. It sends nothing to Apple. Without the [credentials](#the-apple-account) it ends with a warning.
 
 Version 1.0.1 was the first one sent to Apple; `mobile-v1.0.0` has no iPhone app.
 
@@ -345,7 +345,7 @@ ipa="$HOME/Library/Application Support/cresoedit-release/iphone/CresoEdit-1.1.0-
 
 1. `upload` accepts only an app that was built from its pushed tag, because [the license](../mobile/LICENSE) requires public source code for every version in a store. It adds the version to `mobile/iosApp/releases.txt`: commit that to `main`. `mobile-release.py state` reads that file: it says when Apple never got the version of the last tag.
 2. After some minutes the build is under **TestFlight** in App Store Connect. Internal testers (up to 100 people of the team) get it at once. For other testers, fill in **Test Information** and submit it to the beta review.
-3. Go through [the test list](../mobile/store/test-on-iphone.md) on a real iPhone.
+3. Go through [the test list](../mobile/store/test-on-iphone.md) on a real iPhone and iPad.
 4. For the App Store, create the version, paste the texts from [`mobile/store/`](../mobile/store/README.md), add the screenshots (`./scripts/ios-screenshots.sh`), choose the build, and submit it for review.
 5. Only when people can really install it, say so in `docs/user/remote-companion.md`.
 

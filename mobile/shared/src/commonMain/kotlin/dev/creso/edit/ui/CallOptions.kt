@@ -19,7 +19,7 @@ fun CallOptionsSheet(onClose: () -> Unit) {
     }
     Sheet("Live Options", onClose, subtitle = "Used from the next call on.".takeIf { app.calls.isRunning }) {
         Select(
-            "Language", listOf(Choice<String?>(null, "Language of the phone")) + CallChoice.LANGUAGES.map { (tag, name) -> Choice(tag, name) },
+            "Language", listOf(Choice<String?>(null, "Language of the ${LocalApp.current.platform.device.word}")) + CallChoice.LANGUAGES.map { (tag, name) -> Choice(tag, name) },
             choice.language, { change(choice.copy(language = it)) }, hint = "You can say yes or no to a permission in German and English. The other languages need a tap.",
         )
         if (choice.voices.isNotEmpty()) {

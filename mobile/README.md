@@ -1,10 +1,10 @@
 # CresoEdit phone app
 
-Follows and answers agent chats from a phone, paired with one or more computers. It talks to the
+Follows and answers agent chats from a phone or tablet, paired with one or more computers. It talks to the
 Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and does what its web app does.
 
 This folder is a Gradle project of its own (Kotlin, Compose Multiplatform). The Cargo workspace and
-`scripts/check.sh` neither need nor build it. It runs on Android and on the iPhone; what is missing for
+`scripts/check.sh` neither need nor build it. It runs on Android, on the iPhone, and on the iPad; what is missing for
 the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/README.md).
 
 ## Layout
@@ -107,6 +107,17 @@ update of a library adds one that needs a reason, the build fails and names it.
 **Plain HTTP** works in the local network only: private IP addresses, `.local`, names without a dot, and the
 names under `NSExceptionDomains` in `Info.plist`. iOS refuses everything else, also the addresses of a VPN
 such as Tailscale (`100.64.0.0/10`), so the app asks for an `https://` address there.
+
+**On the iPad** it is the same app. What differs:
+
+- From 840 × 480 dp on, `Screens` in `ui/App.kt` shows the chat list next to the chat, as on Android tablets. The size can
+  change at any time, because the app runs in windows: state that must survive it belongs into the session or into what
+  `Screens` moves between the layouts.
+- Texts take the word for the device from `Platform.device` instead of saying "phone".
+- Popovers of the system need a place and crash without one (`IosSharing`).
+- Compose for iOS does not pass on Enter of a real keyboard, so `RootViewController` does (`IosEnterKey`).
+- Try changes in a small and in a large simulator (`name=iPad mini (A17 Pro)`, `name=iPad Pro 13-inch (M5)`), turned, and in
+  a small window: drag the corner at the bottom right.
 
 ## Tests
 
