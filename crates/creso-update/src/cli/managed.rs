@@ -74,7 +74,7 @@ pub struct CliReport {
 pub enum PathHint {
     /// The user adds a line to the settings of their shell.
     Line(PathLine),
-    /// On Windows, [`ManagedCli::add_to_path`] does it.
+    /// On Windows, `ManagedCli::add_to_path` does it.
     UserPath,
 }
 
