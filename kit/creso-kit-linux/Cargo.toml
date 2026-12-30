@@ -49,7 +49,7 @@ accesskit = { version = "0.25.2", features = ["enumn"] }
 accesskit_unix = { version = "0.24", optional = true }
 anyhow = "1.0.86"
 as-raw-xcb-connection = { version = "1", optional = true }
-# zbus 5, like AccessKit; see vendor/README.md.
+# zbus 5, like AccessKit: a second version costs 0.8 MiB of the program file.
 ashpd = { version = "0.13", optional = true, default-features = false, features = [
     "async-io",
     "inhibit",

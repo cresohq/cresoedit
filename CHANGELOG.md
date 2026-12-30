@@ -8,8 +8,24 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Note from the maintainer
+
+This is by far the biggest update CresoEdit has had. A lot of the work went into things you won't immediately see on screen: we built our own UI kit (`creso-kit`) so we have full control over rendering and performance, and moved agent chats into a background chat manager. Even though the interface stays familiar, the payoff is huge — almost half the memory on macOS, less than half on Linux, faster startup, and chats that stay alive and in sync across the editor, `cresocli`, and your phone.
+
+On top of that, the iPhone app is now available on the [App Store](https://apps.apple.com/app/id6852706717), and `cresocli` is ready for daily use.
+
+### Highlights
+
+- **iPhone & iPad app on the App Store:** download CresoEdit from the [App Store](https://apps.apple.com/app/id6852706717) (Android remains in Google Play testing). Now with Live voice directly inside every chat, voice dictation via your computer's Whisper model, push notifications while the app is closed, and 10 languages.
+- **`cresocli` is ready for daily use:** full interactive terminal UI, saved chats, `/provider`/`/model`/`/mode`/`/effort`, one-click install from CresoEdit, live sync with the app and your phone, and `cresocli remote` for headless servers.
+- **Agents keep working when you close CresoEdit or the terminal:** chats now run in a background chat manager (macOS and Linux), stay in sync across all windows and devices, and save each chat in its own file.
+- **Much lower memory and faster rendering (powered by `creso-kit`):** almost half the memory on macOS (~146 vs. 269 MB), less than half on Linux (~81 vs. 207 MiB), faster startup (~70 vs. 115 ms on Linux), and ~60 % less GPU work while typing.
+- **Open projects of another computer:** connect CresoEdit to CresoEdit on another machine with a one-time code and use its agent chats, Creso Pilot, and routines right in the app.
+- Thanks to @triadwoozie for the contributions!
+
 ### Features
 
+- **iPhone and iPad app on the App Store:** install CresoEdit directly from the [App Store](https://apps.apple.com/app/id6852706717) instead of building from source. On iPad, the chat list sits beside the open chat. Android remains available through Google Play testing (**Settings → Remote**).
 - **Suggest the next message in agent chats:** turn on **Settings → Agents → Suggest the next message** (off by default) to see a gray follow-up suggestion in the empty message box after a finished turn with supported agents (currently Claude Code). Press `Tab` or click the `Tab` hint to put the suggestion into the box for editing before sending.
 - **Agents go on working while CresoEdit is closed (macOS and Linux):** quit, update, or restart CresoEdit while an agent works, and the chat shows everything that happened when you are back. Quitting asks once and can stop the agents instead. After an update, the chats change to the new version as soon as no agent works; a notice names the chat it waits for ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#agents-go-on-while-cresoedit-is-closed)).
 - **A notification when an agent needs your answer and CresoEdit is closed:** a click opens the chat. Turn it off under **Settings → Agents → Automation**.
@@ -103,6 +119,7 @@ announcement start with these bullets.
 - **The first Live call right after the voice is downloaded:** on a computer without a graphics card that is just fast enough, the call could end with "too slow" while the next one worked. A computer that is busy for a moment now gets up to about ten seconds before CresoEdit gives up, also when a reply is read aloud.
 - **Answers from the phone reach the right plan:** an answer to a plan that was already answered on another device no longer counts for the plan that is open now. The same goes for permission requests. CresoEdit refuses it and says that the request was already answered.
 - **A missing project folder never costs you chats:** when a project's folder was missing while CresoEdit loaded it, for example on an unplugged drive, new messages could replace its saved chats with an empty list. Its chats now stay, and queued and planned messages wait until the folder is back.
+- **GitHub Stars on Windows:** the extension now uses your GitHub CLI sign-in, keeps the star counts between starts, and no longer creates a `.local` folder in the open project. Update the extension to 1.1.1; you can delete a `.local` folder it left behind.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0
