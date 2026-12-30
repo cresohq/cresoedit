@@ -146,7 +146,7 @@ impl AgentRegistry {
     }
 
     /// A project with one chat, which works or not.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn let_one_work(project: &Path, works: bool, cx: &mut Cx<'_>) {
         cx.update_global::<Self, _>(|registry, _| {
             let new = || super::runtime::WorkspaceAgentRuntime::new(project, false);
