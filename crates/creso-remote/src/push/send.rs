@@ -106,22 +106,20 @@ impl PushService {
     }
 
     /// Blocks.
-    fn send(&self, target: &PushTarget, sealed: &Sealed) -> Outcome {
+    fn send(&self, target: &PushTarget, sealed: &Sealed) -> Result<Outcome, RemoteError> {
         let request = Request {
             to: target.system,
             address: &target.address,
             tag: &sealed.tag,
             message: &sealed.message,
         };
-        let Ok(body) = serde_json::to_vec(&request) else {
-            return Outcome::Refused(0);
-        };
+        let body = serde_json::to_vec(&request)?;
         let answer = self
             .agent()
             .post(format!("{}/v1/messages", self.url))
             .content_type("application/json")
             .send(&body);
-        match answer.map(|answer| answer.status().as_u16()) {
+        Ok(match answer.map(|answer| answer.status().as_u16()) {
             Ok(200..=299) => Outcome::Sent,
             Ok(410) => Outcome::Gone,
             Ok(429 | 500..=599) => Outcome::Later,
@@ -130,7 +128,7 @@ impl PushService {
                 debug!(%err, "The push server cannot be reached");
                 Outcome::Later
             }
-        }
+        })
     }
 }
 
@@ -190,7 +188,14 @@ async fn deliver(
         }
         let (sends, to, what) = (Arc::clone(&service), target.clone(), Arc::clone(&sealed));
         let sent = tokio::task::spawn_blocking(move || sends.send(&to, &what)).await;
-        match sent.unwrap_or(Outcome::Later) {
+        let outcome = match sent.unwrap_or(Ok(Outcome::Later)) {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                warn!(%device_id, %err, "Could not send a notification");
+                return;
+            }
+        };
+        match outcome {
             Outcome::Sent => return,
             Outcome::Gone => {
                 debug!(%device_id, "The app is gone from a phone: no more notifications for it");
