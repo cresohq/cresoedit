@@ -38,7 +38,7 @@ On macOS and Linux you can update and restart CresoEdit while agents work: they 
 
 Every release lists its changes in the changelog (`CHANGELOG.md` in the repository and the GitHub release page).
 
-After an update, the first start of the installed app (macOS, Linux, or Windows Setup) shows the new version's notes in a **What's Changed** dialog. Mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`) are links you can click, as on the GitHub release page.
+After an update, the first start of the installed app (macOS, Linux, or Windows Setup) shows what is new in a **What's Changed** dialog. If you skipped versions, it has the notes of every version since the one you used before, the oldest at the top and the new one at the end. Mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`) are links you can click, as on the GitHub release page.
 
 ## Agent CLIs
 

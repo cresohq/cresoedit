@@ -17,22 +17,39 @@ use crate::app_state::AppState;
 use super::{linux, sparkle::sparkle_paths};
 
 mod links;
-#[cfg(test)]
 mod section;
 
-/// The notes of this version, empty while the changelog has none (see `build.rs`).
-const NOTES: &str = include_str!(concat!(env!("OUT_DIR"), "/release-notes.md"));
+use section::{Version, notes_since, release_version};
+
+/// The whole changelog (see `build.rs`): the update may skip any number of versions.
+const CHANGELOG: &str = include_str!(concat!(env!("OUT_DIR"), "/changelog.md"));
+
+/// The first start of a newer version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Upgrade {
+    /// The version used before, unless it was too old to write that down.
+    previous: Option<Version>,
+    current: Version,
+}
+
+impl Upgrade {
+    /// What is new, ready to show. Empty while the changelog has nothing about it.
+    fn notes(self) -> String {
+        links::link_github_refs(&notes_since(CHANGELOG, self.previous, self.current))
+    }
+}
 
 pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
     let task = cx.background_executor().spawn(async move {
         if !is_packaged_build() {
-            return Ok(false);
+            return Ok(None);
         }
-        record_release_launch(&app_support_dir(), APP_VERSION, has_previous_session)
+        let upgrade = record_release_launch(&app_support_dir(), APP_VERSION, has_previous_session)?;
+        Ok::<_, CoreError>(upgrade.map(Upgrade::notes))
     });
 
     cx.spawn(async move |cx| match task.await {
-        Ok(true) => cx.update(|cx| {
+        Ok(Some(notes)) => cx.update(|cx| {
             let window = cx.active_window().or_else(|| {
                 cx.global::<AppState>()
                     .windows
@@ -40,10 +57,10 @@ pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App)
                     .map(|window| window.handle)
             });
             if let Some(window) = window {
-                let _ = window.update(cx, |_, window, cx| open_release_notes(window, cx));
+                let _ = window.update(cx, |_, window, cx| open_release_notes(notes, window, cx));
             }
         }),
-        Ok(false) => {}
+        Ok(None) => {}
         Err(error) => warn!(%error, "Could not record CresoEdit release launch"),
     })
     .detach();
@@ -59,12 +76,14 @@ fn is_packaged_build() -> bool {
     }
 }
 
-fn open_release_notes(window: &mut Window, cx: &mut App) {
-    let notes = SharedString::from(links::link_github_refs(
-        Some(NOTES)
-            .filter(|notes| !notes.is_empty())
-            .unwrap_or_else(|| tr!("updater.release_notes.read_the_release_notes_using_the")),
-    ));
+fn open_release_notes(notes: String, window: &mut Window, cx: &mut App) {
+    let notes = if notes.is_empty() {
+        SharedString::from(tr!(
+            "updater.release_notes.read_the_release_notes_using_the"
+        ))
+    } else {
+        SharedString::from(notes)
+    };
     let version = SharedString::from(tr!(
         "updater.release_notes.cresoedit",
         app_version = APP_VERSION
@@ -125,7 +144,7 @@ fn record_release_launch(
     app_support_dir: &Path,
     version: &str,
     has_previous_session: bool,
-) -> Result<bool, CoreError> {
+) -> Result<Option<Upgrade>, CoreError> {
     let path = app_support_dir.join("last-launched-release");
     let previous = match fs::read_to_string(&path) {
         Ok(previous) => Some(previous),
@@ -134,70 +153,76 @@ fn record_release_launch(
     };
 
     let Some(current) = release_version(version) else {
-        return Ok(false);
+        return Ok(None);
     };
     let previous_version = previous
         .as_deref()
         .and_then(|previous| release_version(previous.trim()));
     if previous_version.is_some_and(|previous| previous >= current) {
-        return Ok(false);
+        return Ok(None);
     }
 
     fs::create_dir_all(app_support_dir)?;
     atomic_write(&path, version.as_bytes())?;
     // Older CresoEdit releases already save a session but have no version marker.
-    Ok(previous_version.is_some() || (previous.is_none() && has_previous_session))
-}
-
-fn release_version(version: &str) -> Option<(u64, u64, u64)> {
-    let (major, rest) = version.split_once('.')?;
-    let (minor, patch) = rest.split_once('.')?;
-    Some((
-        major.parse().ok()?,
-        minor.parse().ok()?,
-        patch.parse().ok()?,
-    ))
+    let is_upgrade = previous_version.is_some() || (previous.is_none() && has_previous_session);
+    Ok(is_upgrade.then_some(Upgrade {
+        previous: previous_version,
+        current,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::section::release_notes;
     use super::*;
+
+    /// Starts these versions one after the other.
+    fn launches(
+        versions: &[(&str, bool)],
+    ) -> Result<Vec<Option<Upgrade>>, Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let launch = |(version, session): &(&str, bool)| {
+            record_release_launch(dir.path(), version, *session).map_err(Into::into)
+        };
+        versions.iter().map(launch).collect()
+    }
+
+    fn upgrade(previous: Option<Version>, current: Version) -> Upgrade {
+        Upgrade { previous, current }
+    }
 
     #[test]
     fn shows_once_after_upgrading_and_ignores_downgrades() -> Result<(), Box<dyn std::error::Error>>
     {
-        let dir = tempfile::tempdir()?;
-        assert!(!record_release_launch(dir.path(), "1.1.9", false)?);
-        assert!(!record_release_launch(dir.path(), "1.1.9", true)?);
-        assert!(record_release_launch(dir.path(), "1.1.10", true)?);
-        assert!(!record_release_launch(dir.path(), "1.1.10", true)?);
-        assert!(!record_release_launch(dir.path(), "1.1.9", true)?);
-        assert!(!record_release_launch(dir.path(), "1.1.10", true)?);
-        assert!(record_release_launch(dir.path(), "1.2.0", true)?);
+        let seen = launches(&[
+            ("1.1.9", false),
+            ("1.1.9", true),
+            ("1.1.10", true),
+            ("1.1.10", true),
+            ("1.1.9", true),
+            ("1.1.10", true),
+            ("1.4.0", true),
+        ])?;
+        let first = Some(upgrade(Some((1, 1, 9)), (1, 1, 10)));
+        let second = Some(upgrade(Some((1, 1, 10)), (1, 4, 0)));
+        assert_eq!(seen, [None, None, first, None, None, None, second]);
         Ok(())
     }
 
     #[test]
     fn existing_session_gets_release_notes_once_on_migration()
     -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        assert!(record_release_launch(dir.path(), "1.1.6", true)?);
-        assert!(!record_release_launch(dir.path(), "1.1.6", true)?);
+        let seen = launches(&[("1.1.6", true), ("1.1.6", true)])?;
+        assert_eq!(seen, [Some(upgrade(None, (1, 1, 6))), None]);
         Ok(())
     }
 
     #[test]
-    fn extracts_the_installed_version_with_its_headings_and_bullets() {
-        let changelog = "# Changelog\n\n## Unreleased\n\n- Future\n\n\
-                         ## 1.1.10\n\n- Newer\n\n\
-                         ## 1.1.1\n\n### Editor\n\n- **Fixed** tabs.\n\n\
-                         ## 1.1.0\n\n- Older\n\n## 1.0.0\n\n";
-        assert_eq!(
-            release_notes(changelog, "1.1.1"),
-            Some("### Editor\n\n- **Fixed** tabs.")
-        );
-        assert_eq!(release_notes(changelog, "1.1.11"), None);
-        assert_eq!(release_notes(changelog, "1.0.0"), None);
+    fn the_changelog_has_the_notes_of_skipped_versions() {
+        let notes = upgrade(Some((4, 5, 0)), (5, 0, 0)).notes();
+        let first = notes.find("# 4.6.0\n");
+        let second = notes.find("\n# 5.0.0\n");
+        assert_eq!(first, Some(0));
+        assert!(second > first);
     }
 }

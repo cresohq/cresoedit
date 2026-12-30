@@ -390,7 +390,7 @@ The web app and the phone app do not use the kit. Check their settings page and 
 | Feature | How to check | Sources |
 |---|---|---|
 | Check for updates | Each state in **Settings → Application**, the toast, download, restart. | [Update status](../user/updates.md#update-status) [macOS](../user/updates.md#macos) [Linux](../user/updates.md#linux) [Windows](../user/updates.md#windows) `setting:auto_check_updates` `menu:check_for_updates` |
-| What's Changed | The dialog after an update scrolls, its links open. | [Release notes](../user/updates.md#release-notes) |
+| What's Changed | The dialog after an update scrolls, its links open. After skipped versions (write an older one into `last-launched-release`), it has all of them, the oldest first. | [Release notes](../user/updates.md#release-notes) |
 | Packages | Each package starts on a clean system. | [Install](../user/getting-started.md#install) |
 
 ## Parts of the kit we use
