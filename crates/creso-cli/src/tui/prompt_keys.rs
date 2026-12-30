@@ -71,7 +71,9 @@ impl TuiApp {
                         }
                     }
                     PickerKind::Effort => self.choose_effort(&choice.value),
-                    PickerKind::Chats => self.client.open_chat(choice.value),
+                    PickerKind::Chats | PickerKind::Archived => {
+                        self.client.open_chat(choice.value);
+                    }
                 }
             }
             _ => {}

@@ -193,6 +193,7 @@ fn commands() -> TestResult {
         Command::Archive {
             project: project(),
             chats: vec![chat_id()],
+            unused_only: true,
         },
         Command::Restore {
             project: project(),

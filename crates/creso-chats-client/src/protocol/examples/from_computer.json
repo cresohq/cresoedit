@@ -3,7 +3,7 @@
     {
       "enter": {
         "got": 3,
-        "protocol": 6,
+        "protocol": 7,
         "release": "4.7.0",
         "session": "0f1e2d3c",
         "unanswered": [

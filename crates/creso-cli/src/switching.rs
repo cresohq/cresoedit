@@ -104,15 +104,11 @@ pub(crate) fn available_model_entries(
         .collect()
 }
 
-/// Lists the saved chats for `/chats`.
+/// Lists the saved chats for `/chats` and `/archived`.
 pub(crate) fn chat_entries(chats: &[ChatEntry]) -> Vec<PickerOption> {
     let option = |chat: &ChatEntry| {
         let mut detail = chat.provider.display_name().to_owned();
-        for (applies, tag) in [
-            (chat.is_archived, "archived"),
-            (chat.is_working, "working"),
-            (chat.is_current, "current"),
-        ] {
+        for (applies, tag) in [(chat.is_working, "working"), (chat.is_current, "current")] {
             if applies {
                 let _ = write!(detail, " · {tag}");
             }

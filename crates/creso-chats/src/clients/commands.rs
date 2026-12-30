@@ -121,10 +121,11 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             let id = AgentRegistry::reserve_chat_id(&project, provider, cx);
             return Some(Ok(Answer::Chat(id)));
         }
-        Command::Archive { project, chats } => {
-            // A terminal only discards an unused chat on exit. Another client may
-            // have started using it since the terminal last heard from us.
-            let unused_only = cx.global::<Clients>().is_terminal(asker.client);
+        Command::Archive {
+            project,
+            chats,
+            unused_only,
+        } => {
             let chats = chats.iter().filter_map(|id| find(&project, id, cx).ok());
             let chats: Vec<_> = chats
                 .filter(|id| {

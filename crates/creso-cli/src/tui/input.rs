@@ -11,7 +11,7 @@ use super::app::{AppAction, TuiApp};
 use super::picker::{PickerKind, PickerState};
 use super::suggest::{Apply, Sources, Suggestions, mention_at, suggest};
 use crate::chat_settings::{ChatMode, FULL_AUTO_WARNING, STILL_CONNECTING, mode_values};
-use crate::client::Switch;
+use crate::client::{ChatList, Switch};
 use crate::commands::{
     Command, CommandId, Input, ValueKind, classify, help_list, parse_switch, unknown_hint,
 };
@@ -312,7 +312,9 @@ impl TuiApp {
             }
             CommandId::Effort => self.choose_effort(value),
             CommandId::New => self.client.new_chat(),
-            CommandId::Chats => self.client.list_chats(),
+            CommandId::Chats => self.client.list_chats(ChatList::Open),
+            CommandId::Archive => self.client.archive_chat(),
+            CommandId::Archived => self.client.list_chats(ChatList::Archived),
             CommandId::Queue => self.run_queue(value),
             CommandId::Delegate => {
                 let wanted = if value.is_empty() {

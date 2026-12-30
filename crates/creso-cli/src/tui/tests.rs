@@ -334,6 +334,23 @@ fn waiting_messages_are_shown_above_the_input() -> TestResult {
 }
 
 #[test]
+fn a_waiting_message_uses_the_whole_row() -> TestResult {
+    let text = format!("{} end", "日本 word ".repeat(9));
+    for (width, is_whole) in [(120, true), (70, false)] {
+        let mut rig = test_app();
+        rig.works();
+        rig.change(|info| {
+            info.prompt_queue.enqueue(text.clone(), Vec::new());
+        });
+        let rows = screen(&mut rig.view, width, 24)?;
+        let row = rows.iter().find(|row| row.contains('⧗')).ok_or("no row")?;
+        assert_eq!(row.contains("end"), is_whole, "{width}: {row}");
+        assert_eq!(row.contains('…'), !is_whole, "{width}: {row}");
+    }
+    Ok(())
+}
+
+#[test]
 fn picker_preselects_current_entry() {
     let picker = PickerState::new(
         PickerKind::Provider,
@@ -356,34 +373,35 @@ fn picker_preselects_current_entry() {
 #[test]
 fn typing_searches_the_saved_chats() {
     let mut rig = test_app();
-    let entry = |id: &str, title: &str, provider, is_archived| ChatEntry {
+    let entry = |id: &str, title: &str, provider| ChatEntry {
         id: id.to_owned(),
         title: title.to_owned(),
         provider,
         age: None,
-        is_archived,
         is_working: false,
         is_current: false,
     };
     let chats = [
-        entry("a", "Fix the parser", ProviderId::Claude, false),
-        entry("b", "Fix the docs", ProviderId::Codex, false),
-        entry("c", "Parser tests", ProviderId::Codex, true),
+        entry("a", "Fix the parser", ProviderId::Claude),
+        entry("b", "Fix the docs", ProviderId::Codex),
+        entry("c", "Parser tests", ProviderId::Codex),
     ];
-    rig.view.picker = Some(PickerState::new(PickerKind::Chats, chat_entries(&chats)));
     let found = |app: &TuiApp| -> Vec<String> {
         let picker = app.picker.iter();
         let items = picker.flat_map(|picker| &picker.items);
         items.map(|item| item.value.clone()).collect()
     };
-    for ch in "PARSER arch".chars() {
-        let _ = rig.view.handle_key(key(KeyCode::Char(ch)));
+    for kind in [PickerKind::Chats, PickerKind::Archived] {
+        rig.view.picker = Some(PickerState::new(kind, chat_entries(&chats)));
+        for ch in "PARSER codex".chars() {
+            let _ = rig.view.handle_key(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(found(&rig.view), ["c"], "{kind:?}");
+        for _ in 0.." codex".len() {
+            let _ = rig.view.handle_key(key(KeyCode::Backspace));
+        }
+        assert_eq!(found(&rig.view), ["a", "c"], "{kind:?}");
     }
-    assert_eq!(found(&rig.view), ["c"]);
-    for _ in 0.." arch".len() {
-        let _ = rig.view.handle_key(key(KeyCode::Backspace));
-    }
-    assert_eq!(found(&rig.view), ["a", "c"]);
 }
 
 #[test]

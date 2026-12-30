@@ -30,24 +30,20 @@ fn usage_limit_detection_and_formatting_work() {
 
 #[test]
 fn a_saved_chat_tells_when_it_was_used_and_what_it_does() {
-    let entry = |minutes: Option<u64>, is_archived| ChatEntry {
+    let entry = |minutes: Option<u64>, is_open| ChatEntry {
         id: String::from("a"),
         title: String::from("Fix the tests"),
         provider: ProviderId::Codex,
         age: minutes.map(|minutes| Duration::from_secs(minutes * 60 + 5)),
-        is_archived,
-        is_working: !is_archived,
-        is_current: !is_archived,
+        is_working: is_open,
+        is_current: is_open,
     };
     for (entry, detail) in [
-        (
-            entry(Some(0), false),
-            "Codex · working · current · just now",
-        ),
-        (entry(None, false), "Codex · working · current"),
-        (entry(Some(1), true), "Codex · archived · 1 minute ago"),
-        (entry(Some(180), true), "Codex · archived · 3 hours ago"),
-        (entry(Some(3000), true), "Codex · archived · 2 days ago"),
+        (entry(Some(0), true), "Codex · working · current · just now"),
+        (entry(None, true), "Codex · working · current"),
+        (entry(Some(1), false), "Codex · 1 minute ago"),
+        (entry(Some(180), false), "Codex · 3 hours ago"),
+        (entry(Some(3000), false), "Codex · 2 days ago"),
     ] {
         let options = chat_entries(&[entry]);
         let details: Vec<_> = options

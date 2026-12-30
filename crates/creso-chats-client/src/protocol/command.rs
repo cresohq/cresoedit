@@ -86,6 +86,9 @@ pub enum Command {
     Archive {
         project: PathBuf,
         chats: Vec<String>,
+        /// Leave out chats somebody wrote in: the client only lets go of an empty one, and
+        /// another client may have started to use it.
+        unused_only: bool,
     },
     /// Open an archived chat again. Answered once the chat runs, with [`Answer::Chat`].
     Restore {
