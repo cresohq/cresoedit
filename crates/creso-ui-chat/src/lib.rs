@@ -57,6 +57,7 @@ mod notices;
 mod option_picker;
 #[cfg(feature = "test-support")]
 mod perf_support;
+pub mod phone_dictation;
 mod profiles;
 mod prompt_suggestion;
 mod provider_icon;

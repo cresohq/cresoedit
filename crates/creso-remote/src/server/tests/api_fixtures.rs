@@ -228,6 +228,9 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
         RemoteCommand::Routine { action, reply, .. } => reply.respond(desk::routine_answer(action)),
         RemoteCommand::ListPromptCommands { reply, .. } => reply.respond(desk::commands()?),
         RemoteCommand::FindFiles { reply, .. } => reply.respond(Ok(desk::files()?)),
+        RemoteCommand::Dictate { reply, .. } => {
+            reply.respond(Ok(String::from("Add a coupon for new customers")));
+        }
         RemoteCommand::ReadAccountUsage { reply, .. } => reply.respond(desk::usage()?),
         _ => {}
     }
@@ -291,6 +294,11 @@ fn api_fixtures_of_answers_are_current() -> TestResult {
             format!("POST {path}"),
             json!({"status": found.status, "body": found.body}),
         );
+        let dictated = desk.send("POST", "/api/v1/dictation", "abcd").await?;
+        answers.insert(
+            String::from("POST /api/v1/dictation"),
+            json!({"status": dictated.status, "body": dictated.body}),
+        );
         let code = desk.bridge.start_pairing()?.code;
         for (name, code) in [("wrong code", "WRONG"), ("right code", code.as_str())] {
             let body = json!({"code": code, "device_label": "Phone"}).to_string();
@@ -320,7 +328,9 @@ fn api_fixtures_of_requests_are_accepted() -> TestResult {
             let text = |key: &str| request.get(key).and_then(Value::as_str).map(str::to_owned);
             let method = text("method").ok_or("no method")?;
             let path = text("path").ok_or("no path")?;
-            let mut body = request.get("body").map_or_default(Value::to_string);
+            // Letters stand for the bytes of a recording.
+            let mut body = text("sound")
+                .unwrap_or_else(|| request.get("body").map_or_default(Value::to_string));
             if path == "/api/v1/pair" {
                 body = body.replace("ABCD-EFGH-JKLM", &desk.bridge.start_pairing()?.code);
             }

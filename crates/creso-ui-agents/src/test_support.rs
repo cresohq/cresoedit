@@ -96,6 +96,7 @@ pub fn add_replies(project: &Path, count: usize, filler: &str, cx: &mut App) {
                 is_streaming: false,
                 created_at_secs: None,
                 provider: None,
+                answer_start: None,
             }));
         }
     });

@@ -20,6 +20,8 @@ announcement start with these bullets.
 
 - **Live in every chat of the phone app:** tap the Live button of a chat to go on by voice with the same agent, and type on after you hang up. Everything you both said is in the chat. This replaces the separate Live area, its conversations, and the settings **Let paired devices add projects** and **Folder for new projects**; the files of old conversations stay on your computer. Needs a phone app newer than 1.1.0 ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
 
+- **Dictate messages on the phone:** the phone app has a microphone in the message field. This computer writes down what you say with the Whisper model, vocabulary, and language you use for dictation, and the phone reads the agent's answer to you. Needs a phone app newer than 1.1.0 ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#dictate-messages-on-the-phone)).
+
 - **Joplin** lets you create notes, notebooks and sub-notebooks, rename them, move notes between notebooks, and send notes or empty notebooks to the trash.
 
 - **The same chats in `cresocli` and the app, live:** a chat you start in the terminal appears in CresoEdit and on your phone by itself, and the other way round, with answers, tool calls, questions, and plans while they happen. You can write in any of them: messages share one queue, and a question is answered once ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#the-same-chats-in-the-app)).

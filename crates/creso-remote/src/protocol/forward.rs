@@ -85,12 +85,13 @@ impl RemoteCommand {
             Self::ListProviderModels { reply, .. } => visit.visit(reply),
             Self::ReadAccountUsage { reply, .. } => visit.visit(reply),
             Self::ListPromptCommands { reply, .. } => visit.visit(reply),
-            // The program that serves the phones answers the first four itself; nobody waits for
+            // The program that serves the phones answers the first five itself; nobody waits for
             // the others.
             Self::Routine { .. }
             | Self::FindFiles { .. }
             | Self::OpenLiveCall(_)
             | Self::ReadAloud(_)
+            | Self::Dictate { .. }
             | Self::SendQueuedPromptNow { .. }
             | Self::SteerQueuedPrompt { .. }
             | Self::SendScheduledPromptNow { .. }

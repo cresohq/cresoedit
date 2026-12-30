@@ -53,7 +53,7 @@ impl WhisperDictation {
         cx.default_global::<Self>().vocabulary = vocabulary.into();
     }
 
-    fn vocabulary(cx: &App) -> Arc<[String]> {
+    pub(crate) fn vocabulary(cx: &App) -> Arc<[String]> {
         cx.try_global::<Self>()
             .map_or_else(Arc::default, |dictation| dictation.vocabulary.clone())
     }
@@ -110,7 +110,7 @@ fn fresh_availability(cached: Option<(Instant, bool)>, now: Instant) -> Option<b
 /// Frees the model when nobody used it for [`MODEL_IDLE_UNLOAD`] after the
 /// use that left the count at `uses`, waiting longer while `recording` is set
 /// (a take longer than the idle time still needs the model when it stops).
-fn unload_when_idle(
+pub(crate) fn unload_when_idle(
     transcriber: Arc<Transcriber>,
     uses: u64,
     recording: Option<Arc<AtomicBool>>,

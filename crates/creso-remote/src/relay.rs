@@ -1,7 +1,8 @@
 //! Commands of a phone that only an editor can carry out, on their way through another process.
 //!
-//! The chat manager serves the phones. Live calls, reading aloud, Creso Pilot, routines, and the
-//! list of files are in the editor: the manager sends it an [`EditorCall`] and passes on what both sides say.
+//! The chat manager serves the phones. Live calls, reading aloud, the Whisper model of dictation,
+//! Creso Pilot, routines, and the list of files are in the editor: the manager sends it an
+//! [`EditorCall`] and passes on what both sides say.
 
 use async_channel::{Receiver, Sender};
 use base64::Engine as _;
@@ -12,7 +13,10 @@ use crate::live_call::{
     LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveServerMessage, LiveStart,
 };
 use crate::pilot::PilotControl;
-use crate::protocol::{FileMatchDto, FindFilesError, FindFilesReply, RemoteCommand};
+use crate::protocol::{
+    Dictation, DictationError, DictationReply, FileMatchDto, FindFilesError, FindFilesReply,
+    RemoteCommand,
+};
 use crate::read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame};
 use crate::reply::Reply;
 use crate::routines::{RoutineAction, RoutineAnswer, RoutineError, RoutineReply};
@@ -54,6 +58,8 @@ pub enum EditorCall {
         /// What the user typed.
         query: String,
     },
+    /// [`RemoteCommand::Dictate`]
+    Dictate(Dictation),
     /// [`RemoteCommand::RefreshGit`]
     RefreshGit {
         /// The workspace ID.
@@ -62,8 +68,15 @@ pub enum EditorCall {
 }
 
 /// Bytes as text, because the connection carries JSON.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Pcm(pub Vec<u8>);
+
+/// What somebody said does not belong into a log.
+impl std::fmt::Debug for Pcm {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Pcm({} bytes)", self.0.len())
+    }
+}
 
 impl Serialize for Pcm {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -100,6 +113,8 @@ pub enum EditorSays {
     Routine(Result<RoutineAnswer, RoutineError>),
     /// The files that match.
     Files(Result<Vec<FileMatchDto>, FindFilesError>),
+    /// What the user dictated.
+    Text(Result<String, DictationError>),
     /// Nothing follows.
     End,
 }
@@ -126,6 +141,7 @@ enum Way {
     ReadAloud(Sender<ReadAloudFrame>),
     Routine(RoutineReply),
     Files(FindFilesReply),
+    Text(DictationReply),
     /// Nobody waits.
     Nobody,
 }
@@ -171,6 +187,7 @@ impl RemoteCommand {
                 },
                 Way::Files(reply),
             ),
+            Self::Dictate { what, reply } => (EditorCall::Dictate(what), Way::Text(reply)),
             Self::PilotControl {
                 workspace_id,
                 action,
@@ -219,6 +236,10 @@ impl Reach {
                 reply.clone().respond(files);
                 false
             }
+            (Way::Text(reply), EditorSays::Text(text)) => {
+                reply.clone().respond(text);
+                false
+            }
             _ => false,
         }
     }
@@ -236,7 +257,9 @@ impl Reach {
                 phone.closed().await;
                 PhoneSays::End
             }
-            Way::Routine(_) | Way::Files(_) | Way::Nobody => std::future::pending().await,
+            Way::Routine(_) | Way::Files(_) | Way::Text(_) | Way::Nobody => {
+                std::future::pending().await
+            }
         }
     }
 
@@ -259,6 +282,7 @@ impl Reach {
             }
             Way::Routine(reply) => reply.respond(Err(RoutineError::Off)),
             Way::Files(reply) => reply.respond(Err(FindFilesError::NotOpen)),
+            Way::Text(reply) => reply.respond(Err(DictationError::NotOpen)),
             Way::Nobody => {}
         }
     }
@@ -282,6 +306,8 @@ pub enum Says {
     Routine(Receiver<Result<RoutineAnswer, RoutineError>>),
     /// The files that match.
     Files(Receiver<Result<Vec<FileMatchDto>, FindFilesError>>),
+    /// What the user dictated.
+    Text(Receiver<Result<String, DictationError>>),
     /// Nothing.
     Nothing,
 }
@@ -332,6 +358,10 @@ impl EditorCall {
                     reply,
                 };
                 (command, Says::Files(answer))
+            }
+            Self::Dictate(what) => {
+                let (reply, answer) = Reply::new();
+                (RemoteCommand::Dictate { what, reply }, Says::Text(answer))
             }
             Self::Pilot {
                 workspace_id,
@@ -390,6 +420,7 @@ impl Says {
             }),
             Self::Routine(answer) => answer.recv().await.map(EditorSays::Routine),
             Self::Files(answer) => answer.recv().await.map(EditorSays::Files),
+            Self::Text(answer) => answer.recv().await.map(EditorSays::Text),
             Self::Nothing => return EditorSays::End,
         };
         said.unwrap_or(EditorSays::End)

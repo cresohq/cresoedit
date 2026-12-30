@@ -39,6 +39,7 @@ fn message(id: u64, role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
         is_streaming: false,
         created_at_secs: Some(1_700_000_000 + id),
         provider: None,
+        answer_start: None,
     })
 }
 

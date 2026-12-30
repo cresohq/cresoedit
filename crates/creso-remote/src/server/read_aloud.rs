@@ -10,7 +10,7 @@ use std::time::Duration;
 use async_channel::Receiver;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
@@ -32,6 +32,13 @@ const MAX_MESSAGE_BYTES: usize = 1024;
 /// Finds a phone that is gone although the connection looks open.
 const PING_INTERVAL: Duration = Duration::from_secs(5);
 
+/// Query of the route.
+#[derive(Debug, serde::Deserialize)]
+struct Part {
+    /// Present for the answer the turn ended with, without the notes between the tools before it.
+    answer: Option<String>,
+}
+
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
     Router::new().route(
         "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/messages/{message_id}/read-aloud",
@@ -43,6 +50,7 @@ async fn handle_read_aloud(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
     Path((workspace_id, chat_id, message_id)): Path<(String, String, u64)>,
+    Query(part): Query<Part>,
     ws: WebSocketUpgrade,
 ) -> Response {
     if !origin_allowed(&headers, state.public_origin.as_deref()) {
@@ -56,9 +64,13 @@ async fn handle_read_aloud(
         .on_upgrade(move |socket| async move {
             let (outgoing, frames) = async_channel::unbounded();
             let refused = outgoing.clone();
-            if let Err(message) =
-                start(&state.bridge, &workspace_id, &chat_id, message_id, outgoing).await
-            {
+            let reply = Reply {
+                workspace_id,
+                chat_id,
+                message_id,
+                only_answer: part.answer.is_some(),
+            };
+            if let Err(message) = start(&state.bridge, &reply, outgoing).await {
                 let _ = refused.try_send(ReadAloudFrame::Ended(ReadAloudEnded::failed(message)));
             }
             drop(refused);
@@ -66,12 +78,18 @@ async fn handle_read_aloud(
         })
 }
 
+/// What the phone wants to hear.
+struct Reply {
+    workspace_id: String,
+    chat_id: String,
+    message_id: u64,
+    only_answer: bool,
+}
+
 /// Hands the text to the desktop, or says why it cannot be read.
 async fn start(
     bridge: &RemoteBridge,
-    workspace_id: &str,
-    chat_id: &str,
-    message_id: u64,
+    reply: &Reply,
     outgoing: async_channel::Sender<ReadAloudFrame>,
 ) -> Result<(), String> {
     // The phone may not have heard of the change yet.
@@ -80,19 +98,15 @@ async fn start(
             "Turn on Read replies aloud in Settings → Speech on the computer.",
         ));
     }
-    let text = reply_text(bridge, workspace_id, chat_id, message_id)
+    let text = reply_text(bridge, reply)
         .await
         .ok_or("This message is not there any more.")?;
     bridge.send_command(RemoteCommand::ReadAloud(ReadAloudCaller { text, outgoing }))
 }
 
 /// The text of an agent's reply in an active or archived chat.
-async fn reply_text(
-    bridge: &RemoteBridge,
-    workspace_id: &str,
-    chat_id: &str,
-    message_id: u64,
-) -> Option<String> {
+async fn reply_text(bridge: &RemoteBridge, reply: &Reply) -> Option<String> {
+    let (workspace_id, chat_id) = (&*reply.workspace_id, &*reply.chat_id);
     let messages = if let Some(detail) = bridge.active_chat_detail(workspace_id, chat_id) {
         detail.messages
     } else {
@@ -108,8 +122,16 @@ async fn reply_text(
     };
     messages
         .iter()
-        .find(|message| message.id == message_id && message.role == ChatMessageRole::Assistant)
-        .map(|message| message.text.clone())
+        .find(|message| {
+            message.id == reply.message_id && message.role == ChatMessageRole::Assistant
+        })
+        .map(|message| {
+            if reply.only_answer {
+                message.answer().to_owned()
+            } else {
+                message.text.clone()
+            }
+        })
 }
 
 /// Dropping `frames` at the end tells the desktop to stop.

@@ -185,6 +185,7 @@ impl ChatCopy {
                     .ok()
                     .map(|since| since.as_secs()),
                 provider: None,
+                answer_start: None,
             }));
         }
         self.unconfirmed = self.unconfirmed.saturating_add(1);

@@ -62,19 +62,26 @@ class ChatActions(private val session: ComputerSession) {
         when {
             planAt != null -> plan(chat.ref, composer, planAt)
             SendGuard.isLikelyRepeat(composer.lastSent, composer.peek().text, env.times.now()) ->
-                confirmRepeat { deliver(chat.ref, composer) }
-            else -> deliver(chat.ref, composer)
+                confirmRepeat { deliver(chat) }
+            else -> deliver(chat)
         }
     }
 
-    private fun deliver(ref: ChatRef, composer: Composer) {
+    private fun deliver(chat: OpenChat) {
+        val ref = chat.ref
+        val composer = chat.composer
         if (composer.isEmpty) return
         val outgoing = composer.take()
         val sent = SentMessage(outgoing.text, env.times.now())
         val earlier = composer.lastSent
         composer.lastSent = sent
         composer.unconfirmed += 1
-        session.request(fallback = { composer.restore(outgoing) }) {
+        val notArrived = if (outgoing.isDictated) env.spoken.sent(session, chat, outgoing.text) else null
+        val takeBack = {
+            notArrived?.invoke()
+            composer.restore(outgoing)
+        }
+        session.request(fallback = takeBack) {
             try {
                 val images = withContext(env.work) { outgoing.images.map(::encode) }
                 // Every attempt carries the same ID, so the computer never takes it twice.

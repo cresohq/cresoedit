@@ -32,8 +32,9 @@ Rules:
 - Shared code uses only libraries that support Android **and** iOS, and no Android class.
 - Anything system-specific goes behind an interface in `platform/Platform.kt`.
 - The app has a connection to the selected computer only, and only while it is in the foreground.
-  No service, timer, or polling in the background: Google or Apple delivers notifications, and the app only shows them. The one exception is a Live call the user started: it
-  keeps the microphone, the sound, and its own connection until it ends.
+  No service, timer, or polling in the background: Google or Apple delivers notifications, and the app only shows them.
+  The one exception is a Live call the user started: it keeps the microphone, the sound, and its own connection until
+  it ends. Dictation and reading aloud stop when the app leaves the screen.
 - Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
 - Tokens go into `SecretStore` only: never into settings, logs, or backups.
 - The share extension of the iPhone app runs outside of the app, with little memory. It only copies the shared content

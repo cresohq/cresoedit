@@ -173,6 +173,7 @@ impl AgentRegistry {
             | RemoteCommand::ReadAccountUsage { .. }
             | RemoteCommand::OpenLiveCall(_)
             | RemoteCommand::OpenComputer(_)
+            | RemoteCommand::Dictate { .. }
             | RemoteCommand::ReadAloud(_) => {}
         }
     }
@@ -577,6 +578,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         RemoteCommand::ReadAccountUsage { .. }
         | RemoteCommand::OpenLiveCall(_)
         | RemoteCommand::ReadAloud(_)
+        | RemoteCommand::Dictate { .. }
         | RemoteCommand::OpenComputer(_) => "",
     }
 }

@@ -63,6 +63,8 @@ class SessionEnvironment(
     val work: CoroutineDispatcher,
     val times: Times,
     val toasts: Toasts,
+    /** Hears of dictated messages and of every new state of the open chat. */
+    val spoken: SpokenReplies,
     /** The open chat was closed, or another one took its place. */
     val onChatLeft: () -> Unit,
     /** The computer reported its name and theme. */
@@ -423,7 +425,7 @@ class ComputerSession(
         loadingChat?.cancel()
         // A message on its way may come back into its field.
         val used = !chat.composer.isEmpty || chat.composer.lastSent != null || chat.composer.unconfirmed > 0 ||
-            chat.composer.rejection != null
+            chat.composer.rejection != null || chat.composer.speech != null
         if (!used) composers.remove(chat.ref)
         env.scope.launch { live.stop() }
         reload(chat.ref.workspaceId)
@@ -575,6 +577,7 @@ class ComputerSession(
         settleRejection(chat)
         val answered = setup != null && setup !== chat.setup && setup.proposal.requestId == chat.detail?.head?.setupAnswered
         if (answered && !setup.sending) env.toasts.show(SETUP_ANSWERED)
+        env.spoken.shown(this, chat)
     }
 
     /**

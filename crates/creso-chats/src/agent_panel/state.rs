@@ -1,6 +1,7 @@
 //! GPUI-independent agent session state and transitions.
 
 pub(crate) mod alone;
+mod answer;
 pub mod handoff_files;
 mod message_log;
 mod model_restart;
@@ -94,6 +95,8 @@ pub struct AgentSessionState {
     /// Set once a message was steered into the running turn.
     pub steered_turn: Option<SteeredTurn>,
     pub text_needs_break: bool,
+    /// Where the answer in the reply that is written starts.
+    pub(crate) answer: answer::AnswerStart,
     /// The last notice that the user stopped a turn.
     pub(crate) stop_notice: Option<u64>,
     /// Owning window ID (`WindowId::as_u64()`) for ephemeral sessions like AI commit generation.
@@ -209,6 +212,7 @@ impl AgentSessionState {
             turn_stopped: false,
             steered_turn: None,
             text_needs_break: false,
+            answer: answer::AnswerStart::default(),
             stop_notice: None,
             owner_window_id: None,
             handoff_files: handoff_files::HandoffFiles::NotCollected,
@@ -600,6 +604,7 @@ impl AgentSessionState {
             is_streaming: streaming,
             created_at_secs: Some(unix_millis() / 1000).filter(|secs| *secs > 0),
             provider,
+            answer_start: None,
         })))
     }
 
@@ -621,6 +626,7 @@ impl AgentSessionState {
     pub(crate) fn ensure_streaming_assistant(&mut self) -> Option<&mut ChatMessage> {
         if !self.is_writing() {
             self.text_needs_break = false;
+            self.answer = answer::AnswerStart::default();
             return Some(self.push_message(
                 ChatMessageRole::Assistant,
                 String::new(),

@@ -14,7 +14,7 @@ still missing.
   step for it in [docs/releasing.md](../docs/releasing.md#the-apple-account).
 - **Notifications while the app is closed** need the push server, a key of the developer account, and an iPhone. The steps
   are in [push/README.md](../push/README.md#set-it-up), [docs/releasing.md](../docs/releasing.md#notifications-of-the-iphone-app),
-  and part 6 of [store/test-on-iphone.md](store/test-on-iphone.md).
+  and part 7 of [store/test-on-iphone.md](store/test-on-iphone.md).
 
 ## TestFlight and the App Store
 

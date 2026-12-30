@@ -33,6 +33,7 @@ pub(super) fn message() -> ChatMessage {
         is_streaming: true,
         created_at_secs: Some(1_700_000_000),
         provider: Some(ProviderId::Claude),
+        answer_start: None,
     }
 }
 
@@ -272,6 +273,7 @@ fn chat_changes() -> TestResult {
         })),
         ChatChange::Complete {
             id: 2,
+            answer_start: Some(6),
             shared: None,
         },
         ChatChange::ShowEnd,

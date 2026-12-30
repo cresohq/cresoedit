@@ -8,6 +8,7 @@
       "chat_search": true,
       "device_id": "device_id",
       "device_label": "Test Phone",
+      "dictation": true,
       "file_mentions": true,
       "host_name": "host_name",
       "host_theme": {
@@ -895,6 +896,12 @@
       "today": "2027-01-15",
       "utc_offset_secs": 3600,
       "version": "v-1"
+    },
+    "status": 200
+  },
+  "POST /api/v1/dictation": {
+    "body": {
+      "text": "Add a coupon for new customers"
     },
     "status": 200
   },

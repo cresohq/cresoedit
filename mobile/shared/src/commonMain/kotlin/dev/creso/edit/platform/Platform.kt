@@ -33,6 +33,7 @@ class Platform(
     val sharing: Sharing,
     val callAudio: CallAudio,
     val replyAudio: ReplyAudio,
+    val dictationAudio: DictationAudio,
     val display: Display,
     val notifications: Notifications,
     /** Whether the phone shows times as `21:36` instead of `9:36 PM`. */

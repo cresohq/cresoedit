@@ -117,6 +117,7 @@ internal class TestApp(
     val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val callAudio = FakeCallAudio()
     val replyAudio = FakeReplyAudio()
+    val dictationAudio = FakeDictationAudio()
     val clipboard = TestClipboard()
     val sharing = TestSharing()
     val notifications = FakeNotifications()
@@ -136,6 +137,7 @@ internal class TestApp(
             sharing,
             callAudio,
             replyAudio,
+            dictationAudio,
             NoDisplay,
             notifications,
             { true },
@@ -176,3 +178,6 @@ internal class TestApp(
 
     fun toasts() = app.toasts.items.map { it.text }
 }
+
+/** The user writes [text] in place of what is there. */
+internal fun Composer.type(text: String) = edit(text, Instant.fromEpochSeconds(1))

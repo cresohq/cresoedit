@@ -42,7 +42,7 @@ class ApiFixtureTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
         assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
-        assertTrue(me.promptCommands && me.fileMentions && me.chatLive)
+        assertTrue(me.promptCommands && me.fileMentions && me.chatLive && me.dictation)
         assertFalse(me.live)
         assertEquals(NotificationState(on = false), me.notifications)
         assertEquals(255, me.maxChatTitleChars)
@@ -399,10 +399,14 @@ class ApiFixtureTest {
         manageRoutines(home)
         api.turnOnNotifications(notificationRequest())
         api.turnOffNotifications()
+        api.prepareDictation()
+        transport.instead = "POST /api/v1/dictation"
+        assertEquals("Add a coupon for new customers", api.dictate("abcd".encodeToByteArray()))
+        transport.instead = null
         api.logout()
 
         val accepted = ApiFixtures.read("requests.json").field("http").jsonArray.map {
-            ApiRequest(it.field("method").jsonPrimitive.content, it.field("path").jsonPrimitive.content, it.jsonObject["body"])
+            ApiRequest(it.field("method").jsonPrimitive.content, it.field("path").jsonPrimitive.content, it.jsonObject["body"], it.jsonObject["sound"]?.let { sound -> Pcm(sound.jsonPrimitive.content.encodeToByteArray()) })
         }
         assertEquals(accepted, transport.requests.toList())
     }

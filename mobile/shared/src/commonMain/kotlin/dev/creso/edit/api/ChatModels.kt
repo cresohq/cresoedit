@@ -138,6 +138,11 @@ data class ChatMessage(
     val createdAtSecs: Long? = null,
     /** Who wrote a reply; absent in older chats. */
     val provider: String? = null,
+    /**
+     * Where the answer starts in the UTF-8 bytes of [text], after the notes between the tools. Only the last
+     * reply of a turn that ended by itself has it.
+     */
+    val answerStart: Int? = null,
 )
 
 @Serializable

@@ -136,6 +136,12 @@ class KtorTransportTest {
     }
 
     @Test
+    fun aRecordingIsSentAsItIs() = runBlocking {
+        val answer = transport.request(ApiRequest("POST", "/api/v1/echo", recording = Pcm("\u0001abc".encodeToByteArray())))
+        assertEquals(ApiResponse(200, "Bearer secret application/octet-stream \u0001abc"), answer)
+    }
+
+    @Test
     fun errorsAndRedirectsAreAnswers() = runBlocking {
         assertEquals(404, transport.request(ApiRequest("GET", "/api/v1/error")).status)
         val moved = transport.request(ApiRequest("GET", "/api/v1/moved"))

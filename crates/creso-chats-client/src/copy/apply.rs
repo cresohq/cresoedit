@@ -483,7 +483,11 @@ impl ChatCopy {
                     update.apply(message);
                 }
             }
-            ChatChange::Complete { id, shared } => match shared {
+            ChatChange::Complete {
+                id,
+                answer_start,
+                shared,
+            } => match shared {
                 Some(shared) => {
                     if let Some(message) = self.messages.iter_mut().rfind(|old| old.id == id) {
                         *message = shared;
@@ -492,6 +496,7 @@ impl ChatCopy {
                 None => {
                     if let Some(message) = self.message_mut(id) {
                         message.is_streaming = false;
+                        message.answer_start = answer_start;
                     }
                 }
             },

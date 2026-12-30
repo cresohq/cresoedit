@@ -147,6 +147,9 @@ pub enum ChatChange {
     /// A message is complete.
     Complete {
         id: u64,
+        /// [`ChatMessage::answer_start`]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answer_start: Option<usize>,
         /// The message itself, when both sides are in one program and can share it. The changes
         /// before this one say the same.
         #[serde(skip)]

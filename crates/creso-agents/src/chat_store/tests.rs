@@ -33,6 +33,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
             is_streaming: false,
             created_at_secs: None,
             provider: None,
+            answer_start: None,
         })],
         usage: UsageSnapshot::default(),
         archived,

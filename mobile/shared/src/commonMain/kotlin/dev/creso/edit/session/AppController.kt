@@ -48,7 +48,7 @@ class AppController(
     val toasts = Toasts()
     val appearance = Appearances(platform.settings)
     val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
-    val reading = ReadingAloud(platform.replyAudio, scope, toasts)
+    val reading = ReadingAloud(platform.replyAudio, scope, toasts, platform.settings)
     val texts = TextActions(platform.clipboard, platform.sharing, toasts)
     val incoming = IncomingShares(scope, toasts)
     val notifications = PhoneNotifications(platform.settings, platform.secrets, platform.notifications, scope, work) { id ->
@@ -56,10 +56,13 @@ class AppController(
         val token = address?.let { withContext(work) { store.token(id) } }
         if (address != null && token is Secret.Known) api(address, token.value) else null
     }
-    val calls = Calls(platform, scope, onOpen = reading::stop)
+    val calls = Calls(platform, scope, onOpen = ::callStarts)
+    val dictation = Dictation(platform.dictationAudio, scope, toasts, { isForeground }, { calls.isRunning }, reading::silence)
+    private val spoken =
+        SpokenReplies(reading, appearance, times, { isForeground }, { dictation.isRecording || calls.isRunning })
 
     /** Whether the user listens or talks, so that the screen may not turn off by itself. */
-    val keepsScreenOn: Boolean get() = calls.isRunning || reading.current != null
+    val keepsScreenOn: Boolean get() = calls.isRunning || reading.current != null || dictation.isRecording
 
     var computers by mutableStateOf(store.load())
         private set
@@ -114,7 +117,8 @@ class AppController(
             scope.launch { updates.checkIfDue() }
             tellWhatIsOpen()
         } else {
-            reading.stop()
+            dictation.appLeft()
+            chatLeft()
             session?.disconnect()
             savePlace()
         }
@@ -174,7 +178,10 @@ class AppController(
     /** Forgets a computer and, when it answers, removes this device from its list. */
     fun remove(id: String) {
         val computer = computers.find { it.id == id } ?: return
-        sessions.remove(id)?.disconnect()
+        sessions.remove(id)?.let {
+            it.disconnect()
+            spoken.forget(it)
+        }
         otherStatuses.remove(id)
         calls.forget(id)
         computers = computers.filter { it.id != id }
@@ -312,6 +319,7 @@ class AppController(
             if (!known.revoked && old is Secret.Known) scope.launch { logout(address, old.value) }
             sessions.remove(known.id)?.let {
                 it.disconnect()
+                spoken.forget(it)
                 savePlace(known.id, it)
             }
         }
@@ -352,8 +360,20 @@ class AppController(
 
     // Connection
 
-    private fun showSelected() {
+    /** Nothing sounds or listens for a chat that is not on screen. */
+    private fun chatLeft() {
+        dictation.chatLeft()
         reading.stop()
+        spoken.left()
+    }
+
+    private fun callStarts() {
+        dictation.interrupt(Dictation.CALLED)
+        reading.stop()
+    }
+
+    private fun showSelected() {
+        chatLeft()
         opening?.cancel()
         tokenUnreadable = false
         val computer = selected
@@ -389,11 +409,15 @@ class AppController(
             work = work,
             times = times,
             toasts = toasts,
-            onChatLeft = reading::stop,
+            spoken = spoken,
+            onChatLeft = ::chatLeft,
             onMe = { showMe(computer.id, it) },
             onRevoked = {
                 // Drafts are still there after pairing again.
-                sessions.remove(computer.id)?.let { savePlace(computer.id, it) }
+                sessions.remove(computer.id)?.let {
+                    savePlace(computer.id, it)
+                    spoken.forget(it)
+                }
                 markRevoked(computer.id)
             },
             onSeen = { workspace, chat -> if (isForeground) seen(workspace, chat?.chatId.orEmpty()) },

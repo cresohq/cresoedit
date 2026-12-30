@@ -44,6 +44,7 @@ class PhoneApp {
             sharing = IosSharing(screen),
             callAudio = IosCallAudio(),
             replyAudio = IosReplyAudio(),
+            dictationAudio = IosDictationAudio(),
             display = IosDisplay,
             notifications = notifications,
             uses24HourClock = { clock.is24Hour },

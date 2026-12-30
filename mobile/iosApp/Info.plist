@@ -99,7 +99,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>CresoEdit attaches the photos you choose to a message for your agent.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>CresoEdit uses the microphone while a Live call runs, to hear what you say to the agent.</string>
+	<string>CresoEdit uses the microphone while you dictate a message and during a Live call, to hear what you say to the agent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CresoEdit turns what you say in a Live call into text for the agent on your computer.</string>
 	<key>UIApplicationSceneManifest</key>

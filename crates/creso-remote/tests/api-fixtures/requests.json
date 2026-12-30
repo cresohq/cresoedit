@@ -406,6 +406,17 @@
       "path": "/api/v1/notifications"
     },
     {
+      "command": "Dictate { what: Prepare }",
+      "method": "POST",
+      "path": "/api/v1/dictation/prepare"
+    },
+    {
+      "command": "Dictate { what: WriteDown(Pcm(4 bytes)) }",
+      "method": "POST",
+      "path": "/api/v1/dictation",
+      "sound": "abcd"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/logout"
     }

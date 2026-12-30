@@ -216,6 +216,14 @@ While a proposal is open, the chat detail has `pending_setup` with a `request_id
 
 CresoEdit sends the sound as binary messages (16-bit mono PCM at 24 kHz, little endian, without a header) and at the end one JSON text message with a `reason`: `done`, `stopped` (another reply or a Live call took the voice), or `failed` with a `message` for the user. The phone sends nothing; it stops the reading by closing the connection. The text comes from the active or archived chat on the computer, never from the phone. One reply is read at a time on the whole computer (`crates/creso-live/src/read_aloud.rs`).
 
+With `?answer=1` only the final answer is read, without the notes the agent wrote between its tools. A chat message has `answer_start` when its turn ended by itself: the byte offset in the UTF-8 `text` where that answer starts: the last text the agent began after a tool. The phone uses it to notice that the answer to a dictated message is finished.
+
+### Dictation
+
+`/me` reports `dictation: true` when CresoEdit has `POST /api/v1/dictation`. The body is the recording: 16-bit mono PCM at 16 kHz, little endian, without a header, at most 310 seconds. The answer is `{"text": "…"}`, empty when nothing was said. The request changes nothing, so it can be repeated. The model, the vocabulary, and the language are those of dictation on the computer, and so is the loaded model (`crates/creso-ui-chat/src/phone_dictation.rs`). The sound is only in memory and never logged.
+
+`POST /api/v1/dictation/prepare`, sent when the user starts to speak, loads the model. Both answer with `409` and a `code` when something is missing: `no_model`, `downloading`, or `not_open` (no editor is open). `503` with `failed` means that writing it down did not work.
+
 ### Live updates of the open chat
 
 A chat can be megabytes long, so CresoEdit sends only what changed, and only for the chat the browser has open:

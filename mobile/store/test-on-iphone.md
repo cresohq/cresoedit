@@ -80,7 +80,18 @@ Download the voice on the computer under **Settings → Speech → Voice** first
 7. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears. The chat shows everything that
    was said, and you can type on.
 
-## 6. Notifications
+## 6. Dictate a message
+
+Needs a Whisper model and, for the answer, **Read replies aloud** and the voice, all under **Settings → Speech**.
+
+1. Tap the microphone in the message field and speak. The bars move with your voice. Tap the check mark: the text lands
+   in the message field after what you typed before.
+2. Dictate again and tap the arrow. When the agent has finished, the iPhone reads its answer. **Stop** ends it at once.
+3. Let somebody call you while you dictate. The recording stays above the message field, and **Write Down** gives you
+   its text.
+4. Turn on the flight mode before you tap the check mark. The recording stays; turn it off again and tap **Write Down**.
+
+## 7. Notifications
 
 1. Tap the gear button and turn on **Notifications from** your computer. The iPhone asks; tap **Allow**. Five more switches
    appear. **Show Chat Names on the Lock Screen** is off, the others are on.
@@ -96,7 +107,7 @@ Download the voice on the computer under **Settings → Speech → Voice** first
    chat on the lock screen.
 10. Turn **Notifications from** your computer off and close the app. Nothing arrives any more.
 
-## 7. Listen to it
+## 8. Listen to it
 
 1. Turn on **VoiceOver** (Settings → Accessibility → VoiceOver). Tapping now reads aloud, and a double tap activates.
 2. Swipe right through the list of chats. Each chat is read with its title and state, and each tab at the bottom with
@@ -105,7 +116,7 @@ Download the voice on the computer under **Settings → Speech → Voice** first
    No button is read only as "button".
 4. Turn VoiceOver off again.
 
-## 8. Clean up
+## 9. Clean up
 
 1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
    **Pair a computer**.

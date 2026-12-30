@@ -204,6 +204,10 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
         app.selected?.let { NotificationSettings(app, it, session?.me) }
         AppearancePicker(session)
         SwitchRow("Message Times", "Shows when each message was written.", app.appearance.messageTimes, app.appearance::showMessageTimes)
+        SwitchRow(
+            "Read Replies to Dictated Messages", "Reads the answer aloud while its chat is open.",
+            app.appearance.readReplies, app.appearance::readReplies,
+        )
         UpdateSettings(app.updates)
         QuietAction("Privacy Policy", { open(Licenses.PRIVACY_URL) }, Modifier.fillMaxWidth())
         QuietAction("Licenses", { navigator.open(Overlay.Licenses) }, Modifier.fillMaxWidth())

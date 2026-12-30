@@ -17,6 +17,7 @@ fn message(id: u64, role: ChatMessageRole, text: &str) -> ChatMessage {
         is_streaming: role == ChatMessageRole::Assistant,
         created_at_secs: None,
         provider: None,
+        answer_start: None,
     }
 }
 

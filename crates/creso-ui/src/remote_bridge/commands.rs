@@ -1,4 +1,4 @@
-//! What a phone asks for and only an editor can do: Live, reading aloud, Creso Pilot, routines,
+//! What a phone asks for and only an editor can do: Live, reading aloud, dictation, Creso Pilot, routines,
 //! and finding files.
 
 use std::path::PathBuf;
@@ -11,6 +11,7 @@ use creso_remote::{
 };
 use creso_ui_agents::chats;
 use creso_ui_chat::live_voice::calls;
+use creso_ui_chat::phone_dictation::{self, DictationChoice};
 
 use super::RemoteService;
 
@@ -24,6 +25,10 @@ pub(crate) fn for_phone(command: RemoteCommand, cx: &mut App) {
     match command {
         RemoteCommand::OpenLiveCall(caller) => open_live(caller, cx),
         RemoteCommand::ReadAloud(caller) => creso_ui_chat::read_aloud::on_phone(caller, cx),
+        RemoteCommand::Dictate { what, reply } => {
+            let choice = DictationChoice::of(crate::app_state::config(cx));
+            phone_dictation::answer(what, reply, choice, cx);
+        }
         RemoteCommand::PilotControl {
             workspace_id,
             action,

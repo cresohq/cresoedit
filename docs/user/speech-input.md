@@ -8,7 +8,7 @@ The bar says **Starting microphone…** until the microphone delivers sound; sta
 
 ## Whisper models
 
-Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. The model is chosen there too; the message box only has the microphone. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one. [Live](remote-companion.md#talk-to-your-agents-live) uses the same model for what you say in the phone app.
+Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. The model is chosen there too; the message box only has the microphone. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one. [Live](remote-companion.md#talk-to-your-agents-live) and [dictation on the phone](remote-companion.md#dictate-messages-on-the-phone) use the same model for what you say in the phone app.
 
 Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate or start a Live call. They are stored in `speech-models` inside the CresoEdit data folder (`~/Library/Application Support/cresoedit` on macOS, `~/.local/share/cresoedit` on Linux, `%APPDATA%\cresoedit` on Windows).
 
@@ -21,7 +21,7 @@ Models are downloaded from Hugging Face, checked against a built-in checksum, an
 
 Each model row has **Download** and **Remove**; the active one is marked **Active**. A download that stops receiving data for 30 seconds is cancelled and leaves no partial file.
 
-The model loads while you speak your first dictation and stays in memory between dictations, so later ones transcribe sooner. It is freed again after five minutes without dictation or a Live call.
+The model loads while you speak your first dictation and stays in memory between dictations, so later ones transcribe sooner. It is freed again after five minutes without dictation, on the computer or the phone, or a Live call.
 
 Whisper runs on the GPU of a Mac and, on Linux and Windows, on a graphics card with Vulkan. There is nothing to set up. The very first time on a graphics card takes a few seconds longer. Integrated graphics are not used, because they are no faster than the processor. The processor also takes over without a graphics card, or when the card does not have enough free memory (Large Turbo needs about 1 GB).
 
@@ -45,7 +45,7 @@ Whisper writes a whole dictation in one language. When a short take mixes langua
 
 On the desktop, every finished agent reply has a speaker button next to **Copy**, including in archived chats. If reading aloud is off (the default) or the voice is missing, click the speaker to open **Settings → Speech → Voice**. Turn on **Read replies aloud** (`read_aloud`) and download the voice. You can also do both in the **Listen to replies** step of the first-run setup.
 
-Once set up, click the speaker to hear the reply and click again to stop. Nothing is read automatically.
+Once set up, click the speaker to hear the reply and click again to stop. Nothing is read automatically on the desktop; the phone app reads the answers to [dictated messages](remote-companion.md#dictate-messages-on-the-phone).
 
 - The first click after a while takes a few seconds, until the voice is loaded. The sound starts with the first sentence, while the rest is still being made.
 - Code blocks and tables are left out. Replies in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean are recognized and read in their language. If the language of a reply is unclear, for example because it is very short, the voice decides itself how to read it.
@@ -58,4 +58,4 @@ The [phone app](remote-companion.md#read-replies-aloud-on-the-phone) shows the b
 
 ## Privacy
 
-Dictation never sends audio anywhere, and replies are read aloud by the voice on your computer. The only network access is the model download you start. For Live, see [what leaves your devices](remote-companion.md#talk-to-your-agents-live).
+Dictation never sends audio anywhere; a message you [dictate on the phone](remote-companion.md#dictate-messages-on-the-phone) goes only to your computer. Replies are read aloud by the voice on your computer. The only network access is the model download you start. For Live, see [what leaves your devices](remote-companion.md#talk-to-your-agents-live).
