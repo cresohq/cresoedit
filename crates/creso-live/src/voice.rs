@@ -149,7 +149,12 @@ impl VoiceEngine {
         let (device, voice) = device::choose(
             order,
             |device| measured_voice(program, files, device),
-            |voice| Ok(*voice.client.speed.insert(device::measure(&voice.client)?)),
+            |voice| {
+                Ok(*voice
+                    .client
+                    .speed
+                    .insert(device::measure_again(&voice.client)?))
+            },
         )?;
         self.remembered().set(device, Instant::now());
         let voice = Arc::new(voice);
