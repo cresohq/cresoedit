@@ -28,6 +28,13 @@ use crate::words::ChatError;
 /// Something a client wants done.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(
+    windows,
+    expect(
+        clippy::large_enum_variant,
+        reason = "paths are larger there, and few are held"
+    )
+)]
 pub enum Command {
     /// `viewer` (a window) shows a project: its chats are loaded and stay loaded.
     OpenProject {

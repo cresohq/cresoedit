@@ -49,7 +49,8 @@ impl AskedToEnd {
         Self
     }
 
+    #[expect(clippy::needless_pass_by_ref_mut, reason = "as on the other systems")]
     pub(crate) async fn heard(&mut self) {
-        std::future::pending().await
+        std::future::pending::<()>().await;
     }
 }
