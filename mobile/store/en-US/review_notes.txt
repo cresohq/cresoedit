@@ -12,7 +12,7 @@ CresoEdit is a free, open-source code editor for macOS, Linux, and Windows (http
 The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, and has no account: it connects only to the computers the user paired. Notifications are the one thing that passes through a server of ours, see below.
 
 WHY PLAIN HTTP IS ALLOWED IN THE LOCAL NETWORK (NSAppTransportSecurity)
-The editor runs on a private computer in the user's home or office network. Such a computer has no public name, so it cannot get a certificate that iOS trusts. Therefore the app allows HTTP for local connections only:
+The editor runs on a private computer in the user's home or office network. It has no public name, so it cannot get a certificate that iOS trusts. Therefore the app allows HTTP for local connections only:
 - NSAllowsLocalNetworking: private IP addresses, .local names, and names without a dot.
 - NSExceptionDomains: fritz.box, home, home.arpa, internal, and lan. Home routers give devices in the local network names under these domains. home, home.arpa, internal, and lan do not exist on the public internet; fritz.box belongs to the maker of the FRITZ!Box routers and stands for the user's own router.
 NSAllowsArbitraryLoads is not set. Every other address needs HTTPS with a valid certificate.
@@ -25,7 +25,7 @@ PERMISSIONS
 - Background audio: only during a Live call, to go on with the screen locked. A Live Activity shows the state, the duration, and Hang Up, never what is said. Live needs a paired computer with the voice, so not in the demo.
 - Share sheet: text, links, and images that the user shares to CresoEdit stay on the phone, in a folder that only the app and its extensions can read, until the user picks a chat in the app. The extension connects to nothing.
 - Photos: the app uses the system's photo picker and gets only the pictures the user chooses.
-- Notifications: asked when the user turns them on for a paired computer in the settings. They say that an agent needs an answer or is done. The computer encrypts each one, our server passes it to Apple and can neither read nor store it, and an extension in the app decrypts it. The demo has none.
+- Notifications: after pairing, the app asks once whether the user wants them; only then iOS asks. They say that an agent needs an answer or is done. The computer encrypts each one, our server passes it to Apple and can neither read nor store it, and an extension in the app decrypts it. The demo has none.
 
 ENCRYPTION
 The app uses only the encryption of iOS: HTTPS, the Keychain, and CryptoKit.
