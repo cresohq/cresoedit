@@ -23,6 +23,8 @@ pub(crate) struct Outgoing {
     pub(crate) wire: (String, Vec<ContextAttachment>),
     /// The guidance on delegating goes along.
     pub(crate) guidance: bool,
+    /// The result of proposed setup changes that goes along.
+    pub(crate) setup_result: Option<String>,
 }
 
 impl AgentSessionState {
@@ -61,8 +63,11 @@ impl AgentSessionState {
         };
         self.messages.retain(|other| other.id != message);
         if taken.role == ChatMessageRole::User {
-            self.prompt_queue
+            let prompt = self
+                .prompt_queue
                 .enqueue_front(taken.text.clone(), taken.context_chips.clone());
+            let unasked = self.unasked.take().is_some();
+            self.mark_unasked(prompt, unasked);
         }
         self.settled.push(message);
     }

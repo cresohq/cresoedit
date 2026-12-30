@@ -51,6 +51,7 @@ fn chat_options_support_space_and_equals_forms() {
             plain: false,
             skip_permissions: false,
             delegate: false,
+            go_on: false,
         }))
     );
     assert_eq!(
@@ -73,6 +74,7 @@ fn chat_options_support_space_and_equals_forms() {
             plain: true,
             skip_permissions: true,
             delegate: true,
+            go_on: false,
         }))
     );
 }
@@ -118,6 +120,29 @@ fn no_args_starts_chat_with_defaults() {
         parse_args(empty),
         Ok(CliAction::Chat(ChatOptions::default()))
     );
+}
+
+#[test]
+fn continue_goes_on_with_a_chat_that_has_its_agent() {
+    for flag in ["-c", "--continue"] {
+        let expected = ChatOptions {
+            go_on: true,
+            mode: Some(ChatMode::Auto),
+            ..ChatOptions::default()
+        };
+        assert_eq!(
+            parse_args([flag, "--mode", "auto"]),
+            Ok(CliAction::Chat(expected)),
+            "{flag}"
+        );
+    }
+    for (option, value) in [("--provider", "codex"), ("--profile", "work")] {
+        let parsed = parse_args([option, value, "--continue"]);
+        assert!(
+            matches!(parsed, Err(ArgError::NotWithContinue(_))),
+            "{option}: {parsed:?}"
+        );
+    }
 }
 
 #[test]

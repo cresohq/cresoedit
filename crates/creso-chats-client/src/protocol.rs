@@ -22,8 +22,8 @@ pub use change::{
     ProjectChange, RestoringChat,
 };
 pub use command::{
-    Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
-    StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, Env, OwnStart, RewindTurns, RewoundPrompt, SendMode, SignInCode,
+    StartChat, StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
 };
 pub use computer::{
     AboutComputer, AwayProject, COMPUTER_PROTOCOL, Enters, FromComputer, SpokenVersion, ToComputer,
@@ -31,7 +31,7 @@ pub use computer::{
 };
 pub use editor::{
     ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServer,
-    OfferedServers, Question,
+    OfferedServers, Question, SetupAnswer, SetupQuestion,
 };
 
 pub use phone::{PhoneCommand, PhoneLook, PhonePairing, PhoneStatus};
@@ -60,6 +60,9 @@ pub enum ToLogic {
     Again(u64),
     /// What an editor tells about itself that changed.
     Editor(Vec<EditorChange>),
+    /// The same from a program in a terminal, before anything else: it shows chats, but does
+    /// nothing an editor does. The logic follows it only while no editor is open.
+    Terminal(Vec<EditorChange>),
     /// The answer to [`ForEditor::Ask`].
     Answer { number: u64, answer: EditorAnswer },
     /// What the editor says to the phone of [`ForEditor::Phone`].

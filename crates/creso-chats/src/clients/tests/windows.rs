@@ -137,6 +137,7 @@ fn a_message_the_turn_does_not_take_waits_and_is_not_refused() -> TestResult {
         text: "also this".into(),
         attachments: Vec::new(),
         mode: SendMode::Steer,
+        unasked: false,
     };
     stage.act(&mut client, &chat_id, steer)?;
     stage.exchange(&mut [&mut client])?;
@@ -233,6 +234,9 @@ fn a_turn_that_is_over_is_told_at_once() -> TestResult {
             project: stage.project.clone(),
             chat_id: chat_id.clone(),
             provider,
+            profile_id: None,
+            model: None,
+            initial_config: None,
             prompt: "go on".into(),
             env: Env::default(),
         };

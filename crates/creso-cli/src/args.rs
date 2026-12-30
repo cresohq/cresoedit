@@ -28,6 +28,7 @@ pub(crate) enum CliAction {
 
 /// Options for starting an interactive chat session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "one switch each")]
 pub(crate) struct ChatOptions {
     /// Requested provider ID (`--provider <id>`).
     pub(crate) provider: Option<ProviderId>,
@@ -45,6 +46,8 @@ pub(crate) struct ChatOptions {
     pub(crate) skip_permissions: bool,
     /// Enable cross-provider subagent delegation for this chat.
     pub(crate) delegate: bool,
+    /// Go on with the last chat of the project (`--continue`).
+    pub(crate) go_on: bool,
 }
 
 /// Error returned when CLI arguments are invalid.
@@ -64,6 +67,8 @@ pub(crate) enum ArgError {
     UnknownCommand(String),
     /// Unexpected positional argument.
     UnexpectedArgument(String),
+    /// The chat to continue has an agent and an account already.
+    NotWithContinue(&'static str),
 }
 
 impl fmt::Display for ArgError {
@@ -86,6 +91,11 @@ impl fmt::Display for ArgError {
                 "unknown command '{word}' (run `cresocli config --help` to see the commands)"
             ),
             Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
+            Self::NotWithContinue(flag) => write!(
+                f,
+                "{flag} cannot be combined with --continue (switch in the chat with /{})",
+                flag.trim_start_matches('-')
+            ),
         }
     }
 }
@@ -141,6 +151,7 @@ where
             "--plain" => opts.plain = true,
             "--dangerously-skip-permissions" => opts.skip_permissions = true,
             "--delegate" => opts.delegate = true,
+            "-c" | "--continue" => opts.go_on = true,
             other => {
                 if let Some(value) = other.strip_prefix("--provider=") {
                     opts.provider = Some(parse_provider(value)?);
@@ -161,6 +172,13 @@ where
         }
     }
 
+    if opts.go_on {
+        let provider = opts.provider.map(|_| "--provider");
+        let profile = opts.profile.as_ref().map(|_| "--profile");
+        if let Some(flag) = provider.or(profile) {
+            return Err(ArgError::NotWithContinue(flag));
+        }
+    }
     if list_providers {
         Ok(CliAction::ListProviders)
     } else {
@@ -214,7 +232,8 @@ const OPTIONS_HELP: &str = "Usage: cresocli [OPTIONS]
        cresocli update
        cresocli config [COMMAND]
 
-Start a headless CresoEdit agent chat in the current directory.
+Start a CresoEdit agent chat in the current directory. The editor shows the same chats, and a
+chat goes on when this program ends.
 
 Commands:
   update                 Install the latest release of cresocli
@@ -224,6 +243,7 @@ Commands:
 Options:
   -h, --help             Print this help message and exit
   -V, --version          Print version information and exit
+  -c, --continue         Go on with the last chat of this project
       --list-providers   List installed providers and configured profiles (read-only)
       --provider <id>    Provider ID to start (e.g. codex, claude, cursor, antigravity)
       --profile <name>   Account profile ID or label (read-only lookup)
@@ -232,8 +252,9 @@ Options:
       --effort <level>   Reasoning effort, one of the levels the model has
       --plain            Use plain-text output instead of the interactive TUI
       --dangerously-skip-permissions
-                         Auto-approve unique allow-once permission requests for this run only
-                         (prints a warning and logs every approval; plans still ask)
+                         Auto-approve unique allow-once permission requests for the messages
+                         of this run only (prints a warning and logs every approval; plans
+                         still ask)
       --delegate         Enable cross-provider subagent delegation for this chat";
 
 /// Static version text for `cresocli --version` (zero I/O or agent discovery).

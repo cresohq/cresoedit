@@ -2,18 +2,17 @@
 //! `propose_changes`.
 //!
 //! The project files a call needs (tasks, snippets, Pilot settings, routines) are read on the
-//! background executor first. A proposal's answer arrives once the user decided in the dialog
-//! and the applied changes are done.
+//! background executor first.
 
 use std::path::Path;
 
-use async_channel::Sender;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::setup::{
     ChangeOutcome, ChangeRequest, ChangeStatus, TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS,
-    TOOL_PROPOSE_CHANGES, outcomes_json, parse_changes, proposal_reason,
+    outcomes_json, parse_changes, proposal_reason,
 };
 use creso_chats_client::copy::ChatsCopy;
+use creso_chats_client::protocol::SetupAnswer;
 use creso_core::snippets::{load_user_snippets, user_snippets_dir};
 use creso_kit::{App, Task};
 use creso_pilot::PilotStore;
@@ -25,11 +24,11 @@ use crate::agent_setup::DiskState;
 
 /// Changes an agent proposes, with the project files they need.
 pub(crate) struct ProposalQuery {
+    pub(crate) id: String,
     pub(crate) caller: CallerIdentity,
     pub(crate) requests: Vec<Result<ChangeRequest, String>>,
     pub(crate) reason: Option<String>,
     pub(crate) disk: DiskState,
-    pub(crate) reply: Sender<Result<Vec<ChangeOutcome>, String>>,
 }
 
 /// Which project files a call needs.
@@ -110,11 +109,11 @@ fn read_disk(project_root: &Path, needs: DiskNeeds) -> DiskState {
 pub(super) fn call(
     caller: CallerIdentity,
     tool: &str,
-    arguments: Value,
+    arguments: &Value,
     cx: &mut App,
 ) -> Task<Answer> {
     match tool {
-        TOOL_GET_SETTINGS => get_settings(caller, &arguments, cx),
+        TOOL_GET_SETTINGS => get_settings(caller, arguments, cx),
         TOOL_OPEN_SETTINGS => {
             let Some(section) = arguments.get("section").and_then(Value::as_str) else {
                 return refused("`section` is required.");
@@ -123,7 +122,6 @@ pub(super) fn call(
             let opened = crate::agent_setup::open_settings(&caller, &section, cx);
             Task::ready(opened.map(|()| format!("Opened Settings → {section}.")))
         }
-        TOOL_PROPOSE_CHANGES => propose(caller, arguments, cx),
         _ => Task::ready(Err(format!("Unknown tool: {tool}"))),
     }
 }
@@ -154,10 +152,18 @@ fn get_settings(caller: CallerIdentity, arguments: &Value, cx: &App) -> Task<Ans
     })
 }
 
-fn propose(caller: CallerIdentity, arguments: Value, cx: &App) -> Task<Answer> {
+/// Checks the changes an agent proposes and shows them as the proposal `id`.
+pub(crate) fn show(
+    id: String,
+    caller: CallerIdentity,
+    arguments: Value,
+    cx: &App,
+) -> Task<SetupAnswer> {
     if !caller.access.propose {
-        return refused("Proposing changes is turned off in Settings → Agents.");
+        let off = String::from("Proposing changes is turned off in Settings → Agents.");
+        return Task::ready(SetupAnswer::Refused(off));
     }
+    let ended = crate::agent_setup::ended_managers(cx);
     let project = caller.project_root.clone();
     let read = cx.background_executor().spawn(async move {
         let requests = parse_changes(&arguments)?;
@@ -165,29 +171,36 @@ fn propose(caller: CallerIdentity, arguments: Value, cx: &App) -> Task<Answer> {
         Ok::<_, String>((requests, proposal_reason(&arguments), disk))
     });
     cx.spawn(async move |cx| {
-        let (requests, reason, disk) = read.await?;
-        let (reply, decided) = async_channel::bounded(1);
+        let (requests, reason, disk) = match read.await {
+            Ok(read) => read,
+            Err(why) => return SetupAnswer::Refused(why),
+        };
         let query = ProposalQuery {
+            id,
             caller,
             requests,
             reason,
             disk,
-            reply,
         };
-        cx.update(|cx| crate::agent_setup::propose(query, cx));
-        // The window was closed: the reply is gone with its dialog.
-        let gone = || String::from("The CresoEdit window of this chat was closed.");
-        let outcomes = decided.recv().await.map_err(|_| gone())??;
-        let text = encoded(&outcomes_json(&outcomes))?;
-        // An error only when nothing was applied: a refused MCP server change does not hold
-        // back the rest, and the agent must not apply it twice.
-        let any = |status| outcomes.iter().any(|outcome| outcome.status == status);
-        if any(ChangeStatus::Invalid) && !any(ChangeStatus::Applied) {
-            Err(text)
-        } else {
-            Ok(text)
-        }
+        cx.update(|cx| {
+            if crate::agent_setup::ended_managers(cx) != ended {
+                return SetupAnswer::Gone;
+            }
+            crate::agent_setup::propose(query, cx)
+        })
     })
+}
+
+/// What the agent reads about `outcomes`. An error only when nothing was applied: a refused MCP
+/// server change does not hold back the rest, and the agent must not apply it twice.
+pub(crate) fn results_text(outcomes: &[ChangeOutcome]) -> Answer {
+    let text = encoded(&outcomes_json(outcomes))?;
+    let any = |status| outcomes.iter().any(|outcome| outcome.status == status);
+    if any(ChangeStatus::Invalid) && !any(ChangeStatus::Applied) {
+        Err(text)
+    } else {
+        Ok(text)
+    }
 }
 
 /// How the dialog names chat `chat_id`: `Claude Code · Set up Python`.

@@ -12,7 +12,12 @@ data class Workspace(
     val approvalCount: Int = 0,
     val gitDirtyCount: Int = 0,
     val windowOpen: Boolean = false,
-)
+    /** Chats that wait only for an answer to setup changes; [approvalCount] leaves them out. */
+    val setupCount: Int = 0,
+) {
+    /** Chats that wait for an answer of the user. */
+    val waitingCount: Int get() = approvalCount + setupCount
+}
 
 @Serializable
 data class WorkspacesResponse(val workspaces: List<Workspace> = emptyList())

@@ -7,7 +7,7 @@ use crate::context::{Clock, Cx};
 use crate::tools::Tools;
 use creso_agents::chat_files::SavedChat;
 use creso_agents::{
-    AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
+    AgentEvent, AgentProfilesConfig, AgentRunState, ArchivedChat, ChatProfile, LocalSessionId,
     SessionLaunchSpec,
 };
 use creso_chats_client::protocol::RestoringChat;
@@ -248,7 +248,9 @@ impl AgentRegistry {
                 .filter(|id| !id.trim().is_empty() && id != "default" && id != "default-thread"),
             initial_model: stored.model_id.clone(),
             initial_config: profiles.preferred_config_for_workspace(&stored.cwd, provider),
-            approval_mode: profiles.approval_mode_for_workspace(&stored.cwd),
+            approval_mode: stored
+                .approval
+                .unwrap_or_else(|| profiles.approval_mode_for_workspace(cwd)),
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
             access: creso_agents::SessionAccess::Interactive,
@@ -313,7 +315,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         event: AgentEvent,
-        mode: ApprovalMode,
+        profiles: &AgentProfilesConfig,
         clock: Clock,
         cx: &mut Cx<'_>,
     ) -> Option<AgentEvent> {
@@ -322,6 +324,7 @@ impl AgentRegistry {
         }
         let step = cx.update_global::<Self, _>(|reg, _| {
             let connection = reg.archive_connections.get_mut(&local_id)?;
+            let mode = connection.session.approval_mode(cwd, profiles);
             Some(step_restore(
                 &mut connection.session,
                 event,

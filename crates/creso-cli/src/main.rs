@@ -2,16 +2,20 @@
 
 mod args;
 mod chat_settings;
+mod client;
 mod commands;
 mod config;
-mod delegation;
 mod events;
-mod mcp_bridge;
+mod link;
+mod manager;
+mod opening;
 mod permissions;
+mod place;
 mod prompts;
 mod providers;
 mod sanitize;
 mod session;
+mod signals;
 mod switching;
 mod tui;
 mod updates;
@@ -25,8 +29,16 @@ use args::{CliAction, help_text, parse_args, version_text};
 use creso_agents::AgentProfilesConfig;
 
 fn main() -> ExitCode {
+    // Asked by `ssh` on behalf of the chat manager.
+    #[cfg(unix)]
+    if let Some(code) = creso_ssh::askpass::run_client_from_env() {
+        return ExitCode::from(code);
+    }
     if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
         return ExitCode::from(code);
+    }
+    if let Some(code) = manager::run_if_requested() {
+        return code;
     }
     let stdout = io::stdout();
     let stderr = io::stderr();
@@ -80,8 +92,8 @@ where
                 }
             };
             let profiles = AgentProfilesConfig::load_read_only_default();
-            let spec = match providers::resolve_launch_spec(&opts, &profiles, &cwd) {
-                Ok(spec) => spec,
+            let chat = match opening::open(&opts, profiles, &cwd) {
+                Ok(chat) => chat,
                 Err(msg) => {
                     let _ = writeln!(err, "error: {}", wording::for_terminal(&msg));
                     return ExitCode::FAILURE;
@@ -93,9 +105,9 @@ where
             }
             let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
             let result = if use_tui {
-                tui::run_tui(spec, &opts)
+                tui::run_tui(chat, &opts)
             } else {
-                session::run_chat(spec, stdin, out, err, &opts)
+                session::run_chat(chat, stdin, out, err, &opts)
             };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");

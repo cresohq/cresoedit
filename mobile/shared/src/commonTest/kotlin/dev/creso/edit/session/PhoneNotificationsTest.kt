@@ -130,6 +130,7 @@ class PhoneNotificationsTest {
             assertTrue(notifications.stored.computers.getValue(id("a")).muted)
             assertNull(notifications.address, "nobody else needs it")
             computer.reachable = true
+            computer.sendsNotifications(on = false)
             restart()
             assertEquals(listOf("on address-1", "off"), computer.told())
             assertTrue(notifications.stored.computers.isEmpty())

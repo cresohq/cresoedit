@@ -13,7 +13,7 @@ impl AgentSessionState {
         self.next_queued_prompt()
     }
 
-    /// Queues a prompt typed while the agent is busy and clears the composer attachments.
+    /// Queues a prompt typed while the agent is busy, consuming any attachments sent with it.
     /// Returns `true` when this is the first prompt waiting for the connection.
     pub fn queue_user_prompt(
         &mut self,
@@ -23,7 +23,9 @@ impl AgentSessionState {
     ) -> bool {
         let first_while_connecting =
             run_state == AgentRunState::Connecting && self.prompt_queue.is_empty();
-        self.attachments.clear();
+        if !attachments.is_empty() {
+            self.attachments.clear();
+        }
         self.prompt_queue.enqueue(prompt, attachments);
         tracing::info!(
             chat_id = %self.chat_id,
@@ -52,7 +54,11 @@ impl AgentSessionState {
         if self.send_now == Some(id) {
             self.send_now = None;
         }
-        self.prompt_queue.remove(id).is_some()
+        let removed = self.prompt_queue.remove(id).is_some();
+        if removed {
+            self.mark_unasked(id, false);
+        }
+        removed
     }
 }
 
@@ -83,7 +89,9 @@ mod tests {
         let second = session.prompt_queue.enqueue("Second".into(), Vec::new());
         let third = session.prompt_queue.enqueue("Third".into(), Vec::new());
 
+        session.mark_unasked(second, true);
         assert!(session.remove_queued_prompt(second));
+        assert!(session.unasked_prompts.is_empty());
         assert!(!session.remove_queued_prompt(second));
         let ids: Vec<u64> = session.prompt_queue.iter().map(|item| item.id).collect();
         assert_eq!(ids, vec![first, third]);

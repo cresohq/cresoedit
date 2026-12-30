@@ -44,6 +44,7 @@ pub(super) struct ParentInfo {
     pub(super) provider: ProviderId,
     cwd: PathBuf,
     full_auto: bool,
+    approval: Option<ApprovalMode>,
     run_env: Vec<(String, String)>,
 }
 
@@ -178,7 +179,8 @@ pub(super) fn launch_spec<H: DelegationHost>(
     } else if parent.full_auto {
         ApprovalMode::AutoApprove
     } else {
-        profiles.approval_mode_for_workspace(project)
+        let project_mode = || profiles.approval_mode_for_workspace(project);
+        parent.approval.unwrap_or_else(project_mode)
     };
     Ok(SessionLaunchSpec {
         provider: target.provider,
@@ -225,6 +227,7 @@ pub(super) fn delegating_parent<H: DelegationHost>(
         provider: chat.provider(),
         cwd: chat.cwd().to_path_buf(),
         full_auto: chat.full_auto(),
+        approval: chat.approval(),
         run_env: chat.run_env().to_vec(),
     })
 }
@@ -259,9 +262,11 @@ pub(super) fn spawn_run<H: DelegationHost>(
     } = run;
     let agent = target.label();
     let session = ChildSession {
+        parent_chat_id: chat_id.to_owned(),
         title: request.title.clone(),
         prompt: subagent_prompt(request),
         full_auto: parent.full_auto && !request.read_only,
+        approval: (!request.read_only).then_some(parent.approval).flatten(),
         run_env: parent.run_env,
     };
     let child = host

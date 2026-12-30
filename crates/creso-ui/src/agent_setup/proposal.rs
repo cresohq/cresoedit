@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use creso_agents::creso_mcp::setup::{ChangeOutcome, ChangeRequest, ChangeStatus};
 use creso_pilot::routine::new_routine_id;
+use creso_remote::SetupChangeDto;
 
 use super::context::SetupContext;
 use super::plan::{ConfigEdit, Edit, PlannedChange};
@@ -111,6 +112,26 @@ pub(crate) struct ProposalRow {
     pub(crate) checked: bool,
 }
 
+impl ProposalRow {
+    /// A new MCP server runs a program on this computer: only the user in front of it confirms
+    /// that.
+    const fn is_only_confirmed_here(&self) -> bool {
+        matches!(self.change.edit, Edit::Config(ConfigEdit::McpServer(_)))
+    }
+
+    pub(crate) fn for_phones(&self) -> SetupChangeDto {
+        SetupChangeDto {
+            area: self.change.area.to_owned(),
+            title: self.change.title.clone(),
+            old: self.change.old.clone(),
+            new: self.change.new.clone(),
+            note: self.change.note.clone(),
+            checked: self.checked,
+            on_computer: self.is_only_confirmed_here(),
+        }
+    }
+}
+
 /// The open dialog's state.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Proposal {
@@ -130,9 +151,13 @@ impl Proposal {
             reason,
             rows: changes
                 .into_iter()
-                .map(|change| ProposalRow {
-                    checked: !matches!(change.edit, Edit::Config(ConfigEdit::McpServer(_))),
-                    change,
+                .map(|change| {
+                    let mut row = ProposalRow {
+                        change,
+                        checked: false,
+                    };
+                    row.checked = !row.is_only_confirmed_here();
+                    row
                 })
                 .collect(),
         }
@@ -147,6 +172,33 @@ impl Proposal {
                 _ => None,
             })
             .collect()
+    }
+
+    /// This proposal with exactly the rows `checked` that a phone chose. `None` when there is no
+    /// such row, or one can only be confirmed on this computer.
+    pub(crate) fn chosen_on_phone(&self, checked: &[usize]) -> Option<Self> {
+        let mut chosen = self.clone();
+        for row in &mut chosen.rows {
+            row.checked = false;
+        }
+        for index in checked {
+            let row = chosen.rows.get_mut(*index);
+            row.filter(|row| !row.is_only_confirmed_here())?.checked = true;
+        }
+        (!checked.is_empty()).then_some(chosen)
+    }
+
+    /// Tells the agent which changes the user could not confirm on the phone.
+    pub(crate) fn explain_left_out(&self, outcomes: &mut [ChangeOutcome]) {
+        for (row, outcome) in self.rows.iter().zip(outcomes) {
+            if row.is_only_confirmed_here() {
+                *outcome = ChangeOutcome::new(
+                    ChangeStatus::Rejected,
+                    "The user answered on the phone, where a new MCP server cannot be confirmed. \
+                    Propose it again if the user wants to confirm it on the computer.",
+                );
+            }
+        }
     }
 
     /// Checks or unchecks row `index`.
@@ -200,12 +252,5 @@ pub(crate) fn outcomes(
                 None => ChangeOutcome::new(ChangeStatus::Failed, "It was not carried out."),
             }
         })
-        .collect()
-}
-
-/// The result when the user rejected the whole proposal (or closed the dialog).
-pub(crate) fn all_rejected(count: usize) -> Vec<ChangeOutcome> {
-    (0..count)
-        .map(|_| ChangeOutcome::new(ChangeStatus::Rejected, "The user rejected the proposal."))
         .collect()
 }

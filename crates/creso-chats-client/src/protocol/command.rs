@@ -66,6 +66,10 @@ pub enum Command {
         project: PathBuf,
         chat: StartChat,
     },
+    /// When the open chats of a project were used last. Answer: [`Answer::Used`].
+    LastUsed {
+        project: PathBuf,
+    },
     /// Keep an id free for a chat that starts later. Answer: [`Answer::Chat`].
     ReserveId {
         project: PathBuf,
@@ -104,11 +108,21 @@ pub enum Command {
     },
     /// Start a chat nobody watches. Answer: [`Answer::Chat`].
     StartUnattended(UnattendedChat),
-    /// Go on with the chat of an earlier unattended run.
+    /// Go on with the chat of an earlier unattended run, switching its provider, account, model,
+    /// or start config in place when they differ.
     ContinueUnattended {
         project: PathBuf,
         chat_id: String,
         provider: ProviderId,
+        /// Account profile (`None` = active profile).
+        #[serde(default)]
+        profile_id: Option<String>,
+        /// Model (`None` = preferred model).
+        #[serde(default)]
+        model: Option<String>,
+        /// Start config such as the thinking level (`None` = the workspace's preferred config).
+        #[serde(default)]
+        initial_config: Option<BTreeMap<String, String>>,
         prompt: String,
         env: Env,
     },
@@ -252,6 +266,9 @@ pub enum ChatAction {
         text: String,
         attachments: Vec<ContextAttachment>,
         mode: SendMode,
+        /// The agent may do everything for this message without asking.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unasked: bool,
     },
     /// Send a waiting message now, stopping the turn that runs. With `reject_plan` an open plan
     /// is rejected for it.
@@ -310,6 +327,13 @@ pub enum ChatAction {
     SetOption {
         option_id: String,
         value: String,
+        /// New chats of the project do not start with it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        only_chat: bool,
+    },
+    /// How this chat alone answers what its agent asks.
+    OwnApproval {
+        mode: ApprovalMode,
     },
     /// Claude Code's plan mode.
     PlanMode {
@@ -433,6 +457,25 @@ pub struct StartChat {
     /// The first message.
     pub prompt: Option<String>,
     pub title: Option<String>,
+    /// What this chat alone starts with.
+    #[serde(default)]
+    pub own: OwnStart,
+}
+
+/// What only one chat starts with: the preferences of its project stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OwnStart {
+    /// The folder its agent works in, when it is not the one of the project.
+    pub folder: Option<PathBuf>,
+    /// The chat answers what its agent asks like this, not like its project.
+    pub approval: Option<ApprovalMode>,
+    /// Starts in plan mode, if the agent has one.
+    pub plan: bool,
+    /// The value of a thinking level, set once the agent told which ones there are.
+    pub effort: Option<String>,
+    /// Whether the agent may delegate to others.
+    pub delegates: Option<bool>,
 }
 
 impl StartChat {
@@ -447,6 +490,13 @@ impl StartChat {
             target: None,
             prompt: None,
             title: None,
+            own: OwnStart {
+                folder: None,
+                approval: None,
+                plan: false,
+                effort: None,
+                delegates: None,
+            },
         }
     }
 }
@@ -554,6 +604,8 @@ pub enum Answer {
     /// The id of a chat.
     Chat(String),
     Titles(Vec<String>),
+    /// Chats by id with the Unix time of their last use.
+    Used(Vec<(String, u64)>),
     Count(usize),
     /// Whether anything changed.
     Changed(bool),

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentCommand, AgentPlan, ArchivedChat, ChatMessage, CodexCheckpoint, PermissionRequest,
-    ProviderId, ResetCredits, ResetOutcome, ResetTimeSource, ToolCallInfo,
+    AgentCommand, AgentPlan, ApprovalMode, ArchivedChat, ChatMessage, CodexCheckpoint,
+    PermissionRequest, ProviderId, ResetCredits, ResetOutcome, ResetTimeSource, ToolCallInfo,
 };
 use serde::{Deserialize, Serialize};
 
@@ -98,6 +98,8 @@ pub enum ProjectChange {
     },
     /// Whether the folder exists.
     FolderExists(bool),
+    /// How the chats without a mode of their own answer what their agents ask.
+    Approval(ApprovalMode),
     /// Another client asks to show this chat.
     Select(String),
 }

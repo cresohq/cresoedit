@@ -8,6 +8,7 @@
     )
 )]
 
+mod about;
 pub mod account_menu;
 pub mod asks;
 pub mod away;

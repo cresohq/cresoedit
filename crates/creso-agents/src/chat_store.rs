@@ -122,6 +122,10 @@ pub struct StoredChat {
     /// told about yet; its next prompt says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled_wakeup_secs: Option<u64>,
+    /// What became of the setup changes the agent proposed, while it was not told yet; its next
+    /// prompt says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_result: Option<String>,
     /// Prompts still waiting in this chat's send queue.
     #[serde(default, skip_serializing_if = "StoredPromptQueue::is_empty")]
     pub queue: StoredPromptQueue,
@@ -138,6 +142,9 @@ pub struct StoredChat {
     /// Whether the user let this chat's agent delegate subtasks to other agents.
     #[serde(default, skip_serializing_if = "crate::ChatDelegation::is_off")]
     pub delegation: crate::ChatDelegation,
+    /// How this chat alone answers what its agent asks; `None`: like its project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<crate::ApprovalMode>,
 }
 
 impl StoredChat {

@@ -4,10 +4,14 @@
 //! editor tells what the logic needs of them ([`EditorState`]) and does what only it can
 //! ([`ForEditor`]). Every method here says what happens without an editor.
 
+mod asks;
+mod attach;
 mod environment;
 mod phones;
-mod questions;
+mod terminals;
+pub(crate) use self::attach::{attach, attach_with};
 pub(crate) use self::phones::PhoneViews;
+pub(crate) use self::terminals::ReadTerminals;
 #[cfg(test)]
 mod tests;
 
@@ -29,7 +33,7 @@ use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{ClientId, Clients};
-use crate::context::{Cx, Host, ReadCx, Reads};
+use crate::context::{Host, ReadCx, Reads};
 use crate::phone::Phone;
 use crate::tools::Tools;
 
@@ -53,6 +57,8 @@ pub struct Editors {
     profiles_from: Option<(ClientId, u64)>,
     /// The number of the last profiles each editor sent.
     profile_numbers: BTreeMap<ClientId, u64>,
+    /// What the programs in terminals told. They are no editors.
+    terminals: BTreeMap<ClientId, EditorState>,
     asked: HashMap<u64, (ClientId, Sender<EditorAnswer>)>,
     questions: u64,
 }
@@ -356,6 +362,7 @@ impl dyn Host + '_ {
         let mut hosts = false;
         let mut pinned = false;
         let mut priority = false;
+        let mut window = false;
         let editors = self.editors_mut();
         let came = !editors.list.contains_key(&id);
         let state = editors.list.entry(id).or_default();
@@ -380,8 +387,8 @@ impl dyn Host + '_ {
                 | EditorChange::Git(..)
                 | EditorChange::Environment(_)
                 | EditorChange::ProjectEnvironment(..)
-                | EditorChange::Moving(_)
-                | EditorChange::Windowless(_) => {}
+                | EditorChange::Moving(_) => {}
+                EditorChange::Windowless(windowless) => window = !windowless,
             }
             state.apply(change);
         }
@@ -401,11 +408,15 @@ impl dyn Host + '_ {
         if came {
             phones::editor_came(self);
         }
+        if came || window {
+            AgentRegistry::look_for_window(self);
+        }
         Phone::follow_editors(self);
     }
 
     /// An editor is gone. What it was asked stays without an answer.
     pub(crate) fn editor_left(&mut self, id: ClientId) {
+        self.terminal_left(id);
         if !self
             .try_global::<Editors>()
             .is_some_and(|e| e.list.contains_key(&id))
@@ -448,6 +459,7 @@ impl dyn Host + '_ {
         if self.has_global::<Editors>() {
             self.editors_mut().known.insert(project.to_path_buf());
         }
+        AgentRegistry::look_for_window(self);
     }
 
     /// What the next manager needs to go on without an editor.
@@ -583,16 +595,6 @@ impl dyn Host + '_ {
         AgentRegistry::set_pinned_projects(&pinned, self);
     }
 
-    pub(crate) fn editor_answered(&mut self, id: ClientId, number: u64, answer: EditorAnswer) {
-        let asked = &mut self.editors_mut().asked;
-        if asked.get(&number).is_some_and(|(asked, _)| *asked == id)
-            && let Some((_, reply)) = asked.remove(&number)
-        {
-            // Nobody waits any more when the agent was stopped meanwhile.
-            let _ = reply.try_send(answer);
-        }
-    }
-
     /// Saves the accounts and preferences of the agent CLIs.
     pub(crate) fn save_profiles(&mut self, profiles: AgentProfilesConfig) {
         let profiles = Arc::new(profiles);
@@ -647,27 +649,4 @@ impl dyn Host + '_ {
             },
         }
     }
-}
-
-/// Adds the MCP servers and the guidance for delegation to `spec`.
-pub(crate) fn attach(
-    spec: &mut SessionLaunchSpec,
-    project: &Path,
-    run_cwd: &Path,
-    chat_id: &str,
-    cx: &Cx<'_>,
-) -> SessionMcp {
-    let delegates = AgentRegistry::chat_delegation_enabled(project, chat_id, cx);
-    let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id, delegates);
-    if mcp.delegation_tools.attached()
-        && let Some(guidance) = AgentRegistry::launch_guidance(spec.provider, cx)
-    {
-        spec.system_instructions = Some(guidance);
-        // Codex only applies it when it could read its own configuration, so its first
-        // message still carries the guidance; Claude always gets it.
-        if spec.provider == creso_agents::ProviderId::Claude {
-            mcp.delegation_tools = DelegationTools::Guided;
-        }
-    }
-    mcp
 }

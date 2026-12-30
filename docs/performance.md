@@ -314,6 +314,23 @@ The manager alone, 15 s after the editor closed, with **Stay reachable while Cre
 
 Opening the editor while its manager runs takes 58 ms (54–65) to the first window.
 
+### `cresocli` in the chat manager (#771)
+
+`cresocli` now includes the chat manager. The terminal and editor share one manager even when both programs are open. The table shows medians of eight runs on a Core Ultra 9 285K with the static Linux packages and a small scripted agent.
+
+| | Before | After |
+| --- | ---: | ---: |
+| Start to the first image, in which a message can be typed, ms | 3 | 3 |
+| Start to a connected agent, ms | 9 | 16 |
+| Memory of `cresocli` (PSS), MiB | 6.5 | 7.5 |
+| Memory of its chat manager (PSS), MiB | – | 12.0 |
+| Size of the program, MB | 10.4 | 29.1 |
+| Size of the package, MB | 4.5 | 12.6 |
+
+The manager includes the agent protocols, chat storage and phone server with TLS. The packages above use the default function order.
+
+With `scripts/link-ordered.py`, the static Linux binary measured 31.0 MB. After six seconds, `cresocli` used 7.0 MiB PSS and its manager 10.8 MiB, or **17.8 MiB together**. The first frame took 3 ms and the agent connected in 16 ms (eight runs, medians). The editor's order file matched 3,731 of its 12,982 entries in this build.
+
 ## Graphics memory, start, and frames on Linux
 
 Measured on an Intel graphics chip with Mesa, this repository open in a window of 1920×1080 (`scripts/bench-app.py`, 7 alternating runs, medians): graphics buffers 131 → 85 MiB, start 110 → 67 ms. One key press in the editor drew 3.8 frames and now draws 1.05.

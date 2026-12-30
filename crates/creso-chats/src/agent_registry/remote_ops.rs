@@ -3,8 +3,9 @@
 use crate::words::ChatError;
 use std::path::{Path, PathBuf};
 
+use crate::agent_panel::AgentSessionState;
 use crate::context::{Cx, ReadCx};
-use creso_agents::{LocalSessionId, PromptQueue};
+use creso_agents::LocalSessionId;
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
     RemoteCommand, RespondReply, SchedulePromptError, SendPromptError, git_overview_from_summary,
@@ -48,6 +49,9 @@ impl AgentRegistry {
                     reply: Some(reply), ..
                 }
                 | RemoteCommand::RespondPlan {
+                    reply: Some(reply), ..
+                }
+                | RemoteCommand::RespondSetup {
                     reply: Some(reply), ..
                 }
                 | RemoteCommand::SwitchChatAccount { reply, .. }
@@ -116,7 +120,9 @@ impl AgentRegistry {
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 Self::cancel_remote_turn(cwd, &chat_id, cx);
             }
-            cmd @ (RemoteCommand::RespondPermission { .. } | RemoteCommand::RespondPlan { .. }) => {
+            cmd @ (RemoteCommand::RespondPermission { .. }
+            | RemoteCommand::RespondPlan { .. }
+            | RemoteCommand::RespondSetup { .. }) => {
                 Self::dispatch_remote_answer(cwd, cmd, cx);
             }
             RemoteCommand::SetConfigOption {
@@ -202,6 +208,12 @@ impl AgentRegistry {
                 let reason = reason.filter(|reason| !accepted && !reason.trim().is_empty());
                 Self::answer_remote_plan(cwd, &chat_id, request_id, accepted, reason, reply, cx);
             }
+            RemoteCommand::RespondSetup {
+                chat_id,
+                answer,
+                reply,
+                ..
+            } => Self::answer_remote_setup(cwd, &chat_id, answer, reply, cx),
             other => warn!(?other, "Not an answer to an agent"),
         }
     }
@@ -366,8 +378,7 @@ impl AgentRegistry {
         let local_id = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
         Self::with_session_mut(cwd, local_id, cx, |session| {
-            let send_now = session.send_now;
-            apply_queued_edit(&mut session.prompt_queue, send_now, prompt_id, edit)
+            apply_queued_edit(session, prompt_id, edit)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))
     }
@@ -549,6 +560,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }
+        | RemoteCommand::RespondSetup { workspace_id, .. }
         | RemoteCommand::SetConfigOption { workspace_id, .. }
         | RemoteCommand::SwitchChatAccount { workspace_id, .. }
         | RemoteCommand::SwitchChatProvider { workspace_id, .. }
@@ -572,11 +584,12 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
 }
 
 fn apply_queued_edit(
-    queue: &mut PromptQueue,
-    sending: Option<u64>,
+    session: &mut AgentSessionState,
     prompt_id: u64,
     edit: &EditQueuedPromptRequest,
 ) -> Result<(), QueuedPromptEditError> {
+    let sending = session.send_now;
+    let queue = &mut session.prompt_queue;
     let prompt = queue
         .iter()
         .find(|prompt| prompt.id == prompt_id)
@@ -590,7 +603,9 @@ fn apply_queued_edit(
     queue
         .edit_text(prompt_id, &edit.text)
         .then_some(())
-        .ok_or(QueuedPromptEditError::Empty)
+        .ok_or(QueuedPromptEditError::Empty)?;
+    session.mark_unasked(prompt_id, false);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -609,39 +624,53 @@ mod tests {
 
     #[test]
     fn queued_edits_are_targeted_and_reject_stale_changes() {
-        let mut queue = PromptQueue::default();
+        let mut session = AgentSessionState::new(
+            1,
+            "chat".into(),
+            "/project".into(),
+            creso_agents::ProviderId::Claude,
+            None,
+            None,
+            "Chat".into(),
+        );
+        let queue = &mut session.prompt_queue;
         let first = queue.enqueue(String::from("Original"), Vec::new());
         let second = queue.enqueue(String::from("Original"), Vec::new());
         let mut edit = EditQueuedPromptRequest {
             original_text: String::from("Original"),
             text: String::from("New text"),
         };
+        session.mark_unasked(second, true);
+        session.send_now = Some(second);
         assert_eq!(
-            apply_queued_edit(&mut queue, Some(second), second, &edit),
+            apply_queued_edit(&mut session, second, &edit),
             Err(QueuedPromptEditError::Sending)
         );
-        assert_eq!(apply_queued_edit(&mut queue, None, second, &edit), Ok(()));
-        assert_eq!(apply_queued_edit(&mut queue, None, second, &edit), Ok(()));
+        assert!(session.unasked_prompts.contains(&second));
+        session.send_now = None;
+        assert_eq!(apply_queued_edit(&mut session, second, &edit), Ok(()));
+        assert_eq!(apply_queued_edit(&mut session, second, &edit), Ok(()));
+        assert!(session.unasked_prompts.is_empty());
         edit.text = String::from("Another change");
         assert_eq!(
-            apply_queued_edit(&mut queue, None, second, &edit),
+            apply_queued_edit(&mut session, second, &edit),
             Err(QueuedPromptEditError::Changed)
         );
         edit.text.clear();
         assert_eq!(
-            apply_queued_edit(&mut queue, None, first, &edit),
+            apply_queued_edit(&mut session, first, &edit),
             Err(QueuedPromptEditError::Empty)
         );
         assert_eq!(
-            queue.pop_next().map(|item| item.text),
+            session.prompt_queue.pop_next().map(|item| item.text),
             Some(String::from("Original"))
         );
         assert_eq!(
-            apply_queued_edit(&mut queue, None, first, &edit),
+            apply_queued_edit(&mut session, first, &edit),
             Err(QueuedPromptEditError::Missing)
         );
         assert_eq!(
-            queue.pop_next().map(|item| item.text),
+            session.prompt_queue.pop_next().map(|item| item.text),
             Some(String::from("New text"))
         );
     }

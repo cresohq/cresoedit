@@ -228,7 +228,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
 | `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
 | `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
-| `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no CresoEdit is open (macOS and Linux). A click opens the chat. |
+| `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no program shows its chats, neither CresoEdit nor [`cresocli`](cli.md) (macOS and Linux). In CresoEdit's notification, a click opens the chat; the one of `cresocli` names the command that does. |
 | `confirm_quit_with_agents` | `true` | **Ask before quitting while agents work**: agents [go on after you quit](agents.md#agents-go-on-while-cresoedit-is-closed) (macOS and Linux); the question lets you stop them instead. |
 | `agent_lower_priority` | `true` | **Run agents with lower priority**: agents, and the builds and tests they run, start with a slightly lower CPU priority than CresoEdit, so the window and the Remote Companion keep responding when the processor is busy. Applies to agents started from then on, not to agents on an SSH host. |
 | `routines_enabled` | `true` | **Routines**: prompts an agent runs on a schedule. Off stops running routines too. |
@@ -277,7 +277,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | Key | Default | Meaning |
 |---|---|---|
 | `cresoedit_mcp_server` | `true` | **Let agents see the editor and other agents (CresoEdit MCP server)**: new chats get CresoEdit's read-only tools (other agents in the repository, the open editor, diagnostics, and this documentation). |
-| `agent_setup_changes` | `false` | **Allow agents to propose changes to CresoEdit** (Settings → Agents → Setup changes): new chats can propose settings, shortcut, extension, snippet, skill, account, task, routine, and Pilot changes. Nothing changes until you apply them in a dialog. Needs `cresoedit_mcp_server`. |
+| `agent_setup_changes` | `false` | **Allow agents to propose changes to CresoEdit** (Settings → Agents → Setup changes): new chats can propose settings, shortcut, extension, snippet, skill, account, task, routine, and Pilot changes. Nothing changes until you apply them, in a dialog or in the phone app. Needs `cresoedit_mcp_server`. |
 | `agent_setup_mcp_servers` | `false` | **Allow agents to propose MCP servers** (Settings → Agents → Setup changes): proposals from new chats can also add new command-based MCP servers. Each one shows its full command and starts unchecked in the dialog; agents never change existing servers or set secret values. Needs `agent_setup_changes`. Agents cannot change this setting. |
 | `user_mcp_servers` | none | **MCP servers** you added: `key` (name), `command`, `args`, `env` (with `secret = true` for values stored outside the file), `enabled`, and an optional `project` folder. New chats get the enabled ones. |
 

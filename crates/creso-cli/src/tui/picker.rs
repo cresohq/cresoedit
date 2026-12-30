@@ -1,4 +1,5 @@
-//! Interactive list picker popup for `/provider`, `/profile`, `/model`, `/mode`, and `/effort`.
+//! Interactive list picker popup for `/provider`, `/profile`, `/model`, `/mode`, `/effort`, and
+//! `/chats`.
 
 use crate::commands::ValueKind;
 use crate::switching::PickerOption;
@@ -6,16 +7,18 @@ use crate::switching::PickerOption;
 /// Which session setting the open picker edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PickerKind {
-    /// Switch active provider (`AgentHub` restart + history handoff).
+    /// Switch the agent of the chat.
     Provider,
-    /// Switch active account profile (restart + account handoff).
+    /// Switch the account of the chat.
     Profile,
-    /// Switch model live via `set_config_option`.
+    /// Switch the model.
     Model,
     /// Switch how much the agent may do without asking.
     Mode,
     /// Switch how much the model thinks.
     Effort,
+    /// Open a saved chat. Typing searches the titles.
+    Chats,
 }
 
 impl PickerKind {
@@ -27,6 +30,7 @@ impl PickerKind {
             Self::Model => " Switch Model (↑/↓ Enter · Esc close) ",
             Self::Mode => " Switch Mode (↑/↓ Enter · Esc close) ",
             Self::Effort => " Switch Effort (↑/↓ Enter · Esc close) ",
+            Self::Chats => " Open Chat (type to search · ↑/↓ Enter · Esc close) ",
         }
     }
 
@@ -38,6 +42,7 @@ impl PickerKind {
             Self::Model => ValueKind::Model,
             Self::Mode => ValueKind::Mode,
             Self::Effort => ValueKind::Effort,
+            Self::Chats => ValueKind::None,
         }
     }
 }
@@ -46,8 +51,12 @@ impl PickerKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PickerState {
     pub(crate) kind: PickerKind,
+    /// The entries that match what was typed.
     pub(crate) items: Vec<PickerOption>,
     pub(crate) selected: usize,
+    all: Vec<PickerOption>,
+    /// What was typed to search the entries.
+    pub(crate) search: String,
 }
 
 impl PickerState {
@@ -59,9 +68,26 @@ impl PickerState {
             .unwrap_or(0);
         Self {
             kind,
+            all: items.clone(),
             items,
             selected,
+            search: String::new(),
         }
+    }
+
+    /// Changes what is searched, in a list that can be.
+    pub(crate) fn edit_search(&mut self, edit: impl FnOnce(&mut String)) {
+        if self.kind != PickerKind::Chats {
+            return;
+        }
+        edit(&mut self.search);
+        let search = self.search.to_lowercase();
+        let finds = |item: &&PickerOption| {
+            let text = format!("{} {}", item.label, item.detail).to_lowercase();
+            search.split_whitespace().all(|word| text.contains(word))
+        };
+        self.items = self.all.iter().filter(finds).cloned().collect();
+        self.selected = 0;
     }
 
     /// Moves selection up one item.

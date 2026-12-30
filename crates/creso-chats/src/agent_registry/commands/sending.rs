@@ -14,6 +14,7 @@ use creso_agents::{
 use creso_chats_client::store::StoreError;
 
 use crate::agent_panel::state::AgentSessionState;
+use crate::agent_panel::state::alone::Asks;
 use crate::agent_panel::state::sending::{Delivery, Outgoing};
 use crate::agent_registry::delegation::RunHost;
 use crate::agent_registry::runtime::normalize_workspace_path;
@@ -40,6 +41,10 @@ impl AgentRegistry {
         let note = runs::next_note(&RunHost(cx), &canonical_cwd, local_id);
         let now = cx.now();
         let started = Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
+            if author == ChatMessageRole::System {
+                s.next_asks = Asks::AsBefore;
+            }
+            s.begin_asking();
             if let Some(Err(error)) = s.target_folder() {
                 s.last_error = Some(error);
                 return None;
@@ -61,6 +66,7 @@ impl AgentRegistry {
                 prompt.to_owned()
             };
             let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
+            let (wire_prompt, setup_result) = s.setup.wire(wire_prompt);
             let noted = note.as_ref().and_then(|note| {
                 runs::wire_with_note(prompt, &wire_prompt, note)
                     .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
@@ -82,6 +88,7 @@ impl AgentRegistry {
                 message,
                 wire: (wire_prompt, wire_attachments),
                 guidance,
+                setup_result,
             });
             // Nobody sees a hidden session, and it is not saved.
             let chat_id = (!s.ephemeral).then(|| s.chat_id.clone());
@@ -193,6 +200,9 @@ impl AgentRegistry {
             s.delegation.guidance_sent |= outgoing.guidance;
             s.needs_history_handoff = false;
             s.background.forget_cancelled_note();
+            if let Some(heard) = &outgoing.setup_result {
+                s.setup.told(heard);
+            }
             s.delivery = Delivery::Sent(message);
             Ok(())
         })

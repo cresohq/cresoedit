@@ -138,6 +138,8 @@ fn error_text(error: &ChatError) -> String {
         ChatError::AlreadyAnswered => {
             String::from(tr!("agents.shared.this_request_was_already_answered"))
         }
+        ChatError::SetupNeedsEditor => String::from(tr!("agents.dialog.needs_the_editor")),
+        ChatError::SetupOnComputer => String::from(tr!("agents.dialog.only_on_the_computer")),
         ChatError::ImagesUnsupported => {
             String::from(tr!("agents.shared.this_agent_does_not_accept_image"))
         }
@@ -219,6 +221,11 @@ fn notice_text(text: &ChatText) -> String {
             "agents.session_switch.switched_from_to",
             previous_provider = from.display_name(),
             provider = to.display_name()
+        ),
+        ChatText::AccountSwitched { from, to } => tr!(
+            "agents.session_switch.switched_account_from_to",
+            from = from,
+            to = to
         ),
         ChatText::UnsentRewindPrompt => {
             String::from(tr!("agents.rewind.unsent_replacement_prompt"))

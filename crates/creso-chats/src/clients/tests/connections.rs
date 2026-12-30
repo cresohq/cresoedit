@@ -151,6 +151,7 @@ pub(crate) fn message(text: &str) -> ChatAction {
         text: text.into(),
         attachments: Vec::new(),
         mode: SendMode::Next,
+        unasked: false,
     }
 }
 

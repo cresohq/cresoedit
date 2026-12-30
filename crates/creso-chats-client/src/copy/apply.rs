@@ -418,6 +418,7 @@ impl ProjectCopy {
                 self.commands.insert(provider, commands);
             }
             ProjectChange::FolderExists(exists) => self.folder_exists = exists,
+            ProjectChange::Approval(mode) => self.approval = Some(mode),
             ProjectChange::Closed | ProjectChange::Select(_) => {}
         }
     }

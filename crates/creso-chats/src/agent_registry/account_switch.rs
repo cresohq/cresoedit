@@ -10,8 +10,8 @@ use std::path::Path;
 use crate::context::Cx;
 use crate::tools::Tools;
 use creso_agents::{
-    AccountProfile, AgentError, AgentProfilesConfig, CredentialStore, LocalSessionId, ProviderId,
-    SessionAccess, SessionLaunchSpec,
+    AccountProfile, AgentError, AgentProfilesConfig, ApprovalMode, CredentialStore, LocalSessionId,
+    ProviderId, SessionAccess, SessionLaunchSpec,
 };
 use creso_remote::{AccountSwitch, ChatSwitchReply, RemoteCommand};
 use tracing::{info, warn};
@@ -45,6 +45,8 @@ struct SwitchSource {
     model: Option<String>,
     config: std::collections::BTreeMap<String, String>,
     connected: bool,
+    environment: Vec<(String, String)>,
+    approval: ApprovalMode,
     can_switch: bool,
 }
 
@@ -86,6 +88,16 @@ impl AgentRegistry {
         profile_id: &str,
         cx: &mut Cx<'_>,
     ) -> Result<AccountSwitchOutcome, ChatError> {
+        Self::choose_account(cwd, local_id, profile_id, true, cx)
+    }
+
+    pub(crate) fn choose_account(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        profile_id: &str,
+        make_active: bool,
+        cx: &mut Cx<'_>,
+    ) -> Result<AccountSwitchOutcome, ChatError> {
         let canonical = normalize_workspace_path(cwd);
         let Some(mut profiles) = cx.profiles().cloned() else {
             return Err(ChatError::ProfilesUnavailable);
@@ -100,6 +112,8 @@ impl AgentRegistry {
                 model: s.selected_model.clone(),
                 config: s.thought_config_overrides(),
                 connected: s.hub_connected,
+                environment: cx.launch_environment(&canonical, &s.run_env),
+                approval: s.approval_mode(&canonical, &profiles),
                 can_switch: s.can_switch_account(),
             })
             .ok_or(ChatError::ChatNotOpen)?;
@@ -107,7 +121,9 @@ impl AgentRegistry {
         let profile = target_profile(&profiles, provider, profile_id)?;
         let label = profile.label.clone();
         if source.profile_id.as_deref() == Some(profile_id) {
-            Self::make_active_profile(&mut profiles, provider, profile_id, cx)?;
+            if make_active {
+                Self::make_active_profile(&mut profiles, provider, profile_id, cx)?;
+            }
             return Ok(AccountSwitchOutcome::Unchanged { label });
         }
         if !source.can_switch {
@@ -115,13 +131,15 @@ impl AgentRegistry {
         }
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)
             .ok_or(ChatError::CliNotFound(provider))?;
-        Self::make_active_profile(&mut profiles, provider, profile_id, cx)?;
+        if make_active {
+            Self::make_active_profile(&mut profiles, provider, profile_id, cx)?;
+        }
 
         let spec = SessionLaunchSpec {
             provider,
             binary,
             profile: Some(profile.clone()),
-            approval_mode: profiles.approval_mode_for_workspace(&source.cwd),
+            approval_mode: source.approval,
             cwd: source.cwd,
             // Remote IDs belong to the previous account's CLI home — never resume across accounts.
             resume_remote_id: None,
@@ -130,7 +148,7 @@ impl AgentRegistry {
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
             access: SessionAccess::Interactive,
-            extra_env: cx.editor_environment(&canonical),
+            extra_env: source.environment,
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,

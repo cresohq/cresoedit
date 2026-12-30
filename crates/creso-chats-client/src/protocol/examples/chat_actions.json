@@ -157,6 +157,13 @@
       }
     }
   ],
+  "own_approval": [
+    {
+      "own_approval": {
+        "mode": "auto_approve"
+      }
+    }
+  ],
   "plan_mode": [
     {
       "plan_mode": {
@@ -290,6 +297,14 @@
         },
         "text": "hello"
       }
+    },
+    {
+      "send": {
+        "attachments": [],
+        "mode": "next",
+        "text": "hello",
+        "unasked": true
+      }
     }
   ],
   "send_planned": [
@@ -331,6 +346,13 @@
   "set_option": [
     {
       "set_option": {
+        "option_id": "effort",
+        "value": "high"
+      }
+    },
+    {
+      "set_option": {
+        "only_chat": true,
         "option_id": "effort",
         "value": "high"
       }

@@ -570,8 +570,11 @@ class ComputerSession(
     }
 
     private fun show(chat: OpenChat, decoded: DecodedChat) {
+        val setup = chat.setup
         chat.show(decoded)
         settleRejection(chat)
+        val answered = setup != null && setup !== chat.setup && setup.proposal.requestId == chat.detail?.head?.setupAnswered
+        if (answered && !setup.sending) env.toasts.show(SETUP_ANSWERED)
     }
 
     /**
@@ -607,6 +610,7 @@ class ComputerSession(
         const val REASON_KEPT = "The plan was already answered. Your reason is now in the message field."
         const val REASON_UNCONFIRMED =
             "No answer from CresoEdit. Your reason is now in the message field: check the chat before you send it."
+        const val SETUP_ANSWERED = "The proposed changes were already answered."
         const val NOT_CONNECTED = "Not connected to the computer. Try again in a moment."
 
         fun command(type: String, fields: JsonObjectBuilder.() -> Unit): JsonObject =

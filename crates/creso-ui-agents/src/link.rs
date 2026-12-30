@@ -14,7 +14,7 @@ use creso_agents::ProviderId;
 #[cfg(any(test, feature = "test-support"))]
 use creso_chats::clients::{self, ClientId};
 use creso_chats_client::connection::{self, Connection, LineEnd, LineEvent};
-use creso_chats_client::protocol::{Command, FromLogic, HoldsUp, ToLogic};
+use creso_chats_client::protocol::{Command, Env, FromLogic, HoldsUp, ToLogic};
 use creso_chats_client::remote::RemoteShadow;
 use creso_chats_client::words::ChatError;
 use creso_kit::{App, Global};
@@ -24,6 +24,7 @@ use creso_ui_shared::moving_folder;
 
 use crate::about;
 use crate::chats::{self, AccountsCopy, Copy, Waiting};
+use crate::editor::AgentHost;
 #[cfg(any(test, feature = "test-support"))]
 use crate::here::AppChats as _;
 use crate::shown::Shown;
@@ -203,7 +204,7 @@ fn start(cx: &mut App) {
         let found = background.spawn(async {
             let launch = Launch::own()?;
             let connector = Connector::new(Place::of_user(), Greeting::own(&[]), launch);
-            Ok::<_, std::io::Error>((about::own_environment(), connection::connect(connector)?))
+            Ok::<_, std::io::Error>((Env::own(), connection::connect(connector)?))
         });
         let (environment, (line, events)) = match found.await {
             Ok(found) => found,
@@ -287,6 +288,9 @@ fn ended(end: LineEnd, cx: &mut App) {
     link.line = Line::None;
     link.outgoing.clear();
     crate::phone::lost(cx);
+    if let Some(host) = AgentHost::get(cx) {
+        (host.close_setup)(cx);
+    }
     let was_running = cx.global::<ManagerState>().is_running();
     if was_running {
         // The agents are gone: their places close.
@@ -359,9 +363,7 @@ pub(crate) fn environment_changed(cx: &App) {
     if !matches!(cx.global::<Link>().line, Line::Manager(..)) {
         return;
     }
-    let environment = cx
-        .background_executor()
-        .spawn(async { about::own_environment() });
+    let environment = cx.background_executor().spawn(async { Env::own() });
     cx.spawn(async move |cx| {
         let environment = environment.await;
         cx.update(|cx| {

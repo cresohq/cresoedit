@@ -13,6 +13,8 @@ mod prompt;
 mod queue;
 mod respond;
 mod schedule;
+mod setup;
+mod status;
 mod summary;
 
 use std::path::{Path, PathBuf};
@@ -64,32 +66,12 @@ pub use respond::{
     RespondPermissionRequest, RespondPlanRequest, RespondReply, SetConfigOptionRequest,
 };
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
+pub use setup::{RespondSetupRequest, SetupChangeDto, SetupProposalDto};
+pub use status::RemoteServerStatus;
 pub use summary::{ChatSummaryDto, RemoteRunState, RenameChatRequest, SetChatMarkedRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
-
-/// High-level runtime status of the local remote companion server.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RemoteServerStatus {
-    /// Server is disabled and not listening on any socket.
-    #[default]
-    Stopped,
-    /// Server is listening and accepting authenticated companion connections.
-    Running {
-        /// Actual bound socket address (e.g. `0.0.0.0:4789` or `127.0.0.1:4789`).
-        bound_addr: String,
-        /// Recommended browser/QR base URL (`public_url` if set, otherwise detected LAN/local URL).
-        access_url: String,
-        /// Number of currently active WebSocket clients.
-        connected_clients: usize,
-    },
-    /// Another CresoEdit process serves the configured port; this one takes over when it quits.
-    Standby,
-    /// Server failed to start (e.g. port already bound by another process).
-    Failed(String),
-}
 
 /// Lightweight overview of one open CresoEdit workspace window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +90,10 @@ pub struct WorkspaceOverviewDto {
     pub working_count: usize,
     /// Number of sessions currently paused awaiting permission or plan approval.
     pub approval_count: usize,
+    /// Number of other chats in which only a proposal of setup changes waits for the user. Apart
+    /// from `approval_count`, so that clients that cannot show one do not count it.
+    #[serde(default, skip_serializing_if = "summary::is_zero")]
+    pub setup_count: usize,
     /// Number of sessions currently in an error state.
     pub error_count: usize,
     /// Current Git branch name, if the workspace is inside a Git repository.
@@ -153,6 +139,12 @@ pub struct ChatDetailDto {
     /// reason for the agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejection_reason_for: Option<String>,
+    /// The changes of CresoEdit's setup the agent proposes, while they wait for the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_setup: Option<Arc<SetupProposalDto>>,
+    /// The proposal that was answered last, so that a phone that still showed it can say so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_answered: Option<String>,
     /// Queued user prompts waiting to dispatch when the active turn completes.
     pub queued_prompts: Vec<String>,
     /// Queued prompts with identifiers for actions from the companion.
@@ -532,6 +524,17 @@ pub enum RemoteCommand {
         /// [`ChatDetailDto::rejection_reason_for`] names.
         reason: Option<String>,
         /// Says whether the plan was still open. `None` when nobody waits for it.
+        reply: Option<RespondReply>,
+    },
+    /// Answer the setup changes an agent proposes.
+    RespondSetup {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Which proposal, and what to apply.
+        answer: RespondSetupRequest,
+        /// Says whether the proposal was still open. `None` when nobody waits for it.
         reply: Option<RespondReply>,
     },
     /// Update a model or config option on the target chat.

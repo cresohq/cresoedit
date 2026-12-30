@@ -1,30 +1,9 @@
-use creso_agents::{AgentProfilesConfig, ApprovalMode, ProviderId, UsageSnapshot, UsageWindow};
+use std::time::Duration;
 
-use super::{
-    HandoffKind, HistoryTracker, build_switch_spec, compact_usage_badge, detect_usage_limit,
-    format_usage_summary,
-};
+use creso_agents::{ProviderId, UsageSnapshot, UsageWindow};
 
-#[test]
-fn history_handoff_formats_provider_and_account_switches() {
-    let mut history = HistoryTracker::default();
-    assert_eq!(history.prepare_wire_prompt("hello"), "hello");
-
-    history.record_user("What files exist?");
-    history.record_assistant(ProviderId::Antigravity, "Cargo.toml and src/.");
-    history.mark_handoff(HandoffKind::Provider);
-    let provider_wire = history.prepare_wire_prompt("Now summarize Cargo.toml");
-    assert!(provider_wire.contains("What files exist?"));
-    assert!(provider_wire.contains("Cargo.toml and src/."));
-    assert!(provider_wire.contains("Now summarize Cargo.toml"));
-    // Second prompt sends plain text again.
-    assert_eq!(history.prepare_wire_prompt("thanks"), "thanks");
-
-    history.mark_handoff(HandoffKind::Account);
-    let account_wire = history.prepare_wire_prompt("Continue please");
-    assert!(account_wire.contains("account was switched"));
-    assert!(account_wire.contains("Continue please"));
-}
+use super::{chat_entries, compact_usage_badge, detect_usage_limit, format_usage_summary};
+use crate::client::ChatEntry;
 
 #[test]
 fn usage_limit_detection_and_formatting_work() {
@@ -50,28 +29,31 @@ fn usage_limit_detection_and_formatting_work() {
 }
 
 #[test]
-fn a_switch_keeps_the_mode_of_the_chat_and_ignores_the_apps()
--> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bin = dir.path().join(if cfg!(windows) {
-        "fake-codex.exe"
-    } else {
-        "fake-codex"
-    });
-    std::fs::write(&bin, "#!/bin/sh\n")?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))?;
+fn a_saved_chat_tells_when_it_was_used_and_what_it_does() {
+    let entry = |minutes: Option<u64>, is_archived| ChatEntry {
+        id: String::from("a"),
+        title: String::from("Fix the tests"),
+        provider: ProviderId::Codex,
+        age: minutes.map(|minutes| Duration::from_secs(minutes * 60 + 5)),
+        is_archived,
+        is_working: !is_archived,
+        is_current: !is_archived,
+    };
+    for (entry, detail) in [
+        (
+            entry(Some(0), false),
+            "Codex · working · current · just now",
+        ),
+        (entry(None, false), "Codex · working · current"),
+        (entry(Some(1), true), "Codex · archived · 1 minute ago"),
+        (entry(Some(180), true), "Codex · archived · 3 hours ago"),
+        (entry(Some(3000), true), "Codex · archived · 2 days ago"),
+    ] {
+        let options = chat_entries(&[entry]);
+        let details: Vec<_> = options
+            .iter()
+            .map(|option| option.detail.as_str())
+            .collect();
+        assert_eq!(details, [detail]);
     }
-
-    let mut profiles = AgentProfilesConfig::default();
-    profiles.approval_mode = ApprovalMode::AutoApprove;
-    profiles.custom_binaries.insert(ProviderId::Codex, bin);
-    for approval in [ApprovalMode::Ask, ApprovalMode::Auto] {
-        let codex = ProviderId::Codex;
-        let spec = build_switch_spec(&profiles, dir.path(), codex, None, None, approval)?;
-        assert_eq!(spec.approval_mode, approval);
-    }
-    Ok(())
 }

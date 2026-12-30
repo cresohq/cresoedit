@@ -16,6 +16,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 - **Live in more languages:** talk to your agents in French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, too. Live uses the language of your phone; choose another one in the **Live Options**. In these languages, permissions and plans need a tap instead of a spoken yes. Needs a CresoEdit newer than 4.6.0 on your computer; an older one answers in English.
 - **Paste images:** put an image from the clipboard into your message with **Paste** in the message field or with **+ → Paste Image**. On Android, tapping a screenshot or an image that your keyboard suggests attaches it, too.
 - **Reject a plan with a reason:** tap **Reject** and write what should be different, and the agent changes its plan. A second tap on **Reject** without a text just rejects it. Needs a CresoEdit newer than 4.6.0 on your computer.
+- **Confirm setup changes:** when an agent proposes changes to CresoEdit, its chat shows every change with its current and new value. Check the ones you want and tap **Apply**, or reject them. New MCP servers can only be confirmed on the computer. Needs a CresoEdit newer than 4.6.0 on your computer.
 
 ### Fixes
 

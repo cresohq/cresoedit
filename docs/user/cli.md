@@ -1,6 +1,6 @@
 # Agent chat in the terminal (`cresocli`, Beta)
 
-`cresocli` is a separate command-line program that starts an agent chat in the current folder. It needs neither the CresoEdit app nor a display, so it also works over SSH. It uses the agent CLIs installed on the computer and their existing sign-ins.
+`cresocli` is a separate command-line program for agent chats in the current folder. It needs neither the CresoEdit app nor a display, so it also works over SSH. It uses the agent CLIs installed on the computer and their existing sign-ins. If you use the app as well, both show [the same chats](#the-same-chats-in-the-app), live.
 
 `cresocli` is a **Beta**: it is published with every CresoEdit release and has the same version, but some things are [still missing](#still-missing).
 
@@ -14,7 +14,7 @@ In CresoEdit on Linux or macOS, open **Settings → Application → Terminal Com
 
 - **`PATH`:** if your terminal does not look in `~/.local/bin`, the page shows the line to add and the file it belongs in. Open a new terminal afterwards. If you started CresoEdit itself from a terminal, the page notices the change only after a restart of CresoEdit.
 - **Already installed:** if there is a `cresocli` from Homebrew, Cargo, a package, or by hand, the page shows its version and place, and CresoEdit leaves it alone. If your shell does not tell CresoEdit its `PATH`, the page says so, and you decide with **Install Anyway**.
-- **Update:** run [`cresocli update`](#updates). An update of the app does not update it.
+- **Update:** run [`cresocli update`](#updates). An update of the app does not update it. If the app is newer and `cresocli` can no longer read its chats, `cresocli` says so and changes nothing until you update it.
 - **Remove:** choose **Remove** in the same place. This deletes only the program; your chats and settings stay. If you replaced the file by hand, CresoEdit no longer treats it as its own and does not offer this.
 - **If it fails:** without internet, with a wrong checksum, or without permission to write to the folder, nothing changes and the page says why. "Not available" means that the release of your CresoEdit version has no `cresocli` for this computer.
 
@@ -95,12 +95,14 @@ When you start a chat, `cresocli` asks GitHub at most once a day whether there i
 cd my-project
 cresocli --list-providers      # installed agents and their accounts
 cresocli --provider claude     # start a chat
+cresocli --continue            # go on with the last chat of this project
 ```
 
 | Command or option | Does |
 |---|---|
 | `config` | Shows or changes accounts, providers, and delegation (see [Settings](#settings)) |
 | `update` | Installs the latest release (see [Updates](#updates)) |
+| `-c`, `--continue` | Goes on with the latest chat of the project (see [Go on with a chat](#go-on-with-a-chat)). Without one, a new chat starts |
 | `--list-providers` | Lists the agents, whether they are installed, and their accounts |
 | `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
 | `--profile <name>` | Account to use, by its ID or label |
@@ -108,13 +110,37 @@ cresocli --provider claude     # start a chat
 | `--mode <mode>` | Start in `ask` (default), `auto`, `plan`, or `full-auto` (see [Modes](#modes)) |
 | `--effort <level>` | Start with this reasoning effort (see [Model and effort](#model-and-effort)) |
 | `--plain` | Use plain-text output instead of the interactive terminal UI |
-| `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (see [the difference to Full Auto](#full-auto-or---dangerously-skip-permissions)) |
+| `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests, only for the messages of this run (see [the difference to Full Auto](#full-auto-or---dangerously-skip-permissions)) |
 | `--delegate` | Let the agent hand subtasks to other agents (terminal UI only, see [Subagents](#subagents)) |
 | `--help`, `--version` | Show the help or the version |
 
 In an interactive terminal, `cresocli` opens a full-screen chat. Replies are shown formatted: headings, bold text, lists, tables, and code. Select and copy text with the mouse as in any terminal. The line above the message names the model in use and its effort, the line at the bottom the mode.
 
-With `--plain`, or when input or output is not a terminal, `cresocli` writes plain, unformatted text instead. There, only `/mode`, `/effort`, `/cancel`, and `/quit` are commands.
+With `--plain`, or when input or output is not a terminal, `cresocli` writes plain, unformatted text instead. There, only `/mode`, `/effort`, `/cancel`, and `/quit` are commands. When the input ends, for example in a pipe, `cresocli` ends as soon as the answer is finished.
+
+## The same chats in the app
+
+`cresocli` and the CresoEdit app show the same chats. A chat you start in the terminal appears in the open app by itself, and on a paired phone, with its answer, tool calls, questions, and plans while they happen. A chat you start in the app is in `cresocli` under `/chats`. You can write in either:
+
+- **While the agent works,** a message goes into the queue of the chat, which everyone sees. `/queue` shows it, `/queue clear` drops it. If the queue is paused, for example after an interrupted answer, `/queue send` goes on.
+- **A question** is answered once, in the app, on the phone, or in the terminal, and then disappears everywhere.
+- **Mode, model, effort, agent, and account** belong to the chat, so a change shows everywhere.
+
+Agents run in the [chat manager](agents.md#the-chat-manager), a program without a window that `cresocli` contains and starts by itself, so you need nothing else. Whichever program needs it first starts it, and the other one uses it. After an update or a crash of the chat manager, `cresocli` connects again; the message you are writing and your place in the chat stay.
+
+### Which project a chat belongs to
+
+The agent works in the folder you start `cresocli` in. If that is inside a project the app knows, the chat belongs to that project; with several, to the innermost one. Otherwise the folder becomes a project of its own.
+
+### Go on with a chat
+
+- `cresocli --continue` opens the latest chat of the project.
+- `/chats` lists all saved chats of the project. Type to search, and press `Enter` to open one.
+- `/new` starts another chat.
+
+### Closing the terminal
+
+`/quit`, `Ctrl+C`, or closing the terminal does not stop a working agent. `cresocli` says so when it ends; `cresocli --continue` in the same folder or the app brings you back to the chat. To stop the answer, press `Esc` first. If the agent needs an answer while nobody has the chat open, a system notification says so (`notify_agent_questions` in [Settings](settings.md)).
 
 ## Commands and keys
 
@@ -128,13 +154,16 @@ Type `@` to add the path of a project file to your message. Files that Git ignor
 | `/effort [level]` | Chooses how much the model thinks (see [Model and effort](#model-and-effort)) |
 | `/model [id]` | Switches the model |
 | `/provider [id]`, `/profile [name]` | Switches the agent or the account. The current session stays until the new one is connected and a running answer has ended; your next message hands over the chat history |
+| `/new` | Starts another chat; the current one stays saved |
+| `/chats` | Searches and opens the saved chats of the project (see [Go on with a chat](#go-on-with-a-chat)) |
+| `/queue [send\|clear]` | Shows the waiting messages, sends them, or drops them |
 | `/usage` | Shows tokens and quota windows |
 | `/delegate [on\|off]`, `/agents` | Allows subagents and lists them (see [Subagents](#subagents)) |
 | `/cancel` | Stops the answer and denies every open request |
 | `/clear` | Clears the transcript |
 | `/thinking` | Shows or hides the agent's thinking |
 | `/help` | Lists all commands and keys |
-| `/quit`, `/exit` | Ends the chat and the agent |
+| `/quit`, `/exit` | Leaves the chat; a working agent [goes on](#closing-the-terminal) |
 
 Without a value, `/mode`, `/effort`, `/model`, `/provider`, and `/profile` open a list.
 
@@ -149,7 +178,7 @@ Without a value, `/mode`, `/effort`, `/model`, `/provider`, and `/profile` open 
 | `Ctrl+T` | Shows or hides the agent's thinking |
 | `Ctrl+L` | Clears the transcript |
 | `Esc` | Stops the answer, or closes a list |
-| `Ctrl+C`, `Ctrl+D` | End the chat |
+| `Ctrl+C`, `Ctrl+D` | Leave the chat; a working agent [goes on](#closing-the-terminal) |
 
 ## Modes
 
@@ -162,7 +191,7 @@ The mode decides what the agent may do without asking you. The modes are the sam
 | **Plan** (`plan`) | Plans before it changes files. Only Claude Code has this mode |
 | **Full Auto** (`full-auto`) | Runs everything without asking |
 
-- Every chat starts in **Ask**, whatever the app is set to. Start in another mode with `--mode auto`.
+- Every new chat starts in **Ask**, whatever the app is set to. Start in another mode with `--mode auto`.
 - `/mode` opens the list, `/mode plan` switches directly, and `Shift+Tab` goes to the next mode: Ask, Auto, Plan. It never turns on Full Auto.
 - You can switch during an answer. A request that is already open still waits for you: with `Shift+Tab`, the new mode starts after your answer.
 - The mode stays when you switch the agent, the account, or the model. If the new one has no plan mode, the chat goes back to Ask and tells you.
@@ -173,7 +202,7 @@ Which actions an agent asks about also depends on the agent. Codex, for example,
 ### Full Auto or `--dangerously-skip-permissions`
 
 - **Full Auto** is a mode: you can turn it on and off in the chat, and it approves everything, including what an agent asks in an unusual way. Claude Code then no longer asks at all.
-- **`--dangerously-skip-permissions`** applies to the whole run and works next to the mode. The agent still asks, and `cresocli` answers for you: only requests with exactly one option to allow something once, each with an `[auto-approved]` line in the chat. Plans, unclear requests, and requests of read-only subagents still wait for you. It prints a warning at the start.
+- **`--dangerously-skip-permissions`** applies to the messages you send in this run and works next to the mode. In the same chat, messages from the app or the phone still ask. The app shows in the chat what was allowed this way. The agent still asks, and `cresocli` answers for you: only requests with exactly one option to allow something once, each with an `[auto-approved]` line in the chat. Plans, unclear requests, and requests of read-only subagents still wait for you. It prints a warning at the start.
 
 Neither changes the settings of the app.
 
@@ -260,7 +289,6 @@ API keys and model servers can only be set up in the app. Your own roles and the
 
 ## Still missing
 
-- Chats are not saved: you cannot continue one later, and they do not appear in the app.
 - At a usage limit, `cresocli` offers to switch the agent but never does it on its own.
 - The [Remote Companion](remote-companion.md) cannot be started from `cresocli`.
 - There is no `cresocli` for Windows and no `.deb` or pacman package.

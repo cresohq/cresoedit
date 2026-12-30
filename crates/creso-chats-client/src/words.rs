@@ -145,6 +145,10 @@ pub enum ChatError {
     ToolRefused,
     /// The request is not open any more: somebody answered it, or the agent withdrew it.
     AlreadyAnswered,
+    /// Setup changes can only be applied while an editor is open.
+    SetupNeedsEditor,
+    /// Some of these setup changes cannot be confirmed from a phone.
+    SetupOnComputer,
     /// The agent takes no images.
     ImagesUnsupported,
     /// The prompt was not sent, and the agent gave no reason.
@@ -335,6 +339,11 @@ impl fmt::Display for ChatError {
                 was stopped.",
             ),
             Self::AlreadyAnswered => formatter.write_str("This request was already answered."),
+            Self::SetupNeedsEditor => formatter
+                .write_str("CresoEdit is closed on the computer. Open it there to apply changes."),
+            Self::SetupOnComputer => {
+                formatter.write_str("These changes can only be confirmed on the computer.")
+            }
             Self::ImagesUnsupported => {
                 formatter.write_str("This agent does not accept image attachments.")
             }
@@ -395,6 +404,8 @@ pub enum ChatText {
     ResumeFailed(ProviderId),
     /// The chat moved to another provider.
     ProviderSwitched { from: ProviderId, to: ProviderId },
+    /// The chat moved to another account on the same provider.
+    AccountSwitched { from: String, to: String },
     /// The chat now uses the stored API key.
     RunsOnApiKey,
     /// The chat now uses the sign-in of its account.
@@ -459,6 +470,9 @@ impl fmt::Display for ChatText {
                 previous_provider = from.display_name(),
                 provider = to.display_name()
             ),
+            Self::AccountSwitched { from, to } => {
+                write!(formatter, "Switched account from {from} to {to}.")
+            }
             Self::UnsentRewindPrompt => formatter.write_str("Unsent replacement prompt"),
             Self::Tasks => formatter.write_str("Tasks"),
             Self::Screenshot(number) => write!(formatter, "Screenshot {number}"),

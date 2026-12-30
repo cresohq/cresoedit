@@ -1,170 +1,151 @@
 use std::time::{Duration, Instant};
 
-use creso_agents::{
-    AgentEvent, AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
-    ProviderId, ToolCallInfo, ToolCallStatus,
-};
+use creso_agents::{PlanPhase, PlanTodo, PlanTodoStatus, ProviderId, ToolCallInfo, ToolCallStatus};
+use creso_chats_client::connection::LineEnd;
+use creso_chats_client::protocol::ChatAction;
+use creso_chats_client::words::ChatError;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
-use super::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
+use super::app::{AppAction, TranscriptItem, TuiApp};
+use super::picker::{PickerKind, PickerState};
 use super::render::render;
+use crate::client::testing::{
+    Rig, Shows, TestResult, allowed, assistant, decided, permission, plan, user,
+};
+use crate::client::{ChatEntry, Client};
+use crate::switching::{PickerOption, chat_entries};
 
 mod input;
-mod sessions;
 
-fn test_app() -> TuiApp {
-    TuiApp::new(SessionMeta {
-        provider: ProviderId::Antigravity,
-        profile: String::from("Default"),
-        model: None,
-        cwd: String::from("/tmp/project"),
-    })
+impl Shows for TuiApp {
+    fn client(&mut self) -> &mut Client {
+        &mut self.client
+    }
+
+    fn heard(&mut self) {
+        self.follow_chat();
+    }
+}
+
+fn app(provider: ProviderId) -> Rig<TuiApp> {
+    let mut rig = Rig::ready(provider).shown_by(TuiApp::new);
+    rig.view.follow_chat();
+    rig
+}
+
+fn test_app() -> Rig<TuiApp> {
+    app(ProviderId::Antigravity)
 }
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
-fn sample_perm(id: &str, title: &str) -> PermissionRequest {
-    PermissionRequest {
-        request_id: String::from(id),
-        title: String::from(title),
-        detail: String::from("details"),
-        tool_name: Some(String::from("run_command")),
-        command: Some(String::from("ls -la")),
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: vec![
-            PermissionOption {
-                option_id: String::from("allow_once"),
-                label: String::from("Allow once"),
-                kind: PermissionOptionKind::AllowOnce,
-            },
-            PermissionOption {
-                option_id: String::from("reject_once"),
-                label: String::from("Reject"),
-                kind: PermissionOptionKind::RejectOnce,
-            },
-        ],
-    }
+fn screen(app: &mut TuiApp, width: u16, height: u16) -> Result<Vec<String>, std::io::Error> {
+    let io_error = |err| std::io::Error::other(format!("{err:?}"));
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).map_err(io_error)?;
+    terminal
+        .draw(|frame| render(frame, app))
+        .map_err(io_error)?;
+    let buffer = terminal.backend().buffer();
+    let symbols: Vec<&str> = buffer
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    let rows = symbols.chunks(usize::from(width));
+    Ok(rows.map(<[&str]>::concat).collect())
+}
+
+/// What the chat itself said, without the notices of the program.
+fn said(app: &TuiApp) -> Vec<TranscriptItem> {
+    let items = app.items.iter();
+    let said = items.filter(|item| !matches!(item, TranscriptItem::Notice(_)));
+    said.cloned().collect()
 }
 
 #[test]
 fn streams_assistant_text_and_updates_tool_in_place() {
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::ToolCallUpdated {
-        local_id: 1,
-        tool_call: ToolCallInfo {
-            call_id: String::from("t1"),
-            name: String::from("read_file"),
-            summary: String::from("Reading Cargo.toml"),
-            status: ToolCallStatus::Running,
-            ..ToolCallInfo::default()
-        },
+    let mut rig = test_app();
+    let mut answer = assistant(1, "");
+    answer.is_streaming = true;
+    answer.tool_calls.push(ToolCallInfo {
+        call_id: String::from("t1"),
+        summary: String::from("Reading Cargo.toml"),
+        status: ToolCallStatus::Running,
+        ..ToolCallInfo::default()
     });
-    app.handle_agent_event(&AgentEvent::ToolCallUpdated {
-        local_id: 1,
-        tool_call: ToolCallInfo {
-            call_id: String::from("t1"),
-            name: String::new(),
-            summary: String::new(),
-            status: ToolCallStatus::Completed,
-            ..ToolCallInfo::default()
-        },
-    });
-    app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("Hello "),
-    });
-    app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("world"),
-    });
-
-    assert_eq!(app.items.len(), 2);
+    rig.says(vec![answer.clone()]);
+    for text in ["Hello ", "Hello world"] {
+        answer.text = text.to_owned();
+        for call in &mut answer.tool_calls {
+            call.status = ToolCallStatus::Completed;
+        }
+        rig.says(vec![answer.clone()]);
+    }
     assert_eq!(
-        app.items.first(),
-        Some(&TranscriptItem::Tool {
-            call_id: String::from("t1"),
-            label: String::from("Reading Cargo.toml"),
-            status: ToolCallStatus::Completed,
-        })
-    );
-    assert_eq!(
-        app.items.get(1),
-        Some(&TranscriptItem::Assistant(String::from("Hello world")))
+        said(&rig.view),
+        [
+            TranscriptItem::Tool {
+                call_id: String::from("t1"),
+                label: String::from("Reading Cargo.toml"),
+                status: ToolCallStatus::Completed,
+            },
+            TranscriptItem::Assistant(String::from("Hello world")),
+        ]
     );
 }
 
 #[test]
 fn composer_sends_multiline_prompt_and_supports_history() {
-    let mut app = test_app();
+    let mut rig = test_app();
+    let app = &mut rig.view;
     for ch in "hi".chars() {
         let _ = app.handle_key(key(KeyCode::Char(ch)));
     }
     let _ = app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
     let _ = app.handle_key(key(KeyCode::Char('!')));
-    let actions = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(actions, vec![AppAction::SendPrompt(String::from("hi\n!"))]);
+    let _ = app.handle_key(key(KeyCode::Enter));
     assert_eq!(app.composer.text, "");
-
     let _ = app.handle_key(key(KeyCode::Up));
     assert_eq!(app.composer.text, "hi\n!");
+    assert_eq!(rig.sent(), ["hi\n!"]);
 }
 
 #[test]
-fn permission_overlay_queues_and_renders_queued_badge() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: sample_perm("p1", "First cmd"),
-    });
-    app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: sample_perm("p2", "Second cmd"),
-    });
-
-    let backend = TestBackend::new(80, 24);
-    let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &mut app))?;
-    let buffer = terminal.backend().buffer();
-    let rendered: String = buffer
-        .content()
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect();
+fn permission_overlay_queues_and_renders_queued_badge() -> TestResult {
+    let mut rig = test_app();
+    rig.asks(vec![
+        permission("p1", "First cmd"),
+        permission("p2", "Second cmd"),
+    ]);
+    let rendered = screen(&mut rig.view, 80, 24)?.concat();
     assert!(rendered.contains("First cmd"));
     assert!(rendered.contains("+1 queued"));
     assert!(!rendered.contains("Second cmd"));
 
     // Default selection is Deny, and keys are ignored during the grace window.
-    assert_eq!(app.prompt_cursor, 2);
-    assert_eq!(app.handle_key(key(KeyCode::Enter)), [] as [AppAction; 0]);
+    assert_eq!(rig.view.prompt_cursor, 2);
+    let _ = rig.view.handle_key(key(KeyCode::Enter));
 
     // After the grace window, Ctrl+Y is ignored and pressing '1' approves.
-    app.prompt_shown_at = None;
-    assert_eq!(
-        app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL)),
-        [] as [AppAction; 0]
-    );
-    let actions = app.handle_key(key(KeyCode::Char('1')));
-    assert_eq!(
-        actions,
-        vec![AppAction::RespondPermission {
-            request_id: String::from("p1"),
-            option_id: String::from("allow_once"),
-        }]
-    );
-    assert_eq!(app.prompts.waiting(), 0);
+    rig.view.prompt_shown_at = None;
+    let ctrl_y = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    let _ = rig.view.handle_key(ctrl_y);
+    assert_eq!(rig.actions(), []);
+    let _ = rig.view.handle_key(key(KeyCode::Char('1')));
+    assert_eq!(rig.actions(), [allowed("p1", "allow_once")]);
+    assert!(rig.view.prompt_guard_active(), "the next one is new");
+    assert_eq!(rig.view.client.prompts.waiting(), 0);
     Ok(())
 }
 
 #[test]
 fn permission_overlay_preselects_deny_and_ignores_ctrl_combos_in_composer() {
-    let mut app = test_app();
+    let mut rig = test_app();
+    let app = &mut rig.view;
     app.composer.set_text(String::from("hello world"));
     let _ = app.handle_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
     assert_eq!(app.composer.text, "hello ");
@@ -175,322 +156,194 @@ fn permission_overlay_preselects_deny_and_ignores_ctrl_combos_in_composer() {
 }
 
 #[test]
-fn transcript_scrolls_to_end_after_wrapping_long_lines() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: "word ".repeat(80),
-    });
-    app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("TAIL_MARKER_END"),
-    });
-
-    let backend = TestBackend::new(40, 12);
-    let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &mut app))?;
-    let rendered: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect();
+fn transcript_scrolls_to_end_after_wrapping_long_lines() -> TestResult {
+    let mut rig = test_app();
+    let answer = format!("{}TAIL_MARKER_END", "word ".repeat(80));
+    rig.says(vec![assistant(1, &answer)]);
+    let rendered = screen(&mut rig.view, 40, 12)?.concat();
     assert!(rendered.contains("TAIL_MARKER_END"));
     Ok(())
 }
 
 #[test]
-fn composer_grows_and_shows_tail_of_wrapped_input() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = test_app();
+fn composer_grows_and_shows_tail_of_wrapped_input() -> TestResult {
+    let mut rig = test_app();
+    let app = &mut rig.view;
     let long = format!("{} COMPOSER_END", "a".repeat(120));
     app.composer.set_text(long);
 
-    let backend = TestBackend::new(40, 16);
-    let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &mut app))?;
-    let rendered: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect();
+    let rendered = screen(&mut rig.view, 40, 16)?.concat();
     assert!(rendered.contains("COMPOSER_END"), "rendered: {rendered}");
     Ok(())
 }
 
 #[test]
-fn plan_overlay_shows_scroll_indicator_and_phases() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = test_app();
-    let body = (1..=20)
-        .map(|i| format!("Step {i}: do work"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    app.handle_agent_event(&AgentEvent::PlanRequested {
-        local_id: 1,
-        plan: AgentPlan {
-            request_id: String::from("plan-scroll"),
-            tool_call_id: String::from("tc-scroll"),
-            name: Some(String::from("Big Plan")),
-            overview: Some(String::from("Overview line")),
-            plan_markdown: body,
-            todos: Vec::new(),
-            phases: vec![creso_agents::PlanPhase {
-                name: String::from("Verification"),
-                todos: vec![creso_agents::PlanTodo {
-                    id: String::from("t1"),
-                    content: String::from("Run tests"),
-                    status: creso_agents::PlanTodoStatus::Pending,
-                }],
-            }],
-            decision: PlanDecision::Pending,
-        },
-    });
-    let backend = TestBackend::new(70, 16);
-    let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|frame| render(frame, &mut app))?;
-    let rendered: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect();
+fn plan_overlay_shows_scroll_indicator_and_phases() -> TestResult {
+    let mut rig = test_app();
+    let steps = (1..=20).map(|step| format!("Step {step}: do work"));
+    let mut long = plan("plan-scroll", "Big Plan");
+    long.plan_markdown = steps.collect::<Vec<_>>().join("\n");
+    long.phases = vec![PlanPhase {
+        name: String::from("Verification"),
+        todos: vec![PlanTodo {
+            id: String::from("t1"),
+            content: String::from("Run tests"),
+            status: PlanTodoStatus::Pending,
+        }],
+    }];
+    rig.change(|info| info.pending_plan = Some(long));
+    let rendered = screen(&mut rig.view, 70, 16)?.concat();
     assert!(rendered.contains("Big Plan"));
     assert!(rendered.contains("more (PgUp/PgDn)"));
     Ok(())
 }
 
 #[test]
-fn plan_overlay_accept_triggers_continue_when_idle() {
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::PlanRequested {
-        local_id: 1,
-        plan: AgentPlan {
-            request_id: String::from("plan-1"),
-            tool_call_id: String::from("tc-1"),
-            name: Some(String::from("Refactor")),
-            overview: None,
-            plan_markdown: String::from("1. Do work"),
-            todos: Vec::new(),
-            phases: Vec::new(),
-            decision: PlanDecision::Pending,
-        },
-    });
-    app.prompt_shown_at = None;
-    let actions = app.handle_key(key(KeyCode::Char('y')));
-    assert_eq!(actions.len(), 2);
-    assert!(matches!(
-        actions.first(),
-        Some(AppAction::RespondPlan { accepted: true, .. })
-    ));
-    assert!(matches!(actions.get(1), Some(AppAction::SendPrompt(_))));
+fn a_plan_is_accepted_with_y() {
+    let mut rig = test_app();
+    rig.change(|info| info.pending_plan = Some(plan("plan-1", "Refactor")));
+    rig.view.prompt_shown_at = None;
+    let _ = rig.view.handle_key(key(KeyCode::Char('y')));
+    assert_eq!(rig.actions(), [decided("plan-1", true)]);
 }
 
 #[test]
 fn rapid_typing_keeps_resetting_prompt_guard() {
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: sample_perm("p1", "cmd"),
-    });
-    app.prompt_shown_at = Instant::now().checked_sub(Duration::from_millis(250));
-    assert!(app.prompt_guard_active());
-    assert_eq!(
-        app.handle_key(key(KeyCode::Char('w'))),
-        [] as [AppAction; 0]
-    );
-    assert!(app.prompt_guard_active());
-    assert_eq!(
-        app.handle_key(key(KeyCode::Char('h'))),
-        [] as [AppAction; 0]
-    );
-    assert_eq!(
-        app.handle_key(key(KeyCode::Char('y'))),
-        [] as [AppAction; 0]
-    );
-    assert!(app.prompts.front().is_some());
+    let mut rig = test_app();
+    rig.asks(vec![permission("p1", "cmd")]);
+    rig.view.prompt_shown_at = Instant::now().checked_sub(Duration::from_millis(250));
+    assert!(rig.view.prompt_guard_active());
+    for ch in "why".chars() {
+        let _ = rig.view.handle_key(key(KeyCode::Char(ch)));
+        assert!(rig.view.prompt_guard_active());
+    }
+    assert_eq!(rig.actions(), []);
 }
 
 #[test]
 fn typing_that_starts_after_the_guard_does_not_answer() {
     let after_guard = || Instant::now().checked_sub(Duration::from_millis(500));
-    let mut app = test_app();
-    app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: sample_perm("p1", "cmd"),
-    });
-    app.prompt_shown_at = after_guard();
+    let mut rig = test_app();
+    rig.asks(vec![permission("p1", "cmd")]);
+    rig.view.prompt_shown_at = after_guard();
     for ch in "why 1".chars() {
-        assert_eq!(app.handle_key(key(KeyCode::Char(ch))), [] as [AppAction; 0]);
+        let _ = rig.view.handle_key(key(KeyCode::Char(ch)));
     }
-    assert!(app.prompts.front().is_some());
+    assert_eq!(rig.actions(), []);
 
     // After a pause, `y` is an answer again.
-    app.prompt_shown_at = after_guard();
-    assert_eq!(
-        app.handle_key(key(KeyCode::Char('y'))),
-        [AppAction::RespondPermission {
-            request_id: String::from("p1"),
-            option_id: String::from("allow_once"),
-        }]
-    );
+    rig.view.prompt_shown_at = after_guard();
+    let _ = rig.view.handle_key(key(KeyCode::Char('y')));
+    assert_eq!(rig.actions(), [allowed("p1", "allow_once")]);
 }
 
 #[test]
-fn provider_command_and_picker_switch_cleanly() {
-    let mut app = test_app();
-    app.composer.set_text(String::from("/provider"));
-    let actions = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(
-        actions,
-        vec![AppAction::OpenPicker(super::picker::PickerKind::Provider)]
+fn a_request_answered_elsewhere_leaves_the_screen_and_the_draft_stays() -> TestResult {
+    let mut rig = test_app();
+    rig.view.composer.set_text(String::from("half a mess"));
+    rig.asks(vec![permission("p1", "First cmd")]);
+    assert!(
+        screen(&mut rig.view, 80, 24)?
+            .concat()
+            .contains("First cmd")
     );
+    rig.asks(Vec::new());
+    let rendered = screen(&mut rig.view, 80, 24)?.concat();
+    assert!(!rendered.contains("First cmd"), "{rendered}");
+    assert!(rendered.contains("half a mess"), "{rendered}");
+    Ok(())
+}
 
-    app.picker = Some(super::picker::PickerState::new(
-        super::picker::PickerKind::Provider,
-        vec![
-            crate::switching::PickerOption {
-                value: String::from("antigravity"),
-                label: String::from("Antigravity"),
-                detail: String::from("current"),
-            },
-            crate::switching::PickerOption {
-                value: String::from("opencode"),
-                label: String::from("OpenCode"),
-                detail: String::from("installed"),
-            },
-        ],
+#[test]
+fn a_manager_that_starts_again_moves_nothing() -> TestResult {
+    let mut rig = test_app();
+    let lines: Vec<_> = (0..60).map(|line| format!("line {line}\n")).collect();
+    let transcript = || vec![user(1, "Go"), assistant(2, &lines.concat())];
+    rig.says(transcript());
+    rig.view.composer.set_text(String::from("draft"));
+    rig.view.picker = Some(PickerState::new(
+        PickerKind::Mode,
+        vec![PickerOption {
+            value: String::from("ask"),
+            label: String::from("Ask"),
+            detail: String::from("current"),
+        }],
     ));
-    let _ = app.handle_key(key(KeyCode::Down));
-    let picked = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(
-        picked,
-        vec![AppAction::SwitchProvider(ProviderId::OpenCode)]
-    );
-    assert!(app.picker.is_none());
+    let _ = rig.view.handle_key(key(KeyCode::PageUp));
+    let items = rig.view.items.clone();
+    // The status line changes while there is no connection.
+    let transcript_rows = |app: &mut TuiApp| -> Result<Vec<String>, std::io::Error> {
+        let rows = screen(app, 80, 24)?.into_iter();
+        Ok(rows.take(15).collect())
+    };
+    let before = transcript_rows(&mut rig.view)?;
+    rig.ends(LineEnd::Lost);
+    assert_eq!(transcript_rows(&mut rig.view)?, before);
+    let status = screen(&mut rig.view, 80, 24)?.concat();
+    assert!(status.contains("reconnecting…"), "{status}");
+    rig.connect();
+    rig.loads(true);
+    rig.says(transcript());
+    assert_eq!(transcript_rows(&mut rig.view)?, before);
+    assert_eq!(rig.view.items, items);
+    assert_eq!(rig.view.composer.text, "draft");
+    assert!(rig.view.picker.is_some());
+
+    // Even when a crash drops unsaved streaming lines at the bottom, the viewport stays put.
+    let shorter = lines.iter().take(50).cloned().collect::<String>();
+    rig.ends(LineEnd::Lost);
+    rig.connect();
+    rig.loads(true);
+    rig.says(vec![user(1, "Go"), assistant(2, &shorter)]);
+    assert_eq!(transcript_rows(&mut rig.view)?, before);
+    assert_eq!(rig.view.composer.text, "draft");
+    assert!(rig.view.picker.is_some());
+    Ok(())
 }
 
 #[test]
-fn usage_limit_error_prompts_explicit_switch_without_auto_switching() {
-    let mut app = test_app();
-    let actions = app.handle_agent_event(&AgentEvent::Error {
-        local_id: 1,
-        message: String::from("Usage limit reached. Try again later."),
-    });
-    assert_eq!(actions, Vec::new());
-    assert!(app.usage_limit_notice.is_some());
-
-    let next = app.handle_key(key(KeyCode::Char('p')));
-    assert_eq!(
-        next,
-        vec![AppAction::OpenPicker(super::picker::PickerKind::Provider)]
-    );
-    assert!(app.usage_limit_notice.is_none());
+fn who_reads_further_up_stays_there_while_the_answer_grows() -> TestResult {
+    let mut rig = test_app();
+    let lines = |count: usize| -> String {
+        let lines = (0..count).map(|line| format!("line {line}\n\n"));
+        lines.collect()
+    };
+    rig.says(vec![assistant(1, &lines(40))]);
+    screen(&mut rig.view, 60, 20)?;
+    let _ = rig.view.handle_key(key(KeyCode::PageUp));
+    let before = screen(&mut rig.view, 60, 20)?;
+    rig.says(vec![assistant(1, &lines(60))]);
+    assert_eq!(screen(&mut rig.view, 60, 20)?, before);
+    Ok(())
 }
 
 #[test]
-fn prose_mentioning_429_does_not_open_usage_limit_overlay() {
-    let mut app = test_app();
-    let _ = app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("Error handling retries HTTP 429 rate_limit responses."),
+fn waiting_messages_are_shown_above_the_input() -> TestResult {
+    let mut rig = test_app();
+    rig.works();
+    rig.change(|info| {
+        for text in ["one", "two", "three", "four", "five"] {
+            info.prompt_queue.enqueue(text.to_owned(), Vec::new());
+        }
     });
-    let _ = app.handle_agent_event(&AgentEvent::TurnCompleted {
-        local_id: 1,
-        stop_reason: Some(String::from("end_turn")),
-    });
-    assert!(app.usage_limit_notice.is_none());
-}
-
-#[test]
-fn limit_reported_as_a_reply_opens_the_usage_limit_overlay() {
-    let mut app = test_app();
-    let _ = app.handle_agent_event(&AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("You've hit your limit · resets 5pm (Europe/Berlin)"),
-    });
-    let _ = app.handle_agent_event(&AgentEvent::TurnCompleted {
-        local_id: 1,
-        stop_reason: Some(String::from("end_turn")),
-    });
-    assert!(app.usage_limit_notice.is_some());
-}
-
-#[test]
-fn switch_waits_for_the_running_answer() {
-    let mut app = test_app();
-    let mut hub = creso_agents::AgentHub::new();
-    let profiles = creso_agents::AgentProfilesConfig::default();
-    let mut delegation = crate::delegation::CliDelegationHost::new(
-        &mut hub,
-        std::path::PathBuf::from("/tmp/project"),
-        &profiles,
-        creso_core::agent_delegation::AgentDelegationSettings::default(),
-    );
-    let mut local_id = 1;
-    let mut pending = Some(super::switch::PendingSwitch {
-        new_id: 2,
-        provider: ProviderId::Codex,
-        profile_id: None,
-        profile_label: String::from("default"),
-        model: None,
-        handoff: crate::switching::HandoffKind::Provider,
-        events: Vec::new(),
-    });
-    app.start_turn();
-    let mut step = |app: &mut TuiApp, event: &AgentEvent| {
-        super::switch::handle_loop_agent_event(app, &mut delegation, local_id, &mut pending, event);
-        super::switch::finish_ready_switch(&mut delegation, &mut local_id, &mut pending, app);
-        local_id
-    };
-
-    let connected = AgentEvent::Connected {
-        local_id: 2,
-        remote_session_id: String::from("new"),
-        account_label: None,
-        models: Vec::new(),
-        config_options: Vec::new(),
-        supports_images: false,
-        supports_steering: false,
-        resume_failed: None,
-    };
-    assert_eq!(step(&mut app, &connected), 1);
-    let rest = AgentEvent::TextDelta {
-        local_id: 1,
-        delta: String::from("the whole answer"),
-    };
-    assert_eq!(step(&mut app, &rest), 1);
-    assert!(
-        app.items
-            .contains(&TranscriptItem::Assistant(String::from("the whole answer")))
-    );
-    let ended = AgentEvent::TurnCompleted {
-        local_id: 1,
-        stop_reason: Some(String::from("end_turn")),
-    };
-    assert_eq!(step(&mut app, &ended), 2);
-    assert_eq!(app.meta.provider, ProviderId::Codex);
-    assert!(app.connected);
-    assert!(
-        app.history
-            .prepare_wire_prompt("next")
-            .contains("the whole answer")
-    );
+    let rendered = screen(&mut rig.view, 80, 24)?.concat();
+    for (part, is_shown) in [("⧗ three", true), ("⧗ four", false), ("and 2 more", true)] {
+        assert_eq!(rendered.contains(part), is_shown, "{part}: {rendered}");
+    }
+    Ok(())
 }
 
 #[test]
 fn picker_preselects_current_entry() {
-    let picker = super::picker::PickerState::new(
-        super::picker::PickerKind::Provider,
+    let picker = PickerState::new(
+        PickerKind::Provider,
         vec![
-            crate::switching::PickerOption {
+            PickerOption {
                 value: String::from("claude"),
                 label: String::from("Claude"),
                 detail: String::from("installed"),
             },
-            crate::switching::PickerOption {
+            PickerOption {
                 value: String::from("codex"),
                 label: String::from("Codex"),
                 detail: String::from("current · installed"),
@@ -501,69 +354,87 @@ fn picker_preselects_current_entry() {
 }
 
 #[test]
-fn handoff_after_switch_does_not_duplicate_new_message() {
-    let mut app = test_app();
-    app.history.record_user("first question");
-    app.history
-        .record_assistant(ProviderId::Claude, "first answer");
-    app.history
-        .mark_handoff(crate::switching::HandoffKind::Provider);
-    app.composer.set_text(String::from("UNIQUE_FOLLOWUP_42"));
-    let actions = app.handle_key(key(KeyCode::Enter));
-    let Some(AppAction::SendPrompt(wire)) = actions.first() else {
-        assert_eq!(actions.len(), 1);
-        return;
+fn typing_searches_the_saved_chats() {
+    let mut rig = test_app();
+    let entry = |id: &str, title: &str, provider, is_archived| ChatEntry {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        provider,
+        age: None,
+        is_archived,
+        is_working: false,
+        is_current: false,
     };
-    assert_eq!(wire.matches("UNIQUE_FOLLOWUP_42").count(), 1);
-    assert!(wire.contains("first question"));
+    let chats = [
+        entry("a", "Fix the parser", ProviderId::Claude, false),
+        entry("b", "Fix the docs", ProviderId::Codex, false),
+        entry("c", "Parser tests", ProviderId::Codex, true),
+    ];
+    rig.view.picker = Some(PickerState::new(PickerKind::Chats, chat_entries(&chats)));
+    let found = |app: &TuiApp| -> Vec<String> {
+        let picker = app.picker.iter();
+        let items = picker.flat_map(|picker| &picker.items);
+        items.map(|item| item.value.clone()).collect()
+    };
+    for ch in "PARSER arch".chars() {
+        let _ = rig.view.handle_key(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(found(&rig.view), ["c"]);
+    for _ in 0.." arch".len() {
+        let _ = rig.view.handle_key(key(KeyCode::Backspace));
+    }
+    assert_eq!(found(&rig.view), ["a", "c"]);
 }
 
 #[test]
-fn skip_permissions_auto_approves_logged_allow_once_and_prompts_for_ambiguous() {
-    let mut app = test_app();
-    app.skip_permissions = true;
-
-    let mut req = sample_perm("p-auto", "Run ls");
-    let actions = app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: req.clone(),
-    });
+fn usage_limit_error_prompts_explicit_switch_without_auto_switching() {
+    let mut rig = test_app();
+    let limit = String::from("Usage limit reached. Try again later.");
+    rig.change(|info| info.last_error = Some(ChatError::Message(limit)));
+    assert!(rig.view.usage_limit_notice.is_some());
+    assert_eq!(rig.actions(), []);
     assert_eq!(
-        actions,
-        vec![AppAction::RespondPermission {
-            request_id: String::from("p-auto"),
-            option_id: String::from("allow_once"),
-        }]
+        rig.view.handle_key(key(KeyCode::Char('p'))),
+        [AppAction::OpenPicker(PickerKind::Provider)]
     );
-    assert!(app.prompts.front().is_none());
-    assert!(app.items.iter().any(|item| matches!(
-        item,
-        TranscriptItem::Notice(msg) if msg.contains("[auto-approved]")
-    )));
-
-    // Without a unique AllowOnce option, it must still prompt the user.
-    req.request_id = String::from("p-manual");
-    req.options.clear();
-    let manual = app.handle_agent_event(&AgentEvent::PermissionRequested {
-        local_id: 1,
-        request: req,
-    });
-    assert_eq!(manual, Vec::new());
-    assert!(app.prompts.front().is_some());
+    assert!(rig.view.usage_limit_notice.is_none());
 }
 
 #[test]
-fn delegate_and_agents_commands_toggle_and_report() {
-    let mut app = test_app();
-    app.composer.set_text(String::from("/delegate on"));
-    let on = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(on, vec![AppAction::SetDelegation(true)]);
+fn only_an_answer_that_reports_a_limit_opens_the_overlay() {
+    for (answer, is_limit) in [
+        (
+            "Error handling retries HTTP 429 rate_limit responses.",
+            false,
+        ),
+        ("You've hit your limit · resets 5pm (Europe/Berlin)", true),
+    ] {
+        let mut rig = test_app();
+        rig.works();
+        rig.says(vec![user(1, "Go"), assistant(2, answer)]);
+        rig.rests();
+        assert_eq!(rig.view.usage_limit_notice.is_some(), is_limit, "{answer}");
+    }
+}
 
-    app.composer.set_text(String::from("/delegate off"));
-    let off = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(off, vec![AppAction::SetDelegation(false)]);
+#[test]
+fn a_chat_that_never_started_ends_the_program() {
+    let mut rig = Rig::ready(ProviderId::Claude).shown_by(TuiApp::new);
+    rig.ends(LineEnd::NotUnderstood);
+    assert!(rig.view.failure.is_none(), "the transcript stays readable");
+    let version = String::from("9.0.0");
+    let settings = crate::chat_settings::ChatSettings::new(ProviderId::Claude, None, None, None);
+    let mut rig = Rig::new(crate::client::Goal::New, settings).shown_by(TuiApp::new);
+    rig.ends(LineEnd::UpdateThisProgram(version));
+    assert!(rig.view.failure.is_some());
+}
 
-    app.composer.set_text(String::from("/agents"));
-    let show = app.handle_key(key(KeyCode::Enter));
-    assert_eq!(show, vec![AppAction::ShowAgents]);
+#[test]
+fn delegation_belongs_to_the_chat() {
+    let mut rig = test_app();
+    for (command, enabled) in [("/delegate on", true), ("/delegate off", false)] {
+        rig.view.composer.set_text(String::from(command));
+        let _ = rig.view.handle_key(key(KeyCode::Enter));
+        assert_eq!(rig.actions(), [ChatAction::Delegate { enabled }]);
+    }
 }

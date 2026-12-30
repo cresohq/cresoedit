@@ -1,0 +1,50 @@
+{
+  "closed": [
+    "closed"
+  ],
+  "decided": [
+    "decided"
+  ],
+  "gone": [
+    "gone"
+  ],
+  "no_window": [
+    "no_window"
+  ],
+  "refused": [
+    {
+      "refused": "The proposal has no changes."
+    }
+  ],
+  "result": [
+    {
+      "result": {
+        "Ok": "{}"
+      }
+    }
+  ],
+  "shown": [
+    {
+      "shown": {
+        "changes": [
+          {
+            "area": "Setting",
+            "checked": true,
+            "new": "15",
+            "old": "13",
+            "title": "font_size"
+          }
+        ],
+        "reason": "Larger text",
+        "request_id": "setup-1"
+      }
+    }
+  ],
+  "taken": [
+    {
+      "taken": {
+        "Err": "already_answered"
+      }
+    }
+  ]
+}

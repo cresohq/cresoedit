@@ -67,7 +67,7 @@ pub(super) fn workspaces(
     let snapshot = WorkspaceSnapshot {
         overview: Some(read(json!({
             "id": "ws-1", "name": "shop", "path": "/home/dev/shop", "active_chat_count": 1,
-            "archived_chat_count": 1, "working_count": 1, "approval_count": 1, "error_count": 0,
+            "archived_chat_count": 1, "working_count": 1, "approval_count": 1, "setup_count": 1, "error_count": 0,
             "git_branch": branch, "git_dirty_count": 4, "window_open": true, "pinned": true
         }))?),
         root_path: archive.join("shop"),
@@ -101,7 +101,7 @@ pub(super) fn waiting() -> Value {
             "chat_id": "chat-1", "workspace_id": "ws-1", "provider": "claude",
             "provider_label": "Claude Code", "profile_label": "Work", "title": "Coupons", "marked": true,
             "selected_model": "opus", "run_state": "waiting_for_approval", "has_pending_permission": true,
-            "has_pending_plan": true, "archived": false, "message_count": 2, "updated_at_secs": 1_800_000_000,
+            "has_pending_plan": true, "has_pending_setup": true, "archived": false, "message_count": 2, "updated_at_secs": 1_800_000_000,
             "last_error": "Connection lost", "background_task_count": 1,
             "background_wakeup": {"at_secs": 1_800_000_600, "reason": "check CI"},
             "usage_limit_continue_at_secs": 1_800_003_600
@@ -124,6 +124,8 @@ pub(super) fn waiting() -> Value {
         },
         "pending_plan": plan("pending"),
         "rejection_reason_for": "plan-1",
+        "pending_setup": setup(),
+        "setup_answered": "setup-0",
         "queued_prompts": ["Then the tests"],
         "queue_items": [{"id": 7, "text": "Then the tests", "attachment_count": 1, "sending": false}],
         "scheduled_items": [
@@ -166,6 +168,8 @@ pub(super) fn working() -> Value {
         chat.insert("pending_permission".into(), Value::Null);
         chat.insert("pending_plan".into(), Value::Null);
         chat.remove("rejection_reason_for");
+        chat.remove("pending_setup");
+        chat.insert("setup_answered".into(), json!("setup-1"));
         let sending =
             json!({"id": 7, "text": "Then the tests", "attachment_count": 1, "sending": true});
         chat.insert("queue_items".into(), json!([sending]));
@@ -178,6 +182,7 @@ pub(super) fn working() -> Value {
                 "background_task_count",
                 "background_wakeup",
                 "usage_limit_continue_at_secs",
+                "has_pending_setup",
             ] {
                 summary.remove(gone);
             }
@@ -209,6 +214,20 @@ pub(super) fn done() -> Value {
         }
     }
     chat
+}
+
+/// Changes of the setup that wait for the user.
+fn setup() -> Value {
+    json!({
+        "request_id": "setup-1",
+        "reason": "Larger text in the terminal",
+        "changes": [
+            {"area": "Setting", "title": "terminal.font_size", "old": "13", "new": "15",
+             "note": "Already set to this value.", "checked": true},
+            {"area": "MCP server", "title": "docs", "new": "npx docs-server", "checked": false,
+             "on_computer": true}
+        ]
+    })
 }
 
 fn question() -> Value {

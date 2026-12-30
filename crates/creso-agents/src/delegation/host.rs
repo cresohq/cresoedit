@@ -12,8 +12,8 @@ use creso_core::agent_delegation::AgentDelegationSettings;
 
 use super::{DelegationBook, DelegationKnowledge, SessionDelegation};
 use crate::{
-    AgentError, AgentProfilesConfig, AgentRunState, ChatMessage, ConfigOption, LocalSessionId,
-    PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
+    AgentError, AgentProfilesConfig, AgentRunState, ApprovalMode, ChatMessage, ConfigOption,
+    LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 
 /// A timer the host runs for the delegation logic. When it fires, the host calls
@@ -29,16 +29,30 @@ pub enum Timer {
 }
 
 /// A hidden subagent session the host adds once its CLI starts.
-#[derive(Debug)]
 pub struct ChildSession {
+    /// Chat whose current message started the run.
+    pub parent_chat_id: String,
     /// Session title.
     pub title: String,
     /// First prompt, sent once the agent is connected.
     pub prompt: String,
     /// Approvals are granted without asking.
     pub full_auto: bool,
+    /// The approval mode the delegating chat has instead of its project's.
+    pub approval: Option<ApprovalMode>,
     /// Extra environment of the delegating chat, without what the host adds to every launch.
     pub run_env: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for ChildSession {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ChildSession")
+            .field("parent_chat_id", &self.parent_chat_id)
+            .field("full_auto", &self.full_auto)
+            .field("approval", &self.approval)
+            .finish_non_exhaustive()
+    }
 }
 
 /// One open session, a chat or a hidden subagent.
@@ -61,6 +75,8 @@ pub trait DelegationSession {
     fn run_env(&self) -> &[(String, String)];
     /// Unattended chat that approves everything.
     fn full_auto(&self) -> bool;
+    /// The approval mode the chat has instead of its project's.
+    fn approval(&self) -> Option<ApprovalMode>;
     /// The chat works on another machine, where it cannot delegate.
     fn is_remote(&self) -> bool;
     /// Its CLI runs.

@@ -1,252 +1,241 @@
-use std::cell::RefCell;
+use creso_agents::{AgentRunState, ApprovalMode, ProviderId};
+use creso_chats_client::connection::LineEnd;
+use creso_chats_client::protocol::{Answer, ChatAction, Outcome};
+use creso_chats_client::words::ChatError;
 
-use creso_agents::{
-    AgentPlan, ApprovalMode, PLAN_CONTINUE_PROMPT, PermissionOption, PermissionOptionKind,
-    PermissionRequest, PlanDecision, ProviderId,
+use super::{Next, Plain};
+use crate::chat_settings::ChatSettings;
+use crate::client::testing::{
+    Rig, Shows, TestResult, allowed, assistant, decided, permission, plan, user,
 };
+use crate::client::{Client, Goal};
 
-use super::{
-    InputOutcome, SessionControl, continue_accepted_plan, handle_input_line, send_settings,
-};
-use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
-use crate::events::CliSessionState;
-use crate::prompts::PendingPrompt;
-
-#[derive(Default)]
-struct RecordingControl {
-    prompts: RefCell<Vec<String>>,
-    cancels: RefCell<usize>,
-    permissions: RefCell<Vec<(String, String)>>,
-    plans: RefCell<Vec<(String, bool)>>,
-    mode_switches: RefCell<usize>,
-    settings: RefCell<Vec<SettingChange>>,
-}
-
-impl SessionControl for RecordingControl {
-    fn send_prompt(&self, prompt: String) -> Result<(), String> {
-        self.prompts.borrow_mut().push(prompt);
-        Ok(())
-    }
-
-    fn cancel_turn(&self) -> Result<(), String> {
-        *self.cancels.borrow_mut() += 1;
-        Ok(())
-    }
-
-    fn respond_permission(&self, request_id: String, option_id: String) -> Result<(), String> {
-        self.permissions.borrow_mut().push((request_id, option_id));
-        Ok(())
-    }
-
-    fn respond_plan(&self, request_id: String, accepted: bool) -> Result<(), String> {
-        self.plans.borrow_mut().push((request_id, accepted));
-        Ok(())
-    }
-
-    fn leave_plan_mode(&self) -> Result<(), String> {
-        *self.mode_switches.borrow_mut() += 1;
-        Ok(())
-    }
-
-    fn change_setting(&self, change: SettingChange) -> Result<(), String> {
-        self.settings.borrow_mut().push(change);
-        Ok(())
+impl Shows for Plain<'_> {
+    fn client(&mut self) -> &mut Client {
+        &mut self.client
     }
 }
 
-fn sample_request(id: &str, title: &str) -> PermissionRequest {
-    PermissionRequest {
-        request_id: String::from(id),
-        title: String::from(title),
-        detail: String::new(),
-        tool_name: Some(String::from("run_command")),
-        command: Some(String::from("cargo test")),
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: vec![
-            PermissionOption {
-                option_id: String::from("allow_once"),
-                label: String::from("Allow once"),
-                kind: PermissionOptionKind::AllowOnce,
-            },
-            PermissionOption {
-                option_id: String::from("reject_once"),
-                label: String::from("Reject"),
-                kind: PermissionOptionKind::RejectOnce,
-            },
-        ],
+/// A chat as plain text, and what it printed until now.
+struct Shown<'a> {
+    rig: Rig<Plain<'a>>,
+}
+
+/// Lets `test` use a chat that is ready.
+fn with_chat(provider: ProviderId, test: impl FnOnce(&mut Shown<'_>) -> TestResult) -> TestResult {
+    with(Rig::ready(provider), test)
+}
+
+fn with(rig: Rig, test: impl FnOnce(&mut Shown<'_>) -> TestResult) -> TestResult {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let rig = rig.shown_by(|client| Plain::new(client, &mut out, &mut err));
+    test(&mut Shown { rig })
+}
+
+impl Shown<'_> {
+    fn next(&mut self) -> Next {
+        self.rig.view.follow()
+    }
+
+    fn types(&mut self, line: &str) -> Next {
+        let next = self.rig.view.take_line(line);
+        if next == Next::GoOn {
+            self.next()
+        } else {
+            next
+        }
+    }
+
+    /// The manager did everything it was asked for.
+    fn does_all(&mut self) {
+        for (number, _) in self.rig.commands() {
+            self.rig.answer(number, Outcome::Done(Answer::Nothing));
+        }
     }
 }
 
-fn sample_plan(id: &str) -> PendingPrompt {
-    PendingPrompt::Plan(AgentPlan {
-        request_id: String::from(id),
-        tool_call_id: String::new(),
-        name: Some(String::from(id)),
-        overview: None,
-        plan_markdown: String::new(),
-        todos: Vec::new(),
-        phases: Vec::new(),
-        decision: PlanDecision::Pending,
+#[test]
+fn answers_go_to_the_prompt_on_screen_when_plans_and_permissions_mix() -> TestResult {
+    with_chat(ProviderId::Claude, |shown| {
+        shown
+            .rig
+            .change(|info| info.pending_plan = Some(plan("plan", "Plan")));
+        shown.next();
+        shown.rig.asks(vec![permission("p1", "Delete")]);
+        shown.next();
+        for (line, answers) in [
+            ("huh?", vec![]),
+            ("y", vec![decided("plan", true)]),
+            ("maybe", vec![]),
+            ("n", vec![allowed("p1", "reject_once")]),
+        ] {
+            shown.types(line);
+            assert_eq!(shown.rig.actions(), answers, "{line}");
+        }
+        shown.types("and now?");
+        assert_eq!(shown.rig.sent(), ["and now?"]);
+        Ok(())
     })
 }
 
 #[test]
-fn answers_go_to_the_prompt_on_screen_when_plans_and_permissions_mix() {
-    let mut state = CliSessionState::default();
-    state.prompts.enqueue(sample_plan("plan-1"));
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request("req-1", "Delete")));
-    state.prompts.enqueue(sample_plan("plan-2"));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-
-    handle_input_line(&mut state, "y", &control, &mut out, &mut err);
-    assert!(control.permissions.borrow().is_empty());
-    assert!(String::from_utf8_lossy(&out).ends_with("(default: deny): "));
-
-    handle_input_line(&mut state, "n", &control, &mut out, &mut err);
-    assert!(String::from_utf8_lossy(&out).ends_with("Accept plan? [y/N]: "));
-
-    handle_input_line(&mut state, "", &control, &mut out, &mut err);
-    assert_eq!(
-        *control.permissions.borrow(),
-        vec![(String::from("req-1"), String::from("reject_once"))]
-    );
-    assert_eq!(
-        *control.plans.borrow(),
-        vec![
-            (String::from("plan-1"), true),
-            (String::from("plan-2"), false)
-        ]
-    );
-    assert!(state.prompts.front().is_none());
+fn leaving_does_not_stop_the_agent() -> TestResult {
+    with_chat(ProviderId::Claude, |shown| {
+        shown.types("Go");
+        shown.rig.works();
+        shown.rig.asks(vec![permission("p1", "Delete")]);
+        shown.rig.actions();
+        assert_eq!(shown.types("/quit"), Next::Leave);
+        assert_eq!(shown.rig.actions(), []);
+        Ok(())
+    })
 }
 
 #[test]
-fn answering_front_permission_promotes_next_queued_prompt() {
-    let mut state = CliSessionState::default();
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request(
-            "req-1",
-            "First command",
-        )));
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request(
-            "req-2",
-            "Second command",
-        )));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
+fn piped_input_ends_with_the_answer() -> TestResult {
+    with_chat(ProviderId::Claude, |shown| {
+        shown.types("Go");
+        shown.rig.view.is_over = true;
+        assert_eq!(shown.next(), Next::GoOn, "the message is on its way");
+        shown.does_all();
+        shown.rig.works();
+        shown.rig.says(vec![user(1, "Go"), assistant(2, "Done")]);
+        assert_eq!(shown.next(), Next::GoOn, "the agent works");
+        shown.rig.rests();
+        assert_eq!(shown.next(), Next::Done);
+        Ok(())
+    })
+}
 
-    let outcome = handle_input_line(&mut state, "1", &control, &mut out, &mut err);
-    assert_eq!(outcome, InputOutcome::Continue);
-    assert_eq!(
-        *control.permissions.borrow(),
-        vec![(String::from("req-1"), String::from("allow_once"))]
-    );
-    assert!(matches!(
-        state.prompts.front(),
-        Some(PendingPrompt::Permission(request)) if request.request_id == "req-2"
-    ));
-    assert!(String::from_utf8_lossy(&out).contains("Second command"));
+#[test]
+fn a_request_after_the_input_ended_is_denied() -> TestResult {
+    with_chat(ProviderId::Claude, |shown| {
+        shown.types("Go");
+        shown.does_all();
+        shown.rig.works();
+        shown.rig.view.is_over = true;
+        shown.rig.asks(vec![permission("p1", "Delete")]);
+        assert_eq!(shown.next(), Next::GoOn);
+        assert_eq!(shown.rig.actions(), [allowed("p1", "reject_once")]);
+        Ok(())
+    })
+}
+
+#[test]
+fn piped_input_fails_when_a_message_is_refused_or_taken_back_after_a_save_error() -> TestResult {
+    for refused in [true, false] {
+        with_chat(ProviderId::Claude, |shown| {
+            shown.types("Go");
+            let (number, _) = shown.rig.numbered_actions().pop().ok_or("no send")?;
+            if refused {
+                shown
+                    .rig
+                    .answer(number, Outcome::Refused(ChatError::ChatGone));
+            } else {
+                shown.rig.answer(number, Outcome::Done(Answer::Nothing));
+                shown.rig.change(|info| {
+                    info.run_state = AgentRunState::Error;
+                    info.last_error = Some(ChatError::Message("save failed".into()));
+                    info.prompt_queue.enqueue("Go".into(), Vec::new());
+                });
+            }
+            shown.rig.view.is_over = true;
+            assert!(matches!(shown.next(), Next::Fail(_)), "refused={refused}");
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn what_went_wrong_ends_with_a_failure() -> TestResult {
+    let failure = |next: Next| match next {
+        Next::Fail(reason) => reason,
+        next => format!("{next:?}"),
+    };
+    with_chat(ProviderId::Claude, |shown| {
+        shown.rig.change(|info| {
+            info.last_error = Some(ChatError::Message(String::from("binary crashed")));
+            info.run_state = AgentRunState::Error;
+            info.hub_connected = false;
+        });
+        assert_eq!(failure(shown.next()), "binary crashed");
+        Ok(())
+    })?;
+    with_chat(ProviderId::Claude, |shown| {
+        shown.types("Go");
+        shown.does_all();
+        shown.rig.view.is_over = true;
+        shown.rig.works();
+        shown.rig.says(vec![user(1, "Go")]);
+        shown.rig.ends(LineEnd::Lost);
+        assert_eq!(shown.next(), Next::GoOn, "it connects again");
+        shown.rig.rests_later();
+        shown.rig.connect();
+        shown.rig.loads(true);
+        shown.rig.says(vec![user(1, "Go")]);
+        assert!(failure(shown.next()).contains("while the agent was working"));
+        Ok(())
+    })?;
+    let settings = ChatSettings::new(ProviderId::Claude, None, None, None);
+    with(Rig::new(Goal::New, settings), |shown| {
+        let version = String::from("9.0.0");
+        shown.rig.ends(LineEnd::UpdateThisProgram(version));
+        assert!(failure(shown.next()).contains("cresocli update"));
+        Ok(())
+    })
+}
+
+#[test]
+fn mode_and_effort_change_the_session_and_answer_nothing() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    {
+        let rig = Rig::ready(ProviderId::Codex);
+        let rig = rig.shown_by(|client| Plain::new(client, &mut out, &mut err));
+        let mut shown = Shown { rig };
+        shown.rig.asks(vec![permission("p1", "Delete")]);
+        shown.next();
+        for line in ["/mode full-auto", "/mode", "/mode plan", "/effort high"] {
+            shown.types(line);
+        }
+        let mode = ApprovalMode::AutoApprove;
+        assert_eq!(shown.rig.actions(), [ChatAction::OwnApproval { mode }]);
+        assert!(shown.rig.view.client.prompts.front().is_some());
+    }
+    let out = String::from_utf8_lossy(&out);
+    for part in [
+        "WARNING: Full Auto",
+        "full-auto (available: ask, auto, full-auto)",
+        "Codex has no plan mode",
+        "Codex has no effort levels",
+    ] {
+        assert!(out.contains(part), "{part}: {out}");
+    }
     assert_eq!(err, [] as [u8; 0]);
 }
 
 #[test]
-fn cancel_denies_all_queued_permissions_and_cancels_turn() {
-    let mut state = CliSessionState::default();
-    state.turn_active = true;
-    state.prompts.enqueue(sample_plan("plan-1"));
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request("req-7", "First")));
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request("req-8", "Second")));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-
-    let outcome = handle_input_line(&mut state, "/cancel", &control, &mut out, &mut err);
-    assert_eq!(outcome, InputOutcome::Continue);
-    assert!(!state.turn_active);
-    assert!(state.prompts.front().is_none());
-    assert_eq!(*control.cancels.borrow(), 1);
-    assert_eq!(
-        *control.permissions.borrow(),
-        vec![
-            (String::from("req-7"), String::from("reject_once")),
-            (String::from("req-8"), String::from("reject_once")),
-        ]
-    );
-    assert_eq!(
-        *control.plans.borrow(),
-        vec![(String::from("plan-1"), false)]
-    );
-    assert!(String::from_utf8_lossy(&out).contains("[cancelled]"));
-    assert_eq!(err, [] as [u8; 0]);
-}
-
-#[test]
-fn unrecognized_permission_input_reprompts_without_approving() {
-    let mut state = CliSessionState::default();
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request(
-            "req-7",
-            "Run tests",
-        )));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-
-    let outcome = handle_input_line(&mut state, "huh?", &control, &mut out, &mut err);
-    assert_eq!(outcome, InputOutcome::Continue);
-    assert!(state.prompts.front().is_some());
-    assert!(control.permissions.borrow().is_empty());
-    assert!(String::from_utf8_lossy(&out).contains("Unrecognized choice"));
-}
-
-#[test]
-fn quit_cancels_active_turn_and_signals_exit() {
-    let mut state = CliSessionState::default();
-    state.turn_active = true;
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-
-    let outcome = handle_input_line(&mut state, "/quit", &control, &mut out, &mut err);
-    assert_eq!(outcome, InputOutcome::Quit);
-    assert_eq!(*control.cancels.borrow(), 1);
-}
-
-#[test]
-fn accepted_plan_starts_once_after_the_planning_turn() {
-    let mut state = CliSessionState::default();
-    state.has_agent_mode = true;
-    state.turn_active = true;
-    state.prompts.enqueue(sample_plan("plan-1"));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-
-    handle_input_line(&mut state, "y", &control, &mut out, &mut err);
-    continue_accepted_plan(&mut state, &control, &mut err);
-    assert!(control.prompts.borrow().is_empty());
-    assert_eq!(*control.mode_switches.borrow(), 1);
-
-    state.turn_active = false;
-    continue_accepted_plan(&mut state, &control, &mut err);
-    continue_accepted_plan(&mut state, &control, &mut err);
-    assert_eq!(*control.prompts.borrow(), vec![PLAN_CONTINUE_PROMPT]);
-    assert!(state.turn_active);
+fn a_chat_that_goes_on_prints_only_what_is_new() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    {
+        let settings = ChatSettings::new(ProviderId::Claude, None, None, None);
+        let mut rig = Rig::new(Goal::Open(String::from("chat")), settings);
+        rig.connect();
+        rig.loads(true);
+        rig.says(vec![user(1, "Earlier"), assistant(2, "Old answer")]);
+        let mut rig = rig.shown_by(|client| Plain::new(client, &mut out, &mut err));
+        rig.view.follow();
+        rig.says(vec![
+            user(1, "Earlier"),
+            assistant(2, "Old answer"),
+            user(3, "From the phone"),
+        ]);
+        rig.view.follow();
+    }
+    let out = String::from_utf8_lossy(&out);
+    assert!(out.contains("[chat] A chat"), "{out}");
+    assert!(!out.contains("Old answer"), "{out}");
+    assert!(out.contains("[message] From the phone"), "{out}");
 }
 
 /// What the chat gets from reading `stdin` to its end.
@@ -261,7 +250,7 @@ fn read_stdin(
             super::LoopMessage::Input(line) => line.trim().to_owned(),
             super::LoopMessage::Unreadable(reason) => format!("unreadable: {reason}"),
             super::LoopMessage::Eof => String::from("end"),
-            super::LoopMessage::Agent(_) | super::LoopMessage::Signal => String::from("other"),
+            super::LoopMessage::Link(_) | super::LoopMessage::Signal => String::from("other"),
         })
         .collect())
 }
@@ -288,55 +277,4 @@ fn input_that_breaks_off_is_reported_and_ends_the_chat() -> Result<(), std::io::
     )))?;
     assert_eq!(seen, ["one", "unreadable: terminal is gone", "end"]);
     Ok(())
-}
-
-#[test]
-fn mode_and_effort_change_the_session_and_answer_nothing() {
-    let mut state = CliSessionState::default();
-    state
-        .prompts
-        .enqueue(PendingPrompt::Permission(sample_request("req-1", "Delete")));
-    let control = RecordingControl::default();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    handle_input_line(&mut state, "/effort", &control, &mut out, &mut err);
-    let early = String::from_utf8_lossy(&std::mem::take(&mut out)).into_owned();
-    assert!(early.contains("still connecting"), "{early}");
-    state.settings.connect(&[], &[]);
-
-    for line in ["/mode full-auto", "/mode", "/mode plan", "/effort high"] {
-        handle_input_line(&mut state, line, &control, &mut out, &mut err);
-    }
-    assert_eq!(
-        *control.settings.borrow(),
-        [SettingChange::Approval(ApprovalMode::AutoApprove)]
-    );
-    assert!(control.permissions.borrow().is_empty());
-    assert!(control.prompts.borrow().is_empty());
-    assert!(state.prompts.front().is_some());
-    let out = String::from_utf8_lossy(&out);
-    for part in [
-        "WARNING: Full Auto",
-        "full-auto (available: ask, auto, full-auto)",
-        "Codex has no plan mode",
-        "Codex has no effort levels",
-    ] {
-        assert!(out.contains(part), "{part}: {out}");
-    }
-}
-
-#[test]
-fn a_message_waits_until_the_chosen_effort_applies() {
-    let mut state = CliSessionState::default();
-    state.settings =
-        ChatSettings::new(ProviderId::Codex, ChatMode::Ask, Some(String::from("high")));
-    let control = RecordingControl::default();
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    handle_input_line(&mut state, "hello", &control, &mut out, &mut err);
-    send_settings(&mut state, &control, &mut err);
-    assert!(control.prompts.borrow().is_empty());
-
-    state.settings.connect(&[], &[]);
-    send_settings(&mut state, &control, &mut err);
-    assert_eq!(*control.prompts.borrow(), ["hello"]);
 }

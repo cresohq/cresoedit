@@ -77,11 +77,13 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             archived: true,
             needs_history_handoff: false,
             cancelled_wakeup_secs: None,
+            setup_result: None,
             queue: crate::StoredPromptQueue::default(),
             turn_running: false,
             updated_at_secs: 0,
             opened_at_ms: 0,
             delegation: crate::ChatDelegation::Off,
+            approval: None,
         };
         ArchivedChat::new(&chat, None, std::path::PathBuf::new())
     };

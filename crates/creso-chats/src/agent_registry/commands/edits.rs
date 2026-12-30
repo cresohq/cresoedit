@@ -92,10 +92,15 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         prompt: String,
         attachments: Vec<ContextAttachment>,
+        unasked: bool,
         cx: &mut Cx<'_>,
     ) -> Option<bool> {
         Self::change_queue(cwd, local_id, cx, |chat| {
-            chat.queue_user_prompt(prompt, attachments, chat.run_state)
+            let is_first = chat.queue_user_prompt(prompt, attachments, chat.run_state);
+            if let Some(id) = chat.prompt_queue.iter().last().map(|prompt| prompt.id) {
+                chat.mark_unasked(id, unasked);
+            }
+            is_first
         })
     }
 
@@ -109,7 +114,12 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> bool {
         Self::change_queue(cwd, local_id, cx, |chat| {
-            chat.prompt_queue.edit(id, text, attachments)
+            let edited = chat.prompt_queue.edit(id, text, attachments);
+            if edited {
+                // Whoever changed it did not allow the agent everything.
+                chat.mark_unasked(id, false);
+            }
+            edited
         })
         .unwrap_or(false)
     }
@@ -130,6 +140,12 @@ impl AgentRegistry {
                 chat.prompt_queue.clear();
             }
             chat.send_now = chat.send_now.filter(|id| Some(*id) == keep);
+            if !chat.unasked_prompts.is_empty() {
+                let pending = &chat.pending_steers;
+                let mut retained = chat.unasked_prompts.clone();
+                retained.retain(|id| Some(*id) == keep || pending.iter().any(|p| p.id == *id));
+                chat.unasked_prompts = retained;
+            }
         });
     }
 

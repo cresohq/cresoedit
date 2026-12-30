@@ -14,7 +14,7 @@ use std::time::Duration;
 use tracing_subscriber::fmt::MakeWriter;
 
 /// Lines that may wait for the disk. More are dropped, so a stuck disk cannot fill the memory.
-pub(crate) const MAX_WAITING_LINES: usize = 128_000;
+pub(super) const MAX_WAITING_LINES: usize = 128_000;
 
 /// How long the end of the app waits for the last lines.
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
@@ -26,14 +26,15 @@ enum Message {
 }
 
 /// Queues log lines for the writing thread and never waits for it.
-pub(crate) struct LogWriter {
+pub(super) struct LogWriter {
     queue: Sender<Message>,
     waiting: Arc<AtomicUsize>,
 }
 
 /// Writes the waiting lines when it is dropped. Keep it until the app ends.
 #[must_use]
-pub(crate) struct LogGuard {
+#[derive(Debug)]
+pub struct LogGuard {
     queue: Sender<Message>,
 }
 
@@ -42,7 +43,7 @@ pub(crate) struct LogGuard {
 /// # Errors
 ///
 /// Returns the error of the operating system when the thread cannot be started.
-pub(crate) fn write_in_background(
+pub(super) fn write_in_background(
     target: impl Write + Send + 'static,
 ) -> io::Result<(LogWriter, LogGuard)> {
     let (queue, messages) = channel();

@@ -44,6 +44,7 @@ api_key = " · API 密钥"
 ask_confirm_every_action = "询问：每个操作都需确认"
 auto_auto_decide_safe_vs_risky = "自动：自动判断操作是安全还是有风险"
 full_auto_approve_everything = "全自动：批准所有操作"
+only_this_chat = "仅对此对话有效。此对话在终端中启动，不使用项目的批准模式。"
 plan = "计划 ▾"
 plan_claude_plans_before_it_changes = "计划：Claude 在更改文件前先制定计划"
 plan_plan_before_changing_files = "计划：更改文件前先制定计划"
@@ -211,9 +212,12 @@ applied_change_s_from_the_agent = "已应用智能体的 {applied} 项更改。"
 applied_change_s_from_the_agent_2 = "已应用智能体的 {applied} 项更改；{failed} 项失败。"
 apply_selected = "应用所选（{selected}）"
 changes_proposed_by_an_agent = "智能体建议的更改"
+confirmed_on_the_phone = "智能体建议的更改已在手机上确认。"
+needs_the_editor = "计算机上的 CresoEdit 已关闭。请在那里打开它以应用更改。"
 new = "新值"
 now = "当前"
-this_proposal_expired_nothing_was = "此建议已过期。未应用任何更改，并已告知智能体。"
+only_on_the_computer = "这些更改只能在计算机上确认。"
+rejected_on_the_phone = "智能体建议的更改已在手机上拒绝。"
 wants_to_change_cresoedit_only_the = "{chat} 想要更改 CresoEdit。仅应用已勾选的更改。"
 
 [dictation]
@@ -368,6 +372,7 @@ undo_this_messages_file_changes = "撤销此消息的文件更改"
 you = "你"
 
 [notices]
+allowed = { one = "目前已允许：{last}", other = "目前已允许 {count} 个操作，最近一个：{last}" }
 already_there = "已送达"
 already_there_tooltip = "保留此消息，不再发送"
 copy_of = "此对话有两份。它在旧版 CresoEdit 中继续进行，同时“{title}”在这里继续进行，因此两份都已保留。请归档不需要的一份。"
@@ -390,6 +395,7 @@ queue_paused = "等待中的消息已暂停，因为旧版 CresoEdit 也可能�
 resume = "发送"
 send_again = "重新发送"
 show_file = "显示文件"
+unasked = "智能体在完成前不会询问就执行操作：此消息从终端通过 --dangerously-skip-permissions 发送。"
 unreadable = "无法读取一个对话的文件：{reason}。文件保持不变。"
 
 [option_picker]
@@ -437,6 +443,7 @@ switch_provider_your_next_message = "切换提供商。下一条消息会包含�
 [queue]
 add_a_message_or_keep_a = "保存前需输入消息或保留文件附件。"
 add_to_the_running_turn_without = "添加到正在运行的轮次而不停止它（{steer_agent_prompt}）"
+allows_everything = "从终端通过 --dangerously-skip-permissions 发送：智能体处理此消息时不会在操作前询问。"
 queued = "已排队（{count}）"
 remove_all_queued_messages = "移除所有已排队的消息"
 remove_queued_message = "移除已排队的消息"
@@ -537,6 +544,7 @@ send_planned_message_now = "立即发送已计划的消息"
 [session_switch]
 could_not_continue_the_earlier = "{provider} 无法继续之前的对话，已启动新会话。到目前为止的对话会随下一条消息一起发送。"
 switched_from_to = "已从 {previous_provider} 切换到 {provider}。"
+switched_account_from_to = "已将账号从 {from} 切换到 {to}。"
 
 [sessions]
 archive_chat = "归档对话"

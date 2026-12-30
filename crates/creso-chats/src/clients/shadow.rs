@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use creso_agents::{AgentCommand, AgentRunState, ProviderId};
+use creso_agents::{AgentCommand, AgentRunState, ApprovalMode, ProviderId};
 use creso_chats_client::chat::{ChatInfo, Step};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::models::ModelFetch;
@@ -56,6 +56,7 @@ struct Project {
     archive: Option<Revision>,
     commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
     folder_exists: bool,
+    approval: Option<ApprovalMode>,
 }
 
 impl Default for Project {
@@ -70,6 +71,7 @@ impl Default for Project {
             archive: None,
             commands: HashMap::new(),
             folder_exists: true,
+            approval: None,
         }
     }
 }
@@ -148,6 +150,13 @@ impl Shadow {
             }
             let mut project_changes = Vec::new();
             project.catch_up(registry, runtime, &mut project_changes);
+            let approval = cx
+                .profiles()
+                .map(|profiles| profiles.approval_mode_for_workspace(path));
+            if let Some(approval) = approval.filter(|mode| project.approval != Some(*mode)) {
+                project.approval = Some(approval);
+                project_changes.push(ProjectChange::Approval(approval));
+            }
             changes.extend(project_changes.into_iter().map(|change| Change::Project {
                 project: path.clone(),
                 change,

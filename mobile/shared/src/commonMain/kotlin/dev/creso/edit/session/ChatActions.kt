@@ -10,6 +10,7 @@ import dev.creso.edit.api.PlanAnswer
 import dev.creso.edit.api.SchedulePromptRequest
 import dev.creso.edit.api.SendPromptRequest
 import dev.creso.edit.api.SetOptionRequest
+import dev.creso.edit.api.SetupAnswer
 import dev.creso.edit.api.SwitchAccountRequest
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.AttachedImage
@@ -218,6 +219,23 @@ class ChatActions(private val session: ComputerSession) {
     suspend fun answerPlan(ref: ChatRef, request: String, accepted: Boolean): Boolean = attempt {
         api.answerPlan(ref.workspaceId, ref.chatId, PlanAnswer(request, accepted))
         if (accepted) toasts.show("Plan approved", ToastKind.Success) else toasts.show("Plan rejected")
+    }
+
+    /**
+     * Applies the checked setup changes, or rejects all of them. It goes on when the screen is left.
+     * The computer has the values and checks them again.
+     */
+    fun answerSetup(chat: OpenChat, accepted: Boolean) {
+        val choice = chat.setup ?: return
+        if (choice.sending || accepted && choice.count == 0) return
+        val checked = if (accepted) choice.checked.sorted() else emptyList()
+        choice.sending = true
+        session.request(fallback = { choice.sending = false }) {
+            api.answerSetup(
+                chat.ref.workspaceId, chat.ref.chatId, SetupAnswer(choice.proposal.requestId, accepted, checked),
+            )
+            if (accepted) toasts.show("Changes confirmed", ToastKind.Success) else toasts.show("Changes rejected")
+        }
     }
 
     /**

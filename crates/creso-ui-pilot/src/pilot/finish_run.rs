@@ -193,7 +193,6 @@ impl PilotProject {
         let resume = stop_resume_point(&StoppedRun {
             reason: STOPPED_REASON,
             chat_id: run.chat_id.as_deref(),
-            limited_chats: &run.limited_chats,
             interrupted: run.interrupted.is_some(),
             resume: run.retry.as_ref(),
         });

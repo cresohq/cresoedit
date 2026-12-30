@@ -29,6 +29,18 @@ impl AgentRegistry {
         if Self::cancel_usage_limit_continue_if_idle(&canonical_cwd, local_id, cx) {
             return Ok(());
         }
+        Self::close_setup(&canonical_cwd, local_id, cx);
+        Self::interrupt_turn(&canonical_cwd, local_id, cx)
+    }
+
+    /// Ends the running turn, for the user or for a message that goes first. Setup changes that
+    /// wait for the user stay open.
+    pub(in crate::agent_registry) fn interrupt_turn(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut Cx<'_>,
+    ) -> Result<(), creso_agents::AgentError> {
+        let canonical_cwd = normalize_workspace_path(cwd);
         if Self::stop_before_sending(&canonical_cwd, local_id, cx) {
             return Ok(());
         }

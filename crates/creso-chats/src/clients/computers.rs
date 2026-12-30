@@ -254,7 +254,10 @@ fn hear(connection: Connection, message: FromComputer, cx: &mut Cx<'_>) -> bool 
         message @ (ToLogic::Got(_) | ToLogic::Again(_)) => {
             receive(connection.client, message, cx);
         }
-        ToLogic::Editor(_) | ToLogic::Answer { .. } | ToLogic::Phone { .. } => {
+        ToLogic::Editor(_)
+        | ToLogic::Terminal(_)
+        | ToLogic::Answer { .. }
+        | ToLogic::Phone { .. } => {
             warn!("Closing the connection of a computer that claims to be an editor");
             disconnect(connection.client, cx);
         }

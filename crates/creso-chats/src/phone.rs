@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_channel::Receiver;
 use creso_chats_client::project::display_name;
 use creso_chats_client::protocol::{Answer, EditorAnswer, PhoneCommand, PhonePairing, PhoneStatus};
 use creso_core::clock::unix_secs;
@@ -23,6 +24,8 @@ use creso_remote::{
     IconLoader, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus,
     WorkspaceSnapshot, workspace_id_for_path,
 };
+use futures_util::StreamExt as _;
+use futures_util::stream::FuturesUnordered;
 use tokio::sync::Notify;
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
@@ -430,8 +433,10 @@ async fn tell(bridge: RemoteBridge, cx: &AsyncCx) {
 async fn is_watched(project: PathBuf, chat_id: String, cx: &AsyncCx) -> bool {
     let answers = cx.update(|cx| cx.ask_who_watches(&project, &chat_id));
     let watched = async {
-        while let Ok(answer) = answers.recv().await {
-            if answer == EditorAnswer::Watched(true) {
+        let mut answers: FuturesUnordered<_> = answers.iter().map(Receiver::recv).collect();
+        while let Some(answer) = answers.next().await {
+            // One that left does not show anything.
+            if answer == Ok(EditorAnswer::Watched(true)) {
                 return true;
             }
         }

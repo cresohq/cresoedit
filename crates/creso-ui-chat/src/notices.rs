@@ -267,6 +267,14 @@ impl AgentPanelView {
         let chat = session.state;
         let key = chat.chat_key;
         let mut notices = Vec::new();
+        if let Some(unasked) = &chat.unasked {
+            let mut text = String::from(tr!("agents.notices.unasked"));
+            if let Some(last) = unasked.last.back() {
+                text.push(' ');
+                text.push_str(&tr_n!("agents.notices.allowed", unasked.count, last));
+            }
+            notices.push(notice(text, None, None, cx));
+        }
         let hides = Notice::Copy(chat.chat_id.clone());
         if let Some(other) = &chat.copy_of
             && !self.hidden_notices.contains(&hides)

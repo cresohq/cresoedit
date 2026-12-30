@@ -91,6 +91,9 @@ impl AutomationHost for DesktopAutomation {
             project: project.to_path_buf(),
             chat_id: next.chat_id,
             provider: next.provider,
+            profile_id: next.profile_id,
+            model: next.model,
+            initial_config: next.initial_config,
             prompt: next.prompt,
             env: next.env,
         };
@@ -106,6 +109,16 @@ impl AutomationHost for DesktopAutomation {
 
     fn is_open_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool {
         chats::chat_by_id(&canonicalize_project_path(project), chat_id, cx).is_some()
+    }
+
+    fn chat_is_empty(&self, project: &Path, chat_id: &str, cx: &App) -> bool {
+        chats::chat_by_id(&canonicalize_project_path(project), chat_id, cx)
+            .is_some_and(|chat| chat.message_count() == 0)
+    }
+
+    fn chat_provider(&self, project: &Path, chat_id: &str, cx: &App) -> Option<ProviderId> {
+        chats::chat_by_id(&canonicalize_project_path(project), chat_id, cx)
+            .map(|chat| chat.provider)
     }
 
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool {

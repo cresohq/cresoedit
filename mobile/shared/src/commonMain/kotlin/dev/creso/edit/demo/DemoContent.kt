@@ -38,6 +38,8 @@ import dev.creso.edit.api.RoutineFields
 import dev.creso.edit.api.RoutineRun
 import dev.creso.edit.api.RoutineSchedule
 import dev.creso.edit.api.RunState
+import dev.creso.edit.api.SetupChange
+import dev.creso.edit.api.SetupProposal
 import dev.creso.edit.api.Subagent
 import dev.creso.edit.api.ThinkingLevel
 import dev.creso.edit.api.TodoStatus
@@ -64,7 +66,7 @@ internal class DemoContent(private val now: Long) {
         preferredModel = "opus",
     )
 
-    val chats: List<ChatDetail> = listOf(uploadTest(), checkoutPlan(), darkMode(), imprint(), readme())
+    val chats: List<ChatDetail> = listOf(uploadTest(), checkoutPlan(), darkMode(), imprint(), largerText(), readme())
 
     /** What `/` offers. */
     val commands = PromptCommands(
@@ -227,6 +229,26 @@ internal class DemoContent(private val now: Long) {
             reply(2, "Done: 24 photos got a copy with 1200 pixels. The pages load about four times faster."),
         ),
     ) { this }
+
+    private fun largerText() = chat(
+        "setup", "Larger text for writing", ageSecs = 5 * MINUTE, workspace = BLOG,
+        messages = listOf(
+            user(1, "The text in CresoEdit is too small for writing. Can you change that?"),
+            reply(2, "I propose three changes. You choose which of them CresoEdit applies."),
+        ),
+    ) {
+        copy(
+            summary = summary.copy(runState = RunState.Working, hasPendingSetup = true),
+            pendingSetup = SetupProposal(
+                "setup-1", "Larger text, and long lines that wrap",
+                listOf(
+                    SetupChange("Setting", "font_size", "14", "16", checked = true),
+                    SetupChange("Setting", "soft_wrap", "false", "true", checked = true),
+                    SetupChange("MCP server", "dictionary", new = "npx dictionary-server", onComputer = true),
+                ),
+            ),
+        )
+    }
 
     private fun readme() = chat(
         "readme", "Write a README", ageSecs = 6 * DAY,

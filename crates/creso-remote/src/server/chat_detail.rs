@@ -114,6 +114,8 @@ pub(super) async fn handle_chat_detail(
             pending_permission: None,
             pending_plan: None,
             rejection_reason_for: None,
+            pending_setup: None,
+            setup_answered: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
             scheduled_items: Vec::new(),

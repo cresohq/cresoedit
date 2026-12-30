@@ -7,6 +7,7 @@
 
 pub mod account_switch;
 mod agents_snapshot;
+mod alone;
 mod archive;
 pub mod archive_restore;
 mod background;
@@ -40,6 +41,7 @@ mod rewind;
 pub mod runtime;
 mod saved;
 mod scheduled;
+mod setup;
 pub mod snapshot;
 pub mod targets;
 mod timer;

@@ -91,11 +91,20 @@ impl WorkspaceAgentRuntime {
         }
     }
 
-    /// Allocates a workspace-local chat identifier (`<provider>-<seq>`).
+    /// Allocates a workspace-local chat identifier (`<provider>-<ts>-<seq>`) that is unused in
+    /// this project (open, restoring, or archived).
     pub fn alloc_chat_id(&mut self, provider: ProviderId) -> String {
-        let seq = self.chat_seq;
-        self.chat_seq = self.chat_seq.saturating_add(1);
-        creso_agents::WorkspaceChatStore::next_chat_id(provider, seq)
+        loop {
+            let seq = self.chat_seq;
+            self.chat_seq = self.chat_seq.saturating_add(1);
+            let id = creso_agents::WorkspaceChatStore::next_chat_id(provider, seq);
+            let in_use = self.sessions.iter().any(|s| s.chat_id == id)
+                || self.restoring_chats.contains(&id)
+                || self.saved.archived_chats().iter().any(|c| c.id == id);
+            if !in_use {
+                return id;
+            }
+        }
     }
 
     /// True if at least one desktop editor window is currently displaying this workspace.
@@ -111,6 +120,12 @@ impl WorkspaceAgentRuntime {
         self.sessions
             .iter()
             .any(|session| session.run_state.is_busy() || session.rewinding)
+    }
+
+    /// True if changes of `CresoEdit`'s setup that an agent proposed wait for the user.
+    #[must_use]
+    pub fn has_open_setup(&self) -> bool {
+        self.sessions.iter().any(|session| session.setup.is_open())
     }
 
     /// True if any session's agent still runs background tasks or waits for a wake-up.
@@ -143,6 +158,7 @@ impl WorkspaceAgentRuntime {
     pub fn shows_without_window(&self, now: SystemTime) -> bool {
         self.pinned_for_remote
             || self.has_active_work()
+            || self.has_open_setup()
             || self.has_background_work(now)
             || self.has_usage_limit_continues()
             || self.has_scheduled_prompts()
@@ -172,6 +188,7 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
+            && !self.has_open_setup()
             && !self.has_live_target()
             && !self.has_background_work(now)
             && !self.has_scheduled_prompts()

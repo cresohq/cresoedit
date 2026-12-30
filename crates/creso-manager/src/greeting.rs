@@ -9,7 +9,8 @@ use tracing::warn;
 
 /// Version of the messages. Raise it only when older programs would misunderstand something;
 /// additions they can ignore do not need it.
-pub const PROTOCOL: u32 = 1;
+// Version 2 adds terminal clients and a project approval change that version 1 cannot read.
+pub const PROTOCOL: u32 = 2;
 
 /// What a program says about itself when it connects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

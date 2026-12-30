@@ -7,13 +7,15 @@ use creso_agents::{AgentCommand, ProviderId};
 use creso_projects::ProjectFile;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::app::{AppAction, TranscriptItem, TuiApp};
+use super::app::{AppAction, TuiApp};
 use super::picker::{PickerKind, PickerState};
 use super::suggest::{Apply, Sources, Suggestions, mention_at, suggest};
 use crate::chat_settings::{ChatMode, FULL_AUTO_WARNING, STILL_CONNECTING, mode_values};
+use crate::client::Switch;
 use crate::commands::{
     Command, CommandId, Input, ValueKind, classify, help_list, parse_switch, unknown_hint,
 };
+use crate::providers::resolve_profile;
 use crate::sanitize::sanitize_line;
 use crate::switching::{PickerOption, available_model_entries, format_usage_summary};
 
@@ -59,7 +61,7 @@ pub(crate) struct Choices {
 
 impl Sources for TuiApp {
     fn agent_commands(&self) -> &[AgentCommand] {
-        &self.agent_commands
+        self.commands_of_agent()
     }
 
     fn values(&self, kind: ValueKind) -> Vec<PickerOption> {
@@ -77,12 +79,12 @@ impl Sources for TuiApp {
             ValueKind::Provider => self.choices.providers.clone(),
             ValueKind::Profile => self.choices.profiles.clone(),
             ValueKind::Model => available_model_entries(
-                self.settings.models(),
-                self.settings.model_id().unwrap_or_default(),
+                self.client.settings.models(),
+                self.client.settings.model_id().unwrap_or_default(),
             ),
             ValueKind::Mode => {
-                let active = self.settings.mode();
-                let modes = self.settings.modes().into_iter();
+                let active = self.client.settings.mode();
+                let modes = self.client.settings.modes().into_iter();
                 modes
                     .map(|mode| {
                         let current = mode == active;
@@ -91,8 +93,8 @@ impl Sources for TuiApp {
                     .collect()
             }
             ValueKind::Effort => {
-                let active = self.settings.effort_value();
-                let efforts = self.settings.efforts().iter();
+                let active = self.client.settings.effort_value();
+                let efforts = self.client.settings.efforts().iter();
                 efforts
                     .map(|effort| {
                         let current = Some(effort.value.as_str()) == active;
@@ -101,8 +103,12 @@ impl Sources for TuiApp {
                     .collect()
             }
             ValueKind::OnOff => vec![
-                option("on", "on", "", self.delegation_enabled),
-                option("off", "off", "", !self.delegation_enabled),
+                option("on", "on", "", self.delegates()),
+                option("off", "off", "", !self.delegates()),
+            ],
+            ValueKind::Queue => vec![
+                option("send", "send", "send the waiting messages", false),
+                option("clear", "clear", "drop the waiting messages", false),
             ],
         }
     }
@@ -112,14 +118,14 @@ impl Sources for TuiApp {
     }
 
     fn root(&self) -> &Path {
-        Path::new(&self.meta.cwd)
+        self.folder()
     }
 }
 
 impl TuiApp {
     /// Handles a bracketed paste string into the composer.
     pub(crate) fn handle_paste(&mut self, text: &str) {
-        if self.prompts.front().is_some() || self.picker.is_some() {
+        if self.client.prompts.front().is_some() || self.picker.is_some() {
             return;
         }
         self.composer.insert_paste(text);
@@ -137,14 +143,12 @@ impl TuiApp {
 
     pub(super) fn files_failed(&mut self, err: &std::io::Error) {
         self.set_files(Vec::new());
-        self.items.push(TranscriptItem::Error(format!(
-            "Failed to read the files of the project: {err}"
-        )));
+        self.error(&format!("Failed to read the files of the project: {err}"));
     }
 
     /// Brings the list up to date with the typed text. Does nothing when both are unchanged.
     pub(crate) fn refresh_suggestions(&mut self) -> Option<AppAction> {
-        let covered = self.prompts.front().is_some()
+        let covered = self.client.prompts.front().is_some()
             || self.picker.is_some()
             || self.usage_limit_notice.is_some();
         let (text, cursor) = (self.composer.text.as_str(), self.composer.cursor);
@@ -179,9 +183,9 @@ impl TuiApp {
         None
     }
 
-    pub(super) fn handle_composer_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+    pub(super) fn handle_composer_key(&mut self, key: KeyEvent) -> Option<AppAction> {
         match key.code {
-            KeyCode::Esc if self.is_working() => return self.cancel_all(),
+            KeyCode::Esc if self.is_working() => self.cancel_all(),
             KeyCode::Esc if !self.suggest.list.is_empty() => {
                 self.suggest.closed_for = Some(self.composer.text.clone());
             }
@@ -233,134 +237,110 @@ impl TuiApp {
             }
             _ => {}
         }
-        Vec::new()
+        None
     }
 
     /// Runs the highlighted suggestion, or else exactly what was typed.
-    fn submit(&mut self) -> Vec<AppAction> {
+    fn submit(&mut self) -> Option<AppAction> {
         let chosen = self.suggest.list.chosen();
         match chosen.map(|suggestion| suggestion.apply.clone()) {
             Some(Apply::Insert { range, text }) => {
                 self.composer.replace(range, &text);
-                return Vec::new();
+                return None;
             }
             Some(Apply::Command { run, .. }) => self.composer.set_text(run),
             None => {}
         }
         let text = self.composer.text.clone();
-        let input = classify(&text, &self.agent_commands);
+        let input = classify(&text, self.commands_of_agent());
         if let Input::Unknown(word) = input {
             // The text stays, so it can be corrected.
-            let hint = if self.connected {
-                unknown_hint(word, &self.agent_commands)
+            let hint = if self.client.settings.is_connected() {
+                unknown_hint(word, self.commands_of_agent())
             } else {
+                self.client.wake();
                 String::from(
                     "The agent is still connecting and has not listed its commands yet. Press Enter again in a moment.",
                 )
             };
             self.notice(hint);
-            return Vec::new();
+            return None;
         }
         self.composer.take_and_record();
         if text.trim().is_empty() {
-            return Vec::new();
+            return None;
         }
         self.scroll_from_bottom = 0;
         match input {
             Input::Command(command, value) => self.run_command(command, value),
-            // The agent only sees its command when nothing stands in front of it, so the
-            // history of an earlier session waits for the next message.
-            Input::Agent => self.send(&text, text.clone()),
-            Input::Message | Input::Unknown(_) => {
-                // Build the handoff before recording the new message so it is not sent twice.
-                let wire = self.history.prepare_wire_prompt(&text);
-                self.send(&text, wire)
+            Input::Agent | Input::Message | Input::Unknown(_) => {
+                self.client.send(text);
+                None
             }
         }
     }
 
-    fn send(&mut self, text: &str, wire: String) -> Vec<AppAction> {
-        self.items.push(TranscriptItem::User(text.to_owned()));
-        self.history.record_user(text);
-        self.start_turn();
-        // Once one message waits for the connection, the ones behind it do as well.
-        if self.settings.holds_messages() || !self.held.is_empty() {
-            self.held.push(wire);
-            return Vec::new();
-        }
-        vec![AppAction::SendPrompt(wire)]
-    }
-
-    fn run_command(&mut self, command: &'static Command, value: &str) -> Vec<AppAction> {
+    fn run_command(&mut self, command: &'static Command, value: &str) -> Option<AppAction> {
         if command.values == ValueKind::None && !value.is_empty() {
             self.notice(format!("/{} takes no value.", command.name));
-            return Vec::new();
+            return None;
+        }
+        let lists = match command.id {
+            CommandId::Provider => Some(PickerKind::Provider),
+            CommandId::Profile => Some(PickerKind::Profile),
+            CommandId::Model => Some(PickerKind::Model),
+            CommandId::Mode => Some(PickerKind::Mode),
+            CommandId::Effort => Some(PickerKind::Effort),
+            _ => None,
+        };
+        if let Some(kind) = lists.filter(|_| value.is_empty()) {
+            return Some(AppAction::OpenPicker(kind));
         }
         match command.id {
-            CommandId::Provider if value.is_empty() => {
-                return vec![AppAction::OpenPicker(PickerKind::Provider)];
-            }
-            CommandId::Provider => {
-                if let Some(provider) = ProviderId::parse(value) {
-                    return vec![AppAction::SwitchProvider(provider)];
-                }
-                let known = self.choices.providers.iter();
-                let known: Vec<&str> = known.map(|option| option.value.as_str()).collect();
-                self.notice(format!(
-                    "Unknown provider '{value}'. Available: {}.",
-                    known.join(", ")
-                ));
-            }
-            CommandId::Profile if value.is_empty() => {
-                return vec![AppAction::OpenPicker(PickerKind::Profile)];
-            }
-            CommandId::Profile => return vec![AppAction::SwitchProfile(value.to_owned())],
-            CommandId::Model if value.is_empty() => {
-                return vec![AppAction::OpenPicker(PickerKind::Model)];
-            }
-            CommandId::Model => return self.choose_model(value),
-            CommandId::Mode if value.is_empty() => {
-                return vec![AppAction::OpenPicker(PickerKind::Mode)];
-            }
+            CommandId::Provider => self.choose_provider(value),
+            CommandId::Profile => self.choose_profile(value),
+            CommandId::Model => self.choose_model(value),
             CommandId::Mode => {
                 if let Some(mode) = ChatMode::parse(value) {
-                    return self.choose_mode(mode);
+                    self.choose_mode(mode);
+                } else {
+                    self.notice(format!(
+                        "Unknown mode '{value}'. Available: {}.",
+                        mode_values(&self.client.settings.modes())
+                    ));
                 }
-                self.notice(format!(
-                    "Unknown mode '{value}'. Available: {}.",
-                    mode_values(&self.settings.modes())
-                ));
             }
-            CommandId::Effort if value.is_empty() => {
-                return vec![AppAction::OpenPicker(PickerKind::Effort)];
-            }
-            CommandId::Effort => return self.choose_effort(value),
+            CommandId::Effort => self.choose_effort(value),
+            CommandId::New => self.client.new_chat(),
+            CommandId::Chats => self.client.list_chats(),
+            CommandId::Queue => self.run_queue(value),
             CommandId::Delegate => {
                 let wanted = if value.is_empty() {
-                    Some(!self.delegation_enabled)
+                    Some(!self.delegates())
                 } else {
                     parse_switch(value)
                 };
                 if let Some(enabled) = wanted {
-                    return vec![AppAction::SetDelegation(enabled)];
+                    self.client.delegate(enabled);
+                    let state = if enabled { "on" } else { "off" };
+                    self.notice(format!("Delegation {state}."));
+                } else {
+                    self.notice(String::from("Usage: /delegate [on|off]"));
                 }
-                self.notice(String::from("Usage: /delegate [on|off]"));
             }
-            CommandId::Agents => return vec![AppAction::ShowAgents],
-            CommandId::Quit => return vec![AppAction::Quit],
-            CommandId::Cancel => return self.cancel_all(),
+            CommandId::Agents => self.notice(self.agents_summary()),
+            CommandId::Quit => return Some(AppAction::Quit),
+            CommandId::Cancel => self.cancel_all(),
             CommandId::Usage => {
-                let summary = self.usage.as_ref().map_or_else(
+                let usage = self.client.chat().map(|chat| &chat.usage);
+                let summary = usage.map_or_else(
                     || String::from("Usage: refreshing quota telemetry…"),
                     format_usage_summary,
                 );
                 self.notice(summary);
-                return vec![AppAction::RefreshUsage];
+                self.client.read_usage();
             }
-            CommandId::Clear => {
-                self.clear_transcript();
-                self.history.clear();
-            }
+            CommandId::Clear => self.clear_transcript(),
             CommandId::Thinking => {
                 self.show_thinking = !self.show_thinking;
                 let state = if self.show_thinking {
@@ -372,7 +352,7 @@ impl TuiApp {
             }
             CommandId::Help => self.notice(help_list("  ")),
         }
-        Vec::new()
+        None
     }
 
     /// Opens the list for `/provider`, `/profile`, `/model`, `/mode`, or `/effort`.
@@ -382,97 +362,141 @@ impl TuiApp {
             self.picker = Some(PickerState::new(kind, items));
             return;
         }
-        self.notice(if !self.connected {
+        let why = if !self.client.settings.is_connected() {
+            self.client.wake();
             String::from(STILL_CONNECTING)
         } else if kind == PickerKind::Effort {
-            self.settings.no_efforts()
+            self.client.settings.no_efforts()
         } else {
             String::from("There is nothing to choose from.")
-        });
+        };
+        self.notice(why);
     }
 
-    pub(super) fn choose_model(&mut self, wanted: &str) -> Vec<AppAction> {
-        match self.settings.set_model(wanted) {
-            Ok(change) => {
-                self.notice(format!("Model: {}.", self.settings.model_or_agent()));
-                vec![AppAction::ChangeSettings(vec![change])]
-            }
-            Err(message) => self.refuse(message),
+    fn choose_provider(&mut self, value: &str) {
+        if let Some(provider) = ProviderId::parse(value) {
+            self.client.switch(Switch::Provider(provider));
+            return;
+        }
+        let known = self.choices.providers.iter();
+        let known: Vec<&str> = known.map(|option| option.value.as_str()).collect();
+        self.notice(format!(
+            "Unknown provider '{value}'. Available: {}.",
+            known.join(", ")
+        ));
+    }
+
+    fn choose_profile(&mut self, value: &str) {
+        let provider = self.client.settings.provider();
+        match resolve_profile(&self.client.profiles, provider, Some(value)) {
+            Ok(Some(profile)) => self.client.switch(Switch::Account(profile.id)),
+            Ok(None) => {}
+            Err(message) => self.error(&message),
         }
     }
 
-    pub(super) fn choose_effort(&mut self, wanted: &str) -> Vec<AppAction> {
-        match self.settings.set_effort(wanted) {
-            Ok(Some(change)) => {
-                let effort = self.settings.effort_value().unwrap_or_default();
-                let notice = format!("Effort: {}.", sanitize_line(effort));
-                self.notice(notice);
-                vec![AppAction::ChangeSettings(vec![change])]
+    fn run_queue(&mut self, value: &str) {
+        let waiting = self.client.waiting();
+        if waiting.texts.is_empty() && !waiting.is_paused {
+            self.notice(String::from("No message waits."));
+            return;
+        }
+        match value.to_ascii_lowercase().as_str() {
+            "send" => self.client.settle_queue(true),
+            "clear" => self.client.settle_queue(false),
+            "" => {
+                let mut list = String::from(if waiting.is_paused {
+                    "These messages wait because an earlier start may have sent them. `/queue send` sends them, `/queue clear` drops them."
+                } else {
+                    "These messages are sent after the running answer. `/queue clear` drops them."
+                });
+                for text in &waiting.texts {
+                    list.push_str("\n  ");
+                    list.push_str(&sanitize_line(text));
+                }
+                self.notice(list);
             }
-            Ok(None) => {
-                self.notice(String::from(
-                    "The effort is set once the agent is connected.",
+            _ => self.notice(String::from("Usage: /queue [send|clear]")),
+        }
+    }
+
+    pub(super) fn choose_model(&mut self, wanted: &str) {
+        match self.client.settings.set_model(wanted) {
+            Ok(change) => {
+                self.notice(if change.is_some() {
+                    format!("Model: {}.", self.client.settings.model_or_agent())
+                } else {
+                    String::from("The model is set once the agent is connected.")
+                });
+                self.client.change(change.into_iter().collect());
+            }
+            Err(message) => self.error(&message),
+        }
+    }
+
+    pub(super) fn choose_effort(&mut self, wanted: &str) {
+        match self.client.settings.set_effort(wanted) {
+            Ok(change) => {
+                let effort = self.client.settings.effort_value();
+                let effort = effort.filter(|_| change.is_some()).map(sanitize_line);
+                self.notice(effort.map_or_else(
+                    || String::from("The effort is set once the agent is connected."),
+                    |effort| format!("Effort: {effort}."),
                 ));
-                Vec::new()
+                self.client.change(change.into_iter().collect());
             }
-            Err(message) => self.refuse(message),
+            Err(message) => self.error(&message),
         }
     }
 
     /// Switches the mode and tells what it means.
-    pub(super) fn choose_mode(&mut self, mode: ChatMode) -> Vec<AppAction> {
-        let actions = match self.set_mode(mode) {
-            Ok(actions) => actions,
-            Err(message) => return self.refuse(message),
-        };
-        self.notice(if mode == ChatMode::FullAuto {
-            String::from(FULL_AUTO_WARNING)
-        } else {
-            format!("Mode: {}. The agent {}.", mode.label(), mode.description())
-        });
-        actions
+    pub(super) fn choose_mode(&mut self, mode: ChatMode) {
+        if self.set_mode(mode) {
+            self.notice(if mode == ChatMode::FullAuto {
+                String::from(FULL_AUTO_WARNING)
+            } else {
+                format!("Mode: {}. The agent {}.", mode.label(), mode.description())
+            });
+        }
     }
 
     /// Shift+Tab: goes on to the next mode. With an open request, the change waits for its
     /// answer, so it never decides anything the user was asked about.
-    pub(super) fn cycle_mode(&mut self) -> Vec<AppAction> {
+    pub(super) fn cycle_mode(&mut self) {
+        let settings = &self.client.settings;
         let current = self
             .deferred_mode
-            .or_else(|| self.settings.pending_mode())
-            .unwrap_or_else(|| self.settings.mode());
-        let next = self.settings.mode_after(current);
-        if self.prompts.front().is_some() {
+            .or_else(|| settings.pending_mode())
+            .unwrap_or_else(|| settings.mode());
+        let next = settings.mode_after(current);
+        if self.client.prompts.front().is_some() {
             self.deferred_mode = Some(next);
-            return Vec::new();
+        } else {
+            self.set_mode(next);
         }
-        self.set_mode(next)
-            .unwrap_or_else(|message| self.refuse(message))
     }
 
     /// Applies the mode chosen while a request was open, once all of them are answered.
-    pub(crate) fn apply_deferred_mode(&mut self) -> Vec<AppAction> {
-        if self.prompts.front().is_some() {
-            return Vec::new();
+    pub(super) fn apply_deferred_mode(&mut self) {
+        if self.client.prompts.front().is_none()
+            && let Some(mode) = self.deferred_mode.take()
+        {
+            self.set_mode(mode);
         }
-        let Some(mode) = self.deferred_mode.take() else {
-            return Vec::new();
-        };
-        self.set_mode(mode)
-            .unwrap_or_else(|message| self.refuse(message))
     }
 
-    fn set_mode(&mut self, mode: ChatMode) -> Result<Vec<AppAction>, String> {
-        let changes = self.settings.set_mode(mode)?;
-        self.suggest.outdated();
-        Ok(vec![AppAction::ChangeSettings(changes)])
-    }
-
-    fn refuse(&mut self, message: String) -> Vec<AppAction> {
-        self.items.push(TranscriptItem::Error(message));
-        Vec::new()
-    }
-
-    pub(crate) fn notice(&mut self, message: String) {
-        self.items.push(TranscriptItem::Notice(message));
+    /// Returns whether the chat has this mode.
+    fn set_mode(&mut self, mode: ChatMode) -> bool {
+        match self.client.settings.set_mode(mode) {
+            Ok(changes) => {
+                self.client.change(changes);
+                self.suggest.outdated();
+                true
+            }
+            Err(message) => {
+                self.error(&message);
+                false
+            }
+        }
     }
 }

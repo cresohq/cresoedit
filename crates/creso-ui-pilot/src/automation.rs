@@ -28,6 +28,9 @@ pub enum Readiness {
 pub struct NextPrompt {
     pub chat_id: String,
     pub provider: ProviderId,
+    pub profile_id: Option<String>,
+    pub model: Option<String>,
+    pub initial_config: Option<BTreeMap<String, String>>,
     pub prompt: String,
     pub env: Env,
 }
@@ -54,6 +57,11 @@ pub trait AutomationHost: Sync {
     /// Whether the agent of a chat works, also when it went on while the editor was closed.
     fn is_working_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn is_open_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
+    /// `true` when `chat_id` is open and has no messages yet (for example, startup failed before
+    /// its opening prompt was dispatched).
+    fn chat_is_empty(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
+    /// Provider currently bound to `chat_id` when the chat is open.
+    fn chat_provider(&self, project: &Path, chat_id: &str, cx: &App) -> Option<ProviderId>;
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn newest_chat(&self, project: &Path, cwd: &Path, title: &str, cx: &App) -> Option<String>;
     fn restore_chat(&self, project: &Path, chat_id: &str, done: Done<String>, cx: &mut App);
@@ -87,4 +95,23 @@ pub(crate) fn start_failure(err: &ChatError) -> FailureKind {
     } else {
         classify_failure(&err.to_string())
     }
+}
+
+/// Whether `err` from [`AutomationHost::continue_chat`] means the picked provider or its CLI
+/// could not run (rather than the existing chat being gone or unusable).
+pub(crate) const fn is_provider_error(err: &ChatError) -> bool {
+    matches!(
+        err,
+        ChatError::AutomationProviderDisabled(_)
+            | ChatError::AutomationCliMissing(_)
+            | ChatError::ProviderDisabled(_)
+            | ChatError::CliNotFound(_)
+            | ChatError::CliNotInstalled(_)
+            | ChatError::ProviderUnavailable(_)
+            | ChatError::StartFailed { .. }
+            | ChatError::ReconnectFailed { .. }
+            | ChatError::AccountReconnectFailed { .. }
+            | ChatError::AccountGone
+            | ChatError::ServerLacksApi { .. }
+    )
 }

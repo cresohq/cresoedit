@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use creso_agents::{AccountProfile, AgentProfilesConfig, ApprovalMode, ProviderId};
+use creso_agents::{AccountProfile, AgentProfilesConfig, ProviderId};
 
-use super::{resolve_launch_spec, resolve_profile};
+use super::{resolve_profile, resolve_start};
 use crate::args::ChatOptions;
 use crate::chat_settings::ChatMode;
 
@@ -74,7 +74,7 @@ fn ambiguous_profile_label_returns_error() {
 }
 
 #[test]
-fn launch_spec_always_forces_ask_approval_mode() -> Result<(), Box<dyn std::error::Error>> {
+fn only_claude_starts_in_plan_mode() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let bin = dir.path().join(if cfg!(windows) {
         "fake-codex.exe"
@@ -87,28 +87,24 @@ fn launch_spec_always_forces_ask_approval_mode() -> Result<(), Box<dyn std::erro
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))?;
     }
-
-    let mut config = AgentProfilesConfig::default();
-    config.approval_mode = ApprovalMode::AutoApprove;
+    let mut config = config_with_work_profile();
     config.custom_binaries.insert(ProviderId::Codex, bin);
     let mut opts = ChatOptions {
         provider: Some(ProviderId::Codex),
-        model: Some(String::from("gpt-5.4")),
+        profile: Some(String::from("Work")),
+        mode: Some(ChatMode::Auto),
         ..ChatOptions::default()
     };
-    let spec = resolve_launch_spec(&opts, &config, dir.path())?;
-    assert_eq!(spec.approval_mode, ApprovalMode::Ask);
-    assert_eq!(spec.initial_model.as_deref(), Some("gpt-5.4"));
-
-    opts.mode = Some(ChatMode::Auto);
-    let spec = resolve_launch_spec(&opts, &config, dir.path())?;
-    assert_eq!(spec.approval_mode, ApprovalMode::Auto);
+    let (provider, profile) = resolve_start(&opts, &config)?;
+    assert_eq!(provider, ProviderId::Codex);
+    assert_eq!(
+        profile.map(|profile| profile.id).as_deref(),
+        Some("codex-work")
+    );
     opts.mode = Some(ChatMode::Plan);
     assert_eq!(
-        resolve_launch_spec(&opts, &config, dir.path()).err(),
-        Some(String::from(
-            "Codex has no plan mode. Available: ask, auto, full-auto."
-        ))
+        resolve_start(&opts, &config).err().as_deref(),
+        Some("Codex has no plan mode. Available: ask, auto, full-auto.")
     );
     Ok(())
 }

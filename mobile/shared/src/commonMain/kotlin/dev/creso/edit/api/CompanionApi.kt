@@ -150,6 +150,9 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     suspend fun answerPlan(workspace: String, chat: String, answer: PlanAnswer) =
         command("POST", "${chatPath(workspace, chat)}/plan", answer)
 
+    suspend fun answerSetup(workspace: String, chat: String, answer: SetupAnswer) =
+        command("POST", "${chatPath(workspace, chat)}/setup", answer)
+
     suspend fun setOption(workspace: String, chat: String, request: SetOptionRequest) =
         command("POST", "${chatPath(workspace, chat)}/config", request)
 

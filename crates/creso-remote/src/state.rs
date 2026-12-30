@@ -545,6 +545,8 @@ fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
         && left.pending_permission == right.pending_permission
         && left.pending_plan == right.pending_plan
         && left.rejection_reason_for == right.rejection_reason_for
+        && left.pending_setup == right.pending_setup
+        && left.setup_answered == right.setup_answered
         && left.queued_prompts == right.queued_prompts
         && left.queue_items == right.queue_items
         && left.scheduled_items == right.scheduled_items

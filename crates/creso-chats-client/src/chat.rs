@@ -6,20 +6,22 @@ mod permissions;
 mod queries;
 #[cfg(test)]
 mod tests;
+mod unasked;
 
 pub use activity::{Activity, Step};
 pub use dormant_choice::DormantChoice;
+pub use unasked::{Unasked, allows_once, asked_for};
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use creso_agents::delegation::SessionDelegation;
 use creso_agents::{
-    AgentCommand, AgentPlan, AgentRunState, BackgroundWork, ConfigOption, ContextAttachment,
-    ModelInfo, PendingUsageLimitContinue, PermissionRequest, PromptQueue, ProviderId, QueuedPrompt,
-    ScheduledPromptQueue, UsageSnapshot,
+    AgentCommand, AgentPlan, AgentRunState, ApprovalMode, BackgroundWork, ConfigOption,
+    ContextAttachment, ModelInfo, PendingUsageLimitContinue, PermissionRequest, PromptQueue,
+    ProviderId, QueuedPrompt, ScheduledPromptQueue, UsageSnapshot,
 };
 use serde::{Deserialize, Serialize};
 
@@ -144,6 +146,12 @@ chat_info! {
     needs_history_handoff / NeedsHistoryHandoff: bool,
     /// Unattended chat (Creso Pilot): approvals are granted and plans accepted automatically.
     full_auto / FullAuto: bool,
+    /// How this chat alone answers what its agent asks; `None`: like its project.
+    approval / Approval: Option<ApprovalMode>,
+    /// The agent works on a message that allows it everything, and what it did not ask for.
+    unasked / Unasked: Option<Unasked>,
+    /// The waiting messages that allow the agent everything.
+    unasked_prompts / UnaskedPrompts: BTreeSet<u64>,
     /// Background tasks and a scheduled wake-up that need the CLI process to stay alive.
     background / Background: BackgroundWork,
     /// When the chat was started or restored from the archive; orders the sidebar newest first.

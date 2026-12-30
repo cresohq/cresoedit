@@ -41,6 +41,7 @@ fn seed_workspace(bridge: &RemoteBridge) {
                 archived_chat_count: 0,
                 working_count: 0,
                 approval_count: 0,
+                setup_count: 0,
                 error_count: 0,
                 git_branch: Some(String::from("main")),
                 git_dirty_count: 2,

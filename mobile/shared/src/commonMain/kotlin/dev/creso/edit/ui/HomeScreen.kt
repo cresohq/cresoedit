@@ -225,10 +225,10 @@ private fun Project(workspace: Workspace, selected: Boolean, onClick: () -> Unit
         if (!workspace.windowOpen) {
             Badge("BG", Creso.colors.muted, Modifier.semantics { contentDescription = "No window open on the computer" })
         }
-        if (workspace.approvalCount > 0) {
+        if (workspace.waitingCount > 0) {
             Badge(
-                "${workspace.approvalCount}!", Creso.colors.warn,
-                Modifier.semantics { contentDescription = "${workspace.approvalCount} waiting for approval" },
+                "${workspace.waitingCount}!", Creso.colors.warn,
+                Modifier.semantics { contentDescription = "${workspace.waitingCount} waiting for approval" },
             )
         }
         if (workspace.workingCount > 0) {

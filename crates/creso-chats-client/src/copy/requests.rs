@@ -190,7 +190,13 @@ impl ChatsCopy {
             run_state: AgentRunState::Connecting,
             profile_id: start.profile_id.clone(),
             selected_model: start.model.clone(),
-            ..ChatInfo::new(String::new(), project.clone(), start.provider, title)
+            approval: start.own.approval,
+            ..ChatInfo::new(
+                String::new(),
+                start.own.folder.clone().unwrap_or_else(|| project.clone()),
+                start.provider,
+                title,
+            )
         };
         self.projects
             .entry(project.clone())

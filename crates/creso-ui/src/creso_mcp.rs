@@ -8,27 +8,13 @@ pub(crate) mod setup;
 mod snapshots;
 
 use creso_agents::creso_mcp::model::{CallerIdentity, format_diagnostics, format_editor_state};
-use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS, TOOL_PROPOSE_CHANGES};
-use creso_agents::creso_mcp::{TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, ToolAccess};
+use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS};
+use creso_agents::creso_mcp::{TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE};
 use creso_kit::{App, Task};
 use serde_json::Value;
 
 /// What an agent reads: a result, or why there is none.
 pub(crate) type Answer = Result<String, String>;
-
-/// The tool groups `config` turns on: the read-only tools, delegation (with at least one allowed
-/// target), proposing setup changes (only on top of the read-only tools), and proposing MCP
-/// servers (only on top of proposing).
-pub(crate) fn groups_from_config(config: &creso_core::AppConfig) -> ToolAccess {
-    let propose = config.cresoedit_mcp_server && config.agent_setup_changes;
-    ToolAccess {
-        inspect: config.cresoedit_mcp_server,
-        delegate: config.agent_delegation.is_active(),
-        propose,
-        propose_mcp: propose && config.agent_setup_mcp_servers,
-        live: false,
-    }
-}
 
 /// Answers a tool that the agent of `caller` called.
 pub(crate) fn call(
@@ -39,9 +25,7 @@ pub(crate) fn call(
 ) -> Task<Answer> {
     match tool.as_str() {
         TOOL_GET_EDITOR_STATE | TOOL_GET_DIAGNOSTICS => inspect(caller, tool, arguments, cx),
-        TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS | TOOL_PROPOSE_CHANGES => {
-            setup::call(caller, &tool, arguments, cx)
-        }
+        TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS => setup::call(caller, &tool, &arguments, cx),
         _ => Task::ready(Err(format!("Unknown tool: {tool}"))),
     }
 }

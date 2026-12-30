@@ -10,9 +10,9 @@ use super::changes::message;
 use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
-    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, PhoneCommand, RewindTurns,
-    RewoundPrompt, SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic, Transcript,
-    TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, OwnStart, PhoneCommand,
+    RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic,
+    Transcript, TurnEnd, UnattendedChat,
 };
 use crate::store::StoreError;
 use crate::target::TargetInfo;
@@ -66,7 +66,7 @@ fn unattended() -> UnattendedChat {
 #[expect(clippy::too_many_lines, reason = "one example for each command")]
 fn commands() -> TestResult {
     let kinds = kinds!(Command:
-        OpenProject CloseProject RetryStore ReadChats Transcripts Chat Start ReserveId Archive Restore CancelRestore
+        OpenProject CloseProject RetryStore ReadChats Transcripts Chat Start LastUsed ReserveId Archive Restore CancelRestore
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits StopWork DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
@@ -164,6 +164,20 @@ fn commands() -> TestResult {
                 ..StartChat::new(provider)
             },
         },
+        Command::Start {
+            project: project(),
+            chat: StartChat {
+                own: OwnStart {
+                    folder: Some("/project/part".into()),
+                    approval: Some(ApprovalMode::Auto),
+                    plan: true,
+                    effort: Some("high".into()),
+                    delegates: Some(true),
+                },
+                ..StartChat::new(provider)
+            },
+        },
+        Command::LastUsed { project: project() },
         Command::ReserveId {
             project: project(),
             provider,
@@ -200,6 +214,9 @@ fn commands() -> TestResult {
             project: project(),
             chat_id: chat_id(),
             provider,
+            profile_id: Some("work".into()),
+            model: Some("opus".into()),
+            initial_config: Some([("effort".into(), "high".into())].into()),
             prompt: "The checks failed".into(),
             env: Env(vec![("NAME".into(), "value".into())]),
         },
@@ -303,26 +320,25 @@ fn rewind_actions() -> [ChatAction; 6] {
     ]
 }
 
-#[test]
-fn chat_actions() -> TestResult {
-    let kinds = kinds!(ChatAction:
-        Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue SettleSent
-        SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
-        SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
-        FinishPaste BeginRewind RewindAgent FinishRewind PreviewRewind Rewind KeepUnsent Note StopTask FollowTask
-        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted TargetStatus
-        EndTarget);
+fn message_actions() -> Vec<ChatAction> {
     let send = |mode| ChatAction::Send {
         text: "hello".into(),
         attachments: vec![file()],
         mode,
+        unasked: false,
     };
     let later = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    let mut examples = vec![
+    vec![
         ChatAction::Connect,
         send(SendMode::Next),
         send(SendMode::Steer),
         send(SendMode::At(later)),
+        ChatAction::Send {
+            text: "hello".into(),
+            attachments: Vec::new(),
+            mode: SendMode::Next,
+            unasked: true,
+        },
         ChatAction::SendQueued {
             id: 1,
             reject_plan: true,
@@ -347,6 +363,20 @@ fn chat_actions() -> TestResult {
         ChatAction::SendPlanned { id: 1 },
         ChatAction::CancelPlanned { id: None },
         ChatAction::Stop,
+    ]
+}
+
+#[test]
+fn chat_actions() -> TestResult {
+    let kinds = kinds!(ChatAction:
+        Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue SettleSent
+        SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption OwnApproval PlanMode
+        SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
+        FinishPaste BeginRewind RewindAgent FinishRewind PreviewRewind Rewind KeepUnsent Note StopTask FollowTask
+        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted TargetStatus
+        EndTarget);
+    let mut examples = message_actions();
+    examples.extend([
         ChatAction::AnswerPermission {
             request_id: "ask".into(),
             option_id: "yes".into(),
@@ -359,6 +389,15 @@ fn chat_actions() -> TestResult {
         ChatAction::SetOption {
             option_id: "effort".into(),
             value: "high".into(),
+            only_chat: false,
+        },
+        ChatAction::SetOption {
+            option_id: "effort".into(),
+            value: "high".into(),
+            only_chat: true,
+        },
+        ChatAction::OwnApproval {
+            mode: ApprovalMode::AutoApprove,
         },
         ChatAction::PlanMode { plan: true },
         ChatAction::SwitchAccount {
@@ -402,7 +441,7 @@ fn chat_actions() -> TestResult {
             message: "No answer".into(),
         },
         ChatAction::EndTarget,
-    ];
+    ]);
     examples.extend(rewind_actions());
     check("chat_actions.json", &examples, &names(&kinds))
 }
@@ -410,7 +449,7 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState
+        Nothing Chat Titles Used Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState
         Routine RewindPreview Rewound);
     let examples = vec![
         Answer::RewindPreview(rewind_preview()),
@@ -426,6 +465,7 @@ fn answers() -> TestResult {
         Answer::Nothing,
         Answer::Chat(chat()),
         Answer::Titles(vec!["Greeting".into()]),
+        Answer::Used(vec![(chat(), 1_700_000_000)]),
         Answer::Count(2),
         Answer::Changed(true),
         Answer::Account {
@@ -467,7 +507,7 @@ fn answers() -> TestResult {
 
 #[test]
 fn messages_to_the_logic() -> TestResult {
-    let kinds = kinds!(ToLogic: Request Got Again Editor Answer Phone);
+    let kinds = kinds!(ToLogic: Request Got Again Editor Terminal Answer Phone);
     let request = ToLogic::Request {
         number: 1,
         command: Command::RefreshCredits,
@@ -477,6 +517,7 @@ fn messages_to_the_logic() -> TestResult {
         ToLogic::Got(3),
         ToLogic::Again(3),
         ToLogic::Editor(vec![EditorChange::Moving(None)]),
+        ToLogic::Terminal(vec![EditorChange::Environment(Env(Vec::new()))]),
         ToLogic::Answer {
             number: 1,
             answer: EditorAnswer::Restored(Ok(())),
@@ -500,6 +541,9 @@ fn logs_never_show_environments_or_sign_in_codes() {
             project: project(),
             chat_id: self::chat(),
             provider: CLAUDE,
+            profile_id: None,
+            model: None,
+            initial_config: None,
             prompt: "go on".into(),
             env: chat.env,
         },

@@ -7,7 +7,7 @@ use creso_agents::claude_mode::{
     MODE_OPTION_ID, PERMISSION_OPTION_ID, PLAN_MODE, PermissionChoice,
 };
 use creso_agents::{ContextAttachment, ProviderId};
-use creso_chats_client::protocol::{ChatAction, Command};
+use creso_chats_client::protocol::{ChatAction, Command, OwnStart};
 
 use super::super::commands::find;
 use crate::agent_panel::AgentSessionState;
@@ -64,7 +64,7 @@ pub(super) fn check(command: &Command, cx: &Cx<'_>) -> Result<(), ChatError> {
         Command::Start { project, chat } => {
             available(project)?;
             // A target runs on the computer whose extension prepared it.
-            let here = chat.target.is_none();
+            let here = chat.target.is_none() && chat.own == OwnStart::default();
             here.then_some(()).ok_or(ChatError::OnlyThere)
         }
         Command::ApprovalMode { project, mode } => {
@@ -119,6 +119,22 @@ fn action_allowed(
         | ChatAction::SendQueued {
             reject_plan: true, ..
         } => approvals(cx),
+        ChatAction::Send { unasked: true, .. }
+        | ChatAction::FolderTrusted
+        | ChatAction::TargetStatus { .. }
+        | ChatAction::EndTarget
+        | ChatAction::BeginRewind
+        | ChatAction::RewindAgent(_)
+        | ChatAction::FinishRewind { .. } => Err(ChatError::OnlyThere),
+        ChatAction::OwnApproval { mode } => {
+            let current = chat().and_then(|chat| chat.approval);
+            let choice = PermissionChoice::Approval(*mode);
+            if current.is_some_and(|now| !choice.raises_above(now)) {
+                Ok(())
+            } else {
+                approvals(cx)
+            }
+        }
         ChatAction::Send { attachments, .. } => {
             readable(project, attachments)?;
             if answers_plan() {
@@ -140,11 +156,13 @@ fn action_allowed(
         ChatAction::Rewind { prompt, .. } => prompt
             .as_ref()
             .map_or(Ok(()), |prompt| readable(project, &prompt.attachments)),
-        ChatAction::SetOption { option_id, value } if option_id == PERMISSION_OPTION_ID => {
-            PermissionChoice::parse(value)
-                .map_or(Ok(()), |choice| change_permission(project, choice, cx))
-        }
-        ChatAction::SetOption { option_id, value } if option_id == MODE_OPTION_ID => {
+        ChatAction::SetOption {
+            option_id, value, ..
+        } if option_id == PERMISSION_OPTION_ID => PermissionChoice::parse(value)
+            .map_or(Ok(()), |choice| change_permission(project, choice, cx)),
+        ChatAction::SetOption {
+            option_id, value, ..
+        } if option_id == MODE_OPTION_ID => {
             let claude = chat().is_none_or(|chat| chat.provider == ProviderId::Claude);
             if claude && value != PLAN_MODE {
                 approvals(cx)
@@ -152,14 +170,6 @@ fn action_allowed(
                 Ok(())
             }
         }
-        // Trusting a folder and the places of extensions belong to the computer itself, and an
-        // editor there restores the files of a rewind it runs step by step.
-        ChatAction::FolderTrusted
-        | ChatAction::TargetStatus { .. }
-        | ChatAction::EndTarget
-        | ChatAction::BeginRewind
-        | ChatAction::RewindAgent(_)
-        | ChatAction::FinishRewind { .. } => Err(ChatError::OnlyThere),
         ChatAction::Connect
         | ChatAction::Steer { .. }
         | ChatAction::HoldQueued { .. }

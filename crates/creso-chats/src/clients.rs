@@ -83,16 +83,37 @@ impl Clients {
         open
     }
 
-    /// The projects that any window shows.
+    /// The projects that any window of an editor shows.
     pub(crate) fn all_open(&self) -> BTreeSet<PathBuf> {
+        let editors = self.list.values().filter(|client| !client.is_terminal);
+        let open = editors.flat_map(|client| &client.open);
+        open.map(|(project, _)| project.clone()).collect()
+    }
+
+    /// The projects that any program shows.
+    pub(crate) fn all_shown(&self) -> BTreeSet<PathBuf> {
         let open = self.list.values().flat_map(|client| &client.open);
         open.map(|(project, _)| project.clone()).collect()
     }
 
-    /// The client a window of which shows `project`.
+    /// The editor a window of which shows `project`.
     pub(crate) fn showing(&self, project: &Path) -> Option<ClientId> {
         let mut newest_first = self.list.keys().rev();
-        newest_first.find(|id| self.shows(**id, project)).copied()
+        newest_first
+            .find(|id| !self.is_terminal(**id) && self.shows(**id, project))
+            .copied()
+    }
+
+    /// Whether the client is a program in a terminal, which does nothing an editor does.
+    pub(crate) fn is_terminal(&self, id: ClientId) -> bool {
+        self.list.get(&id).is_some_and(|client| client.is_terminal)
+    }
+
+    /// Whether a terminal shows this chat.
+    pub(crate) fn in_terminal(&self, project: &Path, chat_id: &str) -> bool {
+        let terminals = self.list.values().filter(|client| client.is_terminal);
+        let mut read = terminals.filter_map(|client| client.reads.get(project));
+        read.any(|chats| chats.iter().any(|chat| chat == chat_id))
     }
 
     /// Whether a window of the client shows `project`.
@@ -112,6 +133,7 @@ struct Client {
     guest: Option<computers::Guest>,
     /// The number of the last batch.
     sent: u64,
+    is_terminal: bool,
     /// The number of the last batch the client has.
     got: u64,
     has_first: bool,
@@ -282,14 +304,15 @@ pub fn connect(cx: &mut Cx<'_>) -> ClientId {
     id
 }
 
-/// Whether any program on this computer shows the chats.
+/// Whether any local editor shows the chats. A terminal shows only its own
+/// ([`Clients::in_terminal`]).
 pub(crate) fn is_any_shown(cx: &Cx<'_>) -> bool {
     let editors = cx.editors();
     let shown = |id| !editors.is_some_and(|editors| editors.is_windowless(id));
     let clients = cx.try_global::<Clients>();
     clients.is_some_and(|clients| {
         let mut list = clients.list.iter();
-        list.any(|(id, client)| client.guest.is_none() && shown(*id))
+        list.any(|(id, client)| client.guest.is_none() && !client.is_terminal && shown(*id))
     })
 }
 
@@ -382,6 +405,10 @@ pub fn receive(id: ClientId, message: ToLogic, cx: &mut Cx<'_>) {
             commands::run(asker, command, cx);
         }
         ToLogic::Editor(changes) => cx.editor_changed(id, changes),
+        ToLogic::Terminal(changes) => {
+            client.is_terminal = true;
+            cx.terminal_changed(id, changes);
+        }
         ToLogic::Answer { number, answer } => cx.editor_answered(id, number, answer),
         ToLogic::Phone { number, says } => Phone::editor_says(id, number, says, cx),
     }

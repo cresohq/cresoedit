@@ -322,3 +322,76 @@ fn a_switch_stamps_replies_saved_without_an_author() {
         Some(ProviderId::Codex)
     );
 }
+
+#[test]
+fn switching_account_on_same_provider_records_account_note_and_keeps_reply_authors() {
+    let personal = AccountProfile {
+        id: String::from("claude-personal"),
+        provider: ProviderId::Claude,
+        label: String::from("Personal"),
+        account_hint: Some(String::from("me@home")),
+        config_dir: None,
+        is_default: true,
+        use_api_key: false,
+        ollama: None,
+        custom_server: None,
+    };
+    let work = AccountProfile {
+        id: String::from("claude-work"),
+        provider: ProviderId::Claude,
+        label: String::from("Work"),
+        account_hint: Some(String::from("me@work")),
+        config_dir: None,
+        is_default: false,
+        use_api_key: false,
+        ollama: None,
+        custom_server: None,
+    };
+    let mut chat = session(ProviderId::Claude);
+    chat.apply_profile(Some(&personal));
+    chat.remote_session_id = Some(String::from("claude-thread"));
+    chat.push_message(
+        ChatMessageRole::User,
+        String::from("Work on #793"),
+        Vec::new(),
+        false,
+    );
+    chat.push_message(
+        ChatMessageRole::Assistant,
+        String::from("Started"),
+        Vec::new(),
+        false,
+    );
+    if let Some(last) = chat.messages.last_mut() {
+        Arc::make_mut(last).provider = None;
+    }
+
+    chat.adopt_switched_provider(
+        2,
+        ProviderId::Claude,
+        Some(&work),
+        Some(String::from("sonnet")),
+    );
+    assert_eq!(chat.provider, ProviderId::Claude);
+    assert_eq!(chat.profile_id.as_deref(), Some("claude-work"));
+    assert_eq!(chat.profile_label, "Work");
+    assert_eq!(chat.selected_model.as_deref(), Some("sonnet"));
+    assert_eq!(chat.remote_session_id, None);
+    assert_eq!(
+        chat.previous_remote_session_id.as_deref(),
+        Some("claude-thread")
+    );
+    assert!(chat.needs_history_handoff);
+    assert_eq!(
+        chat.messages.get(1).and_then(|message| message.provider),
+        Some(ProviderId::Claude)
+    );
+    let note = chat.messages.last().map(|m| (m.role, m.text.as_str()));
+    assert_eq!(
+        note,
+        Some((
+            ChatMessageRole::System,
+            "Switched account from Personal to Work."
+        ))
+    );
+}

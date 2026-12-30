@@ -33,6 +33,8 @@ data class ChatSummary(
     val runState: RunState = RunState.Idle,
     val hasPendingPermission: Boolean = false,
     val hasPendingPlan: Boolean = false,
+    /** An agent proposed changes of CresoEdit's setup. */
+    val hasPendingSetup: Boolean = false,
     val archived: Boolean = false,
     val messageCount: Int = 0,
     val updatedAtSecs: Long = 0,
@@ -41,7 +43,7 @@ data class ChatSummary(
     val backgroundWakeup: BackgroundWakeup? = null,
     val usageLimitContinueAtSecs: Long? = null,
 ) {
-    val needsApproval: Boolean get() = hasPendingPermission || hasPendingPlan
+    val needsApproval: Boolean get() = hasPendingPermission || hasPendingPlan || hasPendingSetup
 }
 
 @Serializable
@@ -180,6 +182,30 @@ data class PermissionRequest(
         get() = listOf(command, detail, filePath).firstOrNull { !it.isNullOrEmpty() }.orEmpty()
 }
 
+/** Changes of CresoEdit's setup that an agent proposes, as the dialog on the computer shows them. */
+@Serializable
+data class SetupProposal(
+    val requestId: String,
+    /** Why the agent wants the changes. */
+    val reason: String? = null,
+    val changes: List<SetupChange> = emptyList(),
+)
+
+@Serializable
+data class SetupChange(
+    /** What kind of thing changes, such as `Setting`. */
+    val area: String = "",
+    val title: String = "",
+    /** The value now; `null` when the change adds something. */
+    val old: String? = null,
+    val new: String = "",
+    val note: String? = null,
+    /** Whether it is checked when the proposal opens. */
+    val checked: Boolean = false,
+    /** Can only be confirmed on the computer, such as a new MCP server. */
+    val onComputer: Boolean = false,
+)
+
 @Serializable
 data class QueuedPrompt(
     val id: Long,
@@ -244,6 +270,9 @@ data class ChatHead(
     val pendingPlan: AgentPlan? = null,
     /** The open plan or permission that can be rejected with a reason. An older CresoEdit never names one. */
     val rejectionReasonFor: String? = null,
+    val pendingSetup: SetupProposal? = null,
+    /** The proposal that was answered last, here or anywhere else. */
+    val setupAnswered: String? = null,
     val queueItems: List<QueuedPrompt> = emptyList(),
     val scheduledItems: List<ScheduledPrompt> = emptyList(),
     val connectingPromptId: Long? = null,
@@ -255,7 +284,7 @@ data class ChatHead(
     val switch: SwitchOptions? = null,
     val usageLimits: List<UsageLimit> = emptyList(),
 ) {
-    val needsApproval: Boolean get() = pendingPermission != null || pendingPlan != null
+    val needsApproval: Boolean get() = pendingPermission != null || pendingPlan != null || pendingSetup != null
 }
 
 /** An open chat. */

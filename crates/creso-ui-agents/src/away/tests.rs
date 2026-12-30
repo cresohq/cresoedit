@@ -223,6 +223,8 @@ fn a_window_can_ask_a_computer_that_ended_the_pairing(cx: &TestAppContext) {
             config: |_| None,
             state: |_| creso_chats_client::protocol::EditorState::default(),
             call_tool: |_, _, _, _| Task::ready(Err(String::new())),
+            setup: |_, _, _| Task::ready(creso_chats_client::protocol::SetupAnswer::NoWindow),
+            close_setup: |_| {},
             restore_cwd: |_, _, _, _| None,
             record_turn_activity: |_, _, _| {},
             chat_file_changes: |_, _, _| Task::ready(Vec::new()),

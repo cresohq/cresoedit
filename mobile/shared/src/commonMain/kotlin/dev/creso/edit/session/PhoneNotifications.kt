@@ -255,7 +255,7 @@ class PhoneNotifications(
     /** The chats of a project as they are now: what was answered elsewhere needs nobody any more. */
     fun chatsChanged(computer: String, workspace: String, chats: List<ChatSummary>) = clear { shown ->
         shown.isApproval && shown.computer == computer && shown.workspace == workspace &&
-            chats.none { it.chatId == shown.chat && it.needsApproval }
+            chats.none { it.chatId == shown.chat && (it.hasPendingPermission || it.hasPendingPlan) }
     }
 
     fun projectsChanged(computer: String, workspaces: List<Workspace>) = clear { shown ->

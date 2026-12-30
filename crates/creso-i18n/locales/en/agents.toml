@@ -44,6 +44,7 @@ api_key = " · API key"
 ask_confirm_every_action = "Ask — confirm every action"
 auto_auto_decide_safe_vs_risky = "Auto — auto-decide safe vs. risky"
 full_auto_approve_everything = "Full Auto — approve everything"
+only_this_chat = "Counts only for this chat. It was started in a terminal and does not follow the approval mode of the project."
 plan = "Plan ▾"
 plan_claude_plans_before_it_changes = "Plan: Claude plans before it changes files"
 plan_plan_before_changing_files = "Plan — plan before changing files"
@@ -211,9 +212,12 @@ applied_change_s_from_the_agent = "Applied {applied} change(s) from the agent."
 applied_change_s_from_the_agent_2 = "Applied {applied} change(s) from the agent; {failed} failed."
 apply_selected = "Apply selected ({selected})"
 changes_proposed_by_an_agent = "Changes proposed by an agent"
+confirmed_on_the_phone = "The changes an agent proposed were confirmed on the phone."
+needs_the_editor = "CresoEdit is closed on the computer. Open it there to apply changes."
 new = "New"
 now = "Now"
-this_proposal_expired_nothing_was = "This proposal expired. Nothing was applied, and the agent was told."
+only_on_the_computer = "These changes can only be confirmed on the computer."
+rejected_on_the_phone = "The changes an agent proposed were rejected on the phone."
 wants_to_change_cresoedit_only_the = "{chat} wants to change CresoEdit. Only the checked changes are applied."
 
 [dictation]
@@ -368,6 +372,7 @@ undo_this_messages_file_changes = "Undo this message's file changes"
 you = "You"
 
 [notices]
+allowed = { one = "Allowed so far: {last}", other = "Allowed so far: {count} actions, the last one: {last}" }
 already_there = "It arrived"
 already_there_tooltip = "Keep the message as it is and do not send it again"
 copy_of = "This chat exists twice. It went on in an older CresoEdit while “{title}” went on here, so both were kept. Archive the one you do not need."
@@ -390,6 +395,7 @@ queue_paused = "The waiting messages are paused, because an older CresoEdit coul
 resume = "Send them"
 send_again = "Send again"
 show_file = "Show file"
+unasked = "The agent acts without asking until it is done: this message was sent from a terminal with --dangerously-skip-permissions."
 unreadable = "The file of a chat could not be read: {reason}. It is unchanged."
 
 [option_picker]
@@ -437,6 +443,7 @@ switch_provider_your_next_message = "Switch provider. Your next message includes
 [queue]
 add_a_message_or_keep_a = "Add a message or keep a file attachment before saving."
 add_to_the_running_turn_without = "Add to the running turn without stopping it ({steer_agent_prompt})"
+allows_everything = "Sent from a terminal with --dangerously-skip-permissions: the agent does not ask before it acts on this message."
 queued = "Queued ({count})"
 remove_all_queued_messages = "Remove all queued messages"
 remove_queued_message = "Remove queued message"
@@ -537,6 +544,7 @@ send_planned_message_now = "Send planned message now"
 [session_switch]
 could_not_continue_the_earlier = "{provider} could not continue the earlier conversation and started a new session. The conversation so far will be sent with your next message."
 switched_from_to = "Switched from {previous_provider} to {provider}."
+switched_account_from_to = "Switched account from {from} to {to}."
 
 [sessions]
 archive_chat = "Archive Chat"

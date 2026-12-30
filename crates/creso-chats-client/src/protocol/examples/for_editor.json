@@ -62,6 +62,17 @@
       "ask": {
         "number": 5,
         "question": {
+          "setup": {
+            "ask": "decision",
+            "id": "setup-1"
+          }
+        }
+      }
+    },
+    {
+      "ask": {
+        "number": 6,
+        "question": {
           "watched": {
             "chat_id": "claude_1",
             "project": "/code/app"

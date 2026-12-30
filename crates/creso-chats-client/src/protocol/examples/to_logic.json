@@ -45,5 +45,14 @@
         "number": 1
       }
     }
+  ],
+  "terminal": [
+    {
+      "terminal": [
+        {
+          "environment": []
+        }
+      ]
+    }
   ]
 }

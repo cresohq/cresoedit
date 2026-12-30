@@ -120,6 +120,7 @@ fn a_lost_connection_answers_nobody_and_keeps_the_chats() -> Result<(), ChatErro
         text: "Hello".into(),
         attachments: Vec::new(),
         mode: SendMode::Next,
+        unasked: false,
     };
     let now = Clock {
         now: Instant::now(),

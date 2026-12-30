@@ -82,15 +82,8 @@ impl AgentPanelView {
         if state.full_auto {
             return full_auto_chip(chat_key).into_any_element();
         }
-        let current =
-            self.state
-                .attached_cwd
-                .as_deref()
-                .map_or_else(ApprovalMode::default, |cwd| {
-                    self.state
-                        .chat_profiles(cx)
-                        .approval_mode_for_workspace(cwd)
-                });
+        let project = self.state.attached_cwd.as_deref().unwrap_or(&state.cwd);
+        let current = state.approval_mode(project, self.state.chat_profiles(cx));
         let plan = (state.provider == ProviderId::Claude)
             .then(|| claude_mode_option(&state.config_options))
             .flatten()
@@ -104,7 +97,10 @@ impl AgentPanelView {
                     active: is_plan_active(mode),
                 },
             );
-        let (label, tooltip) = approval_button_text(current, plan.active);
+        let (label, mut tooltip) = approval_button_text(current, plan.active);
+        if state.approval.is_some() && !plan.active {
+            tooltip = tr!("agents.approval_control.only_this_chat");
+        }
         let workspace = self.workspace.clone();
         Button::new(("agent-approval-mode", chat_key.number()))
             .xsmall()

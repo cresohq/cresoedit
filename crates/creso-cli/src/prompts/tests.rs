@@ -1,85 +1,79 @@
-use creso_agents::{AgentPlan, PermissionRequest, PlanDecision};
+use super::{PendingPrompt, PromptQueue, Synced};
+use crate::client::testing::{permission, plan};
 
-use super::{PendingPrompt, PromptQueue};
-
-fn permission(id: &str, title: &str) -> PendingPrompt {
-    PendingPrompt::Permission(PermissionRequest {
-        request_id: String::from(id),
-        title: String::from(title),
-        detail: String::new(),
-        tool_name: None,
-        command: None,
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: Vec::new(),
-    })
+fn asks(id: &str, title: &str) -> PendingPrompt {
+    PendingPrompt::Permission(permission(id, title))
 }
 
-fn plan(id: &str, name: &str) -> PendingPrompt {
-    PendingPrompt::Plan(AgentPlan {
-        request_id: String::from(id),
-        tool_call_id: String::new(),
-        name: Some(String::from(name)),
-        overview: None,
-        plan_markdown: String::new(),
-        todos: Vec::new(),
-        phases: Vec::new(),
-        decision: PlanDecision::Pending,
-    })
+fn plans(id: &str, name: &str) -> PendingPrompt {
+    PendingPrompt::Plan(plan(id, name))
+}
+
+fn front(queue: &PromptQueue) -> String {
+    queue.render_front().unwrap_or_default()
 }
 
 #[test]
 fn queued_plan_repeats_the_question_of_the_open_permission() {
     let mut queue = PromptQueue::default();
-    assert!(
-        queue
-            .enqueue(permission("p1", "Delete files"))
-            .contains("Delete files")
-    );
+    queue.sync(vec![asks("p1", "Delete files")]);
+    assert!(front(&queue).contains("Delete files"));
 
-    let notice = queue.enqueue(plan("plan-1", "Refactor"));
+    let synced = queue.sync(vec![
+        asks("p1", "Delete files"),
+        plans("plan-1", "Refactor"),
+    ]);
+    let queued = Synced {
+        queued: true,
+        ..Synced::default()
+    };
+    assert_eq!(synced, queued);
+    let notice = queue.render_queued();
     assert!(notice.contains("[request queued] (1 waiting"));
     assert!(!notice.contains("Accept plan?"));
     assert!(notice.ends_with("Choose option number or 'n' to deny (default: deny): "));
 }
 
 #[test]
-fn prompts_leave_in_arrival_order_across_kinds() {
+fn the_open_request_stays_in_front_when_others_come() {
     let mut queue = PromptQueue::default();
-    queue.enqueue(plan("same-id", "First plan"));
-    queue.enqueue(permission("same-id", "Command"));
-    queue.enqueue(plan("plan-2", "Second plan"));
-
-    for expected in ["First plan", "Command", "Second plan"] {
-        assert!(
-            queue
-                .render_front()
-                .is_some_and(|text| text.contains(expected))
-        );
-        assert!(queue.pop().is_some());
-    }
-    assert!(queue.pop().is_none());
-    assert!(!queue.clear());
+    queue.sync(vec![plans("same-id", "First plan")]);
+    // The chat always lists permissions first.
+    let synced = queue.sync(vec![
+        asks("same-id", "Command"),
+        plans("same-id", "First plan"),
+    ]);
+    assert!(!synced.front && synced.queued);
+    assert!(front(&queue).contains("First plan"));
+    let synced = queue.sync(vec![asks("same-id", "Command")]);
+    assert!(synced.front && synced.closed);
+    assert!(front(&queue).contains("Command"));
 }
 
 #[test]
 fn repeated_request_updates_in_place() {
     let mut queue = PromptQueue::default();
-    queue.enqueue(permission("p1", "First"));
-    queue.enqueue(permission("p2", "Second"));
-    queue.enqueue(permission("p2", "Second updated"));
-    assert!(
-        queue
-            .enqueue(permission("p1", "First updated"))
-            .contains("First updated (1 more queued)")
-    );
+    queue.sync(vec![asks("p1", "First"), asks("p2", "Second")]);
+    let again = vec![asks("p1", "First updated"), asks("p2", "Second updated")];
+    assert_eq!(queue.sync(again), Synced::default());
+    assert!(front(&queue).contains("First updated (1 more queued)"));
+}
 
-    queue.pop();
-    assert!(
-        queue
-            .render_front()
-            .is_some_and(|text| text.contains("Second updated"))
+#[test]
+fn an_answered_request_is_gone_before_the_chat_says_so() {
+    let mut queue = PromptQueue::default();
+    let both = || vec![asks("p1", "First"), asks("p2", "Second")];
+    queue.sync(both());
+    queue.note_answer("p1");
+    let synced = queue.sync(both());
+    assert!(synced.front && !synced.closed, "{synced:?}");
+    assert!(front(&queue).contains("Second"));
+    assert_eq!(
+        queue.sync(both()),
+        Synced::default(),
+        "it does not come back"
     );
-    assert!(queue.clear());
+    // The agent may use the same id again later.
+    queue.sync(Vec::new());
+    assert!(queue.sync(vec![asks("p1", "Third")]).front);
 }

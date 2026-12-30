@@ -241,6 +241,18 @@
     },
     {
       "body": {
+        "accepted": true,
+        "checked": [
+          0
+        ],
+        "request_id": "setup-1"
+      },
+      "command": "RespondSetup { workspace_id: \"ws-1\", chat_id: \"chat-1\", answer: RespondSetupRequest { request_id: \"setup-1\", accepted: true, checked: [0] } }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/setup"
+    },
+    {
+      "body": {
         "option_id": "effort",
         "value": "high"
       },

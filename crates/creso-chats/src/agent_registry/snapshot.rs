@@ -47,6 +47,7 @@ pub fn build_workspace_snapshot(
     let mut indexed_active: Vec<(usize, ChatDetailDto)> = Vec::new();
     let mut working_count = 0_usize;
     let mut approval_count = 0_usize;
+    let mut setup_count = 0_usize;
     let mut error_count = 0_usize;
 
     let mut workspace_approval = None;
@@ -64,6 +65,11 @@ pub fn build_workspace_snapshot(
                 }
             }
             AgentRunState::Idle => {}
+        }
+        if session.setup.waiting().is_some()
+            && session.run_state != AgentRunState::WaitingForApproval
+        {
+            setup_count = setup_count.saturating_add(1);
         }
         let persisted_ts = runtime.saved.used_at(&session.chat_id).unwrap_or_default();
         let approval = shown_approval_mode(session, &mut workspace_approval, &root_path, profiles);
@@ -102,6 +108,7 @@ pub fn build_workspace_snapshot(
         archived_chat_count: archived_chats.len(),
         working_count,
         approval_count,
+        setup_count,
         error_count,
         git_branch,
         git_dirty_count: git_dirty,
@@ -213,8 +220,11 @@ fn shown_approval_mode(
     root_path: &Path,
     profiles: &AgentProfilesConfig,
 ) -> Option<ApprovalMode> {
-    (session.provider == ProviderId::Claude && !session.full_auto)
-        .then(|| *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path)))
+    (session.provider == ProviderId::Claude && !session.full_auto).then(|| {
+        session.approval.unwrap_or_else(|| {
+            *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path))
+        })
+    })
 }
 
 fn hash_git_remote_state(git: Option<&GitOverviewDto>, hasher: &mut DefaultHasher) {
@@ -260,6 +270,7 @@ fn hash_session_remote_state(
 ) {
     session.chat_id.hash(hasher);
     session.provider.hash(hasher);
+    session.unasked.is_some().hash(hasher);
     session.profile_label.hash(hasher);
     session.title.hash(hasher);
     session.marked.hash(hasher);
@@ -314,6 +325,9 @@ fn hash_session_remote_state(
         std::mem::discriminant(&plan.decision).hash(hasher);
         plan.plan_markdown.len().hash(hasher);
     }
+    let setup = session.setup.waiting();
+    setup.map(|setup| &setup.request_id).hash(hasher);
+    session.setup.answered().hash(hasher);
     session.prompt_queue.len().hash(hasher);
     for item in session.prompt_queue.iter() {
         item.id.hash(hasher);
@@ -442,7 +456,14 @@ fn session_to_chat_detail(
         chat_id: st.chat_id.clone(),
         workspace_id: workspace_id.to_owned(),
         provider: st.provider,
-        provider_label: st.provider.display_name().to_owned(),
+        provider_label: if st.unasked.is_some() {
+            format!(
+                "{} · --dangerously-skip-permissions",
+                st.provider.display_name()
+            )
+        } else {
+            st.provider.display_name().to_owned()
+        },
         profile_label: st.profile_label.clone(),
         title: st.title.clone(),
         marked: st.marked,
@@ -450,6 +471,7 @@ fn session_to_chat_detail(
         run_state: RemoteRunState::from(st.run_state),
         has_pending_permission: st.pending_permission.is_some(),
         has_pending_plan: st.pending_plan.is_some(),
+        has_pending_setup: st.setup.waiting().is_some(),
         archived: false,
         message_count: st.messages.len(),
         updated_at_secs,
@@ -474,6 +496,8 @@ fn session_to_chat_detail(
         ),
         pending_permission: st.pending_permission.clone(),
         pending_plan: st.pending_plan.clone(),
+        pending_setup: st.setup.waiting().cloned(),
+        setup_answered: st.setup.answered().map(ToOwned::to_owned),
         rejection_reason_for: st.takes_rejection_reason().map(ToOwned::to_owned),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
         queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
@@ -503,6 +527,7 @@ fn archived_chat_snapshot(workspace_id: &str, stored: &ArchivedChat) -> Archived
         run_state: RemoteRunState::Idle,
         has_pending_permission: false,
         has_pending_plan: false,
+        has_pending_setup: false,
         archived: true,
         message_count: stored.message_count,
         updated_at_secs: stored.updated_at_secs,
