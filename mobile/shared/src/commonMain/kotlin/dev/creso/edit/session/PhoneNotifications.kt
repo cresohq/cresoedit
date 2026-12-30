@@ -203,7 +203,7 @@ class PhoneNotifications(
             val known = if (isLost) null else address ?: register(stored.serverKey) ?: return false
             if (known != null && sent[computer] == mark(known, choice.kinds)) return false
             val way = api(computer) ?: return false
-            tell(computer, way, known ?: registerAgain(way.notificationKey()) ?: return false, choice.kinds)
+            tell(computer, way, known ?: register(way.notificationKey(), isLost = true) ?: return false, choice.kinds)
             isLost
         } catch (_: ApiException) {
             // Not reachable now: it is told the next time.
@@ -211,17 +211,18 @@ class PhoneNotifications(
         }
     }
 
-    private suspend fun register(serverKey: String): String? {
+    /** [isLost]: nothing sent to the address arrives any more. */
+    private suspend fun register(serverKey: String, isLost: Boolean = false): String? {
+        val before = stored.serverKey
+        // An address belongs to the key it was registered with.
+        if (isLost || before.isNotEmpty() && before != serverKey) {
+            address = null
+            phone.unregister(before)
+        }
         val next = phone.register(serverKey) ?: return null
         address = next
-        if (serverKey != stored.serverKey) store(stored.copy(serverKey = serverKey))
+        if (serverKey != before) store(stored.copy(serverKey = serverKey))
         return next
-    }
-
-    private suspend fun registerAgain(serverKey: String): String? {
-        phone.unregister(stored.serverKey)
-        address = null
-        return register(serverKey)
     }
 
     /** Gives a computer the address and a key. Returns why this phone could not store the key. */

@@ -156,6 +156,19 @@ class PhoneNotificationsTest {
     }
 
     @Test
+    fun a_replaced_server_key_needs_a_new_address() = runTest {
+        withOne { first ->
+            computer("b").sendsNotifications(key = "newer-key")
+            val second = paired("b")
+            turnOn(this, first)
+            turnOn(this, second)
+            assertEquals(listOf("on address-2"), second.told())
+            restart()
+            assertEquals(listOf("on address-1", "on address-2"), first.told())
+        }
+    }
+
+    @Test
     fun when_one_computer_dropped_the_address_every_other_gets_the_new_one_too() = runTest {
         withOne { first ->
             computer("b").sendsNotifications()
