@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use creso_agents::{AccountProfile, AgentProfilesConfig, ProviderId};
 
-use super::{not_installed, resolve_profile, resolve_start};
+use super::{choose_installed, not_installed, resolve_profile, resolve_start};
 use crate::args::ChatOptions;
 use crate::chat_settings::ChatMode;
 
@@ -82,6 +82,49 @@ fn a_missing_agent_names_the_way_on_windows() {
     ] {
         let text = not_installed(provider, true);
         assert!(text.contains(part), "{text}");
+    }
+}
+
+#[test]
+fn an_installed_agent_starts_when_the_default_one_is_missing() {
+    use ProviderId::{Antigravity, Claude, Codex, Cursor};
+    let mut config = AgentProfilesConfig::default();
+    config.set_default_provider(Antigravity);
+    assert!(config.set_provider_enabled(Cursor, false));
+    let plain = ChatOptions::default;
+    let named = ChatOptions {
+        provider: Some(Antigravity),
+        ..plain()
+    };
+    let plans = ChatOptions {
+        mode: Some(ChatMode::Plan),
+        ..plain()
+    };
+    let with_model = ChatOptions {
+        model: Some(String::from("m")),
+        ..plain()
+    };
+    let with_profile = ChatOptions {
+        profile: Some(String::from("p")),
+        ..plain()
+    };
+    for (name, opts, installed, expected) in [
+        (
+            "the default",
+            plain(),
+            &[Antigravity, Claude][..],
+            Antigravity,
+        ),
+        ("another one", plain(), &[Claude], Claude),
+        ("one that is on", plain(), &[Cursor, Claude], Claude),
+        ("none", plain(), &[], Antigravity),
+        ("asked for", named, &[Claude], Antigravity),
+        ("one with a plan mode", plans, &[Codex, Claude], Claude),
+        ("its model", with_model, &[Claude], Antigravity),
+        ("its account", with_profile, &[Claude], Antigravity),
+    ] {
+        let chosen = choose_installed(&opts, &config, |provider| installed.contains(&provider));
+        assert_eq!(chosen, expected, "{name}");
     }
 }
 

@@ -143,13 +143,59 @@ fn not_installed(provider: ProviderId, on_windows: bool) -> String {
     }
 }
 
+fn is_installed(provider: ProviderId, profiles: &AgentProfilesConfig) -> bool {
+    let custom = profiles
+        .custom_binaries
+        .get(&provider)
+        .map(PathBuf::as_path);
+    resolve_binary(provider, custom).is_some()
+}
+
+/// The agent of a new chat: the one `opts` name, or the default one. If that is not installed,
+/// another one that is, unless `opts` ask for something only the default one has.
+pub(crate) fn choose_provider(opts: &ChatOptions, profiles: &AgentProfilesConfig) -> ProviderId {
+    choose_installed(opts, profiles, |provider| is_installed(provider, profiles))
+}
+
+fn choose_installed(
+    opts: &ChatOptions,
+    profiles: &AgentProfilesConfig,
+    is_installed: impl Fn(ProviderId) -> bool,
+) -> ProviderId {
+    let default = profiles.default_provider;
+    if let Some(provider) = opts.provider {
+        return provider;
+    }
+    if opts.profile.is_some() || opts.model.is_some() || is_installed(default) {
+        return default;
+    }
+    let plans = opts.mode == Some(ChatMode::Plan);
+    ALL_PROVIDERS
+        .into_iter()
+        .filter(|provider| profiles.is_provider_enabled(*provider))
+        .filter(|provider| !plans || has_plan_mode(*provider))
+        .find(|provider| is_installed(*provider))
+        .unwrap_or(default)
+}
+
+/// Tells that `provider` starts because the default one is not installed.
+pub(crate) fn instead_of_default(provider: ProviderId, default: ProviderId) -> String {
+    format!(
+        "{} is not installed, so {} starts. To always start with it, run `cresocli config \
+         provider default {}`.",
+        default.display_name(),
+        provider.display_name(),
+        provider.as_str()
+    )
+}
+
 /// The agent of a new chat and the account it was asked to use. The manager would refuse the same,
 /// but only after the chat is on the screen.
 pub(crate) fn resolve_start(
     opts: &ChatOptions,
     profiles: &AgentProfilesConfig,
 ) -> Result<(ProviderId, Option<AccountProfile>), String> {
-    let provider = opts.provider.unwrap_or(profiles.default_provider);
+    let provider = choose_provider(opts, profiles);
     if !profiles.is_provider_enabled(provider) {
         return Err(format!(
             "{} is disabled in settings (enable it with `cresocli config provider enable {}`)",
@@ -162,11 +208,7 @@ pub(crate) fn resolve_start(
     }
     let requested = opts.profile.as_deref();
     let profile = requested.map(|name| resolve_profile(profiles, provider, Some(name)));
-    let custom = profiles
-        .custom_binaries
-        .get(&provider)
-        .map(PathBuf::as_path);
-    if resolve_binary(provider, custom).is_none() {
+    if !is_installed(provider, profiles) {
         return Err(not_installed(provider, cfg!(windows)));
     }
     Ok((provider, profile.transpose()?.flatten()))

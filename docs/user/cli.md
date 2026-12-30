@@ -125,7 +125,7 @@ cresocli --continue            # go on with the last chat of this project
 | `update` | Installs the latest release (see [Updates](#updates)) |
 | `-c`, `--continue` | Goes on with the latest chat of the project (see [Go on with a chat](#go-on-with-a-chat)). Without one, a new chat starts |
 | `--list-providers` | Lists the agents, whether they are installed, and their accounts |
-| `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
+| `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor`. Without it, the [default provider](#providers) starts, or an installed one if that is missing |
 | `--profile <name>` | Account to use, by its ID or label |
 | `--model <id>` | Model for this chat |
 | `--mode <mode>` | Start in `ask` (default), `auto`, `plan`, or `full-auto` (see [Modes](#modes)) |
@@ -303,7 +303,7 @@ Only `cresocli config` commands, `cresocli remote`, and `cresocli remote off` ch
 |---|---|
 | `cresocli config provider list` | Lists the providers, whether they are on, and their models; `*` marks the default |
 | `cresocli config provider enable <provider>`, `disable <provider>` | Turns a provider on or off. The default provider cannot be turned off |
-| `cresocli config provider default <provider>` | New chats start with this provider |
+| `cresocli config provider default <provider>` | New chats start with this provider. If its CLI is not installed, `cresocli` says so and starts the first installed provider that is on, unless you name a model or an account |
 | `cresocli config provider model <provider> <model>` | New chats of the provider start with this model; `default` leaves the choice to its CLI. In a project where you picked another model in the app, that one stays |
 
 ### Delegation

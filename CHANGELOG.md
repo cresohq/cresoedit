@@ -72,6 +72,7 @@ On top of that, the iPhone app is now available on the [App Store](https://apps.
 - **A spoken yes or no in Live counts only in the language of the call:** a German call no longer takes a phrase such as "do it" for a yes, nor an English one "mach das".
 - **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
 - **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.
+- `cresocli` starts another installed agent and says so when the default one is not installed, instead of ending with an error. Name one with `--provider`, or change the default with `cresocli config provider default`.
 - The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
 
 ### Performance

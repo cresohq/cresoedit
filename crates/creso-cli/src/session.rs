@@ -73,6 +73,9 @@ where
         chat.title()
     );
     let _ = out.flush();
+    if let Some(notice) = &chat.notice {
+        let _ = writeln!(err, "{notice}");
+    }
     if opts.skip_permissions {
         let _ = writeln!(err, "{SKIP_PERMISSIONS_WARNING}");
     }

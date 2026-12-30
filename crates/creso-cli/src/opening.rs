@@ -12,7 +12,7 @@ use crate::args::ChatOptions;
 use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
 use crate::client::{Client, Goal, Wishes};
 use crate::place::Place;
-use crate::providers::resolve_start;
+use crate::providers::{choose_provider, instead_of_default, resolve_start};
 
 /// A chat that is about to be shown.
 pub(crate) struct Opening {
@@ -25,6 +25,8 @@ pub(crate) struct Opening {
     changes: Vec<SettingChange>,
     /// Subagents were asked for, but there is no agent to delegate to.
     pub(crate) lacks_targets: bool,
+    /// Another agent starts than the default one.
+    pub(crate) notice: Option<String>,
 }
 
 /// Finds out what `opts` ask for in `cwd`. Nothing is started yet.
@@ -39,7 +41,7 @@ pub(crate) fn open(
         // Without `--mode`, the chat keeps the one it has.
         let approval = opts.mode.map(ChatMode::approval);
         changes.extend(approval.map(SettingChange::Approval));
-        let provider = profiles.default_provider;
+        let provider = choose_provider(opts, &profiles);
         let settings = ChatSettings::new(provider, opts.mode, model, effort);
         (Goal::Latest, settings, None)
     } else {
@@ -49,6 +51,9 @@ pub(crate) fn open(
         let settings = ChatSettings::new(provider, mode, model, effort);
         (Goal::New, settings, profile.map(|profile| profile.id))
     };
+    let default = profiles.default_provider;
+    let provider = settings.provider();
+    let is_other = goal == Goal::New && opts.provider.is_none() && provider != default;
     let config = AppConfig::load_default_or_default().config;
     Ok(Opening {
         place: Place::of(cwd),
@@ -62,6 +67,7 @@ pub(crate) fn open(
         },
         changes,
         lacks_targets: opts.delegate && !config.agent_delegation.is_active(),
+        notice: is_other.then(|| instead_of_default(provider, default)),
         told: ToldSettings::of(&config),
     })
 }

@@ -85,6 +85,7 @@ pub(crate) fn run_tui(chat: Opening, opts: &ChatOptions) -> Result<(), String> {
         Terminal::new(backend).map_err(|err| format!("failed to initialize terminal: {err}"))?;
 
     let lacks_targets = chat.lacks_targets;
+    let notice = chat.notice.clone();
     let link = tx.clone();
     let client = chat.start(move |attempt| {
         let tx = link.clone();
@@ -95,6 +96,9 @@ pub(crate) fn run_tui(chat: Opening, opts: &ChatOptions) -> Result<(), String> {
     let mut app = TuiApp::new(client);
     app.model.clone_from(&opts.model);
     refresh_choices(&mut app);
+    if let Some(notice) = notice {
+        app.notice(notice);
+    }
     if opts.mode == Some(ChatMode::FullAuto) {
         app.notice(String::from(FULL_AUTO_WARNING));
     }
