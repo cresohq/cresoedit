@@ -193,6 +193,8 @@ Type `/` to see all commands, those of `cresocli` first and then the commands an
 
 Type `@` to add the path of a project file to your message. Files that Git ignores are not suggested.
 
+With **Settings → Agents → Suggest the next message** in the app, or `agent_prompt_suggestions = true` in [`config.toml`](settings.md), the empty input shows a suggested next message in gray after an answer. `Tab` inserts it, so you can change it before you send it. Like [in the app](agents.md), this works with Claude Code, usually from its second answer on, and uses a little of your account's limit. While no app is open, `cresocli` reads the setting when it starts. `--plain` shows no suggestions.
+
 | Command | Does |
 |---|---|
 | `/mode [mode]` | Chooses what the agent may do without asking (see [Modes](#modes)) |
@@ -218,7 +220,7 @@ Without a value, `/mode`, `/effort`, `/model`, `/provider`, and `/profile` open 
 |---|---|
 | `Enter` | Sends the message, or runs the highlighted entry |
 | `Alt+Enter`, `Shift+Enter` | New line. On Windows only `Shift+Enter` |
-| `Tab` | Completes the highlighted entry, or the first one |
+| `Tab` | Completes the highlighted entry, or the first one; in the empty input, inserts the [suggested next message](#commands-and-keys) |
 | `Shift+Tab` | Next [mode](#modes) |
 | `Up`, `Down` | Move through the suggestions or the lines of your message; from its first and last line, through earlier messages |
 | `PageUp`, `PageDown` | Scroll the transcript |

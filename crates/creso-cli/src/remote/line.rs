@@ -23,13 +23,6 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 
 /// Something that happens while the program waits.
-#[cfg_attr(
-    windows,
-    expect(
-        clippy::large_enum_variant,
-        reason = "paths are larger there, and few are held"
-    )
-)]
 pub(super) enum Happened {
     Link(LinkMessage),
     /// The user wants to leave.

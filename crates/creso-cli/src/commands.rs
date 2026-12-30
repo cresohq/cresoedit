@@ -198,7 +198,10 @@ pub(crate) const KEYS: &[(&str, &str)] = &[
         "Send the message, or run the highlighted suggestion",
     ),
     (NEW_LINE_KEYS, "New line"),
-    ("Tab", "Complete the suggestion"),
+    (
+        "Tab",
+        "Complete the suggestion, or insert the suggested next message",
+    ),
     ("Shift+Tab", "Next mode: Ask, Auto, Plan"),
     (
         "Up, Down",

@@ -154,6 +154,16 @@ fn cut_to_width(line: String, width: u16) -> String {
     cut
 }
 
+/// The suggested next message in one row, and the key that inserts it.
+fn suggestion_hint(text: &str, width: u16) -> String {
+    const KEY: &str = "  (Tab)";
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let free = width.saturating_sub(u16::try_from(KEY.len()).unwrap_or(0));
+    let mut hint = cut_to_width(sanitize_line(&words.join(" ")), free);
+    hint.push_str(KEY);
+    hint
+}
+
 fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 {
     let max_bottom = total_height.saturating_sub(6).max(5);
     if let Some(prompt) = app.client.prompts.front() {
@@ -385,10 +395,11 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     }
 
     let paragraph = if app.composer.is_empty() {
-        Paragraph::new(Line::from(Span::styled(
-            format!("Ask anything…  ({NEW_LINE_KEYS}: new line)"),
-            Style::default().fg(TEXT_MUTED),
-        )))
+        let hint = app.suggested_message().map_or_else(
+            || format!("Ask anything…  ({NEW_LINE_KEYS}: new line)"),
+            |text| suggestion_hint(text, text_area.width),
+        );
+        Paragraph::new(Line::styled(hint, Style::default().fg(TEXT_MUTED)))
     } else {
         let text_lines: Vec<Line<'_>> = app
             .composer

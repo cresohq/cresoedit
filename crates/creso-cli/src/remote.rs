@@ -149,7 +149,12 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
         })
     });
     let profiles = AgentProfilesConfig::load_read_only_default();
-    let told = told(profiles, ToldSettings::of(&config));
+    let settings = ToldSettings {
+        // Shown nowhere here, and they use the limit of the account.
+        prompt_suggestions: false,
+        ..ToldSettings::of(&config)
+    };
+    let told = told(profiles, settings);
     let mut notice = |text: &str| {
         let _ = writeln!(err, "{text}");
     };
