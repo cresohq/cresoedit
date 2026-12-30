@@ -11,7 +11,7 @@ use super::super::app::{AppAction, TranscriptItem, TuiApp};
 use super::super::picker::PickerKind;
 use super::{app, key, screen};
 use crate::chat_settings::ChatMode;
-use crate::client::testing::{Rig, permission};
+use crate::client::testing::{Rig, TestResult, permission};
 use crate::switching::PickerOption;
 
 fn option(id: &str, current: &str, values: &[&str]) -> ConfigOption {
@@ -74,6 +74,40 @@ fn claude(mode: &str) -> Rig<TuiApp> {
 fn runs_in(rig: &mut Rig<TuiApp>, mode: &str) {
     let mode = option("mode", mode, &["default", "auto", "plan"]);
     rig.change(|info| info.config_options = vec![mode].into());
+}
+
+#[test]
+fn tab_inserts_the_suggested_next_message() -> TestResult {
+    let mut rig = claude("default");
+    let suggestion = "Run the tests\nand fix\u{1b}[31m what fails";
+    rig.change(|info| info.prompt_suggestion = Some(String::from(suggestion)));
+    let rendered = screen(&mut rig.view, 80, 24)?.concat();
+    assert!(rendered.contains("❯ Run the tests and fix"), "{rendered}");
+    assert!(rendered.contains("(Tab)"), "{rendered}");
+    let narrow = screen(&mut rig.view, 24, 24)?.concat();
+    assert!(narrow.contains("❯ Run the tests …  (Tab)"), "{narrow}");
+
+    // Nothing is sent by itself, and typing hides it until the input is empty again.
+    let _ = rig.view.handle_key(key(KeyCode::Enter));
+    let _ = typed(&mut rig.view, "x");
+    let _ = rig.view.handle_key(key(KeyCode::Tab));
+    assert_eq!(rig.view.composer.text, "x");
+    let _ = rig.view.handle_key(key(KeyCode::Backspace));
+    let _ = rig.view.handle_key(key(KeyCode::Tab));
+    assert_eq!(rig.view.composer.text, "Run the tests\nand fix what fails");
+    assert_eq!(rig.sent(), Vec::<String>::new());
+    let _ = rig.view.handle_key(key(KeyCode::Enter));
+    assert_eq!(rig.sent(), ["Run the tests\nand fix what fails"]);
+    Ok(())
+}
+
+#[test]
+fn no_next_message_is_suggested_while_the_agent_works() {
+    let mut rig = claude("default");
+    rig.change(|info| info.prompt_suggestion = Some(String::from("Go on")));
+    rig.works();
+    let _ = rig.view.handle_key(key(KeyCode::Tab));
+    assert_eq!(rig.view.composer.text, "");
 }
 
 fn typed(app: &mut TuiApp, text: &str) -> Vec<AppAction> {

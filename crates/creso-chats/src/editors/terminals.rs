@@ -21,6 +21,11 @@ impl Editors {
         if self.any() {
             return;
         }
+        // Asked for while any terminal shows them: they use the limit of the account.
+        let prompt_suggestions = self
+            .terminals
+            .values()
+            .any(|terminal| terminal.settings.prompt_suggestions);
         if told.profiles.is_some() {
             self.profiles.clone_from(&told.profiles);
         }
@@ -39,8 +44,7 @@ impl Editors {
         last.settings = ChatSettings {
             remote,
             tools,
-            // A terminal does not show them, so no agent spends the account's limit on them.
-            prompt_suggestions: false,
+            prompt_suggestions,
             ..told.settings.clone()
         };
         last.profiles.clone_from(&self.profiles);
@@ -91,9 +95,15 @@ impl dyn Host + '_ {
         if editors.any() {
             return;
         }
-        editors.follow_terminal(&told);
+        let suggested = |cx: &Self| cx.settings().is_some_and(|s| s.prompt_suggestions);
+        let suggested_before = suggested(self);
+        self.editors_mut().follow_terminal(&told);
         if let Some(settings) = self.settings() {
             creso_agents::cpu_priority::set_lowered(settings.lower_priority);
+        }
+        let suggests = suggested(self);
+        if suggested_before != suggests {
+            AgentRegistry::follow_prompt_suggestions_setting(suggests, self);
         }
         Tools::follow_editors(self);
         AgentRegistry::mark_changed_servers(self);

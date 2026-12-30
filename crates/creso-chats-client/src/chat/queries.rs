@@ -80,6 +80,23 @@ impl ChatInfo {
             || self.target.as_ref().is_some_and(|t| t.location().is_err())
     }
 
+    /// The next message the agent suggests, while the chat only waits for the user to write one.
+    #[must_use]
+    pub fn suggested_message(&self) -> Option<&str> {
+        if self.run_state != AgentRunState::Idle
+            || self.pending_permission.is_some()
+            || self.pending_plan.is_some()
+            || !self.prompt_queue.is_empty()
+            || !self.pending_steers.is_empty()
+            || !self.attachments.is_empty()
+            || self.send_blocked()
+        {
+            return None;
+        }
+        let text = self.prompt_suggestion.as_deref()?.trim();
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Whether anything besides messages waits in the chat.
     #[must_use]
     pub fn has_waiting_content(&self) -> bool {

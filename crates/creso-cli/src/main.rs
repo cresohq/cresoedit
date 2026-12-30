@@ -109,7 +109,7 @@ where
             let result = if use_tui {
                 tui::run_tui(chat, &opts)
             } else {
-                session::run_chat(chat, stdin, out, err, &opts)
+                session::run_chat(chat.without_suggestions(), stdin, out, err, &opts)
             };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");

@@ -81,6 +81,13 @@ impl Opening {
         client
     }
 
+    /// For output that cannot show a suggested next message: the agent then makes none, because
+    /// they use the limit of the account.
+    pub(crate) const fn without_suggestions(mut self) -> Self {
+        self.told.prompt_suggestions = false;
+        self
+    }
+
     /// What is started, for the first line.
     pub(crate) fn title(&self) -> String {
         if self.goal == Goal::Latest {

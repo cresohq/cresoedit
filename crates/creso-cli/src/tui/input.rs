@@ -16,7 +16,7 @@ use crate::commands::{
     Command, CommandId, Input, ValueKind, classify, help_list, parse_switch, unknown_hint,
 };
 use crate::providers::resolve_profile;
-use crate::sanitize::sanitize_line;
+use crate::sanitize::{sanitize_line, sanitize_multiline};
 use crate::switching::{PickerOption, available_model_entries, format_usage_summary};
 
 /// After this time, a new `@` reads the files again, because the agent may have added some.
@@ -183,6 +183,16 @@ impl TuiApp {
         None
     }
 
+    /// The next message the agent suggests, while the input is empty and nothing waits.
+    pub(super) fn suggested_message(&self) -> Option<&str> {
+        if !self.composer.is_empty() {
+            return None;
+        }
+        let text = self.client.chat()?.suggested_message()?;
+        // Also what the manager has not heard yet.
+        self.client.waiting().texts.is_empty().then_some(text)
+    }
+
     pub(super) fn handle_composer_key(&mut self, key: KeyEvent) -> Option<AppAction> {
         match key.code {
             KeyCode::Esc if self.is_working() => self.cancel_all(),
@@ -194,7 +204,11 @@ impl TuiApp {
                 match completion.map(|suggestion| suggestion.apply.clone()) {
                     Some(Apply::Command { complete, .. }) => self.composer.set_text(complete),
                     Some(Apply::Insert { range, text }) => self.composer.replace(range, &text),
-                    None => {}
+                    None => {
+                        if let Some(text) = self.suggested_message().map(sanitize_multiline) {
+                            self.composer.set_text(text);
+                        }
+                    }
                 }
             }
             KeyCode::Up => {

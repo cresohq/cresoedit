@@ -65,7 +65,6 @@ fn a_terminal_alone_brings_accounts_and_settings_but_no_editor() {
         let settings = cx.settings().cloned().unwrap_or_default();
         assert!(!settings.planned_messages);
         assert!(!settings.tools.inspect && !settings.remote.enabled);
-        assert!(!settings.prompt_suggestions, "a terminal shows none");
         assert!(!cx.has_editor() && !cx.lacks_editor(Path::new(PROJECT)));
         assert!(!clients::is_any_shown(cx));
         let clients = Reads::<Clients>::state(cx);
@@ -83,6 +82,25 @@ fn a_terminal_alone_brings_accounts_and_settings_but_no_editor() {
         assert!(history::is_on(cx));
     });
     assert_eq!(host.take_for_editors().len(), 0);
+}
+
+#[test]
+fn next_messages_are_suggested_while_any_terminal_shows_them() {
+    let host = TestHost::new();
+    let shows = told("terminal", Env::default());
+    let mut plain = shows.clone();
+    plain.settings.prompt_suggestions = false;
+    let suggests = || host.update(|cx| cx.settings().is_some_and(|s| s.prompt_suggestions));
+
+    join(&host, ToLogic::Terminal, &plain);
+    assert!(!suggests(), "nobody would see them");
+    let viewer = join(&host, ToLogic::Terminal, &shows);
+    assert!(suggests());
+    join(&host, ToLogic::Terminal, &plain);
+    assert!(suggests(), "the other terminal still shows them");
+    host.update(|cx| clients::disconnect(viewer, cx));
+    join(&host, ToLogic::Terminal, &plain);
+    assert!(!suggests());
 }
 
 #[test]

@@ -1,6 +1,5 @@
 //! Next-message suggestion visibility and single-line preview for the agent composer.
 
-use creso_agents::AgentRunState;
 use creso_kit::component::input::TextareaState;
 use creso_kit::{Context, Entity, SharedString, Window};
 
@@ -42,24 +41,10 @@ pub(crate) struct SuggestionContext {
 /// The complete suggestion that belongs to `chat` when the chat itself is ready to show one
 /// (independent of whether the user has started typing in the message box).
 pub(crate) fn eligible_suggestion(chat: &ChatCopy, context: SuggestionContext) -> Option<&str> {
-    if !context.enabled
-        || context.is_read_only
-        || context.dictating
-        || chat.run_state != AgentRunState::Idle
-        || chat.pending_permission.is_some()
-        || chat.pending_plan.is_some()
-        || !chat.prompt_queue.is_empty()
-        || !chat.pending_steers.is_empty()
-        || !chat.attachments.is_empty()
-        || !chat.pending_image_pastes.is_empty()
-        || chat.send_blocked()
-    {
+    if !context.enabled || context.is_read_only || context.dictating {
         return None;
     }
-    chat.prompt_suggestion
-        .as_deref()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
+    chat.suggested_message()
 }
 
 /// The complete suggestion currently visible in the composer and ready to accept via `Tab` or
