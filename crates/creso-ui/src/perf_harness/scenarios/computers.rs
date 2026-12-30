@@ -10,7 +10,6 @@ use creso_kit::{TestAppContext, VisualTestContext};
 use creso_ui_agents::away::{Computer, enlist_for_test};
 
 use super::super::fixture::{Harness, OpenFile};
-use crate::actions::ToggleProjectManager;
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 
@@ -90,13 +89,17 @@ fn the_only_window_shows_another_computer_and_still_leads_to_local_projects(
         view.debug_bounds(ROW)
     };
     assert!(row().is_some(), "the project list shows");
-    cx.dispatch_action(window, ToggleProjectManager);
-    assert!(row().is_none(), "the shortcut hides the list");
-    cx.dispatch_action(window, ToggleProjectManager);
+    // The shortcuts of the sidebar and of the project list both hide it and show it again.
+    for keys in ["secondary-b", "secondary-shift-p"] {
+        cx.simulate_keystrokes(window, keys);
+        assert!(row().is_none(), "{keys} hides the list");
+        cx.simulate_keystrokes(window, keys);
+        assert!(row().is_some(), "{keys} shows the list again");
+    }
     // The second click finds the window that the first one opened.
     for _ in 0..2 {
         let Some(bounds) = row() else {
-            panic!("the shortcut shows the list again");
+            panic!("the list still shows");
         };
         let mut click = VisualTestContext::from_window(window, cx);
         click.simulate_click(bounds.center(), creso_kit::Modifiers::default());
