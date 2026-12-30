@@ -102,6 +102,7 @@ announcement start with these bullets.
 - **The voice of Live no longer stays in memory on a Mac:** when CresoEdit was ended by name, for example with `killall cresoedit`, its voice program kept running with its model loaded. It now ends too.
 - **Answers from the phone reach the right plan:** an answer to a plan that was already answered on another device no longer counts for the plan that is open now. The same goes for permission requests. CresoEdit refuses it and says that the request was already answered.
 - **A missing project folder never costs you chats:** when a project's folder was missing while CresoEdit loaded it, for example on an unplugged drive, new messages could replace its saved chats with an empty list. Its chats now stay, and queued and planned messages wait until the folder is back.
+- **GitHub Stars on Windows:** the extension now uses your GitHub CLI sign-in, keeps the star counts between starts, and no longer creates a `.local` folder in the open project. Update the extension to 1.1.1; you can delete a `.local` folder it left behind.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0
