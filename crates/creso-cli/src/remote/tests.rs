@@ -35,7 +35,7 @@ struct Manager {
 impl Manager {
     fn event(&self, event: LinkEvent) {
         let attempt = self.attempt;
-        let message = Happened::Link(LinkMessage { attempt, event });
+        let message = Happened::Link(Box::new(LinkMessage { attempt, event }));
         let _ = self.happens.send(message);
     }
 
@@ -100,6 +100,33 @@ struct Ran {
 
 /// Runs `command`; each connection finds the next of `managers`.
 fn run(command: &RemoteCommand, remote: RemoteAccessConfig, managers: &[Behaves]) -> Ran {
+    run_where(true, command, remote, managers)
+}
+
+/// [`run`] where the manager goes on without a program, or not.
+fn run_where(
+    goes_on_alone: bool,
+    command: &RemoteCommand,
+    remote: RemoteAccessConfig,
+    managers: &[Behaves],
+) -> Ran {
+    let settings = || {
+        Ok(RemoteAccessConfig {
+            allow_approvals: false,
+            ..on()
+        })
+    };
+    run_reading(Box::new(settings), goes_on_alone, command, remote, managers)
+}
+
+/// [`run_where`] with what the settings file says each time it is read again.
+fn run_reading(
+    read_settings: Box<dyn FnMut() -> Result<RemoteAccessConfig, String>>,
+    goes_on_alone: bool,
+    command: &RemoteCommand,
+    remote: RemoteAccessConfig,
+    managers: &[Behaves],
+) -> Ran {
     let (tx, rx) = mpsc::channel();
     let asked: Arc<Mutex<Vec<PhoneCommand>>> = Arc::default();
     let heard = Arc::clone(&asked);
@@ -114,12 +141,12 @@ fn run(command: &RemoteCommand, remote: RemoteAccessConfig, managers: &[Behaves]
             asked: Arc::clone(&heard),
         };
         let line = LinkEvent::Line(Box::new(manager), Env::default());
-        let _ = tx.send(Happened::Link(LinkMessage {
+        let _ = tx.send(Happened::Link(Box::new(LinkMessage {
             attempt,
             event: line,
-        }));
+        })));
         let up = LinkEvent::Event(LineEvent::Connected);
-        let _ = tx.send(Happened::Link(LinkMessage { attempt, event: up }));
+        let _ = tx.send(Happened::Link(Box::new(LinkMessage { attempt, event: up })));
         Ok(())
     });
     let mut out = Vec::new();
@@ -127,11 +154,16 @@ fn run(command: &RemoteCommand, remote: RemoteAccessConfig, managers: &[Behaves]
     let mut line = Line::new(rx, connect, EditorState::default(), &mut notice);
     let mut desk = Desk {
         remote,
+        read_settings,
         projects: vec!["/work/shop".into()],
         out: &mut out,
         screen: || None,
         find_firewall: |port| Some(LinuxFirewallHint::ufw(port, FirewallPortStatus::Blocked)),
         own_code: None,
+        goes_on_alone,
+        is_paired: false,
+        starts_within: Duration::from_millis(50),
+        readable_within: Duration::from_millis(600),
     };
     let result = desk.carry_out(command, &mut line);
     drop(line);
@@ -253,6 +285,66 @@ fn ctrl_c_ends_its_own_code_but_not_the_companion() {
 }
 
 #[test]
+fn on_windows_it_stays_open_for_the_phones() {
+    let ran = run_where(
+        false,
+        &RemoteCommand::On,
+        on(),
+        &[
+            |command| match command {
+                PhoneCommand::Follow { .. } => vec![Does::Tells(running()), DONE],
+                _ => vec![
+                    Does::Tells(with_code("AAAA")),
+                    DONE,
+                    Does::Tells(with_device("a1", "Pixel")),
+                    Does::Ends(LineEnd::HandedOver),
+                ],
+            },
+            // The next manager gets no second code, and the settings of now. A server that starts
+            // again is not turned off.
+            |command| {
+                let PhoneCommand::Follow { remote, .. } = command else {
+                    return Vec::new();
+                };
+                assert!(!remote.allow_approvals);
+                vec![
+                    Does::Tells(running()),
+                    DONE,
+                    Does::Tells(PhoneStatus::none()),
+                    Does::Tells(running()),
+                    Does::Signal,
+                ]
+            },
+        ],
+    );
+    assert_eq!(ran.result, Ok(()));
+    let codes = |asked: &&PhoneCommand| **asked == PhoneCommand::StartPairing;
+    assert_eq!(ran.asked.iter().filter(codes).count(), 1);
+    assert!(ran.output.contains(HOLDS), "{}", ran.output);
+    assert!(ran.output.trim_end().ends_with(ENDS), "{}", ran.output);
+}
+
+#[test]
+fn on_windows_it_ends_when_the_companion_is_turned_off() {
+    let ran = run_where(
+        false,
+        &RemoteCommand::On,
+        on(),
+        &[|command| match command {
+            PhoneCommand::Follow { .. } => vec![Does::Tells(running()), DONE],
+            _ => vec![
+                Does::Tells(with_code("AAAA")),
+                DONE,
+                Does::Tells(with_device("a1", "Pixel")),
+                Does::Tells(PhoneStatus::none()),
+            ],
+        }],
+    );
+    assert_eq!(ran.result, Ok(()));
+    assert!(ran.output.contains(OFF_ELSEWHERE), "{}", ran.output);
+}
+
+#[test]
 fn the_next_manager_hears_everything_again() {
     let ran = run(
         &RemoteCommand::On,
@@ -280,6 +372,44 @@ fn the_next_manager_hears_everything_again() {
     assert!(ran.output.contains("Code     BBBB"), "{}", ran.output);
     let follows = |asked: &&PhoneCommand| matches!(asked, PhoneCommand::Follow { .. });
     assert_eq!(ran.asked.iter().filter(follows).count(), 2);
+}
+
+#[test]
+fn settings_that_cannot_be_read_for_a_moment_end_nothing() {
+    let managers: [Behaves; 2] = [
+        |_| vec![Does::Ends(LineEnd::HandedOver)],
+        |command| match command {
+            PhoneCommand::Follow { remote, .. } => {
+                assert!(!remote.allow_approvals, "the settings from before");
+                vec![Does::Tells(running()), DONE]
+            }
+            _ => vec![
+                Does::Tells(with_code("AAAA")),
+                DONE,
+                Does::Tells(with_device("a1", "Pixel")),
+            ],
+        },
+    ];
+    for (unreadable, result, asked) in [
+        (1, Ok(()), 3),
+        // Then it says so, and the next manager hears nothing.
+        (usize::MAX, Err(String::from("half written")), 1),
+    ] {
+        let mut left = unreadable;
+        let read = move || {
+            if left > 0 {
+                left -= 1;
+                return Err(String::from("half written"));
+            }
+            Ok(RemoteAccessConfig {
+                allow_approvals: false,
+                ..on()
+            })
+        };
+        let ran = run_reading(Box::new(read), true, &RemoteCommand::On, on(), &managers);
+        assert_eq!(ran.result, result, "{unreadable}");
+        assert_eq!(ran.asked.len(), asked, "{unreadable}: {:?}", ran.asked);
+    }
 }
 
 #[test]

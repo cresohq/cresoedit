@@ -11,7 +11,7 @@ use ratatui::text::{Line, Span};
 use super::app::TranscriptItem;
 use super::markdown::Streamed;
 use super::render::{
-    ACCENT, SPINNER, STATUS_ERR, STATUS_OK, STATUS_WARN, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    ACCENT, STATUS_ERR, STATUS_OK, STATUS_WARN, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::wrap::{Styled, with_prefix};
 
@@ -211,12 +211,9 @@ fn fingerprint(item: &TranscriptItem, tick: usize) -> u64 {
 fn status_mark(status: ToolCallStatus, tick: usize) -> (&'static str, ratatui::style::Color) {
     match status {
         ToolCallStatus::Pending => ("○", TEXT_MUTED),
-        ToolCallStatus::Running => (
-            SPINNER.get(tick % SPINNER.len()).copied().unwrap_or("●"),
-            STATUS_WARN,
-        ),
+        ToolCallStatus::Running => (super::glyphs::spinner(tick), STATUS_WARN),
         ToolCallStatus::Completed => ("●", STATUS_OK),
-        ToolCallStatus::Failed => ("✗", STATUS_ERR),
+        ToolCallStatus::Failed => (super::glyphs::failed(), STATUS_ERR),
     }
 }
 
@@ -225,7 +222,10 @@ fn fixed_lines(item: &TranscriptItem, width: usize, tick: usize) -> Vec<Line<'st
     match item {
         TranscriptItem::User(text) => {
             let bold = plain(TEXT_PRIMARY).add_modifier(Modifier::BOLD);
-            let mark = Span::styled("❯ ", plain(ACCENT).add_modifier(Modifier::BOLD));
+            let mark = Span::styled(
+                super::glyphs::mark(),
+                plain(ACCENT).add_modifier(Modifier::BOLD),
+            );
             let mut lines = vec![Line::default()];
             lines.extend(marked(text, &mark, bold, width));
             lines
@@ -236,7 +236,7 @@ fn fixed_lines(item: &TranscriptItem, width: usize, tick: usize) -> Vec<Line<'st
             marked(label, &mark, plain(TEXT_SECONDARY), width)
         }
         TranscriptItem::Error(text) => {
-            let mark = Span::styled("✗ ", plain(STATUS_ERR));
+            let mark = Span::styled(format!("{} ", super::glyphs::failed()), plain(STATUS_ERR));
             marked(text, &mark, plain(STATUS_ERR), width)
         }
         TranscriptItem::Notice(text)

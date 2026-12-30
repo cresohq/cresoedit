@@ -101,7 +101,7 @@ fn render_rows(
         .map(|(index, (label, detail))| {
             let (mark, label_style, detail_color) = if selected == Some(index) {
                 let style = Style::default().fg(ACCENT).add_modifier(Modifier::BOLD);
-                ("❯ ", style, TEXT_SECONDARY)
+                (super::glyphs::mark(), style, TEXT_SECONDARY)
             } else {
                 ("  ", Style::default().fg(TEXT_PRIMARY), TEXT_MUTED)
             };

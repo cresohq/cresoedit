@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::error::Error;
 use std::fs::Permissions;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 
 use super::*;
 use crate::cli::tests::replacing::write_archive;
@@ -224,8 +224,10 @@ fn a_file_the_user_put_there_later_is_not_the_apps() -> TestResult {
 fn says_how_to_reach_a_folder_the_terminal_does_not_know() -> TestResult {
     let computer = Computer::new()?;
     computer.install_5_0_0()?;
-    let hint = computer.look(&["bin"]).path_hint.ok_or("no hint")?;
-    assert_eq!((hint.file, hint.certain), ("~/.zshrc", true));
+    let hint = computer.look(&["bin"]).path_hint;
+    let line = PathLine::for_shell(OsStr::new("zsh"), true);
+    assert_eq!(hint, Some(PathHint::Line(line)));
+    assert_eq!(line.file, "~/.zshrc");
     assert_eq!(computer.look(&["home/.local/bin"]).path_hint, None);
     // Whoever has it elsewhere needs no advice about this folder.
     computer.cli.remove()?;
@@ -247,7 +249,7 @@ fn says_how_to_reach_a_folder_the_terminal_does_not_know() -> TestResult {
         ),
         ("/bin/dash", "~/.profile", "export PATH="),
     ] {
-        let hint = PathHint::for_shell(OsStr::new(shell), true);
+        let hint = PathLine::for_shell(OsStr::new(shell), true);
         assert_eq!(hint.file, file, "{shell}");
         assert!(hint.line.starts_with(start), "{shell}: {}", hint.line);
         assert!(hint.line.contains(FOLDER), "{shell}: {}", hint.line);
@@ -406,7 +408,8 @@ fn a_shell_that_does_not_answer_leaves_the_decision_to_the_user() -> TestResult 
     assert_eq!(computer.files()?, before);
     install(true)?;
     let report = computer.cli.look_in(&folders, OsStr::new("zsh"));
-    assert_eq!(report.path_hint.map(|hint| hint.certain), Some(false));
+    let line = PathLine::for_shell(OsStr::new("zsh"), false);
+    assert_eq!(report.path_hint, Some(PathHint::Line(line)));
     Ok(())
 }
 
@@ -421,5 +424,69 @@ fn a_copy_replaces_nothing_either() -> TestResult {
     let again = copy_new(&new, &place).map_err(|err| err.kind());
     assert_eq!(again, Err(io::ErrorKind::AlreadyExists));
     assert_eq!(fs::read_to_string(&place)?, "of somebody else");
+    Ok(())
+}
+
+#[test]
+fn the_path_entry_the_app_added_goes_with_the_program() -> TestResult {
+    use creso_setup::{FileRegistry, Value};
+
+    let computer = Computer::new()?;
+    let folder = computer.path("home/.local/bin").display().to_string();
+    let path = |registry: &FileRegistry| -> Result<Option<Value>, Box<dyn Error>> {
+        Ok(registry.get("Environment", "Path")?)
+    };
+    let own = Value::ExpandSz(String::from(r"%USERPROFILE%\bin;C:\Tools"));
+    let mut registry = FileRegistry::open(&computer.path("registry.json"))?;
+    registry.set("Environment", "Path", &own)?;
+    // Twice: the second click changes nothing.
+    for _ in 0..2 {
+        computer.cli.add_to_path_in(&mut registry)?;
+        let expected = format!(r"%USERPROFILE%\bin;C:\Tools;{folder}");
+        assert_eq!(path(&registry)?, Some(Value::ExpandSz(expected)));
+    }
+    computer.cli.remove_from_path_in(&mut registry)?;
+    assert_eq!(path(&registry)?, Some(own));
+
+    // An entry of the user stays.
+    let users = Value::Sz(folder);
+    registry.set("Environment", "Path", &users)?;
+    computer.cli.add_to_path_in(&mut registry)?;
+    computer.cli.remove_from_path_in(&mut registry)?;
+    assert_eq!(path(&registry)?, Some(users));
+    Ok(())
+}
+
+#[test]
+fn a_removal_that_fails_leaves_the_program_and_its_path_entry() -> TestResult {
+    let refused = || Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+    let computer = Computer::new()?;
+    computer.install_5_0_0()?;
+    let before = computer.files()?;
+
+    // The registry refuses.
+    assert!(computer.cli.remove_with(refused).is_err());
+    assert_eq!(computer.files()?, before);
+    assert!(computer.cli.is_ours());
+
+    // The program cannot be moved: its entry is not touched.
+    let folder = computer.path("home/.local/bin");
+    fs::set_permissions(&folder, Permissions::from_mode(0o555))?;
+    if fs::write(folder.join("probe"), "").is_err() {
+        let asked = Cell::new(false);
+        let result = computer.cli.remove_with(|| {
+            asked.set(true);
+            Ok(())
+        });
+        assert!(
+            matches!(&result, Err(UpdateError::NotWritable(dir)) if *dir == folder),
+            "{result:?}"
+        );
+        assert!(!asked.get());
+    }
+    fs::set_permissions(&folder, Permissions::from_mode(0o755))?;
+
+    computer.cli.remove_with(|| Ok(()))?;
+    assert!(!folder.exists());
     Ok(())
 }

@@ -12,10 +12,10 @@ mod qr;
 mod tests;
 
 use std::io::{self, IsTerminal as _, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::{
@@ -30,6 +30,7 @@ use creso_remote::{
 
 use self::args::RemoteCommand;
 use self::line::{Connect, Happened, Line, told};
+use crate::client::GOES_ON_ALONE;
 use crate::link;
 use crate::place::known_projects;
 use crate::sanitize::sanitize_line;
@@ -41,6 +42,9 @@ const STARTS_WITHIN: Duration = Duration::from_secs(10);
 const TRIES_AGAIN: Duration = Duration::from_secs(4);
 /// The device is there a moment after its code is used up.
 const APPEARS_WITHIN: Duration = Duration::from_secs(2);
+/// The settings file may be half written, or an edit of the user not finished.
+const READABLE_WITHIN: Duration = Duration::from_secs(5);
+const READS_AGAIN: Duration = Duration::from_millis(250);
 
 /// Why a command did not go on.
 #[derive(Debug, PartialEq, Eq)]
@@ -62,6 +66,8 @@ impl From<io::Error> for Stop {
 struct Desk<'a> {
     /// What the settings file says now.
     remote: RemoteAccessConfig,
+    /// Reads the settings file again.
+    read_settings: Box<dyn FnMut() -> Result<RemoteAccessConfig, String>>,
     projects: Vec<PathBuf>,
     out: &'a mut dyn Write,
     /// Columns and rows, when a QR code can be shown. Asked for each code, because the window
@@ -70,11 +76,25 @@ struct Desk<'a> {
     find_firewall: fn(u16) -> Option<LinuxFirewallHint>,
     /// The code this program asked for. Another terminal may have asked for the next one.
     own_code: Option<String>,
+    /// Whether the manager serves the phones without this program. Without that, the program
+    /// stays until the user ends it.
+    goes_on_alone: bool,
+    /// Nothing is left to do but to stay.
+    is_paired: bool,
+    /// How long the server may be gone before the program gives up staying.
+    starts_within: Duration,
+    /// How long the settings file may be unreadable.
+    readable_within: Duration,
 }
 
 pub(crate) fn run(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     if *command == RemoteCommand::Help {
-        return match writeln!(out, "{HELP}") {
+        let stays = if GOES_ON_ALONE {
+            "It stays on after this program ends, until `cresocli remote off`."
+        } else {
+            "Phones reach your chats while this program, a chat, or CresoEdit is open."
+        };
+        return match writeln!(out, "{HELP}\n\n{stays}\n\n{HELP_SETTINGS}") {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         };
@@ -88,15 +108,23 @@ pub(crate) fn run(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Wr
     }
 }
 
+fn unusable(path: &Path, err: &CoreError) -> String {
+    format!(
+        "cannot use {}: {} (the file was not changed)",
+        path.display(),
+        ConfigNotice::reason(err)
+    )
+}
+
+fn read_config() -> Result<AppConfig, String> {
+    let path = AppConfig::default_config_path();
+    let loaded = AppConfig::load_checked(&path).map_err(|err| unusable(&path, &err))?;
+    Ok(loaded.config)
+}
+
 fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), String> {
     let path = AppConfig::default_config_path();
-    let unusable = |err: CoreError| {
-        format!(
-            "cannot use {}: {} (the file was not changed)",
-            path.display(),
-            ConfigNotice::reason(&err)
-        )
-    };
+    let unusable = |err: CoreError| unusable(&path, &err);
     // The file first: an open app follows it, and the next manager reads it.
     let changed = match command {
         RemoteCommand::On => Some(creso_core::turn_remote_access(&path, true)),
@@ -104,7 +132,7 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
         _ => None,
     };
     changed.transpose().map_err(unusable)?;
-    let config = AppConfig::load_checked(&path).map_err(unusable)?.config;
+    let config = read_config()?;
     let projects = if *command == RemoteCommand::On {
         let folder = std::env::current_dir()
             .map_err(|err| format!("failed to determine current directory: {err}"))?;
@@ -122,7 +150,7 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
     let connect: Connect = Box::new(move |attempt| {
         let tx = tx.clone();
         link::connect(attempt, move |message| {
-            tx.send(Happened::Link(message)).is_ok()
+            tx.send(Happened::Link(Box::new(message))).is_ok()
         })
     });
     let profiles = AgentProfilesConfig::load_read_only_default();
@@ -138,19 +166,31 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
     let mut line = Line::new(rx, connect, told, &mut notice);
     let mut desk = Desk {
         remote: config.remote,
+        read_settings: Box::new(|| read_config().map(|config| config.remote)),
         projects,
         out,
         screen,
         find_firewall: detect_linux_firewall_hint,
         own_code: None,
+        goes_on_alone: GOES_ON_ALONE,
+        is_paired: false,
+        starts_within: STARTS_WITHIN,
+        readable_within: READABLE_WITHIN,
     };
     desk.carry_out(command, &mut line)
 }
 
 /// The size of the terminal, when it can show a QR code.
 fn screen() -> Option<(u16, u16)> {
-    let is_simple = std::env::var_os("TERM").is_none_or(|term| term.is_empty() || term == "dumb");
+    // The console of Windows does not name itself.
+    let is_simple =
+        std::env::var_os("TERM").map_or(cfg!(unix), |term| term.is_empty() || term == "dumb");
     if is_simple || !io::stdout().is_terminal() {
+        return None;
+    }
+    // The classic console shows colors only after it was asked to.
+    #[cfg(windows)]
+    if !crossterm::ansi_support::supports_ansi() {
         return None;
     }
     // A terminal that does not tell its size gets the text.
@@ -167,9 +207,18 @@ impl Desk<'_> {
                 RemoteCommand::Revoke(device) => self.revoke(device, line),
                 RemoteCommand::Help => return Ok(()),
             };
+            // Everything a command says may be said twice, but only with the settings of now.
+            let done = match done {
+                Err(Stop::Again) => self.read_again(line).and(Err(Stop::Again)),
+                done => done,
+            };
             match done {
-                // Everything a command says may be said twice.
-                Err(Stop::Again) => {}
+                Err(Stop::Again) => {
+                    if *command == RemoteCommand::On && !self.remote.enabled {
+                        self.say_last(OFF_ELSEWHERE);
+                        return Ok(());
+                    }
+                }
                 Ok(()) => {
                     line.finish(None);
                     return Ok(());
@@ -192,6 +241,27 @@ impl Desk<'_> {
         }
     }
 
+    /// Reads the settings of now. It never goes on with those from before: the user may have
+    /// restricted something meanwhile.
+    fn read_again(&mut self, line: &mut Line<'_>) -> Result<(), Stop> {
+        let end = Instant::now() + self.readable_within;
+        loop {
+            match (self.read_settings)() {
+                Ok(remote) => {
+                    self.remote = remote;
+                    return Ok(());
+                }
+                Err(why) if Instant::now() >= end => return Err(Stop::Failed(why)),
+                Err(_) => {}
+            }
+            // Waits, but not when the user wants to leave.
+            match line.wait(READS_AGAIN, |_| false) {
+                Ok(_) | Err(Stop::Again) => {}
+                Err(other) => return Err(other),
+            }
+        }
+    }
+
     // Turning it on and pairing
 
     fn turn_on(&mut self, line: &mut Line<'_>) -> Result<(), Stop> {
@@ -209,6 +279,9 @@ impl Desk<'_> {
                 return Err(Stop::Failed(self.why_not_serving(&line.status().server)));
             }
         }
+        if self.is_paired {
+            return self.stay(line);
+        }
         let address = address(line.status());
         writeln!(self.out, "The Remote Companion is on: {address}")?;
         self.warn_about_network()?;
@@ -218,12 +291,51 @@ impl Desk<'_> {
                 let now = line.status().pairing.as_ref().map(|now| &now.code);
                 let is_own = now == self.own_code.as_ref();
                 line.finish(is_own.then_some(PhoneCommand::CancelPairing));
+                self.say_last(if self.goes_on_alone { STAYS } else { ENDS });
+                return Ok(());
             }
             paired => paired?,
         }
-        // The terminal may be gone by now.
-        let _ = writeln!(self.out, "\n{STAYS}").and_then(|()| self.out.flush());
-        Ok(())
+        if self.goes_on_alone {
+            self.say_last(STAYS);
+            return Ok(());
+        }
+        self.is_paired = true;
+        self.say_last(HOLDS);
+        self.stay(line)
+    }
+
+    /// Keeps the manager and its phones until the user leaves or somebody turns it off.
+    fn stay(&mut self, line: &mut Line<'_>) -> Result<(), Stop> {
+        const LOOKS_AGAIN: Duration = Duration::from_secs(3600);
+        loop {
+            // A change of the port, for example, turns it off for a moment.
+            let is_gone = line
+                .wait(LOOKS_AGAIN, |status| !status.is_serving())
+                .and_then(|stopped| {
+                    Ok(stopped && !line.wait(self.starts_within, PhoneStatus::is_serving)?)
+                });
+            match is_gone {
+                Ok(false) => {}
+                Ok(true) if line.status().server == RemoteServerStatus::Stopped => {
+                    self.say_last(OFF_ELSEWHERE);
+                    return Ok(());
+                }
+                Ok(true) => {
+                    return Err(Stop::Failed(self.why_not_serving(&line.status().server)));
+                }
+                Err(Stop::Interrupted) => {
+                    self.say_last(ENDS);
+                    return Ok(());
+                }
+                Err(other) => return Err(other),
+            }
+        }
+    }
+
+    /// The terminal may be gone by now.
+    fn say_last(&mut self, text: &str) {
+        let _ = writeln!(self.out, "\n{text}").and_then(|()| self.out.flush());
     }
 
     fn why_not_serving(&self, server: &RemoteServerStatus) -> String {
@@ -295,7 +407,7 @@ impl Desk<'_> {
                 return Ok(());
             }
             if !status.is_serving() {
-                writeln!(self.out, "The Remote Companion was turned off elsewhere.")?;
+                writeln!(self.out, "{OFF_ELSEWHERE}")?;
                 return Err(Stop::Failed(String::from("no phone was paired")));
             }
             let code = |pairing: &Option<PhonePairing>| pairing.as_ref().map(|p| p.code.clone());
@@ -408,7 +520,9 @@ impl Desk<'_> {
                 writeln!(
                     self.out,
                     "Without CresoEdit: {}",
-                    if self.remote.stay_reachable {
+                    if !self.goes_on_alone {
+                        "reachable only while a cresocli is open"
+                    } else if self.remote.stay_reachable {
                         "stays reachable until `cresocli remote off`"
                     } else {
                         "reachable only while an agent works (`cresocli remote` changes that)"
@@ -469,6 +583,12 @@ fn address(status: &PhoneStatus) -> String {
 const STAYS: &str =
     "Paired phones reach your chats from now on, also after you close this terminal,
 until you run `cresocli remote off`.";
+const OFF_ELSEWHERE: &str = "The Remote Companion was turned off elsewhere.";
+/// Where the manager ends with the last program.
+const HOLDS: &str =
+    "Paired phones reach your chats as long as this window is open. Ctrl+C ends it.";
+const ENDS: &str = "Phones reach your chats while CresoEdit or a cresocli is open, until you run
+`cresocli remote off`.";
 
 const HELP: &str = "Usage: cresocli remote [COMMAND]
 
@@ -478,8 +598,8 @@ the Remote Companion on and show a code to pair a phone.
 Commands:
   off                    Turn it off and close its port
   status                 Show whether it is on, its address, and the paired devices
-  revoke <device>        Remove a device, by its ID or name
+  revoke <device>        Remove a device, by its ID or name";
 
-It stays on after this program ends, until `cresocli remote off`. The port, the network it listens
-on, a public address, and approvals from the phone are under [remote] in config.toml, shared with
-the app.";
+const HELP_SETTINGS: &str =
+    "The port, the network it listens on, a public address, and approvals from the phone are under
+[remote] in config.toml, shared with the app.";

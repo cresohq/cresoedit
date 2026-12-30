@@ -7,21 +7,27 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use semver::Version;
+use zip::ZipArchive;
 
 use crate::UpdateError;
 use crate::apply::{not_writable, reset_dir, sibling};
 use crate::checksum::CHECKSUM_SUFFIX;
 use crate::release::{Package, Release};
+use crate::signature::{SIGNATURE_SUFFIX, release_key};
 use crate::verify::fetch_verified;
 
-#[cfg(unix)]
 mod managed;
+mod replace;
 
-#[cfg(unix)]
-pub use managed::{CliReport, FoundCli, ManagedCli, PathHint};
+pub use managed::{CliReport, FoundCli, ManagedCli, PathHint, PathLine};
+pub use replace::clean_replaced as clean_replaced_cli;
 
 /// The program inside the archive (`scripts/package-cli.sh`).
 const PROGRAM_IN_ARCHIVE: &str = "cresocli/cresocli";
+/// The same in the archive for Windows.
+const PROGRAM_IN_ZIP: &str = "cresocli/cresocli.exe";
+/// How the name of the archive for Windows ends.
+const ZIP: &str = ".zip";
 
 /// How the running `cresocli` was installed, which decides who updates it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +77,7 @@ impl CliInstall {
 /// checksum file.
 #[must_use]
 pub fn cli_package(release: &Release) -> Option<Package> {
-    package_for(release, platform()?)
+    package_for(release, platform()?, release_key().is_some())
 }
 
 /// The platform in the archive's name; `None` where no `cresocli` is released.
@@ -82,27 +88,44 @@ const fn platform() -> Option<&'static str> {
         Some("linux-aarch64")
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Some("macos-arm64")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("windows-x86_64")
     } else {
         None
     }
 }
 
-fn package_for(release: &Release, platform: &str) -> Option<Package> {
-    let name = format!("cresocli-{}-{platform}.tar.gz", release.version);
+/// The archive for Windows also needs its signature, and this program a pinned key for it, as
+/// the setup program does.
+fn package_for(release: &Release, platform: &str, key_pinned: bool) -> Option<Package> {
+    let is_signed = platform.starts_with("windows-");
+    if is_signed && !key_pinned {
+        return None;
+    }
+    let suffix = if is_signed { ZIP } else { ".tar.gz" };
+    let name = format!("cresocli-{}-{platform}{suffix}", release.version);
+    let signature_url = if is_signed {
+        let signature = release.asset(&format!("{name}{SIGNATURE_SUFFIX}"))?;
+        Some(signature.url.clone())
+    } else {
+        None
+    };
     Some(Package {
         asset: release.asset(&name)?.clone(),
         checksum_url: release
             .asset(&format!("{name}{CHECKSUM_SUFFIX}"))?
             .url
             .clone(),
-        signature_url: None,
+        signature_url,
     })
 }
 
 /// Downloads `package` and replaces `program` with the `cresocli` in it.
 ///
 /// The old program stays in place until the new one matched its checksum, started, and reported
-/// `version`; the swap itself is a single rename. A running `cresocli` keeps its old file.
+/// `version`; the swap itself is a single rename. A running `cresocli` keeps its old file. On
+/// Windows, where a running program cannot be replaced, that file is moved aside first
+/// ([`clean_replaced_cli`]).
 ///
 /// # Errors
 /// When the folder cannot be written, the download fails or does not match, or the new program
@@ -123,7 +146,7 @@ fn replace_program(
     fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
 ) -> Result<(), UpdateError> {
     put_program(package, version, program, fetch, |new| {
-        fs::rename(new, program)
+        replace::replace(new, program)
     })
 }
 
@@ -136,10 +159,17 @@ fn put_program(
     fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
     place: impl FnOnce(&Path) -> io::Result<()>,
 ) -> Result<(), UpdateError> {
+    let is_zip = package.asset.name.ends_with(ZIP);
+    if is_zip && package.signature_url.is_none() {
+        return Err(UpdateError::Signature(String::from(
+            "the release has no signature for it",
+        )));
+    }
     let staging = sibling(program, ".update")?;
     // Before the download: a folder that cannot be written fails at once.
     reset_dir(&staging).map_err(|err| not_writable(err.into(), program.parent()))?;
-    let archive = staging.join("cresocli.tar.gz");
+    let archive = staging.join("archive");
+    let unpack = if is_zip { unpack_zip } else { unpack_tar };
     let result = fetch(package, &archive)
         .and_then(|()| unpack(&archive, &staging))
         .and_then(|new| {
@@ -150,8 +180,22 @@ fn put_program(
     result
 }
 
+/// [`unpack_tar`] for the archive for Windows.
+fn unpack_zip(archive: &Path, staging: &Path) -> Result<PathBuf, UpdateError> {
+    let damaged = |err: zip::result::ZipError| UpdateError::Archive(err.to_string());
+    let mut archive = ZipArchive::new(fs::File::open(archive)?).map_err(damaged)?;
+    let mut source = archive.by_name(PROGRAM_IN_ZIP).map_err(damaged)?;
+    let program = staging.join("cresocli.exe");
+    let mut target = fs::File::create_new(&program)?;
+    io::copy(&mut source, &mut target)?;
+    target.sync_all()?;
+    drop(target);
+    make_executable(&program)?;
+    Ok(program)
+}
+
 /// Unpacks only the program and returns its path.
-fn unpack(archive: &Path, staging: &Path) -> Result<PathBuf, UpdateError> {
+fn unpack_tar(archive: &Path, staging: &Path) -> Result<PathBuf, UpdateError> {
     let mut command = Command::new("tar");
     creso_core::child_env::sanitize(&mut command);
     let output = command
@@ -182,18 +226,18 @@ fn make_executable(program: &Path) -> io::Result<()> {
     fs::set_permissions(program, fs::Permissions::from_mode(0o755))
 }
 
-/// No `cresocli` is released for other systems.
+/// Windows knows a program by its name.
 #[cfg(not(unix))]
-fn make_executable(_: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
+#[expect(clippy::unnecessary_wraps, reason = "other systems can fail here")]
+const fn make_executable(_: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Starts the new program once: one that does not run here must not replace one that does.
 fn check_version(program: &Path, version: &Version) -> Result<(), UpdateError> {
-    let output = Command::new(program)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()?;
+    let mut command = Command::new(program);
+    creso_core::child_env::hide_console(&mut command);
+    let output = command.arg("--version").stdin(Stdio::null()).output()?;
     let reported = String::from_utf8_lossy(&output.stdout);
     if output.status.success() && reported.trim() == format!("cresocli {version}") {
         Ok(())

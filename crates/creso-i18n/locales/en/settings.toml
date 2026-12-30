@@ -159,6 +159,10 @@ tips_in_new_chats_off_settings = "Tips in new chats: Off (Settings → Agents)"
 tips_in_new_chats_on = "Tips in new chats: On"
 
 [cli_command]
+add_to_path = "Add to PATH"
+added_to_path = "Added. Open a new terminal to use \"cresocli\"."
+adding_to_path = "Adding to PATH…"
+could_not_add_to_path = "Could not add \"cresocli\" to the PATH: {err}"
 could_not_install = "Could not install \"cresocli\": {err}"
 could_not_remove = "Could not remove \"cresocli\": {err}"
 cresocli_command = "\"cresocli\" command"
@@ -175,6 +179,7 @@ no_permission_to_remove = "Could not remove \"cresocli\": no permission to chang
 not_available = "\"cresocli\" is not available for CresoEdit {version} on this computer. Nothing was changed."
 not_in_path = "{folder} is not in the PATH of your terminal. Add this line to {file}, then open a new terminal:"
 not_in_path_login = "{folder} is not in the PATH of your terminal. Add this line to {file}, then log in again:"
+not_in_user_path = "{folder} is not in your PATH, so a terminal does not find \"cresocli\" by its name. \"Add to PATH\" changes that for terminals opened afterwards."
 not_installed = "Not installed. \"Install\" downloads it from GitHub to {path}."
 path_line_copied = "Copied the line to the clipboard."
 path_unknown = "Your shell did not tell CresoEdit its PATH, so another \"cresocli\" may already be installed in a folder CresoEdit does not know. Nothing was changed."

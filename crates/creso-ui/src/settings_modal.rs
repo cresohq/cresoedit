@@ -9,7 +9,6 @@ mod ai_workspace;
 mod appearance;
 mod application;
 mod chat_tips;
-#[cfg(unix)]
 mod cli_command;
 pub(crate) use chat_tips::set_chat_tips;
 use creso_chats_client::protocol::Command;
@@ -180,7 +179,6 @@ pub(crate) fn page_opened(
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
         }
-        #[cfg(unix)]
         SettingsCategory::Application => crate::cli_command::look(true, cx),
         _ => {}
     }
@@ -232,7 +230,6 @@ fn prepare_search(
     if crate::local_history::local_history_section_visible(&query) {
         crate::local_history::measure_usage(ws, cx);
     }
-    #[cfg(unix)]
     if cli_command::row_visible(&query) {
         crate::cli_command::look(false, cx);
     }

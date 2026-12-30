@@ -82,10 +82,17 @@ fn tab_inserts_the_suggested_next_message() -> TestResult {
     let suggestion = "Run the tests\nand fix\u{1b}[31m what fails";
     rig.change(|info| info.prompt_suggestion = Some(String::from(suggestion)));
     let rendered = screen(&mut rig.view, 80, 24)?.concat();
-    assert!(rendered.contains("❯ Run the tests and fix"), "{rendered}");
+    let mark = crate::tui::glyphs::mark();
+    assert!(
+        rendered.contains(&format!("{mark}Run the tests and fix")),
+        "{rendered}"
+    );
     assert!(rendered.contains("(Tab)"), "{rendered}");
     let narrow = screen(&mut rig.view, 24, 24)?.concat();
-    assert!(narrow.contains("❯ Run the tests …  (Tab)"), "{narrow}");
+    assert!(
+        narrow.contains(&format!("{mark}Run the tests …  (Tab)")),
+        "{narrow}"
+    );
 
     // Nothing is sent by itself, and typing hides it until the input is empty again.
     let _ = rig.view.handle_key(key(KeyCode::Enter));
@@ -391,7 +398,10 @@ fn a_long_list_tells_that_there_is_more() -> Result<(), std::io::Error> {
         let _ = app.handle_key(key(KeyCode::Down));
     }
     let shown = screen(app, 80, 24)?.concat();
-    assert!(shown.contains("❯ /quit"), "{shown}");
+    assert!(
+        shown.contains(&format!("{}/quit", crate::tui::glyphs::mark())),
+        "{shown}"
+    );
     Ok(())
 }
 

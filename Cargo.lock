@@ -1593,12 +1593,14 @@ dependencies = [
  "creso-ssh",
  "creso-update",
  "crossterm",
+ "crossterm_winapi",
  "futures-util",
  "markdown",
  "proptest",
  "ratatui",
  "serde_json",
  "tempfile",
+ "tokio",
  "tracing",
  "unicode-width",
 ]
@@ -2688,6 +2690,7 @@ name = "creso-update"
 version = "4.6.0"
 dependencies = [
  "creso-core",
+ "creso-setup",
  "minisign",
  "minisign-verify",
  "semver",
@@ -2698,6 +2701,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "ureq",
+ "zip",
 ]
 
 [[package]]

@@ -372,6 +372,11 @@ impl Editor {
 /// process has open would stay open in what other tests start meanwhile, and could not run.
 pub(crate) fn installed(user: &User) -> Result<PathBuf, Box<dyn Error>> {
     let path = user.path("creso-chats-probe");
+    // macOS checks every new file for malware before it runs. Copies in many tests at once made
+    // the next program wait for more than 20 seconds.
+    if fs::hard_link(PROBE, &path).is_ok() {
+        return Ok(path);
+    }
     let copied = Program::new("cp").arg(PROBE).arg(&path).status()?;
     copied
         .success()

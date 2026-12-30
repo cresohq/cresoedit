@@ -110,7 +110,7 @@ pub struct Package {
     /// Address of its checksum file.
     pub checksum_url: String,
     /// Address of its minisign signature, which must match [`crate::WINDOWS_RELEASE_KEY`].
-    /// `Some` for the Windows setup program, `None` for the Linux packages.
+    /// `Some` for the Windows setup program and `cresocli` for Windows, `None` for the others.
     pub signature_url: Option<String>,
 }
 
@@ -201,7 +201,6 @@ pub fn fetch_latest_release() -> Result<Release, UpdateError> {
 ///
 /// # Errors
 /// [`UpdateError::NoPackage`] when there is none; otherwise as [`fetch_latest_release`].
-#[cfg(unix)]
 pub(crate) fn fetch_release(version: &Version) -> Result<Release, UpdateError> {
     let url = crate::rehearsal::current().feed.unwrap_or_else(|| {
         format!("https://api.github.com/repos/{RELEASES_REPO}/releases/tags/v{version}")
@@ -214,7 +213,6 @@ pub(crate) fn fetch_release(version: &Version) -> Result<Release, UpdateError> {
     }
 }
 
-#[cfg(unix)]
 fn fetch_release_from(agent: &ureq::Agent, url: &str) -> Result<Release, UpdateError> {
     let json = download::fetch_text(agent, url, MAX_RELEASE_BYTES).map_err(|err| match err {
         UpdateError::Http(http) if matches!(*http, ureq::Error::StatusCode(404)) => {

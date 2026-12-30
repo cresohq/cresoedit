@@ -70,12 +70,8 @@ fn the_shell_command_entries_exist_only_on_macos() {
 }
 
 #[test]
-fn the_terminal_program_is_offered_where_it_exists() {
-    let expected = if cfg!(unix) {
-        vec!["Install the \"cresocli\" Terminal Command"]
-    } else {
-        Vec::new()
-    };
+fn the_terminal_program_is_offered() {
+    let expected = vec!["Install the \"cresocli\" Terminal Command"];
     assert_eq!(matching(">cresocli"), Some(expected));
 }
 

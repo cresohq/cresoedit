@@ -213,6 +213,21 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     Ok(())
 }
 
+/// The next `count` requests that are answered.
+fn answered(events: &Receiver<ComputerEvent>, count: usize) -> TestResult<Vec<u64>> {
+    let mut answers = Vec::new();
+    while answers.len() < count {
+        match next(events)? {
+            ComputerEvent::Said(batch) => {
+                answers.extend(batch.replies.into_iter().map(|reply| reply.request));
+            }
+            ComputerEvent::Settled(settled) => return Err(format!("{settled:?}").into()),
+            ComputerEvent::State(_) => {}
+        }
+    }
+    Ok(answers)
+}
+
 #[test]
 fn what_did_not_arrive_is_sent_again_once() -> TestResult {
     let mut other = Other::new()?;
@@ -225,6 +240,8 @@ fn what_did_not_arrive_is_sent_again_once() -> TestResult {
     let first = side.request()?;
     assert_eq!(first.1, 1);
     side.answer(1, 1)?;
+    // Otherwise the end of the connection may overtake it.
+    let mut answers = answered(&events, 1)?;
     line.say(request(2));
     line.say(request(3));
     let (second, third) = (side.request()?, side.request()?);
@@ -242,16 +259,7 @@ fn what_did_not_arrive_is_sent_again_once() -> TestResult {
     assert_eq!(side.request()?, third, "with the number it had");
     side.answer(2, 2)?;
     side.answer(3, 3)?;
-    let mut answers = Vec::new();
-    while answers.len() < 3 {
-        match next(&events)? {
-            ComputerEvent::Said(batch) => {
-                answers.extend(batch.replies.into_iter().map(|reply| reply.request));
-            }
-            ComputerEvent::Settled(settled) => return Err(format!("{settled:?}").into()),
-            ComputerEvent::State(_) => {}
-        }
-    }
+    answers.extend(answered(&events, 2)?);
     assert_eq!(answers, [1, 2, 3]);
     drop(line);
     let goodbye = serde_json::from_str::<FromComputer>(&next(&side.caller.incoming)?)?;

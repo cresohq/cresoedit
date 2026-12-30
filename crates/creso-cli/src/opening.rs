@@ -6,6 +6,7 @@ use std::path::Path;
 use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::ChatSettings as ToldSettings;
 use creso_core::AppConfig;
+use creso_ssh::path::plain;
 
 use crate::args::ChatOptions;
 use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
@@ -91,10 +92,10 @@ impl Opening {
     /// What is started, for the first line.
     pub(crate) fn title(&self) -> String {
         if self.goal == Goal::Latest {
-            let project = self.place.project.display();
+            let project = plain(&self.place.project);
             return format!("Continuing the last chat of {project}");
         }
         let provider = self.settings.provider().display_name();
-        format!("Starting {provider} in {}", self.place.folder.display())
+        format!("Starting {provider} in {}", plain(&self.place.folder))
     }
 }

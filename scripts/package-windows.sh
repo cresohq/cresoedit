@@ -207,25 +207,7 @@ done
 NAME="${BIN_NAME}-${APP_VERSION}-windows-${ARCH}.zip"
 echo "==> Packing ${NAME}..."
 rm -f "${OUT_DIR}/${NAME}" "${OUT_DIR}/${NAME}.sha256"
-python3 - "${STAGE_DIR}" "CresoEdit" "${OUT_DIR}/${NAME}" <<'PY'
-import os, sys, time, zipfile
-
-stage, top, output = sys.argv[1:4]
-epoch = int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))
-stamp = time.gmtime(max(epoch, 315532800))[:6]
-paths = []
-for folder, dirs, files in os.walk(os.path.join(stage, top)):
-    dirs.sort()
-    paths.extend(os.path.join(folder, name) for name in sorted(files))
-with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-    for path in paths:
-        name = os.path.relpath(path, stage).replace(os.sep, "/")
-        info = zipfile.ZipInfo(name, stamp)
-        info.compress_type = zipfile.ZIP_DEFLATED
-        info.external_attr = 0o644 << 16
-        with open(path, "rb") as source:
-            archive.writestr(info, source.read())
-PY
+python3 "${ROOT_DIR}/scripts/pack-zip.py" "${STAGE_DIR}" "CresoEdit" "${OUT_DIR}/${NAME}"
 (cd "${OUT_DIR}" && sha256sum "${NAME}" >"${NAME}.sha256")
 echo "    ${OUT_DIR}/${NAME}"
 

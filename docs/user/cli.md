@@ -6,16 +6,16 @@
 
 ## Install
 
-`cresocli` runs on macOS 13 or later (Apple Silicon) and on Linux (x86_64 and aarch64). On Linux it is one static program that needs no particular distribution, glibc version, or graphics driver. The CresoEdit app does not contain it, but [can install it](#from-the-cresoedit-app). It does not need the app.
+`cresocli` runs on macOS 13 or later (Apple Silicon), on Linux (x86_64 and aarch64), and on Windows 10 and 11 (x64). On Linux it is one static program that needs no particular distribution, glibc version, or graphics driver; on Windows it needs no Visual C++ Redistributable. The CresoEdit app does not contain it, but [can install it](#from-the-cresoedit-app). It does not need the app.
 
 ### From the CresoEdit app
 
-In CresoEdit on Linux or macOS, open **Settings → Application → Terminal Command** and choose **Install** next to **"cresocli" command**, or run **Install the "cresocli" Terminal Command** from the command palette (`>` in Quick Open). CresoEdit downloads the `cresocli` of its own version from GitHub, checks it against its checksum, and puts it into `~/.local/bin`, without `sudo`.
+In CresoEdit, open **Settings → Application → Terminal Command** and choose **Install** next to **"cresocli" command**, or run **Install the "cresocli" Terminal Command** from the command palette (`>` in Quick Open). CresoEdit downloads the `cresocli` of its own version from GitHub, checks it against its checksum (on Windows also against CresoEdit's signature), and puts it into `~/.local/bin`, without `sudo`. On Windows the folder is `%LOCALAPPDATA%\Programs\cresocli`, without administrator rights.
 
-- **`PATH`:** if your terminal does not look in `~/.local/bin`, the page shows the line to add and the file it belongs in. Open a new terminal afterwards. If you started CresoEdit itself from a terminal, the page notices the change only after a restart of CresoEdit.
+- **`PATH`:** if your terminal does not look in `~/.local/bin`, the page shows the line to add and the file it belongs in. Open a new terminal afterwards. If you started CresoEdit itself from a terminal, the page notices the change only after a restart of CresoEdit. On Windows, click **Add to PATH** instead: it adds the folder to the `PATH` of your user, and terminals opened afterwards find `cresocli`.
 - **Already installed:** if there is a `cresocli` from Homebrew, Cargo, a package, or by hand, the page shows its version and place, and CresoEdit leaves it alone. If your shell does not tell CresoEdit its `PATH`, the page says so, and you decide with **Install Anyway**.
 - **Update:** run [`cresocli update`](#updates). An update of the app does not update it. If the app is newer and `cresocli` can no longer read its chats, `cresocli` says so and changes nothing until you update it.
-- **Remove:** choose **Remove** in the same place. This deletes only the program; your chats and settings stay. If you replaced the file by hand, CresoEdit no longer treats it as its own and does not offer this.
+- **Remove:** choose **Remove** in the same place. This deletes only the program and, on Windows, the `PATH` entry CresoEdit added; your chats and settings stay. If you replaced the file by hand, CresoEdit no longer treats it as its own and does not offer this.
 - **If it fails:** without internet, with a wrong checksum, or without permission to write to the folder, nothing changes and the page says why. "Not available" means that the release of your CresoEdit version has no `cresocli` for this computer.
 
 This is not the `cresoedit` command, which opens files and folders in the editor.
@@ -37,6 +37,7 @@ Every [CresoEdit release](https://github.com/cresohq/cresoedit/releases/latest) 
 | Linux x86_64 | `cresocli-X.Y.Z-linux-x86_64.tar.gz` |
 | Linux aarch64 | `cresocli-X.Y.Z-linux-aarch64.tar.gz` |
 | macOS (Apple Silicon) | `cresocli-X.Y.Z-macos-arm64.tar.gz` |
+| Windows (x64) | `cresocli-X.Y.Z-windows-x86_64.zip`, see [below](#windows) |
 
 1. Download the file for your system and its `.sha256` file into the same folder.
 2. Check the download in that folder (use the name of your file here and in step 3):
@@ -61,9 +62,28 @@ The macOS program is signed and notarized by Apple. macOS checks that online whe
 
 Update it with [`cresocli update`](#updates). To remove it, delete `~/.local/bin/cresocli`.
 
+### Windows
+
+The easiest way is [from the app](#from-the-cresoedit-app). Without the app, download the `.zip` and its `.sha256` file and run this in PowerShell, in the folder of the download:
+
+```powershell
+$zip = "cresocli-X.Y.Z-windows-x86_64.zip"
+(Get-FileHash $zip).Hash -eq (Get-Content "$zip.sha256").Split(" ")[0]    # must say True
+Expand-Archive $zip "$env:LOCALAPPDATA\Programs"
+$folder = "$env:LOCALAPPDATA\Programs\cresocli"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$folder", "User")
+```
+
+Then open a new terminal and run `cresocli --version`. The program has no Authenticode signature, so Windows may ask before the first start, or Smart App Control may block it. Update it with [`cresocli update`](#updates). To remove it, delete the folder and its entry in the `PATH` of your user.
+
+- **Terminals:** Windows Terminal, Windows PowerShell, PowerShell 7, and Command Prompt work. `Shift+Enter` makes a new line; `Alt+Enter` is the full screen of the terminal.
+- **Agents:** `cresocli` starts agent CLIs only as `.exe` files, as [the app does](agents.md#providers-and-accounts). If one is missing, it names the command that installs it.
+- **Umlauts and emoji in a pipe:** Windows PowerShell sends other programs plain ASCII. Run `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()` first.
+- **[When you leave](#closing-the-terminal),** agents end with the last open program.
+
 ### From source
 
-With [Rust](https://rustup.rs), on macOS or Linux:
+With [Rust](https://rustup.rs) (on Windows also with the Visual Studio C++ tools):
 
 ```bash
 cargo install --locked --git https://github.com/cresohq/cresoedit creso-cli
@@ -85,7 +105,7 @@ In CresoEdit 4.6.0, this program was called `creso`. Only the name changed: comm
 cresocli update
 ```
 
-This downloads the latest release, checks it against its checksum, and replaces the program you started. If anything fails, the version you have stays. It needs permission to write to the folder of `cresocli`; in `/usr/local/bin`, for example, run it with `sudo`. If Homebrew, Cargo, or a package manager installed `cresocli`, it changes nothing and tells you how to update instead.
+This downloads the latest release, checks it against its checksum, and replaces the program you started. On Windows, the download must also carry the signature of CresoEdit's release key. If anything fails, the version you have stays. Chats that are open in other terminals go on with the old version until you leave them. It needs permission to write to the folder of `cresocli`; in `/usr/local/bin`, for example, run it with `sudo`, and in `C:\Program Files` in a terminal opened as administrator. If Homebrew, Cargo, or a package manager installed `cresocli`, it changes nothing and tells you how to update instead.
 
 When you start a chat, `cresocli` asks GitHub at most once a day whether there is a newer release, without delaying the chat. If there is one, a line starting with `[update]` tells you so, at the start or the end of a chat. To turn this off, turn off **Check for updates automatically** in the CresoEdit app, or set `auto_check_updates = false` in its [`config.toml`](settings.md). `cresocli update` still works then.
 
@@ -145,6 +165,8 @@ The agent works in the folder you start `cresocli` in. If that is inside a proje
 
 `/quit`, `Ctrl+C`, or closing the terminal does not stop a working agent. `cresocli` says so when it ends; `cresocli --continue` in the same folder or the app brings you back to the chat. To stop the answer, press `Esc` first. If the agent needs an answer while nobody has the chat open, a system notification says so (`notify_agent_questions` in [Settings](settings.md)).
 
+On Windows, agents work only as long as CresoEdit or a `cresocli` is open. When you leave the last one, a working agent stops, and `cresocli` says so. The chat is saved up to there, and `cresocli --continue` goes on with it.
+
 ## Your phone without the app
 
 ```bash
@@ -157,6 +179,7 @@ cresocli remote off                # turn it off and close the port
 `cresocli remote` turns on the [Remote Companion](remote-companion.md), also on a computer without a display that you reach over SSH. It shows a QR code for the phone's camera or the [CresoEdit app](remote-companion.md#phone-app-for-android-and-iphone), with the address and the one-time code as text. In a terminal that is too small for the QR code, and in a pipe, you get the text alone. The code works once, for two minutes; run the command again for another phone or a new code. `Ctrl+C` stops waiting for a phone and leaves the Companion on.
 
 - **It stays on** after the command ends and after you close the terminal or the SSH connection, until `cresocli remote off`. Without `cresocli remote`, no chat opens a port. [What ends it](remote-companion.md#while-cresoedit-is-closed) besides that: logging out at the computer itself, and a restart. Run `cresocli remote` again then; paired phones stay paired.
+- **On Windows** it stays on only while the command, a chat, or the app is open. After pairing, the command therefore keeps running; `Ctrl+C` ends it. For another phone, run it again in a second terminal. The first time, Windows asks whether `cresocli` may use the network: choose **Allow**, or the phone does not reach it.
 - **On the phone** you see the chats of every project on this computer that has chats or that the app opened, and of the project you ran the command in. You can start new ones there, write, answer questions and plans, and stop an agent. Nothing is allowed without your answer. A project that is new later appears after the next `cresocli remote`, or while an agent works in it.
 - **With the CresoEdit app** it is the same server with the same devices. An open app takes the change over, and what you change there shows in `cresocli remote status`.
 - **Creso Pilot, routines, and Live** need the app to be open on the computer.
@@ -196,7 +219,7 @@ Without a value, `/mode`, `/effort`, `/model`, `/provider`, and `/profile` open 
 | Key | Does |
 |---|---|
 | `Enter` | Sends the message, or runs the highlighted entry |
-| `Alt+Enter`, `Shift+Enter` | New line |
+| `Alt+Enter`, `Shift+Enter` | New line. On Windows only `Shift+Enter` |
 | `Tab` | Completes the highlighted entry, or the first one; in the empty input, inserts the [suggested next message](#commands-and-keys) |
 | `Shift+Tab` | Next [mode](#modes) |
 | `Up`, `Down` | Move through the suggestions or the lines of your message; from its first and last line, through earlier messages |
@@ -316,4 +339,4 @@ API keys and model servers can only be set up in the app. Your own roles and the
 ## Still missing
 
 - At a usage limit, `cresocli` offers to switch the agent but never does it on its own.
-- There is no `cresocli` for Windows and no `.deb` or pacman package.
+- There is no `.deb` or pacman package, no `winget` package, and no version for Windows on ARM.

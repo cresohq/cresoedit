@@ -30,6 +30,8 @@ mod registry_path;
 #[cfg(unix)]
 mod terminal;
 
+#[cfg(windows)]
+pub use registry_path::dirs as registry_dirs;
 #[cfg(unix)]
 pub use terminal::{terminal_dirs, terminal_shell};
 

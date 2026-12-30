@@ -6,6 +6,13 @@ use super::{Applied, ChatsCopy};
 use crate::words::ChatError;
 
 impl ChatsCopy {
+    /// Whether this is the state from before the connection was lost, or an incomplete one. The
+    /// manager may still have to load the projects.
+    #[must_use]
+    pub const fn is_outdated(&self) -> bool {
+        self.lost
+    }
+
     /// Answers what was asked since [`Self::connection_lost`] with `error`. `None` when that
     /// changes what is shown, or the loss is news.
     #[must_use]

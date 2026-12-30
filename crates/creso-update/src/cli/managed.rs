@@ -5,28 +5,38 @@
 //! renews the record together with the file ([`ManagedCli::apply_update`]).
 
 use std::ffi::OsStr;
-use std::fs::{self, OpenOptions, Permissions};
+use std::fs::{self, OpenOptions};
 use std::io;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use creso_core::search_path;
 use creso_core::tool_install::read_output;
+#[cfg(any(windows, test))]
+use creso_setup::{Registry, set_user_path};
 use semver::Version;
 use tracing::{info, warn};
 
-use super::{apply_cli_update, cli_package, put_program};
+use super::{apply_cli_update, cli_package, make_executable, put_program, replace};
 use crate::UpdateError;
 use crate::apply::not_writable;
 use crate::checksum::Hasher;
 use crate::release::{Package, Release, fetch_release};
 use crate::verify::fetch_verified;
 
-const PROGRAM: &str = "cresocli";
-/// The folder below the home folder, as in `docs/user/cli.md`.
-const FOLDER: &str = ".local/bin";
+const PROGRAM: &str = if cfg!(windows) {
+    "cresocli.exe"
+} else {
+    "cresocli"
+};
+/// The folder below the home folder, as in `docs/user/cli.md`. On Windows it is its own one, as
+/// programs are installed there.
+const FOLDER: &str = if cfg!(windows) {
+    r"AppData\Local\Programs\cresocli"
+} else {
+    ".local/bin"
+};
 /// Longest `cresocli --version` may take. macOS checks a new program online first.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -35,6 +45,8 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 pub struct ManagedCli {
     program: PathBuf,
     record: PathBuf,
+    /// Exists when the app added the folder to the user's `PATH` on Windows.
+    path_record: PathBuf,
 }
 
 /// A `cresocli` on this computer.
@@ -57,9 +69,18 @@ pub struct CliReport {
     pub path_hint: Option<PathHint>,
 }
 
-/// How the user adds the folder of `cresocli` to the `PATH` of their shell.
+/// How the folder of `cresocli` gets into the `PATH` of the user's terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PathHint {
+pub enum PathHint {
+    /// The user adds a line to the settings of their shell.
+    Line(PathLine),
+    /// On Windows, `ManagedCli::add_to_path` does it.
+    UserPath,
+}
+
+/// The line for the settings of the user's shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathLine {
     /// The settings file of the shell.
     pub file: &'static str,
     /// The line to add to it.
@@ -70,7 +91,7 @@ pub struct PathHint {
     pub certain: bool,
 }
 
-impl PathHint {
+impl PathLine {
     fn for_shell(shell: &OsStr, certain: bool) -> Self {
         let export = r#"export PATH="$HOME/.local/bin:$PATH""#;
         let (file, line) = match Path::new(shell).file_name().and_then(OsStr::to_str) {
@@ -108,8 +129,25 @@ fn folders() -> Folders<impl Fn() -> Option<Vec<PathBuf>>> {
     Folders {
         known,
         process: std::env::var_os("PATH").map_or_else(Vec::new, split),
-        terminal: search_path::terminal_dirs,
+        terminal: terminal_dirs,
     }
+}
+
+#[cfg(unix)]
+use search_path::{terminal_dirs, terminal_shell};
+
+/// Terminals opened from now on have the `PATH` of the registry, whatever this program was started
+/// with.
+#[cfg(windows)]
+#[expect(clippy::unnecessary_wraps, reason = "a shell may not answer")]
+fn terminal_dirs() -> Option<Vec<PathBuf>> {
+    Some(search_path::registry_dirs())
+}
+
+/// Every shell of Windows has the same `PATH`.
+#[cfg(windows)]
+const fn terminal_shell() -> std::ffi::OsString {
+    std::ffi::OsString::new()
 }
 
 impl ManagedCli {
@@ -119,6 +157,7 @@ impl ManagedCli {
         Self {
             program: home.join(FOLDER).join(PROGRAM),
             record: state.join("installed-cresocli"),
+            path_record: state.join("installed-cresocli-path"),
         }
     }
 
@@ -131,7 +170,10 @@ impl ManagedCli {
     /// Looks for an installed `cresocli` and starts it to learn its version. Blocking.
     #[must_use]
     pub fn look(&self) -> CliReport {
-        self.look_in(&folders(), &search_path::terminal_shell())
+        if cfg!(windows) {
+            replace::clean_replaced(&self.program);
+        }
+        self.look_in(&folders(), &terminal_shell())
     }
 
     fn look_in(
@@ -147,7 +189,13 @@ impl ManagedCli {
         let path_hint = in_folder
             .then(|| self.terminal_finds_it(folders))
             .filter(|finds| *finds != Some(true))
-            .map(|finds| PathHint::for_shell(shell, finds.is_some()));
+            .map(|finds| {
+                if cfg!(windows) {
+                    PathHint::UserPath
+                } else {
+                    PathHint::Line(PathLine::for_shell(shell, finds.is_some()))
+                }
+            });
         CliReport {
             cli: Some(FoundCli {
                 version: version_of(&path),
@@ -188,8 +236,12 @@ impl ManagedCli {
         folders: &Folders<impl Fn() -> Option<Vec<PathBuf>>>,
     ) -> Option<bool> {
         let folder = self.program.parent();
-        let lists = |dirs: &[PathBuf]| dirs.iter().any(|dir| Some(dir.as_path()) == folder);
-        if lists(&folders.process) {
+        let lists = |dirs: &[PathBuf]| {
+            dirs.iter()
+                .any(|dir| folder.is_some_and(|folder| is_same_folder(dir, folder)))
+        };
+        // On Windows, the entry may have been removed since this program started.
+        if !cfg!(windows) && lists(&folders.process) {
             return Some(true);
         }
         (folders.terminal)().map(|dirs| lists(&dirs))
@@ -285,12 +337,82 @@ impl ManagedCli {
     pub fn remove(&self) -> Result<bool, UpdateError> {
         let ours = self.is_ours();
         if ours {
+            // While this fails, everything stays and the user can try again.
+            #[cfg(windows)]
+            self.remove_with(|| self.remove_from_path())?;
+            #[cfg(not(windows))]
             fs::remove_file(&self.program)
                 .map_err(|err| not_writable(err.into(), self.program.parent()))?;
             self.forget();
             info!("Removed cresocli");
         }
         Ok(ours)
+    }
+
+    /// Removes the program, which may still run in a terminal or as the chat manager, and its
+    /// entry in the `PATH`: both or neither.
+    #[cfg(any(windows, test))]
+    fn remove_with(
+        &self,
+        remove_from_path: impl FnOnce() -> Result<(), UpdateError>,
+    ) -> Result<(), UpdateError> {
+        let old = replace::move_aside(&self.program)
+            .map_err(|err| not_writable(err.into(), self.program.parent()))?;
+        remove_from_path().inspect_err(|_| {
+            if let Err(err) = creso_core::sharing::rename(&old, &self.program) {
+                warn!(%err, old = %old.display(), "Could not put cresocli back");
+            }
+        })?;
+        replace::clean_replaced(&self.program);
+        remove_folders(self.program.parent().as_slice());
+        Ok(())
+    }
+
+    /// Adds the app's folder to the `PATH` of the user on Windows, for terminals opened from now
+    /// on. [`Self::remove`] takes it out again. Blocking.
+    ///
+    /// # Errors
+    /// When the registry cannot be read or written.
+    #[cfg(windows)]
+    pub fn add_to_path(&self) -> Result<(), UpdateError> {
+        self.add_to_path_in(&mut creso_setup::UserRegistry)?;
+        search_path::invalidate();
+        Ok(())
+    }
+
+    #[cfg(any(windows, test))]
+    fn add_to_path_in(&self, registry: &mut dyn Registry) -> Result<(), UpdateError> {
+        let folder = self.program.parent().unwrap_or_else(|| Path::new(""));
+        // The note first: an entry without it would stay for ever.
+        let was_noted = self.path_record.exists();
+        if let Some(folder) = self.path_record.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(&self.path_record, "")?;
+        let added = set_user_path(registry, folder, true).map_err(registry_error);
+        if !was_noted && !matches!(added, Ok(true)) {
+            // The user has it there already, and it is theirs.
+            delete_record(&self.path_record);
+        }
+        added.map(drop)
+    }
+
+    /// Takes the folder out of the `PATH`, if [`Self::add_to_path`] put it there.
+    #[cfg(windows)]
+    fn remove_from_path(&self) -> Result<(), UpdateError> {
+        self.remove_from_path_in(&mut creso_setup::UserRegistry)?;
+        search_path::invalidate();
+        Ok(())
+    }
+
+    #[cfg(any(windows, test))]
+    fn remove_from_path_in(&self, registry: &mut dyn Registry) -> Result<(), UpdateError> {
+        if self.path_record.exists() {
+            let folder = self.program.parent().unwrap_or_else(|| Path::new(""));
+            set_user_path(registry, folder, false).map_err(registry_error)?;
+            delete_record(&self.path_record);
+        }
+        Ok(())
     }
 
     /// Whether the app installed the file that is there now.
@@ -333,12 +455,33 @@ impl ManagedCli {
     }
 
     fn forget(&self) {
-        if let Err(err) = fs::remove_file(&self.record)
-            && err.kind() != io::ErrorKind::NotFound
-        {
-            warn!(%err, "Could not delete the record of the installed cresocli");
-        }
+        delete_record(&self.record);
     }
+}
+
+fn delete_record(record: &Path) {
+    if let Err(err) = fs::remove_file(record)
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        warn!(%err, "Could not delete the record of the installed cresocli");
+    }
+}
+
+#[cfg(any(windows, test))]
+#[expect(clippy::needless_pass_by_value, reason = "for `map_err`")]
+fn registry_error(err: creso_setup::SetupError) -> UpdateError {
+    UpdateError::Io(io::Error::other(err.to_string()))
+}
+
+/// Windows does not tell upper and lower case apart in paths.
+fn is_same_folder(one: &Path, other: &Path) -> bool {
+    let parts = |path: &Path| -> Vec<_> {
+        let parts = path.components();
+        parts
+            .map(|part| part.as_os_str().to_ascii_lowercase())
+            .collect()
+    };
+    one == other || (cfg!(windows) && parts(one) == parts(other))
 }
 
 /// Puts the file `new` at `place`. Unlike a rename, this never replaces what appeared there in the
@@ -358,7 +501,7 @@ fn copy_new(new: &Path, place: &Path) -> io::Result<()> {
         .create_new(true)
         .open(place)?;
     io::copy(&mut source, &mut target)
-        .and_then(|_| target.set_permissions(Permissions::from_mode(0o755)))
+        .and_then(|_| make_executable(place))
         .and_then(|()| target.sync_all())
         .inspect_err(|_| {
             let _ = fs::remove_file(place);
@@ -385,7 +528,14 @@ fn remove_folders(folders: &[&Path]) {
 
 /// Whether a shell would start the file at `path`.
 fn is_program(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+    #[cfg(unix)]
+    let may_start = |file: &fs::Metadata| {
+        std::os::unix::fs::PermissionsExt::mode(&file.permissions()) & 0o111 != 0
+    };
+    // Its name says so.
+    #[cfg(not(unix))]
+    let may_start = |_: &fs::Metadata| true;
+    fs::metadata(path).is_ok_and(|file| file.is_file() && may_start(&file))
 }
 
 /// The version the program at `path` reports, if it is a `cresocli`.
@@ -396,8 +546,8 @@ fn version_of(path: &Path) -> Option<Version> {
         )
         .ok()?;
     let text = String::from_utf8_lossy(&output);
-    Version::parse(text.trim().strip_prefix(PROGRAM)?.trim()).ok()
+    Version::parse(text.trim().strip_prefix("cresocli")?.trim()).ok()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

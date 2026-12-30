@@ -1,5 +1,6 @@
 //! Per-user Windows registry access. Read raw values so PATH variables stay unexpanded.
 use std::io;
+use std::os::windows::process::CommandExt as _;
 use std::process::Command;
 
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE, REG_DWORD, REG_EXPAND_SZ, REG_SZ};
@@ -107,8 +108,11 @@ impl Registry for UserRegistry {
     }
 
     fn announce_environment_change(&self) {
+        // The app has no console, and one that opens for a moment would be seen.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         // Keep the existing best-effort notification to Explorer.
         let _ = Command::new(crate::powershell())
+            .creation_flags(CREATE_NO_WINDOW)
             .args([
                 "-NoProfile",
                 "-NonInteractive",

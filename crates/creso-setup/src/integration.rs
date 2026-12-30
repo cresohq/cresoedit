@@ -227,7 +227,7 @@ pub(crate) fn apply(
     } else {
         remove_explorer(registry, changes, install_dir)?;
     }
-    set_path(registry, changes, install_dir, wanted.path)
+    set_path(registry, changes, &install_dir.join(CLI_DIR), wanted.path)
 }
 
 fn add_explorer(
@@ -280,13 +280,29 @@ fn remove_explorer(
     Ok(())
 }
 
+/// Adds `folder` to the user's `PATH`, or removes it, and leaves every other entry as it is.
+/// Returns whether anything changed.
+///
+/// # Errors
+///
+/// Returns [`SetupError::Registry`] when the value cannot be read or written.
+pub fn set_user_path(
+    registry: &mut dyn Registry,
+    folder: &Path,
+    wanted: bool,
+) -> Result<bool, SetupError> {
+    let mut changes = Changes::default();
+    set_path(registry, &mut changes, folder, wanted)?;
+    Ok(changes.environment_changed)
+}
+
 fn set_path(
     registry: &mut dyn Registry,
     changes: &mut Changes,
-    install_dir: &Path,
+    folder: &Path,
     wanted: bool,
 ) -> Result<(), SetupError> {
-    let entry = shown(&install_dir.join(CLI_DIR));
+    let entry = shown(folder);
     let current = registry.get(ENVIRONMENT_KEY, PATH_NAME)?;
     let text = match &current {
         Some(Value::Sz(text) | Value::ExpandSz(text)) => text.as_str(),

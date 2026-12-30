@@ -18,6 +18,7 @@ Platform code is chosen at compile time. Unix behavior does not change; Linux an
 | Git worktrees | Removing a worktree is left to Git. If a file is in use, CresoEdit reports what is left instead of deleting it (macOS and Linux show Git's own error, as before). | `crates/creso-git/src/client/worktrees.rs` |
 | SSH | Windows OpenSSH cannot share one connection, so each operation logs in. The first login asks for host keys, passwords, and passphrases over an owner-only named pipe; later logins reuse the password or passphrase from memory. | `crates/creso-ssh` |
 | Updates | `WINDOWS_RELEASE_KEY` pins the minisign release key. A setup install (its `install.json` record) downloads the next `-setup.exe`, checks its checksum and its signature for that exact file name, and hands over to `setup --update --restart`, which waits for the app to exit, rolls back on failure, and restarts it. The portable ZIP only hears of releases. | `crates/creso-update/src/signature.rs`, `crates/creso-update/src/setup.rs`, `crates/creso-setup/src/update.rs` |
+| `cresocli` | A ZIP with the program and a static C runtime. Its update needs the same signature as the setup program, and moves the running program aside as `.cresocli.exe.old`, which the next chat or update deletes. The app installs it into `%LOCALAPPDATA%\Programs\cresocli` and can add that to the user's `PATH`. It reads the console itself: Windows reports releases, AltGr, emoji, and pasted text in a way crossterm does not sort out. The chat manager ends with the last program, so `cresocli remote` keeps running. | `crates/creso-cli/src/tui/console_keys.rs`, `crates/creso-update/src/cli` |
 | Checks | `check.sh` compares render counts with `crates/creso-ui/perf-baseline-windows.json`. The `windows` CI job runs `check.sh lint` and `check.sh test` in Git Bash on pull requests. | `scripts/perf-check.sh`, `.github/workflows/ci.yml` |
 
 ## Known limits
@@ -31,6 +32,7 @@ Platform code is chosen at compile time. Unix behavior does not change; Linux an
 - A process started from a terminal whose working folder is the install folder, or the portable folder, still blocks replacing that folder; setup then stops with "in use" and changes nothing.
 - On a drive without `ReplaceFile` (some network shares) saves are written in place, so a crash or a lost connection in the middle can leave a partly written file. Not reproduced with a real share; the error mapping and the write in place are covered by tests.
 - Agent CLIs are started only as `.exe` files. Cursor, Qwen Code, OpenCode, and Pi install `.cmd` or `.ps1` launchers on Windows, so CresoEdit offers no install for them. Copilot is not offered either, because `winget` is not on every Windows.
+- `cresocli` shows no system notification when an agent waits for an answer, because agents end with the last program anyway.
 - Creso Pilot shows no desktop notifications: Windows toasts need an app identity, which would also have to be set on the Start menu shortcut.
 - Copying links, or restoring deleted ones, needs Developer Mode or admin rights, as everywhere on Windows.
 

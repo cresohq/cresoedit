@@ -28,14 +28,11 @@ impl User {
         }
         fs::set_permissions(user.path("run"), Permissions::from_mode(0o700))?;
         user.write_program("agent", AGENT)?;
-        // `cp` writes it: a file this process has open could not run.
-        let program = env!("CARGO_BIN_EXE_cresocli");
-        let copied = Command::new("cp")
-            .arg(program)
-            .arg(user.program())
-            .status()?;
-        if !copied.success() {
-            return Err("not copied".into());
+        // macOS checks every new file for malware before it runs. Copies in many tests at once made
+        // the programs wait for more than 20 seconds.
+        let program = Path::new(env!("CARGO_BIN_EXE_cresocli"));
+        if fs::hard_link(program, user.program()).is_err() {
+            copy(program, &user.program())?;
         }
         let agent = user.path("agent");
         let profiles = format!(
@@ -256,9 +253,15 @@ pub(crate) fn wait_until(mut done: impl FnMut() -> bool) -> TestResult {
 /// Puts another file in the place of the program, as an update does.
 pub(crate) fn replace(program: &Path) -> TestResult {
     let next = program.with_extension("next");
-    let copied = Command::new("cp").arg(program).arg(&next).status()?;
-    if !copied.success() {
-        return Err("not copied".into());
-    }
+    copy(program, &next)?;
     Ok(fs::rename(next, program)?)
+}
+
+/// `cp` writes it: a file this process has open could not run.
+fn copy(program: &Path, to: &Path) -> TestResult {
+    let copied = Command::new("cp").arg(program).arg(to).status()?;
+    copied
+        .success()
+        .then_some(())
+        .ok_or_else(|| "not copied".into())
 }

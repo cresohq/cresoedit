@@ -5,6 +5,8 @@ use std::path::Path;
 
 use creso_agents::AgentCommand;
 
+use crate::client::GOES_ON_ALONE;
+
 /// What a command does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommandId {
@@ -172,14 +174,22 @@ pub(crate) const COMMANDS: &[Command] = &[
     ),
     Command {
         alias: Some("exit"),
-        ..command(
-            CommandId::Quit,
-            "quit",
-            NO_VALUE,
-            "Leave the chat; the agent goes on",
-        )
+        ..command(CommandId::Quit, "quit", NO_VALUE, LEAVES)
     },
 ];
+
+/// Windows Terminal uses Alt+Enter for its full screen.
+pub(crate) const NEW_LINE_KEYS: &str = if cfg!(windows) {
+    "Shift+Enter"
+} else {
+    "Alt+Enter, Shift+Enter"
+};
+
+const LEAVES: &str = if GOES_ON_ALONE {
+    "Leave the chat; the agent goes on"
+} else {
+    "Leave the chat"
+};
 
 /// The keys of the terminal UI and what they do.
 pub(crate) const KEYS: &[(&str, &str)] = &[
@@ -187,7 +197,7 @@ pub(crate) const KEYS: &[(&str, &str)] = &[
         "Enter",
         "Send the message, or run the highlighted suggestion",
     ),
-    ("Alt+Enter, Shift+Enter", "New line"),
+    (NEW_LINE_KEYS, "New line"),
     (
         "Tab",
         "Complete the suggestion, or insert the suggested next message",
@@ -201,7 +211,7 @@ pub(crate) const KEYS: &[(&str, &str)] = &[
     ("Ctrl+T", "Show or hide the agent's thinking"),
     ("Ctrl+L", "Clear the transcript view"),
     ("Esc", "Stop the answer, or close a list"),
-    ("Ctrl+C, Ctrl+D", "Leave the chat; the agent goes on"),
+    ("Ctrl+C, Ctrl+D", LEAVES),
 ];
 
 impl Command {

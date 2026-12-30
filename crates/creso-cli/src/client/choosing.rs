@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 use creso_agents::ProviderId;
 use creso_chats_client::copy::{ChatCopy, ChatKey};
 use creso_chats_client::protocol::{ChatAction, Command, StartChat};
+use creso_ssh::path::plain;
 
 use super::feed::Feed;
 use super::sending::Asked;
@@ -282,7 +283,7 @@ impl Client {
         } else {
             self.events.push(Event::Notice(format!(
                 "{} has no chat to go on with. This is a new one.",
-                self.place.project.display()
+                plain(&self.place.project)
             )));
             Goal::New
         };

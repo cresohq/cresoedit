@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::time::Instant;
 
 use creso_agents::AgentRunState;
+use creso_ssh::path::plain;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -15,12 +16,11 @@ use super::overlays::{build_permission_lines, build_plan_lines, render_approval_
 use super::popup;
 use crate::chat_settings::ChatMode;
 use crate::client::Link;
+use crate::commands::NEW_LINE_KEYS;
 use crate::prompts::PendingPrompt;
 use crate::sanitize::sanitize_line;
 use crate::switching::compact_usage_badge;
 use crate::wording;
-
-pub(super) const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 // Uses terminal default foreground for body text so both dark and light terminals stay readable.
 pub(super) const ACCENT: Color = Color::Rgb(92, 210, 200);
@@ -201,7 +201,7 @@ fn model_and_effort(app: &TuiApp) -> Option<String> {
 }
 
 fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
-    let cwd = shorten_home(&app.folder().display().to_string());
+    let cwd = shorten_home(&plain(app.folder()));
     let version = format!("v{}", creso_core::APP_VERSION);
     let mut session_info = app.client.settings.provider().display_name().to_owned();
     if let Some(model) = model_and_effort(app) {
@@ -275,15 +275,16 @@ fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &mut TuiApp) {
 }
 
 fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let spin = SPINNER
-        .get(app.spinner_tick % SPINNER.len())
-        .copied()
-        .unwrap_or("●");
+    let spin = super::glyphs::spinner(app.spinner_tick);
     let (dot, dot_color, status) = match app.client.link() {
         Link::Connecting => ("○", STATUS_WARN, String::from("connecting…")),
         Link::Waiting(_) => ("○", STATUS_WARN, String::from("waiting…")),
         Link::Again => (spin, STATUS_WARN, String::from("reconnecting…")),
-        Link::Down => ("✗", STATUS_ERR, String::from("not connected")),
+        Link::Down => (
+            super::glyphs::failed(),
+            STATUS_ERR,
+            String::from("not connected"),
+        ),
         Link::Up => activity(app, spin),
     };
 
@@ -324,7 +325,7 @@ fn activity(app: &TuiApp, spin: &'static str) -> (&'static str, Color, String) {
     let working = |started: Instant| format!("working {}s", started.elapsed().as_secs());
     match (chat.run_state, chat.turn_started_at) {
         (AgentRunState::Connecting, None) => ("○", STATUS_WARN, String::from("connecting…")),
-        (AgentRunState::Error, _) => ("✗", STATUS_ERR, String::from("error")),
+        (AgentRunState::Error, _) => (super::glyphs::failed(), STATUS_ERR, String::from("error")),
         (_, started) if app.is_working() => {
             let status = started.map_or_else(|| String::from("working"), working);
             (spin, STATUS_WARN, status)
@@ -386,7 +387,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     if scroll_y == 0 && prefix_area.height > 0 {
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                "❯ ",
+                super::glyphs::mark(),
                 Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
             ))),
             prefix_area,
@@ -395,7 +396,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
     let paragraph = if app.composer.is_empty() {
         let hint = app.suggested_message().map_or_else(
-            || String::from("Ask anything…  (Alt+Enter or Shift+Enter for newline)"),
+            || format!("Ask anything…  ({NEW_LINE_KEYS}: new line)"),
             |text| suggestion_hint(text, text_area.width),
         );
         Paragraph::new(Line::styled(hint, Style::default().fg(TEXT_MUTED)))
@@ -516,8 +517,8 @@ fn footer_line(app: &TuiApp) -> Line<'static> {
 }
 
 fn shorten_home(path: &str) -> String {
-    if let Some(home) = std::env::var_os("HOME").and_then(|h| h.into_string().ok())
-        && let Some(rest) = path.strip_prefix(&home)
+    if let Some(home) = std::env::home_dir()
+        && let Some(rest) = path.strip_prefix(&*home.to_string_lossy())
     {
         return if rest.is_empty() {
             String::from("~")
