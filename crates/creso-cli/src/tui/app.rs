@@ -15,7 +15,7 @@ use super::input::{Choices, ProjectFiles, SuggestState};
 use super::picker::{PickerKind, PickerState};
 use super::transcript::TranscriptView;
 use crate::chat_settings::ChatMode;
-use crate::client::{Client, Delta, Event};
+use crate::client::{ChatList, Client, Delta, Event};
 use crate::prompts::PendingPrompt;
 use crate::sanitize::{sanitize_line, sanitize_multiline};
 use crate::switching::{chat_entries, detect_usage_limit};
@@ -218,12 +218,12 @@ impl TuiApp {
                     self.error(&format!("Not sent: {text}"));
                 }
             }
-            Event::Chats(chats) if chats.is_empty() => {
-                self.notice(String::from("This project has no saved chats yet."));
-            }
-            Event::Chats(chats) => {
-                let list = PickerState::new(PickerKind::Chats, chat_entries(&chats));
-                self.picker = Some(list);
+            Event::Chats(list, chats) => {
+                let kind = match list {
+                    ChatList::Open => PickerKind::Chats,
+                    ChatList::Archived => PickerKind::Archived,
+                };
+                self.picker = Some(PickerState::new(kind, chat_entries(&chats)));
             }
             Event::Failed(why) if self.has_shown_chat => {
                 self.error(&why);

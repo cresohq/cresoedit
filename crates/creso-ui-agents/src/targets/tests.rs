@@ -129,6 +129,7 @@ fn a_place_lives_as_long_as_its_chat() -> TestResult {
         let command = Command::Archive {
             project: project.clone(),
             chats: vec![first.clone()],
+            unused_only: false,
         };
         chats::tell(command, cx);
     });

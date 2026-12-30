@@ -30,7 +30,7 @@ use creso_chats_client::store::StoreProblem;
 use creso_chats_client::words::ChatError;
 use creso_manager::WorkReport;
 
-pub(crate) use self::choosing::{ChatEntry, Goal, Switch};
+pub(crate) use self::choosing::{ChatEntry, ChatList, Goal, Switch};
 pub(crate) use self::feed::Delta;
 use self::feed::Feed;
 use self::sending::{Asked, Sent};
@@ -76,8 +76,8 @@ pub(crate) enum Event {
     Error(String),
     /// This message was not sent.
     Returned(String),
-    /// The saved chats to choose from.
-    Chats(Vec<ChatEntry>),
+    /// The chats of this list to choose from, at least one.
+    Chats(ChatList, Vec<ChatEntry>),
     /// Nothing can be shown, and trying again does not help.
     Failed(String),
 }

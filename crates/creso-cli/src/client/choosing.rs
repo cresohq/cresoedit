@@ -24,6 +24,8 @@ pub(crate) enum Goal {
     Open(String),
     /// The one with this id leaves the archive.
     Opening(String),
+    /// The chat that is shown goes into the archive.
+    Archiving,
     /// It is shown.
     Shown,
 }
@@ -35,6 +37,13 @@ pub(crate) enum Switch {
     Account(String),
 }
 
+/// Which saved chats to choose from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChatList {
+    Open,
+    Archived,
+}
+
 /// A saved chat to choose.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChatEntry {
@@ -43,7 +52,6 @@ pub(crate) struct ChatEntry {
     pub(crate) provider: ProviderId,
     /// How long ago it was used, when known.
     pub(crate) age: Option<Duration>,
-    pub(crate) is_archived: bool,
     pub(crate) is_working: bool,
     pub(crate) is_current: bool,
 }
@@ -78,7 +86,7 @@ impl Client {
                     self.events.push(Event::Error(GONE.to_owned()));
                 }
             }
-            Goal::Shown | Goal::Asking | Goal::Opening(_) => {}
+            Goal::Shown | Goal::Asking | Goal::Opening(_) | Goal::Archiving => {}
         }
     }
 
@@ -172,8 +180,59 @@ impl Client {
         let command = Command::Archive {
             project: self.place.project.clone(),
             chats: vec![chat.chat_id.clone()],
+            unused_only: true,
         };
         self.request(command, Asked::Other);
+    }
+
+    /// Moves the chat that is shown into the archive. Another one follows once it is there.
+    pub(crate) fn archive_chat(&mut self) {
+        let chat = self.chat().filter(|_| self.goal == Goal::Shown);
+        let refusal = match chat {
+            None => Some("There is no open chat to archive."),
+            Some(chat) if self.is_unused || chat.chat_id.is_empty() => {
+                Some("Nobody wrote in this chat yet, so there is nothing to archive.")
+            }
+            Some(chat) if self.is_working() || !chat.prompt_queue.is_empty() => Some(
+                "The agent still works or messages wait. Stop it with Esc, or drop them with \
+                 /queue clear, then archive the chat.",
+            ),
+            Some(_) => None,
+        };
+        if let Some(refusal) = refusal {
+            self.events.push(Event::Notice(refusal.to_owned()));
+            return;
+        }
+        let Some(chat) = chat else {
+            return;
+        };
+        let (id, profile_id) = (chat.chat_id.clone(), chat.profile_id.clone());
+        self.wishes.profile_id = profile_id;
+        self.goal = Goal::Archiving;
+        let command = Command::Archive {
+            project: self.place.project.clone(),
+            chats: vec![id],
+            unused_only: false,
+        };
+        self.request(command, Asked::Archive);
+        self.say();
+    }
+
+    /// The chat is in the archive if `titles` has it.
+    pub(super) fn archived(&mut self, titles: &[String]) {
+        let Some(title) = titles.first() else {
+            self.goal = Goal::Shown;
+            self.events.push(Event::Error(String::from(
+                "The chat could not be archived. Try again in a moment.",
+            )));
+            return;
+        };
+        self.forget_waiting();
+        self.replaces = true;
+        self.goal = Goal::New;
+        self.events.push(Event::Notice(format!(
+            "Archived: {title}. /archived opens it again."
+        )));
     }
 
     /// Starts another chat with the settings of this one.
@@ -197,17 +256,23 @@ impl Client {
         self.go_on();
     }
 
-    /// Asks for the saved chats, which come as [`Event::Chats`].
-    pub(crate) fn list_chats(&mut self) {
+    /// Asks for the chats of `list`, which come as [`Event::Chats`].
+    pub(crate) fn list_chats(&mut self, list: ChatList) {
         if !self.is_loaded() {
             self.events.push(Event::Notice(String::from(
                 "The chats are still being loaded. Try again in a moment.",
             )));
             return;
         }
-        let project = self.place.project.clone();
-        self.request(Command::LastUsed { project }, Asked::List);
-        self.say();
+        match list {
+            ChatList::Open => {
+                let project = self.place.project.clone();
+                self.request(Command::LastUsed { project }, Asked::List);
+                self.say();
+            }
+            // The archive knows by itself when its chats were used.
+            ChatList::Archived => self.offer(list, self.archived_entries()),
+        }
     }
 
     /// The chat that was used last, or a new one when there is none.
@@ -223,15 +288,28 @@ impl Client {
         };
     }
 
-    /// The open chats and the archived ones, the last used first.
-    pub(super) fn entries(&self, used: &[(String, u64)]) -> Vec<ChatEntry> {
+    /// Shows the chats of `list`, or says that there are none and where the others are.
+    pub(super) fn offer(&mut self, list: ChatList, chats: Vec<ChatEntry>) {
+        let event = if !chats.is_empty() {
+            Event::Chats(list, chats)
+        } else if list == ChatList::Archived {
+            Event::Notice(String::from("This project has no archived chats."))
+        } else if self.archived_entries().is_empty() {
+            Event::Notice(String::from("This project has no saved chats yet."))
+        } else {
+            Event::Notice(String::from(
+                "This project has no open chats. /archived shows the archived ones.",
+            ))
+        };
+        self.events.push(event);
+    }
+
+    /// The open chats, the last used first.
+    pub(super) fn open_entries(&self, used: &[(String, u64)]) -> Vec<ChatEntry> {
         let Some(project) = self.project() else {
             return Vec::new();
         };
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default();
-        let age = |at: u64| now.saturating_sub(Duration::from_secs(at));
+        let age = ages();
         let used = |chat: &ChatCopy| used.iter().find(|(id, _)| *id == chat.chat_id);
         let open = project.visible_chats(&self.profiles).filter_map(|chat| {
             let is_current = self.current == Some(chat.chat_key);
@@ -242,22 +320,31 @@ impl Client {
                 title: chat.title.clone(),
                 provider: chat.provider,
                 age: at.map(|(_, at)| age(*at)),
-                is_archived: false,
                 is_working: chat.run_state.is_busy() && !chat.is_unused(),
                 is_current,
             })
         });
+        let mut entries: Vec<_> = open.collect();
+        entries.sort_by_key(|entry| entry.age);
+        entries
+    }
+
+    /// The archived chats, the last used first.
+    fn archived_entries(&self) -> Vec<ChatEntry> {
+        let Some(project) = self.project() else {
+            return Vec::new();
+        };
+        let age = ages();
         let archived = project.visible_archived_chats(&self.profiles);
         let archived = archived.map(|chat| ChatEntry {
             id: chat.id.clone(),
             title: chat.title.clone(),
             provider: chat.provider,
             age: Some(age(chat.updated_at_secs)),
-            is_archived: true,
             is_working: false,
             is_current: false,
         });
-        let mut entries: Vec<_> = open.chain(archived).collect();
+        let mut entries: Vec<_> = archived.collect();
         entries.sort_by_key(|entry| entry.age);
         entries
     }
@@ -310,8 +397,16 @@ impl Client {
     }
 }
 
-const GONE: &str = "This chat was closed in another program. /chats opens it again, and /new \
+const GONE: &str = "This chat was closed in another program. /archived opens it again, and /new \
 starts another one.";
+
+/// Tells how long ago a time in seconds since 1970 was.
+fn ages() -> impl Fn(u64) -> Duration {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    move |at| now.saturating_sub(Duration::from_secs(at))
+}
 
 /// The chat with the newest time. Of several, the one that was opened last.
 fn latest(used: Vec<(String, u64)>) -> Option<String> {

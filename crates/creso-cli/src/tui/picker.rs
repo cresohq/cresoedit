@@ -1,5 +1,5 @@
-//! Interactive list picker popup for `/provider`, `/profile`, `/model`, `/mode`, `/effort`, and
-//! `/chats`.
+//! Interactive list picker popup for `/provider`, `/profile`, `/model`, `/mode`, `/effort`,
+//! `/chats`, and `/archived`.
 
 use crate::commands::ValueKind;
 use crate::switching::PickerOption;
@@ -17,8 +17,10 @@ pub(crate) enum PickerKind {
     Mode,
     /// Switch how much the model thinks.
     Effort,
-    /// Open a saved chat. Typing searches the titles.
+    /// Open another chat. Typing searches the titles.
     Chats,
+    /// Open a chat of the archive. Typing searches the titles.
+    Archived,
 }
 
 impl PickerKind {
@@ -31,6 +33,7 @@ impl PickerKind {
             Self::Mode => " Switch Mode (↑/↓ Enter · Esc close) ",
             Self::Effort => " Switch Effort (↑/↓ Enter · Esc close) ",
             Self::Chats => " Open Chat (type to search · ↑/↓ Enter · Esc close) ",
+            Self::Archived => " Open Archived Chat (type to search · ↑/↓ Enter · Esc close) ",
         }
     }
 
@@ -42,7 +45,7 @@ impl PickerKind {
             Self::Model => ValueKind::Model,
             Self::Mode => ValueKind::Mode,
             Self::Effort => ValueKind::Effort,
-            Self::Chats => ValueKind::None,
+            Self::Chats | Self::Archived => ValueKind::None,
         }
     }
 }
@@ -77,7 +80,7 @@ impl PickerState {
 
     /// Changes what is searched, in a list that can be.
     pub(crate) fn edit_search(&mut self, edit: impl FnOnce(&mut String)) {
-        if self.kind != PickerKind::Chats {
+        if !matches!(self.kind, PickerKind::Chats | PickerKind::Archived) {
             return;
         }
         edit(&mut self.search);

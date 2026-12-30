@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use creso_agents::{AgentRunState, ApprovalMode, ProviderId};
+use creso_agents::{AgentRunState, ApprovalMode, ArchivedChat, ProviderId};
 use creso_chats_client::connection::LineEnd;
 use creso_chats_client::protocol::{
     Answer, Change, ChatAction, ChatChange, Command, Outcome, OwnStart, ProjectChange, StartChat,
@@ -10,7 +10,7 @@ use creso_chats_client::words::ChatError;
 use super::testing::{
     CHAT, Rig, TestResult, allowed, assistant, decided, done, permission, plan, user,
 };
-use super::{Delta, Event, Goal, Link, Switch, Wishes};
+use super::{ChatList, Delta, Event, Goal, Link, Switch, Wishes};
 use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
 use crate::link::LinkEvent;
 
@@ -524,7 +524,7 @@ fn a_chat_archived_elsewhere_stays_on_the_screen() {
     };
     rig.tell(vec![gone], Vec::new());
     let events = news(&mut rig);
-    let told = |event: &Event| matches!(event, Event::Error(text) if text.contains("/chats"));
+    let told = |event: &Event| matches!(event, Event::Error(text) if text.contains("/archived"));
     assert!(events.iter().any(told), "{events:?}");
     rig.view.send(String::from("more"));
     assert!(news(&mut rig).contains(&Event::Returned(String::from("more"))));
@@ -572,4 +572,110 @@ fn a_setting_the_agent_refused_shows_as_an_error_of_the_chat() {
     let count = rig.chat_change(count);
     rig.tell(vec![count], Vec::new());
     assert_eq!(news(&mut rig), [], "it is told once");
+}
+
+#[test]
+fn open_and_archived_chats_are_listed_apart() -> TestResult {
+    let mut rig = Rig::ready(ProviderId::Claude);
+    rig.view.send(String::from("Go"));
+    rig.says(vec![user(1, "Go")]);
+    rig.commands();
+    news(&mut rig);
+    rig.view.list_chats(ChatList::Archived);
+    let none = Event::Notice(String::from("This project has no archived chats."));
+    assert_eq!(news(&mut rig), [none]);
+
+    let old: ArchivedChat = serde_json::from_value(serde_json::json!({
+        "id": "old",
+        "provider": "codex",
+        "profile_label": "",
+        "title": "Old one",
+        "title_locked": false,
+        "model_id": null,
+        "message_count": 2,
+        "updated_at_secs": 1,
+        "file": "",
+    }))?;
+    let archive = Change::Project {
+        project: rig.view.place.project.clone(),
+        change: ProjectChange::Archive(vec![old].into()),
+    };
+    rig.tell(vec![archive], Vec::new());
+    news(&mut rig);
+    let listed = |events: Vec<Event>| {
+        let lists = events.into_iter().filter_map(|event| match event {
+            Event::Chats(list, chats) => {
+                Some((list, chats.into_iter().map(|chat| chat.id).collect()))
+            }
+            _ => None,
+        });
+        lists.collect::<Vec<(ChatList, Vec<String>)>>()
+    };
+    rig.view.list_chats(ChatList::Archived);
+    let archived = (ChatList::Archived, vec![String::from("old")]);
+    assert_eq!(listed(news(&mut rig)), [archived]);
+
+    rig.view.list_chats(ChatList::Open);
+    let (number, _) = rig.commands().pop().ok_or("nothing was asked")?;
+    let used = Answer::Used(vec![(CHAT.to_owned(), 5)]);
+    rig.answer(number, Outcome::Done(used));
+    let open = (ChatList::Open, vec![CHAT.to_owned()]);
+    assert_eq!(listed(news(&mut rig)), [open]);
+
+    rig.view.offer(ChatList::Open, Vec::new());
+    let told = |event: &Event| matches!(event, Event::Notice(text) if text.contains("/archived"));
+    assert!(news(&mut rig).iter().any(told), "it names the archive");
+    Ok(())
+}
+
+#[test]
+fn the_chat_is_archived_and_another_one_starts() -> TestResult {
+    for (outcome, is_archived) in [
+        (Outcome::Done(Answer::Titles(vec!["Go".into()])), true),
+        (Outcome::Done(Answer::Titles(Vec::new())), false),
+        (Outcome::Refused(ChatError::ChatGone), false),
+    ] {
+        let mut rig = Rig::ready(ProviderId::Claude);
+        rig.view.archive_chat();
+        assert!(rig.commands().is_empty(), "it is empty");
+        rig.view.send(String::from("Go"));
+        let sends = rig.numbered_actions();
+        rig.view.archive_chat();
+        assert!(rig.commands().is_empty(), "a message is on its way");
+        for (number, _) in sends {
+            rig.answer(number, Outcome::Done(Answer::Nothing));
+        }
+        rig.says(vec![user(1, "Go")]);
+        rig.works();
+        rig.commands();
+        rig.view.archive_chat();
+        assert!(rig.commands().is_empty(), "the agent works");
+        rig.rests();
+        rig.change(|chat| chat.profile_id = Some("work".into()));
+        rig.commands();
+        news(&mut rig);
+
+        rig.view.archive_chat();
+        let (number, command) = rig.commands().pop().ok_or("nothing was asked")?;
+        let expected = Command::Archive {
+            project: rig.view.place.project.clone(),
+            chats: vec![CHAT.to_owned()],
+            unused_only: false,
+        };
+        assert_eq!(command, expected);
+        if is_archived {
+            let gone = Change::Project {
+                project: rig.view.place.project.clone(),
+                change: ProjectChange::Chats(Vec::new()),
+            };
+            rig.tell(vec![gone], Vec::new());
+        }
+        rig.answer(number, outcome);
+        let events = news(&mut rig);
+        let has_error = events.iter().any(|event| matches!(event, Event::Error(_)));
+        assert_eq!(has_error, !is_archived, "{events:?}");
+        let account = started(&rig).and_then(|chat| chat.profile_id);
+        assert_eq!(account.as_deref(), is_archived.then_some("work"));
+    }
+    Ok(())
 }

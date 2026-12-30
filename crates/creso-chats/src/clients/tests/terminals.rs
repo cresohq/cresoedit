@@ -171,13 +171,18 @@ fn closing_a_terminal_does_not_archive_a_chat_now_used_elsewhere() -> TestResult
     let stage = Stage::new()?;
     let (_, chat_id) = stage.working()?;
     let mut client = terminal(&stage, "yes")?;
-    let archive = Command::Archive {
-        project: stage.project.clone(),
-        chats: vec![chat_id.clone()],
-    };
-    stage.host.update(|cx| client.ask(archive, cx))?;
-    stage.exchange(&mut [&mut client])?;
-    assert!(client.chat(&stage.project, &chat_id).is_some());
+    // `/archive` moves it, letting go of a chat that was empty does not.
+    for unused_only in [true, false] {
+        let archive = Command::Archive {
+            project: stage.project.clone(),
+            chats: vec![chat_id.clone()],
+            unused_only,
+        };
+        stage.host.update(|cx| client.ask(archive, cx))?;
+        stage.exchange(&mut [&mut client])?;
+        let is_open = client.chat(&stage.project, &chat_id).is_some();
+        assert_eq!(is_open, unused_only);
+    }
     Ok(())
 }
 

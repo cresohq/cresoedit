@@ -13,7 +13,8 @@
         "chats": [
           "claude-1700000000-1"
         ],
-        "project": "/work/example"
+        "project": "/work/example",
+        "unused_only": true
       }
     }
   ],

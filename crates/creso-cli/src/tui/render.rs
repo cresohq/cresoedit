@@ -38,7 +38,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
     let bottom_height = bottom_slot_height(app, area.width, area.height);
     // The transcript keeps four rows, the status line and the footer one each.
     let free = area.height.saturating_sub(bottom_height.saturating_add(6));
-    let waiting = waiting_lines(app);
+    let waiting = waiting_lines(app, area.width);
     let waiting_height = lines_wrapped_count(&waiting, area.width);
     let waiting_height = u16::try_from(waiting_height).unwrap_or(free).min(free);
     let free = free - waiting_height;
@@ -101,7 +101,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &mut TuiApp) {
 }
 
 /// What waits: this program for an older manager, and messages for the running answer.
-fn waiting_lines(app: &TuiApp) -> Vec<Line<'static>> {
+fn waiting_lines(app: &TuiApp, width: u16) -> Vec<Line<'static>> {
     /// More are only counted; `/queue` lists all of them.
     const SHOWN: usize = 3;
     let muted = Style::default().fg(TEXT_MUTED);
@@ -119,9 +119,8 @@ fn waiting_lines(app: &TuiApp) -> Vec<Line<'static>> {
     let waiting = app.client.waiting();
     let count = waiting.texts.len();
     for text in waiting.texts.iter().take(SHOWN) {
-        // One row each, whatever the width: the line is cut at the edge.
-        let text: String = sanitize_line(text).chars().take(60).collect();
-        lines.push(Line::styled(format!("  ⧗ {text}"), muted));
+        let line = format!("  ⧗ {}", sanitize_line(text));
+        lines.push(Line::styled(cut_to_width(line, width), muted));
     }
     if count > SHOWN {
         let more = count - SHOWN;
@@ -134,6 +133,25 @@ fn waiting_lines(app: &TuiApp) -> Vec<Line<'static>> {
         ));
     }
     lines
+}
+
+/// `line` in one row of `width` columns, with `…` where it had to be cut.
+fn cut_to_width(line: String, width: u16) -> String {
+    let width = usize::from(width);
+    if Span::raw(line.as_str()).width() <= width {
+        return line;
+    }
+    let mut cut = String::new();
+    let mut used = 1;
+    for ch in line.chars() {
+        used += Span::raw(ch.to_string()).width();
+        if used > width {
+            break;
+        }
+        cut.push(ch);
+    }
+    cut.push('…');
+    cut
 }
 
 fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 {
