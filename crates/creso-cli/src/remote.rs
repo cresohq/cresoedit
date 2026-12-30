@@ -177,6 +177,11 @@ fn screen() -> Option<(u16, u16)> {
     if is_simple || !io::stdout().is_terminal() {
         return None;
     }
+    // The classic console shows colors only after it was asked to.
+    #[cfg(windows)]
+    if !crossterm::ansi_support::supports_ansi() {
+        return None;
+    }
     // A terminal that does not tell its size gets the text.
     crossterm::terminal::size().ok()
 }
