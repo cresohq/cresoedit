@@ -21,6 +21,7 @@ futures-util.workspace = true
 getrandom.workspace = true
 hex.workspace = true
 qrcode.workspace = true
+ring.workspace = true
 rust-embed.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
@@ -29,6 +30,7 @@ subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+ureq.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["system"] }

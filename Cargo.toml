@@ -139,6 +139,8 @@ ureq = "3.5"
 # The connection to another computer that runs CresoEdit, through `https://` as well.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
+# Encrypts what a phone is told while its app is closed. Already in the tree through rustls.
+ring = "0.17"
 webpki-roots = "1"
 # Plays our own PCM only: no file decoders.
 rodio = { version = "0.20", default-features = false }

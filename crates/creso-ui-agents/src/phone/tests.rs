@@ -23,6 +23,7 @@ fn start(cx: &TestAppContext) {
             record_turn_activity: |_, _, _| {},
             chat_file_changes: |_, _, _| Task::ready(Vec::new()),
             unsaved_files: |_| BTreeSet::new(),
+            is_chat_watched: |_, _, _| false,
             for_phone: |command, cx| {
                 if let RemoteCommand::Routine { reply, .. } = command {
                     cx.set_global(Asked(Some(reply)));

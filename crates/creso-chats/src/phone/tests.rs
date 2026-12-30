@@ -1,10 +1,12 @@
+use std::cell::Cell;
 use std::error::Error;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use async_channel::Receiver;
 use creso_agents::ProviderId;
-use creso_chats_client::protocol::{EditorChange, ForEditor, ToLogic};
+use creso_chats_client::protocol::{EditorAnswer, EditorChange, ForEditor, Question, ToLogic};
 use creso_remote::{
     EditorCall, EditorSays, FindFilesError, PhoneSays, PilotStatusDto, PromptMentions,
     ReadAloudCaller, ReadAloudFrame, Reply, RoutineAction, RoutineAnswer, RoutineError,
@@ -345,5 +347,60 @@ fn a_message_that_arrives_at_the_end_waits_for_the_next_manager() -> TestResult 
         Phone::use_bridge(&next.bridge, cx);
     });
     assert_eq!(next.bridge.sent_prompts(), ["sent-1"]);
+    Ok(())
+}
+
+#[test]
+fn a_phone_is_not_told_about_a_chat_the_user_looks_at() -> TestResult {
+    let manager = manager()?;
+    let editors = [manager.editor(Vec::new()), manager.editor(Vec::new())];
+    for editor in editors {
+        let command = creso_chats_client::protocol::Command::OpenProject {
+            project: PROJECT.into(),
+            viewer: 1,
+        };
+        let open = ToLogic::Request { number: 1, command };
+        manager.host.update(|cx| clients::receive(editor, open, cx));
+    }
+    // An editor that shows something else is not asked.
+    manager.editor(Vec::new());
+    manager.host.take_for_editors();
+    for (answers, expected) in [
+        ([Some(false), Some(true)], true),
+        ([Some(false), Some(false)], false),
+        ([None, Some(true)], true),
+        ([None, Some(false)], false),
+    ] {
+        let result = Rc::new(Cell::new(None));
+        let tell = Rc::clone(&result);
+        let task = manager.host.update(|cx| {
+            cx.spawn(async move |cx| {
+                tell.set(Some(is_watched(PROJECT.into(), "chat".into(), cx).await));
+            })
+        });
+        manager.host.run_until_parked();
+        let asked = manager.host.take_for_editors();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        for ((editor, asked), answer) in asked.into_iter().zip(answers) {
+            let ForEditor::Ask { number, question } = asked else {
+                return Err("not a question".into());
+            };
+            assert!(matches!(question, Question::Watched { chat_id, .. } if chat_id == "chat"));
+            if let Some(watched) = answer {
+                let answer = EditorAnswer::Watched(watched);
+                let answer = ToLogic::Answer { number, answer };
+                manager
+                    .host
+                    .update(|cx| clients::receive(editor, answer, cx));
+            }
+        }
+        manager.host.run_until_parked();
+        if answers == [None, Some(false)] {
+            assert_eq!(result.get(), None, "one may still answer");
+            manager.host.advance_clock(EDITOR_ANSWERS);
+        }
+        assert_eq!(result.get(), Some(expected), "{answers:?}");
+        drop(task);
+    }
     Ok(())
 }

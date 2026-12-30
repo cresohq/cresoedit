@@ -8,8 +8,10 @@ import dev.creso.edit.api.ApiException
 import dev.creso.edit.api.CompanionApi
 import dev.creso.edit.api.Me
 import dev.creso.edit.api.Transport
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.live.LinkStatus
 import dev.creso.edit.logic.Address
+import dev.creso.edit.logic.NotificationTarget
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.platform.Secret
@@ -49,6 +51,11 @@ class AppController(
     val reading = ReadingAloud(platform.replyAudio, scope, toasts)
     val texts = TextActions(platform.clipboard, platform.sharing, toasts)
     val incoming = IncomingShares(scope, toasts)
+    val notifications = PhoneNotifications(platform.settings, platform.secrets, platform.notifications, scope, work) { id ->
+        val address = computers.find { it.id == id && !it.revoked }?.address
+        val token = address?.let { withContext(work) { store.token(id) } }
+        if (address != null && token is Secret.Known) api(address, token.value) else null
+    }
     val calls = Calls(platform, scope, onOpen = reading::stop)
 
     /** Whether the user listens or talks, so that the screen may not turn off by itself. */
@@ -70,6 +77,9 @@ class AppController(
     /** Whether the app is on screen. Nothing may repeat by itself while it is not. */
     var isForeground by mutableStateOf(false)
         private set
+
+    /** What the notification is about that the user tapped, until the screens make room and [open] it. */
+    var tapped by mutableStateOf<NotificationTarget?>(null)
     private val sessions = mutableMapOf<String, ComputerSession>()
     private var opening: Job? = null
     private var watchingNetwork: Job? = null
@@ -102,11 +112,49 @@ class AppController(
             watchingNetwork = scope.launch { platform.networkChanges.collect { session?.retry() } }
             if (session == null && opening?.isActive != true) showSelected() else connect()
             scope.launch { updates.checkIfDue() }
+            tellWhatIsOpen()
         } else {
             reading.stop()
             session?.disconnect()
             savePlace()
         }
+    }
+
+    /** Tells computers what they missed while they could not be reached. */
+    private fun tellWhatIsOpen() {
+        for (computer in store.leaving) scope.launch { leave(computer) }
+        scope.launch {
+            notifications.appeared(computers.filter { !it.isDemo && !it.revoked }.map { it.id }).join()
+            val opened = session ?: return@launch
+            val chat = opened.openChat?.ref
+            when {
+                chat != null -> seen(chat.workspaceId, chat.chatId)
+                opened.tab == HomeTab.Pilot -> opened.selectedWorkspace?.let { seen(it, "") }
+            }
+        }
+    }
+
+    // Notifications
+
+    /** Whether the app itself shows what happens on this computer. */
+    fun isWatching(computer: String): Boolean =
+        isForeground && computer == selectedId && session?.link == LinkStatus.Connected
+
+    /** Shows what a notification is about. */
+    fun open(target: NotificationTarget) {
+        tapped = null
+        if (computers.none { it.id == target.computer }) return
+        select(target.computer)
+        scope.launch {
+            opening?.join()
+            val opened = session?.takeIf { selectedId == target.computer } ?: return@launch
+            if (target.chat.isEmpty()) opened.openPilot(target.workspace) else opened.openChat(ChatRef(target.workspace, target.chat))
+        }
+    }
+
+    private fun seen(workspace: String, chat: String) {
+        val computer = selectedId ?: return
+        notifications.seen(NotificationTarget(computer, workspace, chat))
     }
 
     // Computers
@@ -138,18 +186,31 @@ class AppController(
             store.selected = selectedId
             showSelected()
         }
-        scope.launch {
-            val token = withContext(work) { store.token(id).also { store.saveToken(id, null) } }
-            if (token is Secret.Known && !computer.revoked) logout(computer.address, token.value)
-        }
+        if (computer.isDemo) return
+        // Until the computer answered, it may still send notifications to this phone.
+        if (notifications.isKnownTo(id) && !computer.revoked) store.leaving += computer
+        notifications.removed(id, isTold = computer.revoked)
+        scope.launch { leave(computer) }
     }
 
-    private suspend fun logout(address: String, token: String) {
-        try {
-            api(address, token).logout()
-        } catch (_: ApiException) {
-            // Not reachable: the device stays in the computer's list until it is removed there.
-        }
+    /** Removes this device from the list of a computer that was removed here. */
+    private suspend fun leave(computer: Computer) {
+        val token = withContext(work) { store.token(computer.id) }
+        // The phone cannot decrypt it now.
+        if (token is Secret.Unreadable && computer in store.leaving) return
+        val isTold = token !is Secret.Known || computer.revoked || logout(computer.address, token.value)
+        if (!isTold && computer in store.leaving) return
+        withContext(work) { store.saveToken(computer.id, null) }
+        store.leaving -= computer
+        notifications.removed(computer.id, isTold = true)
+    }
+
+    /** Returns whether the computer answered. Otherwise the device stays in its list. */
+    private suspend fun logout(address: String, token: String): Boolean = try {
+        api(address, token).logout()
+        true
+    } catch (error: ApiException) {
+        error.status == 401
     }
 
     /** Asks every computer that is not shown whether it answers, again and again until cancelled. */
@@ -277,11 +338,15 @@ class AppController(
     private fun Computer.with(me: Me?): Computer =
         copy(hostName = me?.hostName.orEmpty().ifEmpty { hostName }, theme = me?.hostTheme ?: theme)
 
-    private fun showMe(id: String, me: Me) = change(id) { it.with(me) }
+    private fun showMe(id: String, me: Me) {
+        change(id) { it.with(me) }
+        notifications.answered(id, me)
+    }
 
     private fun markRevoked(id: String) {
         calls.endFor(id)
         change(id) { it.copy(revoked = true) }
+        notifications.revoked(id)
         scope.launch(work) { store.saveToken(id, null) }
     }
 
@@ -331,6 +396,9 @@ class AppController(
                 sessions.remove(computer.id)?.let { savePlace(computer.id, it) }
                 markRevoked(computer.id)
             },
+            onSeen = { workspace, chat -> if (isForeground) seen(workspace, chat?.chatId.orEmpty()) },
+            onChats = { workspace, chats -> notifications.chatsChanged(computer.id, workspace, chats) },
+            onProjects = { notifications.projectsChanged(computer.id, it) },
         )
         val opened = ComputerSession(CompanionApi(way, work), way::openLive, environment, way::openCall)
         sessions[computer.id] = opened

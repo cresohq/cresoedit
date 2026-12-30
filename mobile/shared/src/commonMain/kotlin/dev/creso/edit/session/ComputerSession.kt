@@ -69,6 +69,11 @@ class SessionEnvironment(
     val onMe: (Me) -> Unit,
     /** The computer no longer knows this device. */
     val onRevoked: () -> Unit,
+    /** The user sees a chat, or Creso Pilot of a project when it is `null`. */
+    val onSeen: (workspace: String, chat: ChatRef?) -> Unit = { _, _ -> },
+    /** The computer sent the chats of a project. */
+    val onChats: (workspace: String, chats: List<ChatSummary>) -> Unit = { _, _ -> },
+    val onProjects: (List<Workspace>) -> Unit = {},
 )
 
 /**
@@ -222,7 +227,10 @@ class ComputerSession(
     fun selectTab(next: HomeTab) {
         tab = next
         pilotAskedFor = null
-        selectedWorkspace?.let(::reload)
+        selectedWorkspace?.let {
+            if (next == HomeTab.Pilot) env.onSeen(it, null)
+            reload(it)
+        }
         askForPilotQueue()
     }
 
@@ -258,6 +266,7 @@ class ComputerSession(
 
     private fun showChats(id: String, loaded: WorkspaceChats) {
         chats[id] = loaded
+        env.onChats(id, loaded.active)
         val runs = loaded.pilot
         // None without an open editor, which runs Creso Pilot.
         if (runs == null) pilot.remove(id) else pilot[id] = runs
@@ -348,6 +357,7 @@ class ComputerSession(
 
     /** Opens a chat at its end, or at the message with the index [at]. */
     fun openChat(ref: ChatRef, at: Int? = null) {
+        env.onSeen(ref.workspaceId, ref)
         openChat?.takeIf { it.ref == ref }?.let {
             if (at != null) it.jumpTo = at
             return
@@ -500,6 +510,7 @@ class ComputerSession(
 
     private fun showWorkspaces(list: List<Workspace>) {
         workspaces = list
+        env.onProjects(list)
         if (list.none { it.id == selectedWorkspace }) show(list.firstOrNull()?.id)
     }
 
@@ -532,6 +543,7 @@ class ComputerSession(
             archived = event.archived ?: before?.archived.orEmpty(),
             providers = event.providers ?: before?.providers.orEmpty(),
         )
+        env.onChats(event.workspace, event.active)
         val next = openNextChat?.takeIf { it.workspace == event.workspace }
         if (next != null) {
             val known = before?.active.orEmpty().mapTo(mutableSetOf()) { it.chatId }

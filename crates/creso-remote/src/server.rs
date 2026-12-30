@@ -9,6 +9,7 @@ mod live_call;
 mod mark;
 mod mentions;
 mod new_chat;
+mod notifications;
 mod origin;
 mod prompt;
 pub(crate) mod prompt_dedup;
@@ -269,6 +270,9 @@ fn run_server_thread(
             shutdown: shutdown_rx.clone(),
         });
 
+        // It ends with this runtime.
+        tokio::spawn(crate::push::send::run(bridge.clone()));
+
         let mut serve_shutdown = shutdown_rx.clone();
         let mut deadline_shutdown = shutdown_rx;
         let server = axum::serve(
@@ -377,7 +381,7 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .merge(respond::routes())
         .merge(chat_detail::list_action_routes().merge(search::routes()))
-        .merge(mentions::routes())
+        .merge(mentions::routes().merge(notifications::routes()))
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
             get(handle_provider_models),

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use creso_chats_client::project::display_name;
-use creso_chats_client::protocol::{Answer, PhoneCommand, PhonePairing, PhoneStatus};
+use creso_chats_client::protocol::{Answer, EditorAnswer, PhoneCommand, PhonePairing, PhoneStatus};
 use creso_core::clock::unix_secs;
 use creso_remote::{
     IconLoader, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus,
@@ -37,6 +37,10 @@ use server::{Serving, serve, server_config};
 const PAUSE: Duration = Duration::from_millis(200);
 /// Between two looks while phones are only paired: what they see first is this old.
 const PAUSE_ALONE: Duration = Duration::from_secs(5);
+/// The same while a phone wants notifications.
+const PAUSE_NOTIFYING: Duration = Duration::from_secs(1);
+/// An editor that does not say in time what it shows shows nothing.
+const EDITOR_ANSWERS: Duration = Duration::from_secs(2);
 /// Some of what a connected phone shows changes with the time alone.
 const AT_LEAST: Duration = Duration::from_secs(30);
 
@@ -173,10 +177,12 @@ impl Phone {
                 cx.update(|cx| calls::run(command, cx));
             }
         });
+        let told = bridge.clone();
+        let tell = cx.spawn(async move |cx| tell(told, cx).await);
         let phone = cx.global_mut::<Self>();
         phone.serving = Some(serving);
         // The task that started it ends with this.
-        phone.tasks.extend([follow, hear]);
+        phone.tasks.extend([follow, hear, tell]);
         Self::refresh_status(cx);
     }
 
@@ -405,6 +411,39 @@ async fn follow(bridge: RemoteBridge, cx: &AsyncCx) {
     }
 }
 
+/// Passes on what phones may want to hear of, except about a chat the user looks at here.
+#[expect(clippy::future_not_send, reason = "runs on the thread of the logic")]
+async fn tell(bridge: RemoteBridge, cx: &AsyncCx) {
+    let notices = bridge.push_notices();
+    while let Ok(notice) = notices.recv().await {
+        let watched = match notice.chat() {
+            Some((project, chat_id)) => is_watched(project, chat_id, cx).await,
+            None => false,
+        };
+        if !watched {
+            bridge.push(notice);
+        }
+    }
+}
+
+#[expect(clippy::future_not_send, reason = "runs on the thread of the logic")]
+async fn is_watched(project: PathBuf, chat_id: String, cx: &AsyncCx) -> bool {
+    let answers = cx.update(|cx| cx.ask_who_watches(&project, &chat_id));
+    let watched = async {
+        while let Ok(answer) = answers.recv().await {
+            if answer == EditorAnswer::Watched(true) {
+                return true;
+            }
+        }
+        false
+    };
+    let background = cx.background_executor().clone();
+    tokio::select! {
+        watched = watched => watched,
+        () = background.timer(EDITOR_ANSWERS) => false,
+    }
+}
+
 struct Next {
     snapshots: Option<BTreeMap<String, WorkspaceSnapshot>>,
     pause: Duration,
@@ -440,7 +479,11 @@ fn look(bridge: &RemoteBridge, cx: &mut Cx<'_>) -> Next {
     let runs_out = pairing.map(|pairing| Duration::from_secs(pairing.remaining_secs() + 1));
     Next {
         snapshots,
-        pause: if has_phones { PAUSE } else { PAUSE_ALONE },
+        pause: match (has_phones, bridge.wants_push()) {
+            (true, _) => PAUSE,
+            (false, true) => PAUSE_NOTIFYING,
+            (false, false) => PAUSE_ALONE,
+        },
         at_least: runs_out
             .into_iter()
             .chain(has_phones.then_some(AT_LEAST))

@@ -202,6 +202,7 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
                 QuietAction("Computers", { navigator.open(Overlay.Computers) }, icon = Icons.Computer)
             }
         }
+        app.selected?.let { NotificationSettings(app, it, session?.me) }
         AppearancePicker(session)
         SwitchRow("Message Times", "Shows when each message was written.", app.appearance.messageTimes, app.appearance::showMessageTimes)
         UpdateSettings(app.updates)

@@ -383,6 +383,25 @@
       "path": "/api/v1/workspaces/ws-1/routines/r-1"
     },
     {
+      "body": {
+        "address": "cAfe_Phone-1:A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_A1b2C3d4-_",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "kinds": {
+          "approvals": true,
+          "errors": true,
+          "finished": false,
+          "pilot": true
+        },
+        "system": "android"
+      },
+      "method": "PUT",
+      "path": "/api/v1/notifications"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/notifications"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/logout"
     }

@@ -2376,6 +2376,7 @@ dependencies = [
  "hex",
  "proptest",
  "qrcode",
+ "ring",
  "rust-embed",
  "rustix",
  "serde",
@@ -2388,6 +2389,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower",
  "tracing",
+ "ureq",
 ]
 
 [[package]]

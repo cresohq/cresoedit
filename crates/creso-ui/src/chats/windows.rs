@@ -119,6 +119,17 @@ pub(crate) fn unsaved_files(cx: &App) -> BTreeSet<PathBuf> {
         .collect()
 }
 
+/// Whether the user looks at a chat: its window is the active one and shows it.
+pub(crate) fn is_chat_watched(project: &Path, chat_id: &str, cx: &mut App) -> bool {
+    windows_showing(project, cx).iter().any(|window| {
+        window
+            .update(cx, |ws, window, cx| {
+                window.is_window_active() && ws.agent_panel.read(cx).shows_chat(project, chat_id)
+            })
+            .unwrap_or_default()
+    })
+}
+
 /// Lets a window that shows `project` read its Git state again. `false` without one.
 pub(crate) fn refresh_git(project: &Path, cx: &mut App) -> bool {
     let windows = windows_showing(project, cx);

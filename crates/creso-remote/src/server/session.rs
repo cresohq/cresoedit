@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::{AppRouterState, unauthorized_response};
 use crate::auth::{AuthenticatedDevice, PairFailure};
-use crate::protocol::{API_VERSION, MeResponse, PairRequest, PairResponse};
+use crate::protocol::{API_VERSION, MeResponse, NotificationsDto, PairRequest, PairResponse};
 use crate::state::RemoteBridge;
 
 /// Cookie name used to store the paired device token in browser/PWA clients.
@@ -30,6 +30,9 @@ pub(super) async fn handle_me(
     let Some(device) = authenticate(&state.bridge, &headers) else {
         return unauthorized_response();
     };
+    let notifications = Some(NotificationsDto {
+        on: state.bridge.has_push(&device.id),
+    });
     Json(MeResponse {
         api_version: API_VERSION,
         device_id: device.id,
@@ -48,6 +51,7 @@ pub(super) async fn handle_me(
         file_mentions: state.bridge.file_mentions_enabled(),
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),
+        notifications,
     })
     .into_response()
 }

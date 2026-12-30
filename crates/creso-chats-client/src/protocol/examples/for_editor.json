@@ -57,6 +57,17 @@
           }
         }
       }
+    },
+    {
+      "ask": {
+        "number": 5,
+        "question": {
+          "watched": {
+            "chat_id": "claude_1",
+            "project": "/code/app"
+          }
+        }
+      }
     }
   ],
   "phone": [

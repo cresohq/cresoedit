@@ -52,6 +52,11 @@ class ComputerStore(private val settings: KeyValueStore, private val secrets: Se
         get() = settings.get(SELECTED)
         set(value) = settings.set(SELECTED, value)
 
+    /** Computers that were removed here and could not be told yet. Their tokens are kept until then. */
+    var leaving: List<Computer>
+        get() = decode(settings.get(LEAVING)) ?: emptyList()
+        set(value) = settings.set(LEAVING, value.takeIf { it.isNotEmpty() }?.let { CresoJson.encodeToString(LIST, it) })
+
     private fun decode(json: String?): List<Computer>? = try {
         json?.let { CresoJson.decodeFromString(LIST, it) }
     } catch (_: SerializationException) {
@@ -62,6 +67,7 @@ class ComputerStore(private val settings: KeyValueStore, private val secrets: Se
 
     private companion object {
         const val COMPUTERS = "computers"
+        const val LEAVING = "leaving_computers"
         const val SELECTED = "selected_computer"
         val LIST = ListSerializer(Computer.serializer())
     }

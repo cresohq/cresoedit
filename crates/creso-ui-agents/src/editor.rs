@@ -33,6 +33,8 @@ pub struct AgentHost {
     pub chat_file_changes: fn(&Path, &str, &mut App) -> Task<Vec<ChatFileChange>>,
     /// Open files with changes that are not saved, in all windows.
     pub unsaved_files: fn(&App) -> BTreeSet<PathBuf>,
+    /// Whether the user has the chat open in the active window.
+    pub is_chat_watched: fn(&Path, &str, &mut App) -> bool,
     /// Does what a phone asks for and only an editor can.
     pub for_phone: fn(RemoteCommand, &mut App),
     /// The copy of the chats changed ([`crate::chats`]).

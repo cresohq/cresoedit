@@ -244,7 +244,17 @@ data class Me(
     val timeZone: String? = null,
     /** How far its clock is ahead of UTC now, for when [timeZone] is missing or unknown here. */
     val utcOffsetSecs: Int? = null,
+    /** `null` from computers that send no notifications while the app is closed. */
+    val notifications: NotificationState? = null,
 )
+
+/** Whether the computer has an address of this phone; it drops one that is gone. */
+@Serializable
+data class NotificationState(val on: Boolean = false)
+
+/** The public key to register with at Google. */
+@Serializable
+data class NotificationServerKey(val googleKey: String)
 
 @Serializable
 data class PairResponse(val deviceId: String = "", val deviceLabel: String = "", val token: String) {

@@ -119,6 +119,7 @@ internal class TestApp(
     val replyAudio = FakeReplyAudio()
     val clipboard = TestClipboard()
     val sharing = TestSharing()
+    val notifications = FakeNotifications()
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
     val computers = mutableMapOf<String, FakeComputer>()
     private val times = Times(clock, { BERLIN })
@@ -136,6 +137,7 @@ internal class TestApp(
             callAudio,
             replyAudio,
             NoDisplay,
+            notifications,
             { true },
             allowsHttpEverywhere,
         )

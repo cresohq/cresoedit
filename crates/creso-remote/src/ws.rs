@@ -5,6 +5,7 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::watch;
+use tokio::time::Interval;
 use tracing::{debug, warn};
 
 use crate::auth::AuthenticatedDevice;
@@ -95,6 +96,20 @@ where
     }
 }
 
+async fn close_for_shutdown<T: SinkExt<Message> + Unpin>(ws_tx: &mut T) {
+    let close = ws_tx.send(Message::Close(None));
+    let _ = tokio::time::timeout(Duration::from_millis(200), close).await;
+}
+
+/// Resolves when the client has to answer: regularly, and when there is a notification for it. It
+/// goes out as a push when the phone looks connected but is gone.
+async fn ping_due(ticker: &mut Interval, asked: &mut watch::Receiver<u64>) {
+    tokio::select! {
+        _ = ticker.tick() => {}
+        _ = asked.changed() => {}
+    }
+}
+
 /// Runs an authenticated bidirectional WebSocket session until close, error, server shutdown,
 /// or until the device is revoked. `chat_deltas`: the client follows its open chat itself
 /// ([`ClientWsCommand::WatchChat`]) and does not want every chat in full.
@@ -106,6 +121,7 @@ pub(crate) async fn run_ws_session(
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let _client = ClientGuard::new(&bridge);
+    let phone = bridge.present_phone(&device.id);
     if *shutdown_rx.borrow() {
         return;
     }
@@ -120,6 +136,7 @@ pub(crate) async fn run_ws_session(
     }
     let mut events_rx = bridge.subscribe_events();
     let mut chats_rx = bridge.subscribe_chat_changes();
+    let mut asked_rx = bridge.subscribe_asked_for_signs();
     let mut live: Option<LiveChat> = None;
     let mut ping_ticker = tokio::time::interval(WS_PING_INTERVAL);
 
@@ -136,11 +153,7 @@ pub(crate) async fn run_ws_session(
                 let _ = shutdown_rx.wait_for(|&stopped| stopped).await;
             } => {
                 debug!(device_id = %device.id, "Closing Remote WebSocket on server shutdown");
-                let _ = tokio::time::timeout(
-                    Duration::from_millis(200),
-                    ws_tx.send(Message::Close(None)),
-                )
-                .await;
+                close_for_shutdown(&mut ws_tx).await;
                 break;
             }
             changed = revoked_rx.changed() => {
@@ -150,7 +163,7 @@ pub(crate) async fn run_ws_session(
                     break;
                 }
             }
-            _ = ping_ticker.tick() => {
+            () = ping_due(&mut ping_ticker, &mut asked_rx) => {
                 if ws_tx.send(Message::Ping(Vec::new().into())).await.is_err() {
                     break;
                 }
@@ -174,6 +187,9 @@ pub(crate) async fn run_ws_session(
                 }
             }
             incoming = ws_rx.next() => {
+                if matches!(incoming, Some(Ok(_))) {
+                    phone.heard();
+                }
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
                         let reply = handle_ws_command(&bridge, &mut live, text.as_str());

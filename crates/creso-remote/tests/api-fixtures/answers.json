@@ -42,6 +42,9 @@
       "live": true,
       "manage_routines": true,
       "max_chat_title_chars": 255,
+      "notifications": {
+        "on": false
+      },
       "planned_messages": true,
       "prompt_commands": true,
       "read_aloud": true,

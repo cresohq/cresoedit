@@ -33,5 +33,10 @@
         "/code/app/src/main.rs"
       ]
     }
+  ],
+  "watched": [
+    {
+      "watched": true
+    }
   ]
 }

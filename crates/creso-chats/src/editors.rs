@@ -6,6 +6,7 @@
 
 mod environment;
 mod phones;
+mod questions;
 pub(crate) use self::phones::PhoneViews;
 #[cfg(test)]
 mod tests;
@@ -14,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use async_channel::{Receiver, Sender, bounded};
+use async_channel::{Sender, bounded};
 use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_chats_client::mcp::{DelegationTools, SessionMcp};
 use creso_chats_client::protocol::{
@@ -590,25 +591,6 @@ impl dyn Host + '_ {
             // Nobody waits any more when the agent was stopped meanwhile.
             let _ = reply.try_send(answer);
         }
-    }
-
-    /// Asks the editor of a project. The receiver closes without an answer when there is none.
-    pub(crate) fn ask_editor(&mut self, question: Question) -> Receiver<EditorAnswer> {
-        let (reply, answer) = bounded(1);
-        let project = match &question {
-            Question::RestoreFolder { project, .. }
-            | Question::ChangedFiles { project, .. }
-            | Question::UnsavedFiles { project } => project,
-            Question::Tool { caller, .. } => &caller.project_root,
-        };
-        if let Some((id, _)) = self.editor_of(project) {
-            let editors = self.editors_mut();
-            editors.questions += 1;
-            let number = editors.questions;
-            editors.asked.insert(number, (id, reply));
-            self.deliver(id, FromLogic::Editor(ForEditor::Ask { number, question }));
-        }
-        answer
     }
 
     /// Saves the accounts and preferences of the agent CLIs.

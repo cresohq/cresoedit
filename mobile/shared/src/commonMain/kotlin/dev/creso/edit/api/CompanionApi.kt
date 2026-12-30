@@ -37,6 +37,13 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
 
     suspend fun themes(): List<HostTheme> = get<ThemeList>("/api/v1/themes").themes
 
+    /** The key to register with at Google; fails when the computer cannot reach the server for notifications. */
+    suspend fun notificationKey(): String = get<NotificationServerKey>(NOTIFICATIONS).googleKey
+
+    suspend fun turnOnNotifications(request: NotificationRequest) = command("PUT", NOTIFICATIONS, request)
+
+    suspend fun turnOffNotifications() = command("DELETE", NOTIFICATIONS)
+
     /** Limits of every agent account; the computer reads old values again in the background. */
     suspend fun accountUsage(): List<AccountUsage> =
         get<AccountUsageResponse>("/api/v1/usage").accounts
@@ -226,6 +233,7 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         const val NO_ANSWER = "No answer from CresoEdit."
         const val NOT_CRESOEDIT = "The answer from this address is not from CresoEdit."
 
+        private const val NOTIFICATIONS = "/api/v1/notifications"
         private const val CONVERSATIONS = "/api/v1/live/conversations"
 
         private fun workspacePath(workspace: String) = "/api/v1/workspaces/${escape(workspace)}"

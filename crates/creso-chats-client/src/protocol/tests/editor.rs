@@ -123,6 +123,13 @@ fn what_an_editor_does() -> TestResult {
             number: 4,
             question: Question::UnsavedFiles { project: project() },
         },
+        ForEditor::Ask {
+            number: 5,
+            question: Question::Watched {
+                project: project(),
+                chat_id: chat_id(),
+            },
+        },
         ForEditor::Phone {
             number: 1,
             call: EditorCall::ReadAloud {
@@ -139,9 +146,10 @@ fn what_an_editor_does() -> TestResult {
         EditorAnswer::Restored(Err(String::from("no branch"))),
         EditorAnswer::ChangedFiles(vec![ChatFileChange::default()]),
         EditorAnswer::UnsavedFiles([PathBuf::from("/code/app/src/main.rs")].into()),
+        EditorAnswer::Watched(true),
         EditorAnswer::Tool(Ok(String::from("{}"))),
     ];
-    let kinds = kinds!(EditorAnswer: Restored ChangedFiles UnsavedFiles Tool);
+    let kinds = kinds!(EditorAnswer: Restored ChangedFiles UnsavedFiles Watched Tool);
     check("editor_answers.json", &answers, &names(&kinds))?;
     let kinds = kinds!(FromLogic: Changes Editor);
     let messages = [

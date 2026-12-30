@@ -60,6 +60,24 @@ pub struct MeResponse {
     /// the client (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub utc_offset_secs: Option<i32>,
+    /// Notifications of the phone app while it is closed (absent on hosts without them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notifications: Option<NotificationsDto>,
+}
+
+/// What the host knows about the notifications of the phone that asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotificationsDto {
+    /// The host has an address of this phone. It drops one that Google or Apple does not know any
+    /// more; an app that wants notifications then registers again.
+    pub on: bool,
+}
+
+/// Response of `GET /api/v1/notifications`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotificationKeyResponse {
+    /// The public key an Android phone registers with at Google.
+    pub google_key: String,
 }
 
 /// Request payload for `POST /api/v1/pair`.

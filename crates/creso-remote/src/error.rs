@@ -32,4 +32,7 @@ pub enum RemoteError {
     /// Failed to spawn the dedicated server runtime thread.
     #[error("failed to start server runtime: {0}")]
     Runtime(String),
+    /// A notification for a phone could not be encrypted, or the push server did not answer.
+    #[error("notifications: {0}")]
+    Push(String),
 }

@@ -161,6 +161,10 @@ fn ask(number: u64, question: Question, cx: &mut App) {
             let files = host.map_or_default(|host| (host.unsaved_files)(cx));
             crate::chats::reply(number, EditorAnswer::UnsavedFiles(files), cx);
         }
+        Question::Watched { project, chat_id } => {
+            let watched = host.is_some_and(|host| (host.is_chat_watched)(&project, &chat_id, cx));
+            crate::chats::reply(number, EditorAnswer::Watched(watched), cx);
+        }
         Question::Tool {
             caller,
             tool,

@@ -57,6 +57,7 @@ fun currentPalette(app: AppController): Palette {
 fun CresoApp(app: AppController) {
     val navigator = remember { Navigator() }
     CompositionLocalProvider(LocalApp provides app, LocalNavigator provides navigator) {
+        OpenTapped(app, navigator)
         CresoTheme(currentPalette(app)) {
             CompositionLocalProvider(LocalContentColor provides Creso.colors.text) {
                 Box(Modifier.fillMaxSize().background(Creso.colors.background)) {

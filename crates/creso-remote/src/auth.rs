@@ -14,6 +14,9 @@ use subtle::ConstantTimeEq;
 use tracing::warn;
 
 use crate::RemoteError;
+use crate::push::PushTarget;
+
+mod push;
 
 /// Schema version for `remote-devices.json`.
 const DEVICE_STORE_SCHEMA_VERSION: u32 = 1;
@@ -43,6 +46,9 @@ pub struct PairedDevice {
     pub created_at_secs: u64,
     /// Most recent authenticated request timestamp (UNIX seconds).
     pub last_seen_at_secs: u64,
+    /// Where its notifications go, while it wants any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) push: Option<PushTarget>,
 }
 
 /// Public device metadata safe to display in CresoEdit Settings (omits token hash).
@@ -286,6 +292,7 @@ impl AuthManager {
             token_hash: hex::encode(sha256_bytes(raw_token.as_bytes())),
             created_at_secs: now,
             last_seen_at_secs: now,
+            push: None,
         };
         let info = PairedDeviceInfo::from(&device);
         self.devices.push(device);

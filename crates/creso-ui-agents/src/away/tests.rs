@@ -227,6 +227,7 @@ fn a_window_can_ask_a_computer_that_ended_the_pairing(cx: &TestAppContext) {
             record_turn_activity: |_, _, _| {},
             chat_file_changes: |_, _, _| Task::ready(Vec::new()),
             unsaved_files: |_| BTreeSet::new(),
+            is_chat_watched: |_, _, _| false,
             for_phone: |_, _| {},
             chats_applied: |_, cx| {
                 let window = cx.global::<Asks>().0.clone();

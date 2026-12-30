@@ -18,6 +18,7 @@ mod live_call;
 mod live_conversations;
 mod pilot;
 mod protocol;
+mod push;
 mod qr;
 mod read_aloud;
 mod relay;
@@ -68,18 +69,19 @@ pub use protocol::{
     ChatDetailDto, ChatSummaryDto, ChatSwitchOptionsDto, ChatSwitchReply, ClientWsCommand,
     CreateChatRequest, EditQueuedPromptRequest, FileMatchDto, FileMatchesResponse, FileMention,
     FindFilesError, FindFilesReply, GitFileDto, GitOverviewDto, HostThemeDto, JsonAnswer,
-    MeResponse, MentionError, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto,
-    PromptCommandDto, PromptCommandsDto, PromptCommandsReply, PromptMentions, PromptSkillDto,
-    ProviderChoiceDto, ProviderModelsDto, ProviderModelsReply, ProviderOptionDto, QueuedPromptDto,
-    QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
-    RemoteServerStatus, RenameChatRequest, RespondPermissionRequest, RespondPlanRequest,
-    RespondReply, SchedulePromptError, SchedulePromptReply, SchedulePromptRequest,
-    ScheduledPromptDto, SendPromptError, SendPromptReply, SendPromptRequest, ServerEvent,
-    SetChatMarkedRequest, SetConfigOptionRequest, SkillMention, StopBackgroundTaskRequest,
-    SwitchChatAccountRequest, SwitchChatProviderRequest, ThemeListResponse, ThinkingOptionDto,
-    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color,
-    workspace_id_for_path,
+    MeResponse, MentionError, ModelOptionDto, NotificationKeyResponse, NotificationsDto,
+    PairRequest, PairResponse, ProfileOptionDto, PromptCommandDto, PromptCommandsDto,
+    PromptCommandsReply, PromptMentions, PromptSkillDto, ProviderChoiceDto, ProviderModelsDto,
+    ProviderModelsReply, ProviderOptionDto, QueuedPromptDto, QueuedPromptEditError,
+    QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus, RenameChatRequest,
+    RespondPermissionRequest, RespondPlanRequest, RespondReply, SchedulePromptError,
+    SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto, SendPromptError,
+    SendPromptReply, SendPromptRequest, ServerEvent, SetChatMarkedRequest, SetConfigOptionRequest,
+    SkillMention, StopBackgroundTaskRequest, SwitchChatAccountRequest, SwitchChatProviderRequest,
+    ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto,
+    WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
+pub use push::PushNotice;
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
 pub use relay::{EditorCall, EditorSays, Pcm, PhoneLine, PhoneSays, Reach, Says};

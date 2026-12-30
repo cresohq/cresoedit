@@ -1,5 +1,6 @@
 package dev.creso.edit.api
 
+import dev.creso.edit.logic.NotificationKinds
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.EncodeDefault.Mode.NEVER
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -56,6 +57,12 @@ data class MarkRequest(val marked: Boolean)
 
 @Serializable
 data class RenameChatRequest(val title: String)
+
+/** Where and how to send notifications to this phone. */
+@Serializable
+data class NotificationRequest(val system: String, val address: String, val key: String, val kinds: NotificationKinds) {
+    override fun toString(): String = "NotificationRequest($system, hidden, $kinds)"
+}
 
 @Serializable
 data class CreateChatRequest(

@@ -65,6 +65,7 @@ struct RemoteBridgeInner {
     /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
     sent_prompts: SentPrompts,
     live_conversations: LiveConversations,
+    push: push::PushState,
 }
 
 impl RemoteBridge {
@@ -76,12 +77,14 @@ impl RemoteBridge {
         let host_name = crate::host_name::resolve_host_name();
         let live_conversations = LiveConversations::next_to(&devices_store_path);
 
+        let auth = AuthManager::load_or_empty(devices_store_path);
+        let push = push::PushState::new(&auth);
         Self {
             inner: Arc::new(RemoteBridgeInner {
                 workspaces: RwLock::new(BTreeMap::new()),
                 pilots: RwLock::new(BTreeMap::new()),
                 routines: RwLock::new(BTreeMap::new()),
-                auth: RwLock::new(AuthManager::load_or_empty(devices_store_path)),
+                auth: RwLock::new(auth),
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 settings: settings::HostSettings::new(allow_approvals),
                 editor_open: AtomicBool::new(true),
@@ -100,6 +103,7 @@ impl RemoteBridge {
                 host_name,
                 sent_prompts: SentPrompts::default(),
                 live_conversations,
+                push,
             }),
         }
     }
@@ -204,8 +208,12 @@ impl RemoteBridge {
     /// When no WebSocket clients are connected, snapshots are stored without computing overview
     /// diffs or delta events.
     pub fn sync_workspaces(&self, next: BTreeMap<String, WorkspaceSnapshot>) {
+        let wants_push = self.wants_push();
         if self.connected_clients() == 0 {
             if let Ok(mut guard) = self.inner.workspaces.write() {
+                if wants_push {
+                    self.find_pushes(&guard, &next);
+                }
                 *guard = next;
             }
             self.signal_chat_changes();
@@ -216,6 +224,9 @@ impl RemoteBridge {
             let Ok(mut guard) = self.inner.workspaces.write() else {
                 return;
             };
+            if wants_push {
+                self.find_pushes(&guard, &next);
+            }
             let prev_overviews = sorted_overviews(&guard);
             let events = diff_workspace_snapshots(&guard, &next);
             *guard = next;
@@ -280,11 +291,12 @@ impl RemoteBridge {
             }
             guard.insert(workspace_id.to_owned(), next.clone())
         };
-        if self.connected_clients() == 0 {
+        let (connected, wants_push) = (self.connected_clients() > 0, self.wants_push());
+        if !connected && !wants_push {
             return;
         }
         for (kind, message) in pilot_hints(previous.as_ref(), &next) {
-            self.broadcast(ServerEvent::NotificationHint {
+            let hint = ServerEvent::NotificationHint {
                 workspace_id: workspace_id.to_owned(),
                 workspace_name: workspace_name.to_owned(),
                 chat_id: next
@@ -295,7 +307,16 @@ impl RemoteBridge {
                 chat_title: String::from("Creso Pilot"),
                 kind: kind.to_owned(),
                 message,
-            });
+            };
+            if wants_push && let Some(notice) = push::notice_of(hint.clone()) {
+                self.found_push(notice);
+            }
+            if connected {
+                self.broadcast(hint);
+            }
+        }
+        if !connected {
+            return;
         }
         self.broadcast(ServerEvent::PilotUpdated {
             workspace_id: workspace_id.to_owned(),
@@ -614,6 +635,7 @@ mod editor;
 mod host_theme;
 mod live;
 mod prompts;
+mod push;
 pub use prompts::computer_request;
 mod routines;
 mod settings;

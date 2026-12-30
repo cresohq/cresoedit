@@ -325,6 +325,15 @@ impl AgentPanelView {
         self.state.attached_cwd.as_deref() == Some(cwd)
     }
 
+    /// Whether the chat `chat_id` of `project` is on the screen, as far as this panel knows.
+    pub fn shows_chat(&self, project: &std::path::Path, chat_id: &str) -> bool {
+        self.is_visible()
+            && !(matches!(self.layout, Some(AgentPanelLayout::Dock { .. }))
+                && self.state.show_archive_drawer)
+            && self.is_attached_to(project)
+            && self.state.active_chat_id.as_deref() == Some(chat_id)
+    }
+
     /// The entity to notify when the elapsed and countdown labels advance.
     pub fn clock_id(&self) -> EntityId {
         self.clock.entity_id()

@@ -283,6 +283,8 @@ pub enum Question {
     ChangedFiles { project: PathBuf, chat_id: String },
     /// Which open files have changes that are not saved?
     UnsavedFiles { project: PathBuf },
+    /// Does the user have this chat open in the active window?
+    Watched { project: PathBuf, chat_id: String },
     /// An agent calls a tool that needs an editor.
     Tool {
         caller: CallerIdentity,
@@ -299,6 +301,7 @@ pub enum EditorAnswer {
     Restored(Result<(), String>),
     ChangedFiles(Vec<ChatFileChange>),
     UnsavedFiles(BTreeSet<PathBuf>),
+    Watched(bool),
     /// What the agent reads, or why its call failed.
     Tool(Result<String, String>),
 }

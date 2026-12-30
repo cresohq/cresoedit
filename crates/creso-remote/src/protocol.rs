@@ -38,7 +38,9 @@ pub use chat_switch::{
     AccountOptionDto, AccountSwitch, ApiKeyChoiceDto, ChatSwitchOptionsDto, ChatSwitchReply,
     ProviderChoiceDto, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
-pub use device::{MeResponse, PairRequest, PairResponse};
+pub use device::{
+    MeResponse, NotificationKeyResponse, NotificationsDto, PairRequest, PairResponse,
+};
 pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};

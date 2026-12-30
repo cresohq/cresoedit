@@ -17,6 +17,7 @@ impl RemoteBridge {
     pub fn reload_devices(&self) {
         if let Ok(mut guard) = self.inner.auth.write() {
             guard.reload_devices();
+            self.inner.push.follow(&guard);
         }
     }
 
@@ -31,11 +32,11 @@ impl RemoteBridge {
 
     /// Revokes a single paired device by ID and closes its open WebSocket sessions.
     pub fn revoke_device(&self, device_id: &str) -> bool {
-        let removed = self
-            .inner
-            .auth
-            .write()
-            .is_ok_and(|mut guard| guard.revoke_device(device_id));
+        let removed = self.inner.auth.write().is_ok_and(|mut guard| {
+            let removed = guard.revoke_device(device_id);
+            self.inner.push.follow(&guard);
+            removed
+        });
         if removed {
             self.notify_revoked();
         }
@@ -44,11 +45,11 @@ impl RemoteBridge {
 
     /// Revokes all paired devices and closes every open WebSocket session.
     pub fn revoke_all_devices(&self) {
-        let removed = self
-            .inner
-            .auth
-            .write()
-            .is_ok_and(|mut guard| guard.revoke_all());
+        let removed = self.inner.auth.write().is_ok_and(|mut guard| {
+            let removed = guard.revoke_all();
+            self.inner.push.follow(&guard);
+            removed
+        });
         if removed {
             self.notify_revoked();
         }
