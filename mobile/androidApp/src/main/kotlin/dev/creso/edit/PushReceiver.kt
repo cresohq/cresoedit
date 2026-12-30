@@ -15,19 +15,14 @@ import kotlinx.coroutines.withContext
 /** Gets what the Google Play services deliver, also while the app is closed. Only they may call it. */
 class PushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            "com.google.android.c2dm.intent.REGISTRATION" -> PlayPush.answered(intent)
-            "com.google.android.c2dm.intent.RECEIVE" -> {
-                val message = intent.getByteArrayExtra("rawData")?.decodeToString() ?: return
-                val app = context.applicationContext as CresoApplication
-                val pending = goAsync()
-                CoroutineScope(Dispatchers.Main).launch {
-                    try {
-                        show(app, message)
-                    } finally {
-                        pending.finish()
-                    }
-                }
+        val message = intent.getByteArrayExtra("rawData")?.decodeToString() ?: return
+        val app = context.applicationContext as CresoApplication
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                show(app, message)
+            } finally {
+                pending.finish()
             }
         }
     }

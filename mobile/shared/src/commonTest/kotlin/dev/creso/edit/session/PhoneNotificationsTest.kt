@@ -156,13 +156,28 @@ class PhoneNotificationsTest {
     }
 
     @Test
+    fun when_one_computer_dropped_the_address_every_other_gets_the_new_one_too() = runTest {
+        withOne { first ->
+            computer("b").sendsNotifications()
+            val second = paired("b")
+            turnOn(this, first)
+            turnOn(this, second)
+            second.sendsNotifications(on = false)
+            restart()
+            for (computer in listOf(first, second)) {
+                assertEquals(listOf("on address-1", "on address-2"), computer.told(), computer.name)
+            }
+        }
+    }
+
+    @Test
     fun an_address_the_computer_dropped_is_registered_again_with_its_newest_key() = runTest {
         withOne { computer ->
             turnOn(this, computer)
             computer.sendsNotifications(on = false, key = "newer-key")
             restart()
             assertEquals("newer-key", notifications.registrations.last())
-            assertEquals(listOf("on address-1", "on address-1"), computer.told())
+            assertEquals(listOf("on address-1", "on address-2"), computer.told())
         }
     }
 

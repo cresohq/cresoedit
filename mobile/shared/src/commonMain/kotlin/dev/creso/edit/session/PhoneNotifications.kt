@@ -146,7 +146,11 @@ class PhoneNotifications(
 
     /** A computer answered. */
     fun answered(computer: String, me: Me) {
-        if (isKnownTo(computer) || me.notifications?.on == true) scope.launch { refresh(computer, me) }
+        if (!isKnownTo(computer) && me.notifications?.on != true) return
+        scope.launch {
+            // The others have the same address, so it is of no use to them either.
+            if (refresh(computer, me)) for (other in stored.computers.keys - computer) refresh(other)
+        }
     }
 
     /** The computer does not know this phone any more, and with it the address. */
@@ -179,30 +183,31 @@ class PhoneNotifications(
         }
     }
 
-    /** Has [computer] know what the user chose, if it does not. */
-    private suspend fun refresh(computer: String, me: Me? = null) = oneAtATime.withLock {
-        val sent = sent() ?: return@withLock
+    /** Has [computer] know what the user chose, if it does not. Returns whether the address was lost and is a new one. */
+    private suspend fun refresh(computer: String, me: Me? = null): Boolean = oneAtATime.withLock {
+        val sent = sent() ?: return false
         val choice = choice(computer)
         try {
             if (!choice.on) {
-                if (computer !in sent && me?.notifications?.on != true) return@withLock
+                if (computer !in sent && me?.notifications?.on != true) return false
                 mute(computer)
                 endUnlessNeeded()
-                (api(computer) ?: return@withLock).turnOffNotifications()
+                (api(computer) ?: return false).turnOffNotifications()
                 saveSent(sent - computer)
                 changeKeys { it.copy(computers = it.computers - computer) }
-                return@withLock
+                return false
             }
-            if (phone.unavailable != null || me != null && me.notifications == null) return@withLock
+            if (phone.unavailable != null || me != null && me.notifications == null) return false
             // Google or Apple said that the address is gone, or the phone was paired again.
             val isLost = me?.notifications?.on == false
-            val known = if (isLost) null else address ?: register(stored.serverKey) ?: return@withLock
-            if (known != null && sent[computer] == mark(known, choice.kinds)) return@withLock
-            val way = api(computer) ?: return@withLock
-            val next = known ?: register(way.notificationKey()) ?: return@withLock
-            tell(computer, way, next, choice.kinds)
+            val known = if (isLost) null else address ?: register(stored.serverKey) ?: return false
+            if (known != null && sent[computer] == mark(known, choice.kinds)) return false
+            val way = api(computer) ?: return false
+            tell(computer, way, known ?: registerAgain(way.notificationKey()) ?: return false, choice.kinds)
+            isLost
         } catch (_: ApiException) {
             // Not reachable now: it is told the next time.
+            false
         }
     }
 
@@ -211,6 +216,12 @@ class PhoneNotifications(
         address = next
         if (serverKey != stored.serverKey) store(stored.copy(serverKey = serverKey))
         return next
+    }
+
+    private suspend fun registerAgain(serverKey: String): String? {
+        phone.unregister(stored.serverKey)
+        address = null
+        return register(serverKey)
     }
 
     /** Gives a computer the address and a key. Returns why this phone could not store the key. */
@@ -238,8 +249,10 @@ class PhoneNotifications(
     private suspend fun endUnlessNeeded() {
         val keys = keys() ?: return
         if (keys.computers.values.any { !it.muted }) return
-        phone.unregister(stored.serverKey)
         address = null
+        // Google may take its time; the computer is told meanwhile.
+        val serverKey = stored.serverKey
+        scope.launch { phone.unregister(serverKey) }
     }
 
     // What the phone shows

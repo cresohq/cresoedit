@@ -36,7 +36,7 @@ class AndroidNotifications(
     }
 
     override suspend fun register(serverKey: String): String? = push.register(serverKey)
-    override fun unregister(serverKey: String) = push.unregister(serverKey)
+    override suspend fun unregister(serverKey: String) = push.unregister(serverKey)
     override fun newKey(): ByteArray = ByteArray(32).also(SecureRandom()::nextBytes)
     override suspend fun shown(): List<NotificationTarget> = onScreen.all()
     override fun clear(target: NotificationTarget) = onScreen.clear(target)

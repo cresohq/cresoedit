@@ -88,7 +88,7 @@ class IosNotifications(override val keys: SecretStore) : Notifications {
         waiting?.complete(address?.toHexString())
     }
 
-    override fun unregister(serverKey: String) = UIApplication.sharedApplication.unregisterForRemoteNotifications()
+    override suspend fun unregister(serverKey: String) = UIApplication.sharedApplication.unregisterForRemoteNotifications()
 
     override fun newKey(): ByteArray {
         val key = ByteArray(32)

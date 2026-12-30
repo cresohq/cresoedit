@@ -31,8 +31,11 @@ interface Notifications {
      */
     suspend fun register(serverKey: String): String?
 
-    /** Ends what [register] with the same key began: nothing arrives any more. */
-    fun unregister(serverKey: String)
+    /**
+     * Ends what [register] with the same key began: nothing arrives any more, and the next [register]
+     * gives a new address. Google hands out the old one until then, even when it is of no use any more.
+     */
+    suspend fun unregister(serverKey: String)
 
     /** 32 random bytes that nobody can guess. */
     fun newKey(): ByteArray
