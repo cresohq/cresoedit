@@ -10,7 +10,7 @@ import dev.creso.edit.logic.ThemeMode
 import dev.creso.edit.platform.KeyValueStore
 import kotlinx.serialization.SerializationException
 
-/** The app's own settings: theme and message times. */
+/** The app's own settings: theme, message times, and spoken replies. */
 class Appearances(private val store: KeyValueStore) {
     var mode by mutableStateOf(ThemeMode.entries.find { it.name == store.get(MODE) } ?: ThemeMode.Desktop)
         private set
@@ -19,6 +19,10 @@ class Appearances(private val store: KeyValueStore) {
     var chosen by mutableStateOf(readTheme(store.get(CHOSEN)))
         private set
     var messageTimes by mutableStateOf(store.get(MESSAGE_TIMES) != "off")
+        private set
+
+    /** Whether the answers to dictated messages are read aloud. */
+    var readReplies by mutableStateOf(store.get(READ_REPLIES) != "off")
         private set
 
     fun follow(next: ThemeMode) {
@@ -41,6 +45,11 @@ class Appearances(private val store: KeyValueStore) {
         store.set(MESSAGE_TIMES, if (show) "on" else "off")
     }
 
+    fun readReplies(read: Boolean) {
+        readReplies = read
+        store.set(READ_REPLIES, if (read) "on" else "off")
+    }
+
     private fun remember(theme: HostTheme) {
         chosen = theme
         store.set(CHOSEN, CresoJson.encodeToString(HostTheme.serializer(), theme))
@@ -56,5 +65,6 @@ class Appearances(private val store: KeyValueStore) {
         const val MODE = "theme_mode"
         const val CHOSEN = "chosen_theme"
         const val MESSAGE_TIMES = "message_times"
+        const val READ_REPLIES = "read_dictated_replies"
     }
 }

@@ -241,6 +241,8 @@ data class Me(
     val live: Boolean = false,
     /** Whether the computer reads replies aloud when asked to. */
     val readAloud: Boolean = false,
+    /** Whether the computer writes down dictated messages; it may still lack a Whisper model. */
+    val dictation: Boolean = false,
     /** Whether the computer searches its chats. */
     val chatSearch: Boolean = false,
     /** Whether the computer lists the commands and skills for `/`. */
@@ -257,6 +259,10 @@ data class Me(
 data class PairResponse(val deviceId: String = "", val deviceLabel: String = "", val token: String) {
     override fun toString(): String = "PairResponse(deviceId=$deviceId, token=hidden)"
 }
+
+/** What the user said in a recording. */
+@Serializable
+data class DictationResponse(val text: String = "")
 
 @Serializable
 data class SearchRequest(val query: String)

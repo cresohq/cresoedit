@@ -157,12 +157,29 @@ fn files_come_back_once() -> Outcome {
 }
 
 #[test]
+fn a_recording_goes_there_and_its_text_comes_back() -> Outcome {
+    let (reply, answer) = Reply::new();
+    let sound = Dictation::WriteDown(Pcm(vec![1, 2, 255]));
+    let what = sound.clone();
+    let (command, line, reach) = relayed(RemoteCommand::Dictate { what, reply })?;
+    let RemoteCommand::Dictate { what, reply } = command else {
+        return Err("another command".into());
+    };
+    assert_eq!(what, sound);
+    reply.respond(Ok(String::from("Hello")));
+    assert!(!reach.take(heard(&line)?));
+    assert_eq!(answer.try_recv()?, Ok(String::from("Hello")));
+    Ok(())
+}
+
+#[test]
 fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
     let (outgoing, live) = async_channel::unbounded();
     let (_says, incoming) = async_channel::unbounded();
     let (loud, read) = async_channel::unbounded();
     let (routine, routine_answer) = Reply::new();
     let (files, files_answer) = Reply::new();
+    let (dictated, dictation_answer) = Reply::new();
     for command in [
         RemoteCommand::OpenLiveCall(LiveCaller {
             device_id: String::new(),
@@ -184,6 +201,10 @@ fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
             query: String::new(),
             reply: files,
         },
+        RemoteCommand::Dictate {
+            what: Dictation::Prepare,
+            reply: dictated,
+        },
     ] {
         let (_, reach) = command.for_editor().map_err(|_| "not for an editor")?;
         reach.refuse();
@@ -202,6 +223,7 @@ fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
     ));
     assert_eq!(routine_answer.try_recv()?, Err(RoutineError::Off));
     assert_eq!(files_answer.try_recv()?, Err(FindFilesError::NotOpen));
+    assert_eq!(dictation_answer.try_recv()?, Err(DictationError::NotOpen));
     Ok(())
 }
 

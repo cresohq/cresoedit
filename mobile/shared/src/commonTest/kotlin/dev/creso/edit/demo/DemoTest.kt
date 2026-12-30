@@ -105,6 +105,21 @@ class DemoTest {
     }
 
     @Test
+    fun aMessageIsDictatedAndItsReplyIsRead() = test { phone ->
+        openWith(phone) { !it.runState.isBusy }
+        val chat = assertNotNull(phone.session.openChat)
+        phone.app.dictation.start(phone.session, chat)
+        advanceTimeBy(100)
+        phone.dictationAudio.sounds.single().hear(10)
+        phone.app.dictation.write(phone.session, chat) { ChatActions(phone.session).send(chat) {} }
+        advanceTimeBy(1_000)
+        assertContains(assertNotNull(chat.detail).messages.last { it.role == MessageRole.User }.text, "checkout test")
+        assertTrue(phone.replyAudio.sounds.isEmpty())
+        advanceTimeBy(20_000)
+        assertTrue(phone.replyAudio.sounds.single().played.isNotEmpty())
+    }
+
+    @Test
     fun aPlanIsApproved() = test { phone ->
         openWith(phone) { it.hasPendingPlan }
         val chat = assertNotNull(phone.session.openChat)

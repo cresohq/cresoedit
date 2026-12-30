@@ -102,6 +102,7 @@ pub(super) fn assistant(id: u64, text: String) -> ChatMessage {
         is_streaming: false,
         created_at_secs: None,
         provider: None,
+        answer_start: None,
     }
 }
 

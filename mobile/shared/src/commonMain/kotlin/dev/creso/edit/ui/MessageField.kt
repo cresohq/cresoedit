@@ -64,6 +64,7 @@ import dev.creso.edit.session.Composer
 import dev.creso.edit.session.ComputerSession
 import dev.creso.edit.session.OpenChat
 import dev.creso.edit.session.Suggestions
+import dev.creso.edit.session.Take
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
@@ -107,6 +108,9 @@ fun MessageField(
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
+        ReadingStrip(chat.ref)
+        val speech = composer.speech
+        if (speech != null) TakeStrip(session, chat, speech, ::send)
         // Measured last, so the message field stays on the screen however long the list is.
         SuggestionList(suggestions, Modifier.weight(1f, fill = false).heightIn(max = LIST_HEIGHT))
         if (!tight || !picks) {
@@ -118,6 +122,10 @@ fun MessageField(
         } else if (canPlan && !tight && !picks && (focused || !composer.isEmpty)) {
             // Above the field and only while writing, so that the field keeps its width.
             PlanButton(composer)
+        }
+        if (speech?.stage == Take.Stage.Recording) {
+            RecordingBar(session, chat, speech, ::send)
+            return@Column
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AddButton(
@@ -154,6 +162,11 @@ fun MessageField(
                         enters || closes
                     },
                     placeholder = { Text("Message agent…") },
+                    trailingIcon = if (session.me?.dictation == true && speech == null) {
+                        { IconAction(Icons.Microphone, "Dictate", { app.dictation.start(session, chat) }) }
+                    } else {
+                        null
+                    },
                     maxLines = 6,
                     shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
@@ -189,7 +202,7 @@ private const val SLOW_SEND_MS = 1_000L
 private val LIST_HEIGHT = 240.dp
 
 @Composable
-private fun RoundButton(
+internal fun RoundButton(
     icon: ImageVector,
     label: String,
     color: Color,

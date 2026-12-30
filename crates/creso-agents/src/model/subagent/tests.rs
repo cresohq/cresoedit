@@ -239,6 +239,7 @@ fn message(id: u64, calls: Vec<ToolCallInfo>) -> Arc<ChatMessage> {
         is_streaming: false,
         created_at_secs: None,
         provider: None,
+        answer_start: None,
     })
 }
 

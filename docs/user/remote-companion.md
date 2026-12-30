@@ -42,7 +42,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
 **Settings → Remote** links to both under **Pair a Device**.
 
@@ -140,13 +140,34 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 
 When no call has been made for a few minutes, the voice and the Whisper model are removed from memory. While you never use Live, it costs nothing.
 
+## Dictate messages on the phone
+
+Say a message instead of typing it: tap the microphone in the message field of a chat, speak, and your computer writes it down with the [Whisper model](speech-input.md#whisper-models), the [vocabulary](speech-input.md#vocabulary), and the [language](speech-input.md#language) you chose there for dictation. The answer to a dictated message is then read to you.
+
+This needs a CresoEdit newer than 4.6.0 on the computer and a phone app newer than 1.1.0. The microphone is hidden when the computer is older. On the computer, CresoEdit must be open and a Whisper model downloaded under **Settings → Speech**; without one, the app says so as soon as you tap the microphone.
+
+While you speak, a bar in place of the message field shows how loud you are and for how long you have been recording. **✕** discards the recording, the check mark puts the text into the message field, and the arrow sends the message at once. The text goes where the cursor is; what you typed before stays.
+
+- **Nothing you said gets lost:** when the connection breaks, the computer cannot write the text down, a phone call comes in, or you leave the chat or the app, the recording stays above the message field of its chat. **Write Down** or **Send** tries it again, **Discard** removes it. It is only in the memory of the phone and gone when the app is closed completely.
+- **Length:** a recording can be 5 minutes long. The app warns you 30 seconds before the end and keeps what you said.
+- **Live:** you cannot dictate during a [Live call](#talk-to-your-agents-live). A call that starts ends the recording, which is kept.
+- **Microphone:** the phone asks for it the first time. If you refused, allow it in the system settings.
+
+**Hear the answer:** turn on **Read replies aloud** and download the voice on the computer, under **Settings → Speech → Voice**. When the agent has finished, the app reads its final answer, without its thinking, its tool calls, and its notes in between, also when the message waited in the queue or you corrected the text before you sent it. **Stop** above the message field ends the reading; a new recording, a Live call, and leaving the chat do as well. Answers to typed messages are not read by themselves.
+
+- The chat has to stay open on the screen. An answer that finished while you were away is not read later; tap its speaker button.
+- When the agent needs you before it can answer, for a permission, a plan, or because of an error, a short sound tells you.
+- To turn it off, open the settings of the app and turn off **Read Replies to Dictated Messages**.
+
+**What leaves your phone:** only your computer gets the recording, over the connection the app already uses, and does not save it. The agent gets the text, like that of every message. The speech recognition of the phone is not used.
+
 ## Read replies aloud on the phone
 
 This needs version 1.1.0 or newer of the phone app.
 
 The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
 
-The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
+The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call. The web app in the browser does not have the button.
 
 ## Open projects of another computer
 

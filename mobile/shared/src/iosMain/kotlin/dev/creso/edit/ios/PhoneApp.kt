@@ -36,6 +36,7 @@ class PhoneApp {
             sharing = IosSharing(screen),
             callAudio = IosCallAudio(),
             replyAudio = IosReplyAudio(),
+            dictationAudio = IosDictationAudio(),
             display = IosDisplay,
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,

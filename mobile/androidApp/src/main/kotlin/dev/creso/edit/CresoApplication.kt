@@ -34,6 +34,7 @@ class CresoApplication : Application() {
         sharing = AndroidSharing(this),
         callAudio = AndroidCallAudio(this, requests),
         replyAudio = AndroidReplyAudio(this),
+        dictationAudio = AndroidDictationAudio(this, requests),
         display = AndroidDisplay,
         uses24HourClock = { DateFormat.is24HourFormat(this) },
     )

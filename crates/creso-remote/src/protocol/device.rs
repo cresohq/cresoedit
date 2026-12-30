@@ -46,6 +46,10 @@ pub struct MeResponse {
     /// Whether chat replies can be read aloud (the host's setting; absent on older hosts).
     #[serde(default)]
     pub read_aloud: bool,
+    /// Whether the host writes down recordings at `/api/v1/dictation` (absent on older hosts). What
+    /// it still needs for that, such as a Whisper model, the request says.
+    #[serde(default)]
+    pub dictation: bool,
     /// Whether the host searches chats at `/api/v1/workspaces/{id}/search` (absent on older hosts).
     #[serde(default)]
     pub chat_search: bool,

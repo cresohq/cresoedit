@@ -10,6 +10,7 @@ import dev.creso.edit.api.ChatMessage
 import dev.creso.edit.api.ContextChip
 import dev.creso.edit.api.CreateChatRequest
 import dev.creso.edit.api.CresoJson
+import dev.creso.edit.api.DictationResponse
 import dev.creso.edit.api.EditPromptRequest
 import dev.creso.edit.api.LiveConnection
 import dev.creso.edit.api.MarkRequest
@@ -19,6 +20,9 @@ import dev.creso.edit.api.PermissionAnswer
 import dev.creso.edit.api.PlanAnswer
 import dev.creso.edit.api.PlanDecision
 import dev.creso.edit.api.QueuedPrompt
+import dev.creso.edit.api.ReadAloudConnection
+import dev.creso.edit.api.ReadAloudEvent
+import dev.creso.edit.api.ReadAloudReason
 import dev.creso.edit.api.RenameChatRequest
 import dev.creso.edit.api.RunState
 import dev.creso.edit.api.SchedulePromptRequest
@@ -30,6 +34,7 @@ import dev.creso.edit.api.SetupAnswer
 import dev.creso.edit.api.ThemeList
 import dev.creso.edit.api.Transport
 import dev.creso.edit.api.WorkspaceChats
+import dev.creso.edit.logic.Chime
 import dev.creso.edit.logic.Times
 import io.ktor.http.decodeURLQueryComponent
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +78,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             "me" -> json(ME)
             "themes" -> json(ThemeList(DemoContent.THEMES))
             "usage" -> json(AccountUsageResponse(content.usage))
+            "dictation" -> if (path.size == 1) json(DictationResponse(DICTATED)) else OK
             "workspaces" -> workspaceRequest(request, path.drop(1))
             else -> OK
         }
@@ -85,6 +91,9 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         connection.emit("resync") { put("workspaces", workspaces()) }
         return connection
     }
+
+    /** The demo has no voice, so a short sound stands for the reply. */
+    override suspend fun openReadAloud(path: String): ReadAloudConnection = DemoReading()
 
     private inline fun <reified T> json(value: T): JsonElement = CresoJson.encodeToJsonElement(value)
 
@@ -267,7 +276,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
                 replaceMessage(id, reply.copy(text = words.take(count).joinToString(" ")))
                 delay(WORD_TIME)
             }
-            replaceMessage(id, reply.copy(text = text, isStreaming = false))
+            replaceMessage(id, reply.copy(text = text, isStreaming = false, answerStart = 0))
             finishTurn(id)
         }
     }
@@ -354,6 +363,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         const val THINKING_TIME = 700L
         const val WORD_TIME = 60L
         const val TITLE_LENGTH = 48
+        const val DICTATED = "Find out why the checkout test fails sometimes."
         const val REPLY =
             "This is the demo, so nothing happens on a real computer. With CresoEdit on your computer, " +
                 "the agent would now **read your code**, make the change, and ask you before it runs commands.\n\n" +
@@ -371,8 +381,18 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             maxChatTitleChars = 255,
             promptCommands = true,
             fileMentions = true,
+            readAloud = true,
+            dictation = true,
         )
     }
+}
+
+private class DemoReading : ReadAloudConnection {
+    private val events = ArrayDeque(listOf(ReadAloudEvent.Sound(Chime.PCM), ReadAloudEvent.Ended(ReadAloudReason.Done)))
+
+    override suspend fun receive(): ReadAloudEvent? = events.removeFirstOrNull()
+
+    override fun close() = events.clear()
 }
 
 /** The live connection into the demo. */

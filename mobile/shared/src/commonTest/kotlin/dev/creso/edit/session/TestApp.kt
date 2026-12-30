@@ -117,6 +117,7 @@ internal class TestApp(
     val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val callAudio = FakeCallAudio()
     val replyAudio = FakeReplyAudio()
+    val dictationAudio = FakeDictationAudio()
     val clipboard = TestClipboard()
     val sharing = TestSharing()
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
@@ -135,6 +136,7 @@ internal class TestApp(
             sharing,
             callAudio,
             replyAudio,
+            dictationAudio,
             NoDisplay,
             { true },
             allowsHttpEverywhere,
@@ -174,3 +176,6 @@ internal class TestApp(
 
     fun toasts() = app.toasts.items.map { it.text }
 }
+
+/** The user writes [text] in place of what is there. */
+internal fun Composer.type(text: String) = edit(text, Instant.fromEpochSeconds(1))

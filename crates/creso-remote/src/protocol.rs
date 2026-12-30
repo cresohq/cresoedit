@@ -4,6 +4,7 @@ mod archive;
 mod background;
 mod chat_switch;
 mod device;
+mod dictation;
 mod forward;
 mod git;
 mod host_theme;
@@ -41,6 +42,8 @@ pub use chat_switch::{
     ProviderChoiceDto, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
 pub use device::{MeResponse, PairRequest, PairResponse};
+pub(crate) use dictation::DICTATION_BODY_LIMIT;
+pub use dictation::{Dictation, DictationError, DictationReply, DictationResponse};
 pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
@@ -683,6 +686,14 @@ pub enum RemoteCommand {
     /// Read a reply aloud to a phone (not tied to a workspace).
     #[serde(skip)]
     ReadAloud(ReadAloudCaller),
+    /// Write down what a phone recorded (not tied to a workspace).
+    #[serde(skip)]
+    Dictate {
+        /// Load the model, or the sound.
+        what: Dictation,
+        /// Pending HTTP response.
+        reply: DictationReply,
+    },
 }
 
 #[cfg(test)]

@@ -105,6 +105,9 @@ pub fn reduce_agent_event(
         AgentEvent::TurnCompleted { stop_reason, .. } => {
             let cancelled = is_cancel_reason(stop_reason.as_deref());
             let outcome = session.map_or(TurnOutcome::Finished, |session| {
+                if !cancelled {
+                    session.mark_answer();
+                }
                 let outcome = finish_turn(session, now, cancelled);
                 if cancelled {
                     note_user_stop(session);
@@ -339,6 +342,8 @@ fn apply_text_delta(session: &mut AgentSessionState, delta: &str) {
     {
         session.messages.append_text("\n\n");
     }
+    let written = (session.messages.last()).map_or(0, |last| last.text.len());
+    session.answer.text_follows(written, delta);
     session.messages.append_text(delta);
     session.text_needs_break = false;
 }
@@ -456,6 +461,7 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
         merge_tool_call(existing, incoming);
     } else {
         message.tool_calls.push(incoming.into_new_call());
+        session.answer.tool_ran();
     }
 }
 

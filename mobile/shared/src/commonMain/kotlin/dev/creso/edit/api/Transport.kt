@@ -2,8 +2,17 @@ package dev.creso.edit.api
 
 import kotlinx.serialization.json.JsonElement
 
-/** One request below the computer's address, for example `GET /api/v1/me`. */
-data class ApiRequest(val method: String, val path: String, val body: JsonElement? = null)
+/** One request below the computer's address, for example `GET /api/v1/me`, with a [body] or a [recording]. */
+data class ApiRequest(val method: String, val path: String, val body: JsonElement? = null, val recording: Pcm? = null)
+
+/** Sound of the microphone: 16 kHz mono, 16-bit little-endian. It never shows up in a log. */
+class Pcm(val bytes: ByteArray) {
+    override fun equals(other: Any?): Boolean = other is Pcm && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+
+    override fun toString(): String = "Pcm(${bytes.size} bytes)"
+}
 
 data class ApiResponse(val status: Int, val body: String, val location: String? = null)
 

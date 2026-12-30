@@ -54,6 +54,7 @@ fn message(id: u64, is_streaming: bool) -> Arc<ChatMessage> {
         is_streaming,
         created_at_secs: Some(id),
         provider: Some(ProviderId::Claude),
+        answer_start: None,
     })
 }
 

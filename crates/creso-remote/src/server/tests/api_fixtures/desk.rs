@@ -56,7 +56,7 @@ pub(super) fn files() -> Result<Vec<FileMatchDto>> {
     ]))
 }
 
-pub(super) fn workspaces(
+pub(in crate::server) fn workspaces(
     chat: ChatDetailDto,
     branch: &str,
     archive: &Path,
@@ -87,7 +87,7 @@ pub(super) fn workspaces(
     Ok(BTreeMap::from([(String::from("ws-1"), snapshot)]))
 }
 
-pub(super) fn chat(value: Value) -> Result<ChatDetailDto> {
+pub(in crate::server) fn chat(value: Value) -> Result<ChatDetailDto> {
     read(value)
 }
 
@@ -192,7 +192,7 @@ pub(super) fn working() -> Value {
 }
 
 /// The end of the turn.
-pub(super) fn done() -> Value {
+pub(in crate::server) fn done() -> Value {
     let mut chat = working();
     if let Some(chat) = chat.as_object_mut() {
         chat.remove("queue_items");
@@ -240,7 +240,7 @@ fn question() -> Value {
 }
 
 fn answer(text: &str, is_streaming: bool) -> Value {
-    json!({
+    let mut answer = json!({
         "id": 2, "role": "Assistant", "text": text, "thinking": "One per order.",
         "tool_calls": [
             {"call_id": "t-1", "name": "Read", "summary": "src/lib.rs", "output": "mod cart;",
@@ -253,7 +253,11 @@ fn answer(text: &str, is_streaming: bool) -> Value {
         ],
         "context_chips": [], "plan": plan("accepted"), "is_streaming": is_streaming,
         "created_at_secs": 1_799_999_100, "provider": "claude"
-    })
+    });
+    if let Some(answer) = answer.as_object_mut().filter(|_| !is_streaming) {
+        answer.insert("answer_start".into(), json!(8));
+    }
+    answer
 }
 
 fn plan(decision: &str) -> Value {

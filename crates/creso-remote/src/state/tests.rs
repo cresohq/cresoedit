@@ -72,6 +72,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         is_streaming: false,
         created_at_secs: None,
         provider: None,
+        answer_start: None,
     });
     let base = ChatDetailDto {
         messages: vec![Arc::clone(&shared_msg)],

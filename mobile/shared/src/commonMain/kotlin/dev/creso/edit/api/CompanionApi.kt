@@ -162,9 +162,20 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     suspend fun renameChat(workspace: String, chat: String, title: String) =
         command("POST", "${chatPath(workspace, chat)}/title", RenameChatRequest(title))
 
-    /** Reads a reply aloud. @throws NoAnswerException when the computer does not answer. */
-    suspend fun readAloud(workspace: String, chat: String, message: Long): ReadAloudConnection =
-        transport.openReadAloud("${chatPath(workspace, chat)}/messages/$message/read-aloud")
+    /** The user starts to dictate, so the computer loads its model. Fails when it has none. */
+    suspend fun prepareDictation() = command("POST", "/api/v1/dictation/prepare")
+
+    /** Returns what the user said in [pcm]; empty when there were no words. Asking again does no harm. */
+    suspend fun dictate(pcm: ByteArray): String {
+        val answer = answered(ApiRequest("POST", "/api/v1/dictation", recording = Pcm(pcm)))
+        return read(serializer<DictationResponse>(), answer).text
+    }
+
+    /** Reads a reply aloud, or only the answer at its end. @throws NoAnswerException when the computer does not answer. */
+    suspend fun readAloud(workspace: String, chat: String, message: Long, onlyAnswer: Boolean = false): ReadAloudConnection {
+        val part = if (onlyAnswer) "?answer=1" else ""
+        return transport.openReadAloud("${chatPath(workspace, chat)}/messages/$message/read-aloud$part")
+    }
 
     private suspend inline fun <reified T> get(path: String): T = call(serializer<T>(), "GET", path)
 
@@ -184,21 +195,23 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         method: String,
         path: String,
         body: JsonElement? = null,
-    ): T {
-        val response = send(method, path, body)
-        return withContext(work) {
-            try {
-                CresoJson.decodeFromString(result, response.body)
-            } catch (_: SerializationException) {
-                throw ApiException(NOT_CRESOEDIT, response.status)
-            }
+    ): T = read(result, send(method, path, body))
+
+    private suspend fun <T> read(result: DeserializationStrategy<T>, response: ApiResponse): T = withContext(work) {
+        try {
+            CresoJson.decodeFromString(result, response.body)
+        } catch (_: SerializationException) {
+            throw ApiException(NOT_CRESOEDIT, response.status)
         }
     }
 
+    private suspend fun send(method: String, path: String, body: JsonElement?): ApiResponse =
+        answered(ApiRequest(method, path, body))
+
     /** Sends a request and returns its answer, or throws [ApiException] unless it succeeded. */
-    private suspend fun send(method: String, path: String, body: JsonElement?): ApiResponse {
+    private suspend fun answered(request: ApiRequest): ApiResponse {
         val response = try {
-            transport.request(ApiRequest(method, path, body))
+            transport.request(request)
         } catch (_: NoAnswerException) {
             throw ApiException(NO_ANSWER, null)
         }

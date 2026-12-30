@@ -84,6 +84,9 @@
                   1,
                   {
                     "o": {
+                      "answer_start": {
+                        "v": 8
+                      },
                       "is_streaming": {
                         "v": false
                       },
@@ -183,6 +186,7 @@
           "tool_calls": []
         },
         {
+          "answer_start": 8,
           "context_chips": [],
           "created_at_secs": 1799999100,
           "id": 2,

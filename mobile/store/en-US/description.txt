@@ -10,6 +10,7 @@ WHAT YOU CAN DO
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
 • Call your computer with Live and talk to your agents, in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, or Korean
+• Dictate a message with the speech model of your computer, and hear the answer
 
 PAIRING
 In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.
@@ -19,7 +20,7 @@ PRIVATE BY DESIGN
 • No ads, no tracking, no analytics
 • Access tokens stay in the Keychain of your iPhone and are not part of backups
 • The app is connected only while it is open. Only a Live call that you started goes on in the background until you hang up.
-• The microphone is on only during a Live call. The speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. With a speech model on your computer, the app also sends your computer the sound, which it turns into text itself. No recordings are stored.
+• The microphone is on only while you dictate a message and during a Live call. A dictated message goes only to your computer, which turns it into text. In a Live call, the speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. With a speech model on your computer, the app also sends your computer the sound, which it turns into text itself. No recordings are stored.
 
 The agents run on your computer with the programs and accounts you set up there. They are not part of this app.
 

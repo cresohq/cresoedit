@@ -67,6 +67,29 @@ fn the_phone_gets_the_sound_of_a_reply() -> TestResult {
 }
 
 #[test]
+fn a_phone_can_ask_for_the_answer_alone() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let archive = desk::seed(&bridge)?;
+        let mut chat = desk::chat(desk::done())?;
+        let reply = chat.messages.get_mut(1).ok_or("no reply")?;
+        let reply = std::sync::Arc::make_mut(reply);
+        "I look first.\n\nIt is ready.".clone_into(&mut reply.text);
+        reply.answer_start = Some(15);
+        bridge.sync_workspaces(desk::workspaces(chat, "main", archive.path())?);
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        for (part, wanted) in [
+            ("?answer=1", "It is ready."),
+            ("", "I look first.\n\nIt is ready."),
+        ] {
+            let url = format!("ws://{addr}/api/v1/workspaces/{REPLY}/read-aloud{part}");
+            let _socket = connect_to(&url, addr, &token, None).await?;
+            assert_eq!(caller(&bridge).await?.text, wanted);
+        }
+        Ok(())
+    })
+}
+
+#[test]
 fn an_archived_reply_can_be_read() -> TestResult {
     with_server(None, |addr, bridge| async move {
         bridge.set_read_aloud_enabled(true);

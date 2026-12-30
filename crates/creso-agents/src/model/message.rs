@@ -266,6 +266,11 @@ pub struct ChatMessage {
         deserialize_with = "lenient_provider"
     )]
     pub provider: Option<ProviderId>,
+    /// Where the answer of a finished turn starts in `text` (bytes): after the last tool, so
+    /// without the notes the agent wrote in between. `None` while the turn runs, when it was
+    /// stopped or failed, for every other message, and for chats saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_start: Option<usize>,
 }
 
 /// Reads a stored provider id, dropping ids from newer builds instead of failing the chat.
@@ -294,6 +299,15 @@ impl ChatMessage {
     #[must_use]
     pub fn author_provider(&self, chat_provider: ProviderId) -> ProviderId {
         self.provider.unwrap_or(chat_provider)
+    }
+
+    /// The answer the turn ended with, without the notes before it. The whole text when it is not
+    /// known where the answer starts.
+    #[must_use]
+    pub fn answer(&self) -> &str {
+        self.answer_start
+            .and_then(|start| self.text.get(start..))
+            .unwrap_or(&self.text)
     }
 }
 

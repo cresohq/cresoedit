@@ -14,6 +14,7 @@ fn message(id: u64, role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
         is_streaming: false,
         created_at_secs: None,
         provider: None,
+        answer_start: None,
     })
 }
 

@@ -1,10 +1,15 @@
 package dev.creso.edit.api
 
 import dev.creso.edit.live.json
+import dev.creso.edit.session.Appearances
 import dev.creso.edit.session.ComputerSession
+import dev.creso.edit.session.FakeReplyAudio
+import dev.creso.edit.session.MemoryStore
+import dev.creso.edit.session.ReadingAloud
 import dev.creso.edit.session.FakeConnection
 import dev.creso.edit.session.HomeTab
 import dev.creso.edit.session.SessionEnvironment
+import dev.creso.edit.session.SpokenReplies
 import dev.creso.edit.session.Toasts
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Times
@@ -23,8 +28,11 @@ class LiveCommandFixtureTest {
     @Test
     fun theComputerAcceptsEveryCommandOfThisApp() = runTest {
         val connection = FakeConnection()
+        val settings = MemoryStore()
+        val reading = ReadingAloud(FakeReplyAudio(), backgroundScope, Toasts(), settings)
         val environment = SessionEnvironment(
             backgroundScope, UnconfinedTestDispatcher(testScheduler), Times(), Toasts(),
+            SpokenReplies(reading, Appearances(settings), Times(), { true }, { false }),
             onChatLeft = {}, onMe = {}, onRevoked = {},
         )
         val session = ComputerSession(

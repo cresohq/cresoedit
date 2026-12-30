@@ -240,6 +240,7 @@ impl Transcript {
             } else {
                 report(ChatChange::Complete {
                     id: message.id,
+                    answer_start: message.answer_start,
                     shared: Some(Arc::clone(message)),
                 });
             }

@@ -35,6 +35,8 @@ class Outgoing(
     val images: List<AttachedImage>,
     val files: List<FileMention>,
     val skills: List<SkillMention>,
+    /** Whether the user dictated it, or some of it. */
+    val isDictated: Boolean = false,
 )
 
 /** The message field of one chat. It outlives the chat screen, so drafts and photos stay. */
@@ -55,6 +57,13 @@ class Composer(draft: Draft = Draft()) {
     /** Set while the user rejects a plan of the chat and may say why. */
     var rejection by mutableStateOf<RejectionDraft?>(null)
         internal set
+
+    /** A recording whose text is not here yet. */
+    var speech by mutableStateOf<Take?>(null)
+        internal set
+
+    /** Whether some of the text was dictated, also when the user changed it since. */
+    private var isDictated = false
 
     /** Messages on their way that the computer has not confirmed yet. */
     var unconfirmed by mutableIntStateOf(0)
@@ -104,9 +113,25 @@ class Composer(draft: Draft = Draft()) {
         input = if (clearedBySend && SendGuard.isRefill(lastSent, typed.text, now)) TextFieldValue() else typed
         clearedBySend = false
         isTyped = true
+        if (text.isBlank()) isDictated = false
     }
 
     fun edit(typed: String, now: Instant) = edit(endingWithCaret(typed), now)
+
+    /** Puts what the user said at the caret, apart from the words around it. */
+    fun insert(said: String) {
+        val words = said.trim()
+        if (words.isEmpty()) return
+        val caret = input.selection.max
+        val before = text.take(caret)
+        val after = text.drop(caret)
+        val start = before + (if (before.isEmpty() || before.last().isWhitespace()) "" else " ") + words
+        val gap = if (after.isEmpty() || after.first().isWhitespace() || after.first() in ".,;:!?)") "" else " "
+        input = TextFieldValue(start + gap + after, TextRange(start.length))
+        isTyped = false
+        clearedBySend = false
+        isDictated = true
+    }
 
     /** Puts [picked] into the text for [word], or returns why it does not fit. */
     fun pick(word: TypedWord, picked: Suggestion): String? {
@@ -193,7 +218,7 @@ class Composer(draft: Draft = Draft()) {
         return null
     }
 
-    fun peek() = Outgoing(text.trim(), images.toList(), files.toList(), skills.toList())
+    fun peek() = Outgoing(text.trim(), images.toList(), files.toList(), skills.toList(), isDictated)
 
     /** Empties the field while its message is on the way. */
     fun take(): Outgoing {
@@ -202,12 +227,14 @@ class Composer(draft: Draft = Draft()) {
         images.clear()
         files.clear()
         skills.clear()
+        isDictated = false
         clearedBySend = true
         return outgoing
     }
 
     /** Puts a message back that was not sent, in front of what was typed meanwhile. */
     fun restore(outgoing: Outgoing) {
+        isDictated = isDictated || outgoing.isDictated
         clearedBySend = false
         isTyped = false
         var typed = text

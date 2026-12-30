@@ -48,6 +48,10 @@ private const val QUICK_ANSWER_TIMEOUT_MS = 10_000L
 /** Restoring a long chat, or searching a large archive, may take the computer this long. */
 private const val SLOW_ANSWER_TIMEOUT_MS = 100_000L
 
+/** A large Whisper model on a computer without a graphics card takes longer than the recording itself. */
+private fun writingTimeout(recording: Pcm?): Long = SLOW_ANSWER_TIMEOUT_MS + (recording?.bytes?.size ?: 0) / PCM_BYTES_PER_MS * 2L
+private const val PCM_BYTES_PER_MS = 32
+
 /** Talks to the CresoEdit at [address] (`http://host:port`, without a path). */
 class KtorTransport(
     private val client: HttpClient,
@@ -60,11 +64,16 @@ class KtorTransport(
             token?.let { bearerAuth(it) }
             when (request.path.substringAfterLast('/')) {
                 "restore", "search" -> timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
+                "dictation" -> timeout { socketTimeoutMillis = writingTimeout(request.recording) }
                 "pair", "me" -> timeout { socketTimeoutMillis = QUICK_ANSWER_TIMEOUT_MS }
             }
             request.body?.let {
                 contentType(ContentType.Application.Json)
                 setBody(it.toString())
+            }
+            request.recording?.let {
+                contentType(ContentType.Application.OctetStream)
+                setBody(it.bytes)
             }
         }
         ApiResponse(response.status.value, response.bodyAsText(), response.headers[HttpHeaders.Location])
