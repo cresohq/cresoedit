@@ -30,7 +30,9 @@ import platform.Security.SecItemDelete
 import platform.Security.SecItemUpdate
 import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
+import platform.Security.kSecAttrAccessGroup
 import platform.Security.kSecAttrAccessible
+import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 import platform.Security.kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 import platform.Security.kSecAttrAccount
 import platform.Security.kSecAttrService
@@ -86,9 +88,19 @@ class FileStore(private val file: NSURL) : KeyValueStore {
     }
 }
 
-/** Access tokens in the Keychain, readable while the phone is unlocked and never part of backups. */
+/**
+ * Secrets in the Keychain, never part of backups. Access tokens are readable while the phone is unlocked.
+ * What the extension needs as well is in the [group] both belong to, and readable from the first
+ * unlock on: notifications also arrive while the phone is locked.
+ */
 @OptIn(ExperimentalForeignApi::class)
-class KeychainStore(private val service: String = "dev.creso.edit.tokens") : SecretStore {
+class KeychainStore(
+    private val service: String = "dev.creso.edit.tokens",
+    private val group: String? = null,
+) : SecretStore {
+    private val readable =
+        if (group == null) kSecAttrAccessibleWhenUnlockedThisDeviceOnly else kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
     override fun get(key: String): Secret = memScoped {
         val found = alloc<CFTypeRefVar>()
         val status = withDictionary(entry(key) + (kSecReturnData to kCFBooleanTrue)) { SecItemCopyMatching(it, found.ptr) }
@@ -105,7 +117,7 @@ class KeychainStore(private val service: String = "dev.creso.edit.tokens") : Sec
         if (value == null) return delete(entry(key))
         val content = mapOf<CFStringRef?, Any?>(
             kSecValueData to value.encodeToByteArray().toNSData(),
-            kSecAttrAccessible to kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecAttrAccessible to readable,
         )
         val updated = withDictionary(entry(key)) { found -> withDictionary(content) { SecItemUpdate(found, it) } }
         if (updated != errSecItemNotFound) return updated == errSecSuccess
@@ -118,7 +130,10 @@ class KeychainStore(private val service: String = "dev.creso.edit.tokens") : Sec
     private fun delete(what: Map<CFStringRef?, Any?>): Boolean =
         withDictionary(what) { SecItemDelete(it) }.let { it == errSecSuccess || it == errSecItemNotFound }
 
-    private fun all(): Map<CFStringRef?, Any?> = mapOf(kSecClass to kSecClassGenericPassword, kSecAttrService to service)
+    private fun all(): Map<CFStringRef?, Any?> {
+        val all = mapOf<CFStringRef?, Any?>(kSecClass to kSecClassGenericPassword, kSecAttrService to service)
+        return if (group == null) all else all + (kSecAttrAccessGroup to group)
+    }
 
     private fun entry(key: String): Map<CFStringRef?, Any?> = all() + (kSecAttrAccount to key)
 }

@@ -9,7 +9,7 @@ There is no login, so we give no demo account.
 WHAT THE APP IS
 CresoEdit is a free, open-source code editor for macOS, Linux, and Windows (https://github.com/cresohq/cresoedit). Coding agents work in it on the user's own computer. The "Remote Companion" is a part of the editor: when the user turns it on, the editor answers requests in the user's own network. This app is the client for it. It shows the chats of that computer and sends the user's answers. It is paired with a QR code or a one-time code that expires after two minutes.
 
-The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, has no account, and has no server of ours: it connects only to the computers the user paired.
+The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, and has no account: it connects only to the computers the user paired. Notifications are the one thing that passes through a server of ours, see below.
 
 WHY PLAIN HTTP IS ALLOWED IN THE LOCAL NETWORK (NSAppTransportSecurity)
 The editor runs on a private computer in the user's home or office network. Such a computer has no public name, so it cannot get a certificate that iOS trusts. Therefore the app allows HTTP for local connections only:
@@ -24,5 +24,7 @@ PERMISSIONS
 - Background audio: only while a Live call runs, so that the conversation goes on with the screen locked. It ends when the user hangs up. Live needs a paired computer with the voice downloaded, so the demo does not have it.
 - Photos: the app uses the system's photo picker and gets only the pictures the user chooses.
 
+- Notifications: asked when the user turns them on for a paired computer in the settings. They say that an agent needs an answer or is done. The computer encrypts each one, our server passes it to Apple without being able to read it and stores nothing, and an extension in the app decrypts it. The demo does not have them.
+
 ENCRYPTION
-The app uses only the encryption of iOS: HTTPS and the Keychain.
+The app uses only the encryption of iOS: HTTPS, the Keychain, and CryptoKit.

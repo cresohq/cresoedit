@@ -22,7 +22,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `… /platform` | The interfaces a system has to implement |
 | `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
 | `androidApp` | Entry point and the Android implementations of `platform` |
-| `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
+| `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, the icon, and in `Notifications` the extension that decrypts notifications while the app is closed. Everything else is shared code |
 | `store` | Texts, review notes, and the test list for the App Store |
 
 Rules:
@@ -30,7 +30,7 @@ Rules:
 - Shared code uses only libraries that support Android **and** iOS, and no Android class.
 - Anything system-specific goes behind an interface in `platform/Platform.kt`.
 - The app has a connection to the selected computer only, and only while it is in the foreground.
-  No service, timer, or polling in the background. The one exception is a Live call the user started: it
+  No service, timer, or polling in the background: Google or Apple delivers notifications, and the app only shows them. The one exception is a Live call the user started: it
   keeps the microphone, the sound, and its own connection until it ends.
 - Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
 - Tokens go into `SecretStore` only: never into settings, logs, or backups.
@@ -86,7 +86,8 @@ runs on iOS 16 and newer.
   Open the Simulator app to see it. The simulator reaches the Mac it runs on at `127.0.0.1:4789`.
 - **On a real iPhone:** put `DEVELOPMENT_TEAM = <your team ID>` into `mobile/iosApp/Local.xcconfig`, which Git
   ignores. A free Apple account is enough for your own phone. Its team cannot use `dev.creso.edit`: add
-  `CRESO_BUNDLE_ID = <an ID of your own>` there as well. Then choose the phone in Xcode and press Run.
+ `CRESO_BUNDLE_ID = <an ID of your own>` there as well, and because free teams get no notifications, `CRESO_ENTITLEMENTS =` and
+  `CRESO_NOTIFICATIONS_ENTITLEMENTS =` with nothing behind them. Then choose the phone in Xcode and press Run.
 
 The debug app has its own ID (`dev.creso.edit.debug`) and installs next to a release app.
 
@@ -106,6 +107,7 @@ cd mobile
 ./gradlew :shared:testAndroidHostTest :androidApp:lintDebug   # runs on the computer, no emulator
 ./gradlew :shared:iosSimulatorArm64Test                       # needs a Mac with an iOS simulator
 ./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
+./iosApp/test-notifications.sh                                # needs a Mac; the notification extension
 ```
 
 CI (`.github/workflows/mobile.yml`) runs them when this folder, `crates/creso-remote`, or a license text that the app shows changed.
@@ -119,6 +121,7 @@ tests check that the server still answers, accepts, and sends exactly this; the 
 - `answers.json`: answers of every endpoint the app reads.
 - `requests.json`: requests the app sends. Written by hand; recording fills in what they do.
 - `live.json`: events of the live connection, including chat patches.
+- `push.json`: an encrypted notification with its key and contents (`ReadNotificationTest`, and `iosApp/test-notifications.sh` for the iPhone extension).
 - `calls.json`: both directions of a Live call.
 
 After an intended API change, record again and run the app's tests:

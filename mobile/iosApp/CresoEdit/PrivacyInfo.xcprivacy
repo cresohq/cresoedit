@@ -6,7 +6,7 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- The app talks to the computers the user pairs and to nobody else. -->
+	<!-- The app talks to the computers the user pairs. Our server for notifications stores nothing (store/notifications.md). -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<!-- scripts/check-ios-app.py compares this list with the built app. -->

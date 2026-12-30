@@ -1,10 +1,41 @@
 import Shared
 import UIKit
+import UserNotifications
 
 /// Holds the app's state, so it outlives the window. Everything else is shared code.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     lazy var app = PhoneApp()
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Before the start ends: the tap on a notification may be what starts the app.
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        app.registered(address: token)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        app.registered(address: nil)
+    }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        done(app.shouldShow(notification: notification) ? [.banner, .list, .sound] : [])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void
+    ) {
+        app.tapped(notification: response.notification)
+        done()
+    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {

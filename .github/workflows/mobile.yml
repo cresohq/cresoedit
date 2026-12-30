@@ -63,6 +63,8 @@ jobs:
           ./mobile/gradlew --project-dir mobile
           :shared:iosSimulatorArm64Test
           :shared:compileKotlinIosArm64
+      - name: Test the notification extension
+        run: ./mobile/iosApp/test-notifications.sh
       - name: Build the app for the simulator
         run: >-
           xcodebuild build -quiet

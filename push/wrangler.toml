@@ -12,9 +12,6 @@ routes = [{ pattern = "push.creso.dev", custom_domain = true }]
 [observability]
 enabled = false
 
-[limits]
-cpu_ms = 10
-
 # Keeps the short-lived token for Apple, which may not change often. `wrangler deploy` creates it.
 [[kv_namespaces]]
 binding = "TOKENS"

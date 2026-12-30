@@ -1,7 +1,7 @@
 # Test the app on a real iPhone
 
-For someone who has never seen the app. It takes about 30 minutes. Do it with the build from TestFlight before
-the first version goes to the App Store, and again after changes to the camera, the connection, Live, or the texts for
+For someone who has never seen the app. It takes about 40 minutes. Do it with the build from TestFlight before
+the first version goes to the App Store, and again after changes to the camera, the connection, Live, notifications, or the texts for
 screen readers. A simulator has no camera and never asks for the local network, so nobody could try these steps
 before.
 
@@ -65,7 +65,23 @@ Download the voice on the computer under **Settings → Speech → Live voice** 
    by itself or with **Resume**.
 6. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears.
 
-## 5. Listen to it
+## 5. Notifications
+
+1. Tap the gear button and turn on **Notifications from** your computer. The iPhone asks; tap **Allow**. Five more switches
+   appear. **Show Chat Names on the Lock Screen** is off, the others are on.
+2. Close the app: swipe it away in the app switcher. Lock the phone.
+3. On the computer, ask an agent for something it needs a permission for, such as running a command, and then look at another
+   chat or program. After a few seconds the lock screen shows **CresoEdit has news.** and no name of a chat.
+4. Unlock the phone and open the notification center: now you see the chat, the project, and what the agent waits for.
+5. Tap it. The app opens that chat. Allow the command, close the app again, and wait for the answer: "The agent has finished."
+6. Open the app and the chat. The notification is gone.
+7. Leave the app open and let the agent ask again. No notification appears; the app shows it by itself.
+8. Close the app and let the agent ask again. Answer on the computer, then open the app: the notification is gone.
+9. Turn on **Show Chat Names on the Lock Screen**, close the app, and lock the phone. The next notification shows the name of the
+   chat on the lock screen.
+10. Turn **Notifications from** your computer off and close the app. Nothing arrives any more.
+
+## 6. Listen to it
 
 1. Turn on **VoiceOver** (Settings → Accessibility → VoiceOver). Tapping now reads aloud, and a double tap activates.
 2. Swipe right through the list of chats. Each chat is read with its title and state, and each tab at the bottom with
@@ -74,7 +90,7 @@ Download the voice on the computer under **Settings → Speech → Live voice** 
    No button is read only as "button".
 4. Turn VoiceOver off again.
 
-## 6. Clean up
+## 7. Clean up
 
 1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
    **Pair a computer**.

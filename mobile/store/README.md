@@ -15,8 +15,9 @@ What App Store Connect asks for, ready to paste. How a version gets there is in
 ## Answers to the questions
 
 - **Category:** Developer Tools. **Price:** free. **Sign-in required:** no.
-- **App Privacy:** **Data Not Collected**. The app sends data only to the computers the user pairs and to nobody else,
-  the same as in `iosApp/CresoEdit/PrivacyInfo.xcprivacy`.
+- **App Privacy:** **Data Not Collected**, the same as in `iosApp/CresoEdit/PrivacyInfo.xcprivacy`. The app sends data only to
+  the computers the user pairs. Notifications pass through our server, which stores nothing: see
+  [notifications.md](notifications.md), which also has the answers for Google Play and the text for the privacy policy.
 - **Export compliance:** answered by `ITSAppUsesNonExemptEncryption` in `iosApp/Info.plist`: only the encryption of iOS.
 - **Content rights:** no third-party content. **Age rating:** no to every question about content. The app shows chats
   with the user's own agents, so answer questions about chatbots or generated content by what they ask at that time.

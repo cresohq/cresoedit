@@ -23,7 +23,10 @@
 	<!-- Compose needs it to draw with more than 60 frames per second. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<!-- Only the encryption of iOS itself (HTTPS and the Keychain), which needs no export documents. -->
+	<!-- Shared with the extension for notifications. -->
+	<key>CresoAppGroup</key>
+	<string>$(CRESO_APP_GROUP)</string>
+	<!-- Only the encryption of iOS itself (HTTPS, the Keychain, and CryptoKit), which needs no export documents. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

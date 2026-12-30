@@ -6,6 +6,7 @@ WHAT YOU CAN DO
 • Read your agent chats while the agent works, and write the next message
 • Start new chats in your projects
 • Approve or reject what an agent asks for: commands, file changes, and plans
+• Get a notification when an agent needs you, also while the app is closed
 • Attach photos and screenshots
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
@@ -15,7 +16,8 @@ PAIRING
 In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.
 
 PRIVATE BY DESIGN
-• The app connects only to the computers you pair. There is no account and no server of ours in between.
+• The app connects only to the computers you pair, without an account.
+• Notifications are off until you turn them on. Your computer encrypts them, so neither our server, which passes them on, nor Apple can read them.
 • No ads, no tracking, no analytics
 • Access tokens stay in the Keychain of your iPhone and are not part of backups
 • The app is connected only while it is open. Only a Live call that you started goes on in the background until you hang up.

@@ -138,6 +138,7 @@ build() {
         grep -E '(error|e): |FAILED|went wrong' "$log" | head -40 >&2 || true
         fail "could not build the app. Everything Xcode printed is in $log"
     fi
+    keep_rights "$archive/Products/Applications/CresoEdit.app"
     python3 -I "$ROOT_DIR/scripts/check-ios-app.py" "$archive/Products/Applications/CresoEdit.app"
     if [ "$1" = unsigned ]; then
         echo "Built $archive (not signed)"
@@ -155,6 +156,20 @@ build() {
     # For readable crash reports; App Store Connect gets them with the app.
     rm -rf -- "$BUILD_DIR/export"
     echo "Signed $OUT_DIR/$name.ipa. Nothing was sent to Apple."
+}
+
+# Signing for the store keeps the rights an app already has, and one that is not signed has none. So
+# this writes them into the app and its extension, with a signature that names nobody.
+keep_rights() {
+    local app="$1" group rights="$BUILD_DIR/rights.plist" part
+    group="$(plutil -extract CresoAppGroup raw "$app/Info.plist")"
+    # The extension first: the signature of the app covers it.
+    for part in "Notifications:$app/PlugIns/CresoNotifications.appex" "CresoEdit:$app"; do
+        sed "s/\$(CRESO_APP_GROUP)/$group/" "$ROOT_DIR/mobile/iosApp/${part%%:*}.entitlements" >"$rights"
+        codesign --force --sign - --entitlements "$rights" "${part#*:}" >>"$BUILD_DIR/archive.log" 2>&1 ||
+            fail "could not write the rights into the app. Everything codesign printed is in $BUILD_DIR/archive.log"
+    done
+    rm -f -- "$rights"
 }
 
 export_signed() {

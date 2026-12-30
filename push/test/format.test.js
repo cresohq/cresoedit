@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { MOST_BYTES, readMessage } from '../src/format.js';
 import { ANDROID, IPHONE, message } from './samples.js';
@@ -8,6 +9,12 @@ const read = (value) => readMessage(JSON.stringify(value));
 test('accepts messages for every system', () => {
   assert.deepEqual(read(message()), message());
   for (const to of ['iphone', 'iphone_debug']) assert.ok(read(message({ to, address: IPHONE })), to);
+});
+
+test('accepts what CresoEdit encrypts', () => {
+  const recorded = new URL('../../crates/creso-remote/tests/api-fixtures/push.json', import.meta.url);
+  const encrypted = JSON.parse(readFileSync(recorded, 'utf8')).message;
+  assert.ok(read(message({ message: encrypted })));
 });
 
 test('the longest message fits', () => {

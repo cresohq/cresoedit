@@ -8,6 +8,12 @@ CRESO_BUNDLE_ID = dev.creso.edit
 PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = $(CRESO_BUNDLE_ID).debug
 PRODUCT_BUNDLE_IDENTIFIER[config=Release] = $(CRESO_BUNDLE_ID)
 
+// What the app shares with its extension for notifications: the keys that decrypt them.
+CRESO_APP_GROUP[config=Debug] = group.$(CRESO_BUNDLE_ID).debug
+CRESO_APP_GROUP[config=Release] = group.$(CRESO_BUNDLE_ID)
+CRESO_ENTITLEMENTS = CresoEdit.entitlements
+CRESO_NOTIFICATIONS_ENTITLEMENTS = Notifications.entitlements
+
 // Your own signing team, needed on a real iPhone only: DEVELOPMENT_TEAM = ABCDE12345
 // Local.xcconfig is ignored by Git.
 #include? "Local.xcconfig"

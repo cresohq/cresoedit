@@ -8,6 +8,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ### Features
 
+- **Notifications while the app is closed:** the phone tells you when an agent waits for an approval or a plan, stops with an error, or is done, and what Creso Pilot does. A tap opens the chat. Turn it on for each computer in the settings of the app, where you also choose what you hear about. The lock screen shows no names unless you allow it. Your computer encrypts every notification, so neither our server nor Google or Apple can read it. Needs a CresoEdit newer than 4.6.0 on your computer, and on Android the Google Play services.
 - **Search your chats:** the field above the chat list finds words in titles, prompts, and replies of the project, also in archived chats. Tap a result to open the chat at the message that matches. Needs a CresoEdit newer than 4.6.0 on your computer.
 - **Rename a chat:** tap **⋯** at the top of a chat, or touch and hold a chat in the list, and choose **Rename**. The agent does not replace a title you chose. Archiving an open chat is in the **⋯** menu now, too. Renaming needs a CresoEdit newer than 4.6.0 on your computer.
 - **Commands, skills, and project files:** type `/` for the commands of your agent and your saved skills, or `@` for the files and folders of the project, as on the computer. Both are also under **+**. Files and skills you picked show above the message field, where you can remove them. Needs a CresoEdit newer than 4.6.0 on your computer.

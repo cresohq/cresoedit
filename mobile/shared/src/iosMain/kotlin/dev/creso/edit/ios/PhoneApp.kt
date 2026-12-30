@@ -5,23 +5,31 @@ import androidx.compose.ui.window.ComposeUIViewController
 import dev.creso.edit.api.createHttpClient
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.session.AppController
+import dev.creso.edit.session.PhoneNotifications
 import dev.creso.edit.session.createApp
 import dev.creso.edit.ui.CresoApp
 import dev.creso.edit.ui.currentPalette
+import platform.Foundation.NSBundle
+import platform.Foundation.NSData
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
+import platform.UserNotifications.UNNotification
 
 /** The app as `mobile/iosApp` sees it. Create it once, on the main thread, and keep it. */
 class PhoneApp {
     private val screen = TopScreen()
     private val clock = ClockFormat()
+    private val notifications = IosNotifications(KeychainStore("dev.creso.edit.notifications", appGroup()))
     private val controller: AppController = createApp(platform(), createHttpClient(privateEngine()))
 
     private fun platform(): Platform {
         val settings = FileStore.open()
         val secrets = KeychainStore()
         // The Keychain survives deleting the app; tokens without their computers are of no use.
-        if (settings.isNew && secrets.clear()) settings.write()
+        if (settings.isNew && secrets.clear()) {
+            notifications.keys.set(PhoneNotifications.KEYS, null)
+            settings.write()
+        }
         return Platform(
             deviceName = UIDevice.currentDevice.name,
             updatableVersion = null,
@@ -36,6 +44,7 @@ class PhoneApp {
             callAudio = IosCallAudio(),
             replyAudio = IosReplyAudio(),
             display = IosDisplay,
+            notifications = notifications,
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,
             canCloseKeyboard = false,
@@ -53,9 +62,28 @@ class PhoneApp {
         return created
     }
 
+    /** iOS says where notifications for this phone go, or that it does not know ([address] is `null`). */
+    fun registered(address: NSData?) = notifications.registered(address?.toByteArray())
+
+    /** Whether a notification that arrives while the app is on the screen is shown; the app shows some by itself. */
+    fun shouldShow(notification: UNNotification): Boolean {
+        val target = IosNotifications.targetOf(notification) ?: return true
+        if (controller.isWatching(target.computer)) return false
+        controller.notifications.arrived(target)
+        return true
+    }
+
+    /** The user tapped a notification. */
+    fun tapped(notification: UNNotification) {
+        IosNotifications.targetOf(notification)?.let { controller.tapped = it }
+    }
+
     /** The app came to the screen or left it. */
     fun visibilityChanged(visible: Boolean) {
         if (visible) clock.refresh()
         controller.visibilityChanged(visible)
     }
 }
+
+/** What the app shares with its extension; `Config.xcconfig` has the name. */
+private fun appGroup(): String = NSBundle.mainBundle.objectForInfoDictionaryKey("CresoAppGroup") as? String ?: ""

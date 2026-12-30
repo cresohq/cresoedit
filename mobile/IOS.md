@@ -10,6 +10,10 @@ still missing.
   code, a chat, locking the phone during an answer, a photo from the camera, and connecting again after Wi-Fi was off.
   Still open in [store/test-on-iphone.md](store/test-on-iphone.md): VoiceOver, and Live, which is newer than 1.0.1.
 
+- **Notifications while the app is closed** need the push server, a key of the developer account, and an iPhone. The steps
+  are in [push/README.md](../push/README.md#set-it-up), [docs/releasing.md](../docs/releasing.md#notifications-of-the-iphone-app),
+  and part 5 of [store/test-on-iphone.md](store/test-on-iphone.md).
+
 ## TestFlight and the App Store
 
 Version 1.0.1 was the first build sent to App Store Connect and was submitted to the App Store review on 2026-12-27;

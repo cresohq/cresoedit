@@ -73,12 +73,41 @@ Without Google Play, you can [build the app from the source code](https://github
 - **Copy or share a reply:** every finished agent reply has a copy and a share button next to the agent's name, also in archived chats. Both take the whole reply as Markdown, without thinking and tool calls; **Share** opens the share sheet of the phone. Your own messages have a copy button. To take only a part, select the text, or tap **Copy** on a code block. This needs a version of the app newer than 1.1.0.
 - **Reject a plan with a reason:** tap **Reject** on a plan (with Claude Code and Qwen Code, the red answer) and write what should be different, then tap **Reject** again. Without a text, the second tap just rejects the plan; **Cancel** goes back. The agent gets the reason right away or as your next message, depending on the agent, and the chat shows it on the phone and the computer. If the plan was answered elsewhere while you typed, the app says so and puts your text into the message field. This needs a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; with an older CresoEdit, **Reject** rejects at once.
 - **Confirm setup changes:** when an agent proposes [changes to CresoEdit](agents.md), its chat is marked **Approval** and shows what the dialog on the computer shows: the reason and every change with its current and new value. Check the ones you want and tap **Apply**, or tap **Reject**. The dialog and the phone show the proposal at the same time; the first answer counts, and the other side closes. New MCP servers are shown, but only the dialog on the computer can confirm them; an answer on the phone leaves them out. With **Allow remote approvals** off, the app shows the changes and says that they wait on the computer. An open window of CresoEdit is needed to apply changes. This needs a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; the web app does not show proposals.
+- **Notifications:** let the phone tell you when an agent needs you while the app is closed, see [Notifications on the phone](#notifications-on-the-phone).
 - **Search chats:** type into the field above the list in the **Chats** tab, see [Search chats on the phone](#search-chats-on-the-phone).
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
 
-The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Only a running [Live call](#talk-to-your-agents-live) goes on in the background. Access tokens are encrypted on the phone and are not part of backups.
+The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background. [Notifications](#notifications-on-the-phone) still reach you while it is closed, because Google or Apple delivers them. Only a running [Live call](#talk-to-your-agents-live) goes on in the background. Access tokens are encrypted on the phone and are not part of backups.
 
 Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
+
+### Notifications on the phone
+
+The phone can tell you when an agent needs you or is done, also while the app is closed. This is off until you turn it on, for each computer:
+
+1. Open the app, choose the computer, and tap the gear button.
+2. Turn on **Notifications from** your computer and allow notifications when the phone asks.
+
+Below it you choose what you want to hear about. Everything is on at first:
+
+| Switch | Tells you |
+|---|---|
+| **Approvals and Plans** | An agent waits for a permission or your answer to a plan. |
+| **Errors** | An agent stopped with an error. |
+| **Agent Finished** | An agent is done. Not while its background tasks still run. |
+| **Creso Pilot** | An issue is finished, or no provider is available. |
+
+**Show Chat Names on the Lock Screen** applies to all computers and is off by default: the lock screen then says only that CresoEdit has news. If your phone is set to always show the content of notifications on its lock screen, a notification that arrives while it is locked says only that after unlocking, too. On the iPhone this applies to every notification while **Show Previews** is set to **Always**.
+
+- Tap a notification to open its chat. A newer one about the same chat replaces the older one. It disappears when you open the chat, and an approval also when the app sees that it was answered elsewhere.
+- You get none while the app is open and connected to that computer, and none for a chat that is on the screen in the active CresoEdit window.
+- Notifications come from every computer where you turned them on, no matter which one is selected. Removing a computer in the app, revoking the phone on the computer, or turning the switch off ends them. If the computer cannot be reached at that moment, it is told the next time the app connects. Until then the Android app drops what it still sends; the iPhone may show that CresoEdit has news.
+- They come from a running CresoEdit or its [chat manager](agents.md#the-chat-manager), and the computer needs an internet connection. The phone can be anywhere: it does not have to reach the computer.
+- After **Force stop** in the Android settings, no app gets notifications until you open it again.
+- **Android without the Google Play services** cannot get them; the app says so. The web app has none either.
+- You need a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0. With an older CresoEdit the switch is missing.
+
+**What leaves your computer:** Google and Apple deliver notifications only for the maker of an app, so they pass through a small server of ours, `push.creso.dev`. Your computer encrypts each one with a key that only it and your phone have. Our server, Google, and Apple cannot read it. They see the push address of the phone, the time, the approximate size, and a code that is the same for messages about the same chat; our server also sees the IP address of your computer. It stores none of this. Its [source code](https://github.com/cresohq/cresoedit/tree/main/push) is public. While no phone has notifications turned on, CresoEdit never contacts it. If the server does not answer, CresoEdit tries again for a few minutes and then gives up on that notification; everything else goes on.
 
 ### Search chats on the phone
 
@@ -239,6 +268,7 @@ All windows and editors of this version share one Companion, so you can pair and
 
 - Off by default; nothing listens while it is off.
 - Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder).
+- For [notifications on the phone](#notifications-on-the-phone), the address of the phone and the key are stored in `remote-devices.json` too, and never appear in a log. Revoking the phone deletes them.
 - A computer that is [connected to this one](#open-projects-of-another-computer) reaches the same projects as a phone, and every request is checked on the computer that runs the project. It never receives environment variables, keys, or files. The access token of a computer you connect to is kept in the folder for credentials in CresoEdit's settings folder, readable only by you, never in `config.toml` or a log. An `http://` address is not encrypted; use Tailscale or `https://` outside your own network.
 - Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
 - Settings, extensions, and Creso Pilot settings can only be changed on the desktop. The one exception are changes an agent proposes: the phone app can [confirm them](#use-the-phone-app) while **Allow remote approvals** is on. It sends only which changes you checked, never values, and the computer checks and applies them. New MCP servers can never be confirmed on the phone.

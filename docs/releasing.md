@@ -351,12 +351,25 @@ Apple accepts each build number once, so a rejected build needs a new version wi
 
 `-exportArchive` could also upload by itself, but there are reports that this fails with an API key. Therefore the script signs first and uploads with `altool`, as [Apple describes](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds). Apple raises the oldest accepted Xcode every spring: `OLDEST_SDK` in `scripts/check-ios-app.py` follows [the requirements](https://developer.apple.com/news/upcoming-requirements/).
 
+### Notifications of the iPhone app
+
+Once, before the first version with notifications, by the owner of the Apple account:
+
+1. Set up [the push server](../push/README.md#set-it-up).
+2. On [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register the App Group `group.dev.creso.edit`.
+3. Open the App ID `dev.creso.edit`, turn on **App Groups** (choose that group) and **Push Notifications**.
+4. Register the App ID `dev.creso.edit.notifications` (explicit) with **App Groups** and the same group. It is the extension that decrypts notifications.
+
+`ios-release.sh build` checks that the signed app and its extension really have these rights, and names what is missing.
+
+Before a version with notifications is released, also update the privacy policy and the forms of both stores, see [`mobile/store/notifications.md`](../mobile/store/notifications.md).
+
 ### The Apple account
 
 Once, by the owner of the account in the Apple Developer Program:
 
 1. **Agreements:** accept what [App Store Connect](https://appstoreconnect.apple.com) asks for under **Business**. For the EU it also asks whether you are a trader (Digital Services Act); without an answer the app is not offered there. A trader's address, phone number, and email appear in the store.
-2. **Bundle ID:** on [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register the App ID `dev.creso.edit` (explicit, no capabilities). It is final.
+2. **Bundle ID:** on [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register the App ID `dev.creso.edit` (explicit). It is final.
 3. **App:** in App Store Connect, **Apps → + → New App**: iOS, the name from `mobile/store/en-US/name.txt`, English (U.S.), the bundle ID, and any SKU, for example `cresoedit-ios`. The store shows the name of the account's owner as the provider.
 4. **API key:** **Users and Access → Integrations → App Store Connect API → Team Keys → +**, with the role **Admin**. Smaller roles can upload, but by all reports cannot sign with the certificate that Apple keeps for the team. Apple offers the file `AuthKey_….p8` for download once.
 5. **Store it** in a terminal on the Mac of the `creso-mac` runner: `./scripts/ios-release.sh setup ~/Downloads/AuthKey_….p8`. It asks for the issuer ID (above the list of keys) and the team ID (**Membership details**), and writes all three to `~/Library/Application Support/cresoedit-release/apple/`, readable for this user only.

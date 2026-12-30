@@ -5,14 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import dev.creso.edit.logic.NotificationKeys
 import dev.creso.edit.logic.NotificationTarget
 import dev.creso.edit.platform.Notifications
-import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
-import dev.creso.edit.session.PhoneNotifications
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 
 class AndroidNotifications(
@@ -27,17 +22,12 @@ class AndroidNotifications(
         get() = if (push.isAvailable) null else "Notifications need the Google Play services, which this phone does not have."
     override val system = "android"
 
-    override suspend fun isAllowed(): Boolean = onScreen.areAllowed(showNames())
+    override suspend fun isAllowed(): Boolean = onScreen.areAllowed
 
     override suspend fun allow(): Boolean {
-        val showNames = showNames()
-        onScreen.createChannel(showNames)
+        onScreen.createChannel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requests.permission(Manifest.permission.POST_NOTIFICATIONS)
-        return onScreen.areAllowed(showNames)
-    }
-
-    private suspend fun showNames(): Boolean = withContext(Dispatchers.Default) {
-        (keys.get(PhoneNotifications.KEYS) as? Secret.Known)?.let { NotificationKeys.parse(it.value) }?.showNames == true
+        return onScreen.areAllowed
     }
 
     override fun openSettings() {

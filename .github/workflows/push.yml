@@ -1,0 +1,35 @@
+name: Push server
+
+# Tests the server for the notifications of the phone app. It is deployed by hand (push/README.md): no key is here.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'push/**'
+      # The message in it has to be one the server takes.
+      - 'crates/creso-remote/tests/api-fixtures/push.json'
+      - '.github/workflows/push.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The tests need no packages.
+      - run: npm test
+        working-directory: push
