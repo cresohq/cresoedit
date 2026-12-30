@@ -245,7 +245,7 @@ impl<'a> Plain<'a> {
         let line = match event {
             // The echo was typed right here.
             Event::Said { old: true, .. }
-            | Event::Chats(_)
+            | Event::Chats(..)
             | Event::Echo(_)
             | Event::Chat { opened: None, .. } => return Ok(None),
             Event::Said { delta, .. } => {

@@ -405,6 +405,7 @@ impl Chat {
         let command = Command::Archive {
             project: self.bound_agent_cwd(cx),
             chats: chats.clone(),
+            unused_only: false,
         };
         cx.ask(command, move |this, answer, cx| {
             match answer {

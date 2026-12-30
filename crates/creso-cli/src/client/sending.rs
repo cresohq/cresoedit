@@ -8,6 +8,7 @@ use creso_chats_client::copy::{ChatCopy, ChatKey};
 use creso_chats_client::protocol::{Answer, ChatAction, Command, SendMode};
 use creso_chats_client::words::ChatError;
 
+use super::choosing::ChatList;
 use super::{Client, Event, Goal, Interrupted, Link};
 use crate::chat_settings::SettingChange;
 use crate::permissions::deny_option_id;
@@ -33,6 +34,7 @@ pub(super) enum Asked {
     Send(Sent),
     Latest,
     List,
+    Archive,
     Restore(String),
     Switch(ChatKey),
     Clis,
@@ -359,8 +361,15 @@ impl Client {
                     .push(Event::Failed(wording::for_terminal(&error.to_string())));
             }
             (Asked::List, Ok(Answer::Used(used))) => {
-                let entries = self.entries(&used);
-                self.events.push(Event::Chats(entries));
+                let entries = self.open_entries(&used);
+                self.offer(ChatList::Open, entries);
+            }
+            (Asked::Archive, Ok(Answer::Titles(titles))) => self.archived(&titles),
+            // Whether it is there shows once the chats are known again.
+            (Asked::Archive, Err(_)) if is_lost => self.goal = Goal::Shown,
+            (Asked::Archive, Err(error)) => {
+                self.goal = Goal::Shown;
+                self.refused(&error);
             }
             (Asked::Restore(id), Ok(_)) => self.goal = Goal::Open(id),
             (Asked::Restore(id), Err(_)) if is_lost => self.goal = Goal::Open(id),

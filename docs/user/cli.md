@@ -156,7 +156,9 @@ The agent works in the folder you start `cresocli` in. If that is inside a proje
 ### Go on with a chat
 
 - `cresocli --continue` opens the latest chat of the project.
-- `/chats` lists all saved chats of the project. Type to search, and press `Enter` to open one.
+- `/chats` lists the open chats of the project. Type to search, and press `Enter` to open one.
+- `/archive` moves the chat you are in to the archive and starts another one. While the agent works or messages wait, it changes nothing and tells you so.
+- `/archived` lists the archived chats like `/chats`. Opening one takes it out of the archive.
 - `/new` starts another chat.
 
 ### Closing the terminal
@@ -198,7 +200,9 @@ Type `@` to add the path of a project file to your message. Files that Git ignor
 | `/model [id]` | Switches the model |
 | `/provider [id]`, `/profile [name]` | Switches the agent or the account. The current session stays until the new one is connected and a running answer has ended; your next message hands over the chat history |
 | `/new` | Starts another chat; the current one stays saved |
-| `/chats` | Searches and opens the saved chats of the project (see [Go on with a chat](#go-on-with-a-chat)) |
+| `/chats` | Searches and opens the chats of the project (see [Go on with a chat](#go-on-with-a-chat)) |
+| `/archive` | Archives this chat and starts another one |
+| `/archived` | Searches the archived chats and opens one again |
 | `/queue [send\|clear]` | Shows the waiting messages, sends them, or drops them |
 | `/usage` | Shows tokens and quota windows |
 | `/delegate [on\|off]`, `/agents` | Allows subagents and lists them (see [Subagents](#subagents)) |

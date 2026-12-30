@@ -415,6 +415,7 @@ impl AgentRegistry {
         let command = Command::Archive {
             project: project.to_path_buf(),
             chats: vec![chat_id(project, id, cx).ok()?],
+            unused_only: false,
         };
         match ask(command, cx) {
             Ok(Answer::Titles(mut titles)) => titles.pop(),
