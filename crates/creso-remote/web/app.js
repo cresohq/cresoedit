@@ -1,4 +1,6 @@
 import { api, RemoteSocket } from "/api.js";
+import { createNotice } from "/notice.js";
+import { readPreference, savePreference } from "/preferences.js";
 import { buildBackgroundBadge, fillBackgroundSlot, runStatus } from "/background.js";
 import {
   isModelOption,
@@ -77,13 +79,13 @@ const state = {
   lastChatScrollTop: 0,
   pairError: null,
   pairingBusy: false,
-  themeMode: parseThemeMode(localStorage.getItem(THEME_MODE_KEY)),
+  themeMode: parseThemeMode(readPreference(THEME_MODE_KEY)),
   hostTheme: loadStoredTheme("creso_remote_host_theme"), // the desktop's theme, cached
   chosenTheme: loadStoredTheme("creso_remote_chosen_theme"), // theme picked under Choose
   themeList: null, // every desktop theme, fetched when Choose is opened
   themeListLoading: false,
-  alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
-  messageTimes: messageTimesEnabled(localStorage.getItem(MESSAGE_TIMES_KEY)),
+  alertsEnabled: readPreference("creso_remote_alerts") === "1",
+  messageTimes: messageTimesEnabled(readPreference(MESSAGE_TIMES_KEY)),
   resyncSeq: 0, // bumped per reconnect resync; older resyncs drop their results
   openChatRevision: 0, // bumped per live update of the open chat
 };
@@ -91,6 +93,7 @@ const state = {
 const queueRenderKeys = new WeakMap();
 
 const appRoot = document.getElementById("app");
+const notice = createNotice();
 const toastRoot = document.getElementById("toast-root");
 const sheetRoot = document.getElementById("sheet-root");
 const socket = new RemoteSocket({
@@ -425,10 +428,7 @@ function handleServerEvent(ev) {
 }
 
 function render() {
-  renderView();
-}
-
-function renderView() {
+  notice.setSignedIn(appRoot, state.authed);
   if (!state.authed) {
     renderPairScreen();
     return;
@@ -649,7 +649,7 @@ function renderPairScreen() {
     ),
   );
   brand.append(logo, brandText);
-  card.append(brand);
+  card.append(brand, notice.information());
 
   if (state.pairError) {
     card.append(el("div", "error-banner", state.pairError));
@@ -871,7 +871,7 @@ function openAppMenuSheet() {
       `Device: ${state.me?.device_label || "Mobile Browser"} · Status: ${state.connStatus}`,
     ),
   );
-  sheet.append(infoCard);
+  sheet.append(infoCard, notice.menuEntry());
 
   // Appearance (Desktop / System / Choose)
   const themeLabel = el("div", "field-label", "Appearance");
@@ -903,7 +903,7 @@ function openAppMenuSheet() {
   );
   timesToggle.addEventListener("click", () => {
     state.messageTimes = !state.messageTimes;
-    localStorage.setItem(MESSAGE_TIMES_KEY, state.messageTimes ? "1" : "0");
+    savePreference(MESSAGE_TIMES_KEY, state.messageTimes ? "1" : "0");
     const timeline = document.getElementById("chat-timeline");
     if (timeline && state.openChat?.detail) fillChatTimeline(timeline, state.openChat.detail);
     openAppMenuSheet();
@@ -3093,11 +3093,11 @@ async function toggleAlerts() {
       await Notification.requestPermission().catch(() => {});
     }
     state.alertsEnabled = true;
-    localStorage.setItem("creso_remote_alerts", "1");
+    savePreference("creso_remote_alerts", "1");
     showToast("In-app alerts enabled", "turn_completed");
   } else {
     state.alertsEnabled = false;
-    localStorage.setItem("creso_remote_alerts", "0");
+    savePreference("creso_remote_alerts", "0");
     showToast("In-app alerts muted");
   }
 }
@@ -3121,7 +3121,7 @@ function maybeNotifyBrowser(ev) {
 
 function loadStoredTheme(key) {
   try {
-    return JSON.parse(localStorage.getItem(key) || "null");
+    return JSON.parse(readPreference(key) || "null");
   } catch {
     return null;
   }
@@ -3160,7 +3160,7 @@ function fillAppearance(field, showList) {
       desktopId: state.hostTheme?.id,
       onPick: (theme) => {
         state.chosenTheme = theme;
-        localStorage.setItem("creso_remote_chosen_theme", JSON.stringify(theme));
+        savePreference("creso_remote_chosen_theme", JSON.stringify(theme));
         setThemeMode("theme");
         fillAppearance(field, true);
       },
@@ -3179,7 +3179,7 @@ function loadThemeList(field) {
       const fresh = refreshChosenTheme(state.chosenTheme, state.themeList);
       if (fresh !== state.chosenTheme) {
         state.chosenTheme = fresh;
-        localStorage.setItem("creso_remote_chosen_theme", JSON.stringify(fresh));
+        savePreference("creso_remote_chosen_theme", JSON.stringify(fresh));
         if (state.themeMode === "theme") applyEffectiveTheme();
       }
     })
@@ -3196,13 +3196,13 @@ function loadThemeList(field) {
 function setHostTheme(theme) {
   if (!theme) return;
   state.hostTheme = theme;
-  localStorage.setItem("creso_remote_host_theme", JSON.stringify(theme));
+  savePreference("creso_remote_host_theme", JSON.stringify(theme));
   if (state.themeMode === "desktop") applyEffectiveTheme();
 }
 
 function setThemeMode(mode) {
   state.themeMode = mode;
-  localStorage.setItem(THEME_MODE_KEY, mode);
+  savePreference(THEME_MODE_KEY, mode);
   applyEffectiveTheme();
 }
 

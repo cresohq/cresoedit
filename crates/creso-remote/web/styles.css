@@ -79,6 +79,38 @@ body {
   background: var(--bg);
 }
 
+#app { display: contents; }
+
+.web-notice { font-size: 14px; }
+.web-notice a { color: inherit; text-decoration: underline; }
+.sheet summary { cursor: pointer; }
+.sheet summary + .web-notice { margin-top: 8px; }
+
+.web-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border);
+  max-height: 28dvh;
+  overflow: auto;
+}
+
+.web-banner .icon-btn { flex: none; }
+.web-banner + #app .top-bar { padding-top: 10px; }
+
+/* Give the available height back to the chat when controls need it. */
+@media (max-width: 899px), (max-height: 600px) {
+  .web-banner:has(+ #app :is(.composer:focus-within, .approval-bar)) {
+    display: none;
+  }
+  .web-banner + #app:has(.composer:focus-within, .approval-bar) .top-bar {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+}
+
 button,
 input,
 textarea,

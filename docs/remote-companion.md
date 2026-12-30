@@ -1,5 +1,7 @@
 # CresoEdit Remote Companion
 
+**A future release will remove the web app**, including copies added to the Home Screen. Use the [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) or [install CresoEdit on your computer](https://edit.creso.dev/download/). There is no replacement for computers without CresoEdit or Android phones without Google Play.
+
 Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
 
 A native [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) brings the same features for one or more computers, plus Live voice calls, dictation, and notifications: free on the [App Store](https://apps.apple.com/app/id6852706717), and open to testers on [Google Play](user/remote-companion.md#get-the-android-app-as-a-tester) (source in [`mobile/`](../mobile/README.md)). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer).

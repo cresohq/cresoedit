@@ -1,5 +1,9 @@
 # Remote Companion
 
+**A future release will remove the web app**, including copies added to the Home Screen. Switch to the [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) or [install CresoEdit on your computer](https://edit.creso.dev/download/). There is no replacement for computers without CresoEdit or Android phones without Google Play.
+
+You can still pair and use a browser for now. Close the announcement to hide it in that browser. If the browser blocks storage, it stays hidden only until you reload. To find the links again, open **App Settings → What replaces the web app?** in the web app.
+
 The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone), and [CresoEdit on another computer](#open-projects-of-another-computer) opens the projects in its own windows.
 
 The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
