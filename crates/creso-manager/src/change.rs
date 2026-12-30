@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
+use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until};
 use tracing::{info, warn};
@@ -277,6 +277,14 @@ fn reported_names(files: &[PathBuf]) -> Vec<PathBuf> {
     names
 }
 
+/// Whether `event` may tell of a change of one of the files `names`.
+fn concerns(event: &Event, names: &[PathBuf]) -> bool {
+    // Something was missed: macOS then names a folder above, and others no path at all.
+    event.need_rescan()
+        || event.paths.is_empty()
+        || event.paths.iter().any(|path| names.contains(path))
+}
+
 /// Notifies `happened` when one of `files` changes. Its folder is watched: a file that is replaced
 /// is another one.
 fn watch(files: &[PathBuf], happened: Arc<Notify>) -> Option<RecommendedWatcher> {
@@ -285,11 +293,7 @@ fn watch(files: &[PathBuf], happened: Arc<Notify>) -> Option<RecommendedWatcher>
     }
     let names = reported_names(files);
     let heard = move |event: notify::Result<notify::Event>| {
-        // Without paths something was missed.
-        let matters = event.map_or(true, |event| {
-            event.paths.is_empty() || event.paths.iter().any(|path| names.contains(path))
-        });
-        if matters {
+        if event.map_or(true, |event| concerns(&event, &names)) {
             happened.notify_one();
         }
     };

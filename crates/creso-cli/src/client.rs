@@ -446,6 +446,7 @@ impl Client {
     /// The manager tells its state, and the chats of the project are there.
     fn is_loaded(&self) -> bool {
         self.link == Link::Up
+            && !self.copy.is_outdated()
             && self
                 .project()
                 .is_some_and(|project| project.load_state == StoreLoadState::Loaded)

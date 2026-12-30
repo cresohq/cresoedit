@@ -137,6 +137,20 @@ fn a_lost_manager_loses_no_message_and_sends_none_twice() {
     }
 }
 
+/// The new manager refused it: it had not loaded the chat yet.
+#[test]
+fn a_message_typed_right_after_an_update_waits_for_the_new_manager() {
+    let mut rig = Rig::ready(ProviderId::Claude);
+    rig.says(vec![user(1, "one")]);
+    rig.ends(LineEnd::HandedOver);
+    rig.connect();
+    rig.view.send(String::from("two"));
+    assert_eq!(rig.sent(), [] as [&str; 0], "it has told nothing yet");
+    rig.loads(true);
+    rig.says(vec![user(1, "one")]);
+    assert_eq!(rig.sent(), ["two"]);
+}
+
 #[test]
 fn a_saved_line_confirms_only_one_of_two_identical_sends() {
     let mut rig = Rig::ready(ProviderId::Claude);

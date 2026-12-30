@@ -1,9 +1,11 @@
 use std::error::Error;
 use std::time::Duration;
 
+use notify::event::{CreateKind, Flag};
+use notify::{Event, EventKind};
 use tokio::time::{Instant, timeout};
 
-use super::{Change, FileId, Found, GONE_LIMIT, reported_names};
+use super::{Change, FileId, Found, GONE_LIMIT, concerns, reported_names};
 
 /// An editor may stay open for days after its program was removed.
 #[tokio::test]
@@ -42,4 +44,32 @@ fn an_update_counts_under_the_real_path_too() -> Result<(), Box<dyn Error>> {
         assert!(names.contains(&path), "{names:?}");
     }
     Ok(())
+}
+
+/// On macOS an update was missed while many other files changed.
+#[test]
+fn an_event_that_says_something_was_missed_counts() {
+    let names = ["/apps/program".into()];
+    let created = || Event::new(EventKind::Create(CreateKind::File));
+    let missed = || Event::new(EventKind::Other).set_flag(Flag::Rescan);
+    for (name, event, expected) in [
+        (
+            "the program",
+            created().add_path("/apps/program".into()),
+            true,
+        ),
+        (
+            "another file",
+            created().add_path("/apps/other".into()),
+            false,
+        ),
+        (
+            "missed below a folder above",
+            missed().add_path("/".into()),
+            true,
+        ),
+        ("missed without a path", missed(), true),
+    ] {
+        assert_eq!(concerns(&event, &names), expected, "{name}");
+    }
 }
