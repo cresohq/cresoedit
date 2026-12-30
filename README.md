@@ -114,6 +114,8 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 ## Remote Companion
 
+**A future release will remove the web app.** Switch to the [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) or [install CresoEdit on your computer](https://edit.creso.dev/download/). There is no replacement for computers without CresoEdit or Android phones without Google Play.
+
 **Your agents, in your pocket.** Enable **Settings → Remote** and pair your phone or another browser with a one-time QR code. Stream replies, approve tool permissions and plans, attach or paste images into a chat, start new chats, check uncommitted Git files, and control Creso Pilot and routines. Pin a project under **Settings → Remote → Always-Available Projects** to reach it even with its window closed.
 
 **Also while CresoEdit is closed.** On macOS and Linux, your phone stays connected while an agent works. Turn on **Stay reachable while CresoEdit is closed** to reach your chats at any time until you log out. Without the app, `cresocli remote` does the same from a terminal.
