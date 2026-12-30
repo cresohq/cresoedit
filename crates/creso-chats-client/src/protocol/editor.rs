@@ -56,6 +56,8 @@ pub struct ChatSettings {
     pub notify_questions: bool,
     /// Files can be picked for a message.
     pub file_mentions: bool,
+    /// Agents that support it may suggest the next message after a finished turn.
+    pub prompt_suggestions: bool,
     /// The skills of the user, for messages from a phone.
     pub skills: PromptSkills,
 }
@@ -76,6 +78,7 @@ impl Default for ChatSettings {
             keep_awake: KeepAwakeMode::default(),
             notify_questions: true,
             file_mentions: true,
+            prompt_suggestions: false,
             skills: PromptSkills::default(),
         }
     }

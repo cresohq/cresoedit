@@ -220,6 +220,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `chat_tips.seen` | none | Tips you have already seen. Remove the `chat_tips` entry to see them again. |
 | `clock_format` | `"system"` | **Clock format** of times of day: `"system"`, `"twelve_hour"`, or `"twenty_four_hour"`. |
 | `agent_file_mentions` | `true` | **File menu on @**: typing `@` in the message box opens a menu of project files and folders. |
+| `agent_prompt_suggestions` | `false` | **Suggest the next message**: show a suggested follow-up in the empty message box after a finished turn (`Tab` or click to insert). Uses a little of your account's limit. |
 
 ### Automation
 

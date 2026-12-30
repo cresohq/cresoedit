@@ -358,6 +358,7 @@ impl dyn Host + '_ {
 
     /// An editor tells what changed about it.
     pub(crate) fn editor_changed(&mut self, id: ClientId, changes: Vec<EditorChange>) {
+        let prompt_suggestions_before = self.settings().is_some_and(|s| s.prompt_suggestions);
         let mut servers = false;
         let mut hosts = false;
         let mut pinned = false;
@@ -405,6 +406,10 @@ impl dyn Host + '_ {
         if servers {
             AgentRegistry::mark_changed_servers(self);
         }
+        let prompt_suggestions_after = self.settings().is_some_and(|s| s.prompt_suggestions);
+        if prompt_suggestions_before != prompt_suggestions_after {
+            AgentRegistry::follow_prompt_suggestions_setting(prompt_suggestions_after, self);
+        }
         if came {
             phones::editor_came(self);
         }
@@ -423,6 +428,7 @@ impl dyn Host + '_ {
         {
             return;
         }
+        let prompt_suggestions_before = self.settings().is_some_and(|s| s.prompt_suggestions);
         let clients = Reads::<Clients>::try_state(self);
         let (open, at_end) =
             clients.map_or_default(|clients| (clients.open_in(id), clients.open_at_end(id)));
@@ -450,6 +456,10 @@ impl dyn Host + '_ {
         self.pin_projects();
         if others {
             AgentRegistry::mark_changed_servers(self);
+        }
+        let prompt_suggestions_after = self.settings().is_some_and(|s| s.prompt_suggestions);
+        if prompt_suggestions_before != prompt_suggestions_after {
+            AgentRegistry::follow_prompt_suggestions_setting(prompt_suggestions_after, self);
         }
         Phone::editor_left(id, self);
     }

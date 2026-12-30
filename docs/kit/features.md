@@ -297,7 +297,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Dock and AI workspace | Ctrl+L and Ctrl+I; the top row of the dock on both sides, narrow and wide; new chat, switch, two side by side, chat list collapsed and opened by hovering. | [Dock and AI workspace](../user/agents.md#dock-and-ai-workspace) [Layout](../user/settings.md#agent-layout) `shortcut:toggle_agent_dock` `shortcut:toggle_agent_fullscreen` `menu:toggle_ai_agent_dock` `menu:toggle_fullscreen_ai_workspace` `setting:agent_dock_visible` `setting:agent_fullscreen_split` `setting:agent_rail_collapsed` `setting:ai_workspace.chat_width` `setting:ai_workspace.chat_tabs` `setting:agent_chat_tabs_compact` `setting:agent_tooltip_title_chars` |
 | A long chat | 500 messages scroll smoothly. Text streams in without a jump; the view follows only at the end. A change of the width keeps the place. | |
 | Replies | Markdown, code with its copy button, wide tables, thinking, tool calls that open and close, images, links to files. | |
-| Message box | Enter, Shift+Enter, Ctrl+Enter steers, `@`, `/`, paste and drop images and files, attached items. | `setting:agent_file_mentions` `setting:agent_input_font_size` `shortcut:steer_agent_prompt` |
+| Message box | Enter, Shift+Enter, Ctrl+Enter steers, `@`, `/`, Tab takes over a suggested next message, paste and drop images and files, attached items. | `setting:agent_file_mentions` `setting:agent_prompt_suggestions` `setting:agent_input_font_size` `shortcut:steer_agent_prompt` |
 | Planned messages, limits, tips | The clock with its date field, the list of limits, continue after a limit, the daily tip. | [Chat](../user/settings.md#chat) [Automation](../user/settings.md#automation) `setting:planned_messages_enabled` `setting:continue_after_usage_limit` `setting:agent_chat_tips` `setting:chat_tips.last_day` `setting:chat_tips.seen` |
 | Message times | Today, yesterday, older; 12 and 24 hours. | `setting:agent_message_times` `setting:clock_format` |
 | Approvals and plans | Each mode; one request after the other; the answer keys; a plan to accept. | [Approvals](../user/agents.md#approvals) |
@@ -536,7 +536,7 @@ the sources; do not edit it by hand.
 | `component::input` | `GutterDecorationCollection` | creso-ui/language_tools, creso-ui/workspace |
 | `component::input` | `HoverProvider` | creso-ui/symbol_navigation |
 | `component::input` | `HoverProvider::hover` | creso-ui/symbol_navigation |
-| `component::input` | `IndentInline` | creso-ui-chat/file_picker, creso-ui/split_view |
+| `component::input` | `IndentInline` | creso-ui-chat/conversation, creso-ui-chat/file_picker, creso-ui/split_view |
 | `component::input` | `InlineToken` | creso-ui-chat/inline_attachments |
 | `component::input` | `InlineTokenClickEvent` | creso-ui-chat/conversation |
 | `component::input` | `InlineTokenContext` | creso-ui-chat/conversation |
@@ -590,7 +590,7 @@ the sources; do not edit it by hand.
 | `component::input` | `TextDecoration` | creso-ui/editor_urls, creso-ui/language_tools |
 | `component::input` | `TextDecorationCollection` | creso-ui/language_tools, creso-ui/workspace |
 | `component::input` | `Textarea` | creso-ui-chat/conversation, creso-ui-extensions/form, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/bug_report, creso-ui/settings_modal, creso-ui/workspace |
-| `component::input` | `TextareaState` | creso-ui-chat/conversation, creso-ui-chat/dictation_text, creso-ui-chat/file_picker, creso-ui-chat/input, creso-ui-chat/lib, creso-ui-chat/rewind, creso-ui-chat/skills, creso-ui-extensions/form, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui-shared/localized_input, creso-ui/bug_report, creso-ui/settings_modal, creso-ui/workspace |
+| `component::input` | `TextareaState` | creso-ui-chat/conversation, creso-ui-chat/dictation_text, creso-ui-chat/file_picker, creso-ui-chat/input, creso-ui-chat/lib, creso-ui-chat/prompt_suggestion, creso-ui-chat/rewind, creso-ui-chat/skills, creso-ui-extensions/form, creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui-shared/localized_input, creso-ui/bug_report, creso-ui/settings_modal, creso-ui/workspace |
 | `component::input` | `ToggleCodeActions` | creso-ui/workspace |
 | `component::input` | `Undo` | creso-ui-shared/actions, creso-ui/menu, creso-ui/sidebar, creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `default_context_menu` | creso-ui/workspace |

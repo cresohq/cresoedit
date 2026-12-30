@@ -39,6 +39,8 @@ impl Editors {
         last.settings = ChatSettings {
             remote,
             tools,
+            // A terminal does not show them, so no agent spends the account's limit on them.
+            prompt_suggestions: false,
             ..told.settings.clone()
         };
         last.profiles.clone_from(&self.profiles);

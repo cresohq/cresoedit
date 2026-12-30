@@ -153,6 +153,14 @@ pub struct AgentPanelView {
     pub(super) archive_preview_request: u64,
     /// The notices the user hid.
     pub(super) hidden_notices: std::collections::HashSet<super::notices::Notice>,
+    /// Whether the composer has no text or inline tokens. Updated on input changes so `render`
+    /// never reads `prompt_input`.
+    pub(super) composer_fill: super::prompt_suggestion::ComposerFill,
+    /// The suggestion whose preview is `prompt_input`'s placeholder at the moment, if any.
+    pub(super) placeholder_suggestion: Option<String>,
+    /// Interface language when [`Self::placeholder_suggestion`] was last synced, so a language
+    /// switch re-installs an active suggestion after `refresh_placeholders` resets the input.
+    pub(super) placeholder_language: creso_i18n::Language,
     _chat_search_events: Subscription,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
@@ -223,6 +231,7 @@ impl AgentPanelView {
         );
         let prompt_changes = cx.observe(&state.prompt_input, |panel, input, cx| {
             panel.sync_skill_picker(&input, cx);
+            panel.sync_composer_fill(&input, cx);
         });
         let speech_ui = SpeechUiSnapshot::from_state(state.speech_state.read(cx));
         let dictation_waveform = cx.new(|_| DictationWaveformView::new(state.speech_state.clone()));
@@ -279,6 +288,9 @@ impl AgentPanelView {
             archive_preview: None,
             archive_preview_request: 0,
             hidden_notices: std::collections::HashSet::new(),
+            composer_fill: super::prompt_suggestion::ComposerFill::Empty,
+            placeholder_suggestion: None,
+            placeholder_language: creso_i18n::Language::active(),
             _chat_search_events: chat_search_events,
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
@@ -491,6 +503,9 @@ impl AgentPanelView {
 impl Render for AgentPanelView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("AgentPanelView");
+        if self.layout.is_some() {
+            self.sync_prompt_placeholder(window, cx);
+        }
         match self.layout {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
                 .render_agent_dock(window_fullscreen, window.rem_size(), cx)

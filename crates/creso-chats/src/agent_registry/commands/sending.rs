@@ -82,6 +82,7 @@ impl AgentRegistry {
             let message = s
                 .push_message(author, prompt.to_owned(), attachments.to_vec(), false)
                 .id;
+            s.clear_prompt_suggestion();
             s.run_state = AgentRunState::Working;
             s.turn_started_at = Some(now);
             s.last_turn_duration = None;

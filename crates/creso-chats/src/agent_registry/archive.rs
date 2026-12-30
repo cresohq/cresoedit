@@ -258,8 +258,10 @@ impl AgentRegistry {
             restore_cwd: crate::editors::restore_cwd(cwd, &stored.cwd, &stored.title, cx),
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: Self::asks_for_suggestions(provider, cx),
         };
         let mcp = crate::editors::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
+        let launched_suggestions = spec.prompt_suggestions;
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {
@@ -271,6 +273,7 @@ impl AgentRegistry {
         session.run_state = AgentRunState::Connecting;
         session.apply_profile(profile.as_ref());
         session.set_mcp(mcp);
+        session.prompt_suggestions.launched_enabled = launched_suggestions;
         Ok(ArchiveReturn::Connecting(session))
     }
 

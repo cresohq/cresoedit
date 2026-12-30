@@ -272,6 +272,8 @@ pub struct AppConfig {
     pub agent_setup_mcp_servers: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
+    /// Whether the empty message box suggests the next message after a finished agent turn.
+    pub agent_prompt_suggestions: bool,
     /// Whether agent chat messages show the time they were sent next to the author.
     pub agent_message_times: bool,
     /// Whether a new agent chat may show a tip: a prompt to try, at most one a day.
@@ -477,6 +479,7 @@ impl Default for AppConfig {
             agent_setup_changes: false,
             agent_setup_mcp_servers: false,
             agent_file_mentions: true,
+            agent_prompt_suggestions: false,
             agent_message_times: true,
             agent_chat_tips: true,
             chat_tips: ChatTipsProgress::default(),

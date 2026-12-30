@@ -61,6 +61,18 @@ impl CresoWorkspace {
             ],
             |label| self.render_agent_file_mentions_setting_row(label, cx),
         );
+        section.row(
+            tr_key!("settings.shared.suggest_next_message"),
+            &[
+                "suggestion",
+                "suggest",
+                "next message",
+                "tab",
+                "autocomplete",
+                "predict",
+            ],
+            |label| self.render_agent_prompt_suggestions_setting_row(label, cx),
+        );
         let muted = cx.theme().muted_foreground;
         let chat = section.finish(muted);
         let mut section = SettingsSection::new(
@@ -196,6 +208,30 @@ impl CresoWorkspace {
                     enabled,
                     tr!("settings.agents.file_menu_on_on"),
                     tr!("settings.agents.file_menu_on_off"),
+                    cx,
+                );
+            },
+        )
+    }
+
+    fn render_agent_prompt_suggestions_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        self.render_switch_row(
+            label,
+            tr!("settings.agents.suggest_next_message_description"),
+            Switch::new("settings-agent-prompt-suggestions")
+                .checked(self.config.agent_prompt_suggestions)
+                .tooltip(tr!("settings.agents.suggest_next_message_tooltip")),
+            cx,
+            |this, enabled, cx| {
+                this.config.agent_prompt_suggestions = enabled;
+                this.persist_switch(
+                    enabled,
+                    tr!("settings.agents.suggest_next_message_on"),
+                    tr!("settings.agents.suggest_next_message_off"),
                     cx,
                 );
             },

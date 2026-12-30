@@ -115,15 +115,8 @@ pub(crate) fn run_acp_session(
     let spec = patched.as_ref().map_or(spec, |(patched, _file)| patched);
     let what = format!("{} via ACP", spec.provider.display_name());
     let profile = spec.profile.as_ref();
-    let launch = || {
-        spawn(
-            spec.provider,
-            &spec.binary,
-            &spec.cwd,
-            profile,
-            &spec.extra_env,
-        )
-    };
+    let env = super::suggestions::launch_env(spec);
+    let launch = || spawn(spec.provider, &spec.binary, &spec.cwd, profile, &env);
     if let Some((rpc, incoming_rx)) = launch_owned(owner, local_id, event_tx, &what, launch) {
         serve_acp_session(
             local_id,

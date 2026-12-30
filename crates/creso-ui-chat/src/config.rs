@@ -11,6 +11,8 @@ pub(super) struct AgentPanelConfig {
     /// Whether the Routines entry shows in the fullscreen rail.
     pub(super) routines: RoutinesEntry,
     pub(super) file_mentions: FileMentions,
+    /// Whether the empty message box suggests the next message after a finished agent turn.
+    pub(super) prompt_suggestions: PromptSuggestions,
     /// Whether message headers show the time each message was sent.
     pub(super) message_times: MessageTimes,
     pub(super) speech_model: String,
@@ -28,6 +30,19 @@ pub(super) struct AgentPanelConfig {
     pub(super) delegation: DelegationSwitch,
     /// Whether new chats may show a tip (the Tips in new chats setting).
     pub(super) chat_tips: ChatTips,
+}
+
+/// Whether the empty message box suggests the next message after a finished turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PromptSuggestions {
+    Shown,
+    Hidden,
+}
+
+impl PromptSuggestions {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
 }
 
 /// Whether new chats may show a tip.
@@ -150,6 +165,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 FileMentions::PlainText
             },
+            prompt_suggestions: if config.agent_prompt_suggestions {
+                PromptSuggestions::Shown
+            } else {
+                PromptSuggestions::Hidden
+            },
             message_times: if config.agent_message_times {
                 MessageTimes::Shown
             } else {
@@ -216,6 +236,17 @@ mod tests {
         assert!(!AgentPanelConfig::from(&config).routines.is_shown());
         config.agent_file_mentions = false;
         assert!(!AgentPanelConfig::from(&config).file_mentions.opens_menu());
+        assert!(
+            !AgentPanelConfig::from(&config)
+                .prompt_suggestions
+                .is_shown()
+        );
+        config.agent_prompt_suggestions = true;
+        assert!(
+            AgentPanelConfig::from(&config)
+                .prompt_suggestions
+                .is_shown()
+        );
         assert!(AgentPanelConfig::from(&config).message_times.is_shown());
         config.agent_message_times = false;
         assert!(!AgentPanelConfig::from(&config).message_times.is_shown());

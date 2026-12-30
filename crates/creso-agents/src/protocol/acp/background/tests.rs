@@ -26,7 +26,7 @@ fn tool(call_id: &str, status: ToolCallStatus) -> ToolCallInfo {
 
 #[test]
 fn declares_async_tasks_only_to_claude() {
-    let claude = acp_client_capabilities(ProviderId::Claude);
+    let claude = acp_client_capabilities(ProviderId::Claude, false);
     assert_eq!(
         claude.pointer("/_meta/jetbrains/air/capabilities"),
         Some(&json!(["asyncTasks"]))
@@ -36,16 +36,38 @@ fn declares_async_tasks_only_to_claude() {
         Some(&json!(1))
     );
     assert_eq!(claude.pointer("/fs/readTextFile"), Some(&json!(false)));
+    assert!(claude.get("session").is_none());
     assert!(
-        acp_client_capabilities(ProviderId::Cursor)
+        acp_client_capabilities(ProviderId::Cursor, false)
             .get("_meta")
             .is_none()
     );
 }
 
 #[test]
+fn declares_prompt_suggestions_only_when_enabled_and_supported() {
+    let claude_on = acp_client_capabilities(ProviderId::Claude, true);
+    assert_eq!(
+        claude_on.pointer("/session/promptSuggestions"),
+        Some(&json!({}))
+    );
+    let claude_off = acp_client_capabilities(ProviderId::Claude, false);
+    assert!(claude_off.get("session").is_none());
+    for provider in crate::ALL_PROVIDERS {
+        if !provider.supports_prompt_suggestions() {
+            assert!(
+                acp_client_capabilities(provider, true)
+                    .get("session")
+                    .is_none(),
+                "{provider} should not advertise promptSuggestions"
+            );
+        }
+    }
+}
+
+#[test]
 fn subscribes_to_copilots_subagent_events() {
-    let copilot = acp_client_capabilities(ProviderId::Copilot);
+    let copilot = acp_client_capabilities(ProviderId::Copilot, false);
     assert_eq!(
         copilot.get("_meta"),
         Some(&json!({ "github.com/copilot": {
@@ -324,7 +346,7 @@ fn wakeup_takes_the_seconds_of_the_clock_time_in_the_result() {
 
 #[test]
 fn claude_sessions_append_the_wakeup_fallback_instruction() {
-    let new = acp_session_params(ProviderId::Claude, "/repo", None, false, &[]);
+    let new = acp_session_params(ProviderId::Claude, "/repo", None, false, false, &[]);
     assert_eq!(
         new,
         json!({
@@ -332,15 +354,24 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
             "mcpServers": [],
             "_meta": {
                 "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION },
-                "claudeCode": { "emitRawSDKMessages": [
-                    { "type": "system", "subtype": "task_started" },
-                    { "type": "system", "subtype": "task_updated" },
-                    { "type": "system", "subtype": "task_notification" },
-                ] },
+                "claudeCode": {
+                    "emitRawSDKMessages": [
+                        { "type": "system", "subtype": "task_started" },
+                        { "type": "system", "subtype": "task_updated" },
+                        { "type": "system", "subtype": "task_notification" },
+                    ],
+                    "options": { "promptSuggestions": false },
+                },
             },
         })
     );
-    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, &[]);
+    let with_suggestions = acp_session_params(ProviderId::Claude, "/repo", None, false, true, &[]);
+    assert!(
+        with_suggestions
+            .pointer("/_meta/claudeCode/options")
+            .is_none()
+    );
+    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, false, &[]);
     assert_eq!(load.get("sessionId"), Some(&json!("abc")));
     assert_eq!(
         load.pointer("/_meta/systemPrompt/append"),
@@ -354,7 +385,8 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
 
 #[test]
 fn delegation_guidance_is_appended_to_claudes_system_prompt_only() {
-    let mut claude = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, &[]);
+    let mut claude =
+        acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, false, &[]);
     append_system_instructions(&mut claude, ProviderId::Claude, Some("Use delegate_task."));
     assert_eq!(
         claude.pointer("/_meta/systemPrompt/append"),
@@ -362,11 +394,11 @@ fn delegation_guidance_is_appended_to_claudes_system_prompt_only() {
             "{WAKEUP_FALLBACK_INSTRUCTION}\n\nUse delegate_task."
         )))
     );
-    let mut cursor = acp_session_params(ProviderId::Cursor, "/repo", None, false, &[]);
+    let mut cursor = acp_session_params(ProviderId::Cursor, "/repo", None, false, false, &[]);
     let before = cursor.clone();
     append_system_instructions(&mut cursor, ProviderId::Cursor, Some("Use delegate_task."));
     assert_eq!(cursor, before);
-    let mut untouched = acp_session_params(ProviderId::Claude, "/repo", None, false, &[]);
+    let mut untouched = acp_session_params(ProviderId::Claude, "/repo", None, false, false, &[]);
     append_system_instructions(&mut untouched, ProviderId::Claude, None);
     assert_eq!(
         untouched.pointer("/_meta/systemPrompt/append"),
@@ -376,10 +408,14 @@ fn delegation_guidance_is_appended_to_claudes_system_prompt_only() {
 
 #[test]
 fn oneshot_claude_sessions_disable_the_built_in_tools() {
-    let params = acp_session_params(ProviderId::Claude, "/repo", None, true, &[]);
+    let params = acp_session_params(ProviderId::Claude, "/repo", None, true, true, &[]);
     assert_eq!(
         params.pointer("/_meta/disableBuiltInTools"),
         Some(&json!(true))
+    );
+    assert_eq!(
+        params.pointer("/_meta/claudeCode/options/promptSuggestions"),
+        Some(&json!(false))
     );
     assert_eq!(
         params.pointer("/_meta/systemPrompt/append"),
@@ -389,7 +425,7 @@ fn oneshot_claude_sessions_disable_the_built_in_tools() {
 
 #[test]
 fn other_providers_get_plain_session_params() {
-    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"), true, &[]);
+    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"), true, true, &[]);
     assert_eq!(
         params,
         json!({ "cwd": "/repo", "mcpServers": [], "sessionId": "abc" })
@@ -407,7 +443,14 @@ fn sessions_pass_mcp_servers_except_oneshot_ones() {
     };
     let servers = [server];
     for session_id in [None, Some("abc")] {
-        let params = acp_session_params(ProviderId::Cursor, "/repo", session_id, false, &servers);
+        let params = acp_session_params(
+            ProviderId::Cursor,
+            "/repo",
+            session_id,
+            false,
+            false,
+            &servers,
+        );
         assert_eq!(
             params.get("mcpServers"),
             Some(&json!([{
@@ -418,7 +461,7 @@ fn sessions_pass_mcp_servers_except_oneshot_ones() {
             }]))
         );
     }
-    let oneshot = acp_session_params(ProviderId::Claude, "/repo", None, true, &servers);
+    let oneshot = acp_session_params(ProviderId::Claude, "/repo", None, true, false, &servers);
     assert_eq!(oneshot.get("mcpServers"), Some(&json!([])));
 }
 

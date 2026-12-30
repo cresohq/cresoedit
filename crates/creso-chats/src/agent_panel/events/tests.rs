@@ -1,6 +1,7 @@
 mod builtin_mcp;
 mod completion;
 mod permissions;
+mod suggestions;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -263,7 +264,7 @@ fn accepting_before_the_planning_turn_ends_queues_one_follow_up() {
     assert!(!session.finish_plan_review("plan", PlanDecision::Accepted, now));
     assert!(!session.take_plan_continue());
     assert_eq!(
-        finish_turn(&mut session, now + Duration::from_secs(3)),
+        finish_turn(&mut session, now + Duration::from_secs(3), false),
         TurnOutcome::Finished
     );
     assert_eq!(session.last_turn_duration, Some(Duration::from_secs(3)));
@@ -591,7 +592,7 @@ fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
         },
     );
     assert_eq!(
-        finish_turn(&mut session, Instant::now()),
+        finish_turn(&mut session, Instant::now(), false),
         TurnOutcome::Finished
     );
     assert_eq!(session.run_state, AgentRunState::Error);

@@ -224,8 +224,8 @@ impl AgentRegistry {
     }
 
     /// Before chat session `local_id` gets a prompt: closes its CLI when it started with other
-    /// delegation tools or for another model than the chat now wants, so connecting it again
-    /// brings the right ones.
+    /// delegation tools, prompt-suggestions capability, or model than the chat now wants, so
+    /// connecting it again brings the right ones.
     /// Only an idle chat that loses nothing by reconnecting is closed.
     pub(in crate::agent_registry) fn close_if_restart_due(
         canonical: &Path,
@@ -233,6 +233,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         let active = cx.settings().is_some_and(|s| s.delegation.is_active());
+        let suggestions_enabled = cx.settings().is_some_and(|s| s.prompt_suggestions);
         let now = cx.time();
         let chat_id = cx.update_global::<Self, _>(|reg, _| {
             let runtime = reg.workspaces.get(canonical)?;
@@ -241,6 +242,7 @@ impl AgentRegistry {
                 .filter(|session| {
                     delegation_restart_due(session, active, now)
                         || session.is_model_restart_due(now)
+                        || session.is_prompt_suggestions_restart_due(suggestions_enabled, now)
                 })?
                 .chat_id
                 .clone();

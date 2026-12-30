@@ -58,6 +58,7 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: false,
         };
 
         let now = cx.now();

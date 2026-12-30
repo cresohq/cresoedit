@@ -185,6 +185,8 @@ send_immediately_instead = "Send immediately instead"
 send_prompt_enter = "Send prompt (Enter)"
 stop_transcribe_and_send = "Stop, transcribe, and send"
 stop_turn = "Stop turn"
+tab_key = "Tab"
+use_suggested_message_tab = "Insert suggested message (Tab)"
 
 [conversation]
 approval = "Approval · {elapsed}"

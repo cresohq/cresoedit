@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Features
 
+- **Suggest the next message in agent chats:** turn on **Settings → Agents → Suggest the next message** (off by default) to see a gray follow-up suggestion in the empty message box after a finished turn with supported agents (currently Claude Code). Press `Tab` or click the `Tab` hint to put the suggestion into the box for editing before sending.
 - **Agents go on working while CresoEdit is closed (macOS and Linux):** quit, update, or restart CresoEdit while an agent works, and the chat shows everything that happened when you are back. Quitting asks once and can stop the agents instead. After an update, the chats change to the new version as soon as no agent works; a notice names the chat it waits for ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#agents-go-on-while-cresoedit-is-closed)).
 - **A notification when an agent needs your answer and CresoEdit is closed:** a click opens the chat. Turn it off under **Settings → Agents → Automation**.
 - **The phone stays connected without the editor:** paired devices reach your chats while an agent works, also after you quit CresoEdit. With **Settings → Remote → Stay reachable while CresoEdit is closed** (off by default), they always do.

@@ -226,6 +226,11 @@ impl ProviderId {
         !matches!(self, Self::Pi)
     }
 
+    /// Whether the provider's CLI can deliver next-message suggestions after a turn.
+    pub const fn supports_prompt_suggestions(self) -> bool {
+        matches!(self, Self::Claude)
+    }
+
     /// Whether CresoEdit can retrieve live account quota/rate-limit windows for this provider
     /// (natively over Codex RPC, via `agy -p /usage`, or via the provider's usage endpoint).
     pub const fn supports_quota(self) -> bool {

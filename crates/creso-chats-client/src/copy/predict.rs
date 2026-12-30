@@ -124,7 +124,10 @@ impl ChatCopy {
                 }
             }
             ChatAction::OwnApproval { mode } => self.approval = Some(*mode),
-            ChatAction::SwitchProvider { provider } => self.provider = *provider,
+            ChatAction::SwitchProvider { provider } => {
+                self.provider = *provider;
+                self.prompt_suggestion = None;
+            }
             ChatAction::Rename { title } => {
                 self.title = clamp_chat_title(title);
                 self.title_locked = true;
@@ -156,12 +159,14 @@ impl ChatCopy {
             return;
         }
         if self.run_state.is_busy() || self.rewinding || !self.prompt_queue.is_empty() {
+            self.prompt_suggestion = None;
             let id = self.prompt_queue.enqueue(text, items.to_vec());
             if unasked {
                 self.unasked_prompts.insert(id);
             }
             return;
         }
+        self.prompt_suggestion = None;
         if self.is_read {
             let last = self.messages.last().map_or(0, |message| message.id);
             self.messages.push(Arc::new(ChatMessage {

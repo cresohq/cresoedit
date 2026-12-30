@@ -107,6 +107,7 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: false,
         };
         let chat_id = cx.update_global::<Self, _>(|reg, _| {
             reg.ensure_workspace_mut(&canonical_cwd, false)

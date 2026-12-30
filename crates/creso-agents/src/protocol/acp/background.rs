@@ -49,18 +49,24 @@ const MAX_UNCLAIMED_OUTPUTS: usize = 32;
 ///
 /// The Claude adapter publishes background tasks and agent-started turns only to a client that
 /// declares the AIR `asyncTasks` capability (`_meta.jetbrains.air`), and Copilot its subagent
-/// events only to one that names them.
-pub(super) fn acp_client_capabilities(provider: ProviderId) -> Value {
+/// events only to one that names them. Next-message suggestions (`session.promptSuggestions`) are
+/// declared only when turned on and the provider supports them.
+pub(super) fn acp_client_capabilities(provider: ProviderId, prompt_suggestions: bool) -> Value {
     let mut capabilities = json!({ "fs": { "readTextFile": false, "writeTextFile": false } });
-    let meta = match provider {
-        ProviderId::Claude => {
-            json!({ "jetbrains": { "air": { "version": 1, "capabilities": ["asyncTasks"] } } })
-        }
-        ProviderId::Copilot => copilot_client_meta(),
-        _ => return capabilities,
-    };
     if let Some(object) = capabilities.as_object_mut() {
-        object.insert(String::from("_meta"), meta);
+        if prompt_suggestions && provider.supports_prompt_suggestions() {
+            object.insert(String::from("session"), json!({ "promptSuggestions": {} }));
+        }
+        let meta = match provider {
+            ProviderId::Claude => Some(json!({
+                "jetbrains": { "air": { "version": 1, "capabilities": ["asyncTasks"] } }
+            })),
+            ProviderId::Copilot => Some(copilot_client_meta()),
+            _ => None,
+        };
+        if let Some(meta) = meta {
+            object.insert(String::from("_meta"), meta);
+        }
     }
     capabilities
 }
@@ -82,6 +88,7 @@ pub(super) fn acp_session_params(
     cwd: &str,
     session_id: Option<&str>,
     oneshot: bool,
+    prompt_suggestions: bool,
     mcp_servers: &[McpServer],
 ) -> Value {
     let servers = if oneshot { &[] } else { mcp_servers };
@@ -93,12 +100,24 @@ pub(super) fn acp_session_params(
         if provider == ProviderId::Claude {
             let mut meta = json!({ "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } });
             if let Some(meta) = meta.as_object_mut() {
+                let mut claude_code = serde_json::Map::new();
                 if oneshot {
                     meta.insert(String::from("disableBuiltInTools"), json!(true));
                 } else {
-                    let messages = json!({ "emitRawSDKMessages": claude_raw_messages() });
-                    meta.insert(String::from("claudeCode"), messages);
+                    claude_code.insert(
+                        String::from("emitRawSDKMessages"),
+                        json!(claude_raw_messages()),
+                    );
                 }
+                // `_meta.jetbrains.air` makes `claude-agent-acp` turn on SDK prompt suggestions
+                // unless explicitly turned off here.
+                if oneshot || !prompt_suggestions {
+                    claude_code.insert(
+                        String::from("options"),
+                        json!({ "promptSuggestions": false }),
+                    );
+                }
+                meta.insert(String::from("claudeCode"), Value::Object(claude_code));
             }
             object.insert(String::from("_meta"), meta);
         }

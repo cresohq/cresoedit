@@ -19,7 +19,7 @@ use creso_agents::{
 };
 
 use self::background::{apply_autonomous_turn, background_effect, settle_out_of_turn};
-use super::state::{AgentSessionState, PlanHandoff};
+use super::state::{AgentSessionState, PlanHandoff, SuggestionWindow};
 
 #[derive(Debug)]
 pub enum Effect {
@@ -70,6 +70,7 @@ pub const fn event_session_id(event: &AgentEvent) -> LocalSessionId {
         | AgentEvent::AcpPlanUpdated { local_id, .. }
         | AgentEvent::ConfigOptionsUpdated { local_id, .. }
         | AgentEvent::CommandsUpdated { local_id, .. }
+        | AgentEvent::PromptSuggestionsUpdated { local_id, .. }
         | AgentEvent::UsageUpdated { local_id, .. }
         | AgentEvent::AccountUpdated { local_id, .. }
         | AgentEvent::CodexCheckpointRecorded { local_id, .. }
@@ -104,7 +105,7 @@ pub fn reduce_agent_event(
         AgentEvent::TurnCompleted { stop_reason, .. } => {
             let cancelled = is_cancel_reason(stop_reason.as_deref());
             let outcome = session.map_or(TurnOutcome::Finished, |session| {
-                let outcome = finish_turn(session, now);
+                let outcome = finish_turn(session, now, cancelled);
                 if cancelled {
                     note_user_stop(session);
                 }
@@ -121,6 +122,7 @@ pub fn reduce_agent_event(
                 session.run_state = AgentRunState::Error;
                 session.turn_started_at = None;
                 session.last_error = Some(error.clone());
+                session.clear_prompt_suggestion();
             }
             Effect::Error(error)
         }
@@ -227,6 +229,10 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
             }
             Effect::None
         }
+        AgentEvent::PromptSuggestionsUpdated { suggestion, .. } => {
+            session.apply_prompt_suggestion(suggestion);
+            Effect::None
+        }
         AgentEvent::UsageUpdated { usage, .. } => {
             session.usage = usage;
             Effect::None
@@ -312,6 +318,7 @@ fn reduce_permission(
                 option_id,
             };
         }
+        session.clear_prompt_suggestion();
         session.ask_permission(request);
     }
     Effect::WaitForApproval
@@ -342,6 +349,11 @@ fn begin_writing(session: &mut AgentSessionState) {
     if session.run_state != AgentRunState::Working {
         session.run_state = AgentRunState::Working;
     }
+    if session.prompt_suggestion.is_some()
+        || session.prompt_suggestions.window != SuggestionWindow::Closed
+    {
+        session.clear_prompt_suggestion();
+    }
     if !session.is_writing() {
         session.ensure_streaming_assistant();
     }
@@ -363,6 +375,7 @@ fn apply_plan_request(session: &mut AgentSessionState, plan: AgentPlan) {
     }
     session.pending_plan = Some(plan);
     session.plan_handoff = PlanHandoff::None;
+    session.clear_prompt_suggestion();
     session.run_state = AgentRunState::WaitingForApproval;
 }
 
@@ -450,7 +463,7 @@ fn merge_tool_call(existing: &mut ToolCallInfo, incoming: ToolCallInfo) {
     existing.merge_update(incoming);
 }
 
-fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
+fn finish_turn(session: &mut AgentSessionState, now: Instant, cancelled: bool) -> TurnOutcome {
     if let Some(last) = session.messages.last_mut().filter(|last| last.is_streaming) {
         Arc::make_mut(last).is_streaming = false;
     }
@@ -465,6 +478,7 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
         if !session.ephemeral {
             session.plan_handoff = PlanHandoff::TurnEndedWhilePending;
             session.run_state = AgentRunState::WaitingForApproval;
+            session.clear_prompt_suggestion();
             return TurnOutcome::WaitingForPlan;
         }
         // Background commit turns cannot wait on plan approval.
@@ -479,6 +493,18 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     }
     if session.run_state != AgentRunState::Error {
         session.run_state = AgentRunState::Idle;
+    }
+    if outcome == TurnOutcome::Finished
+        && !cancelled
+        && session.run_state == AgentRunState::Idle
+        && !session.ephemeral
+        && !session.full_auto
+        && session.prompt_queue.is_empty()
+        && session.pending_steers.is_empty()
+    {
+        session.prompt_suggestions.window = SuggestionWindow::Open(now);
+    } else {
+        session.clear_prompt_suggestion();
     }
     outcome
 }
@@ -537,6 +563,7 @@ pub(crate) fn mark_exited(session: &mut AgentSessionState) {
     session.clear_permissions();
     session.pending_plan = None;
     session.plan_handoff = PlanHandoff::None;
+    session.clear_prompt_suggestion();
     session.turn_started_at = None;
     if session.run_state.is_busy() {
         session.run_state = AgentRunState::Error;

@@ -204,6 +204,7 @@ pub(super) fn launch_spec<H: DelegationHost>(
         // No MCP servers: a subagent cannot delegate further.
         mcp_servers: Vec::new(),
         system_instructions: None,
+        prompt_suggestions: false,
     })
 }
 

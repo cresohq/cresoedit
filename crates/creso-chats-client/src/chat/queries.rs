@@ -37,6 +37,7 @@ impl ChatInfo {
             models: Arc::default(),
             config_options: Arc::default(),
             commands: None,
+            prompt_suggestion: None,
             usage: UsageSnapshot::default(),
             pending_permission: None,
             queued_permissions: VecDeque::new(),

@@ -31,6 +31,7 @@ pub(crate) fn launch_spec(
         restore_cwd: None,
         mcp_servers: Vec::new(),
         system_instructions: None,
+        prompt_suggestions: false,
     }
 }
 

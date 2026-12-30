@@ -103,6 +103,7 @@ impl AgentRegistry {
             start.model,
             &profiles,
         );
+        spec.prompt_suggestions = Self::asks_for_suggestions(provider, cx);
         let initial_model = spec.initial_model.clone();
         if let Some(thinking) = &start.thinking {
             let known = ModelCatalog::thought_options(provider, initial_model.as_deref(), cx);
@@ -127,6 +128,7 @@ impl AgentRegistry {
         };
 
         let now = cx.now();
+        let launched_suggestions = spec.prompt_suggestions;
         let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, cx| {
             let local_id = reg
                 .hub
@@ -143,6 +145,7 @@ impl AgentRegistry {
                 initial_model,
                 title,
             );
+            state.prompt_suggestions.launched_enabled = launched_suggestions;
             state.start_alone(start.own, start.environment.0);
             if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
@@ -325,6 +328,7 @@ impl AgentRegistry {
             restore_cwd,
             mcp_servers: Vec::new(),
             system_instructions: None,
+            prompt_suggestions: !full_auto && Self::asks_for_suggestions(provider, cx),
         };
         let mcp = Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, targeted, cx);
 

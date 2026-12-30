@@ -58,6 +58,7 @@ mod option_picker;
 #[cfg(feature = "test-support")]
 mod perf_support;
 mod profiles;
+mod prompt_suggestion;
 mod provider_icon;
 mod rail_selection;
 pub mod read_aloud;

@@ -28,6 +28,8 @@ mod parking;
 pub mod persistence;
 mod plan_rejection;
 mod preferences;
+#[cfg(test)]
+mod prompt_suggestions_tests;
 mod provider_switch;
 mod queue_policy;
 mod quota;

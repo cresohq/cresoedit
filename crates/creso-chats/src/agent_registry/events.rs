@@ -34,9 +34,22 @@ impl AgentRegistry {
             return;
         }
         let profiles = cx.profiles().cloned().unwrap_or_default();
+        let prompt_suggestions = cx
+            .settings()
+            .is_some_and(|settings| settings.prompt_suggestions);
         let clock = cx.clock();
 
         for event in events {
+            if matches!(
+                event,
+                AgentEvent::PromptSuggestionsUpdated {
+                    suggestion: Some(_),
+                    ..
+                }
+            ) && !prompt_suggestions
+            {
+                continue;
+            }
             // Before the session lookup: a deleted chat's tasks still end their follow tabs.
             Self::end_background_follows(&event, cx);
             let local_id = event_session_id(&event);

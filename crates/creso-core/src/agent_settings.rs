@@ -107,6 +107,7 @@ pub const SECTIONS: &[SettingsSection] = &[
             "confirm_quit_with_agents",
             "routines_enabled",
             "agent_file_mentions",
+            "agent_prompt_suggestions",
             "agent_message_times",
             "agent_chat_tips",
             "agent_tooltip_title_chars",

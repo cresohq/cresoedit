@@ -37,6 +37,9 @@
               "is_default": true
             }
           ]
+        },
+        {
+          "prompt_suggestion": "write step 2 as code"
         }
       ]
     }
@@ -132,6 +135,7 @@
           "items": [],
           "next_id": 0
         },
+        "prompt_suggestion": null,
         "provider": "claude",
         "queue_paused": false,
         "queued_permissions": [],

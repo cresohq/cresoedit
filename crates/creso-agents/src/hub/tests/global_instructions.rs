@@ -62,6 +62,7 @@ fn received(
         restore_cwd: None,
         mcp_servers: Vec::new(),
         system_instructions: None,
+        prompt_suggestions: false,
     })?;
     let mut waiting = prompts.iter();
     let mut answers = Vec::new();

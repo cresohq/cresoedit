@@ -107,6 +107,9 @@ chat_info! {
     config_options / ConfigOptions: Arc<Vec<ConfigOption>>,
     /// Slash commands the agent advertised in the provider's order; `None` until it reports any.
     commands / Commands: Option<Arc<[AgentCommand]>>,
+    /// Suggested next message from the agent after a finished turn; transient, never saved.
+    #[serde(default)]
+    prompt_suggestion / PromptSuggestion: Option<String>,
     usage / Usage: UsageSnapshot,
     pending_permission / PendingPermission: Option<PermissionRequest>,
     /// Requests the agent sent while another was shown, oldest first.
