@@ -146,7 +146,7 @@ fn terminal_dirs() -> Option<Vec<PathBuf>> {
 
 /// Every shell of Windows has the same `PATH`.
 #[cfg(windows)]
-fn terminal_shell() -> std::ffi::OsString {
+const fn terminal_shell() -> std::ffi::OsString {
     std::ffi::OsString::new()
 }
 
