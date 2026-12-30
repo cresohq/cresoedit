@@ -17,7 +17,7 @@ On top of that, the iPhone app is now available on the [App Store](https://apps.
 ### Highlights
 
 - **iPhone & iPad app on the App Store:** download CresoEdit from the [App Store](https://apps.apple.com/app/id6852706717) (Android remains in Google Play testing). Now with Live voice directly inside every chat, voice dictation via your computer's Whisper model, push notifications while the app is closed, and 10 languages.
-- **`cresocli` is ready for daily use:** full interactive terminal UI, saved chats, `/provider`/`/model`/`/mode`/`/effort`, one-click install from CresoEdit, live sync with the app and your phone, and `cresocli remote` for headless servers.
+- **`cresocli` is ready for daily use and no longer a Beta:** full interactive terminal UI, saved chats, `/provider`/`/model`/`/mode`/`/effort`, one-click install from CresoEdit, live sync with the app and your phone, and `cresocli remote` for headless servers.
 - **Agents keep working when you close CresoEdit or the terminal:** chats now run in a background chat manager (macOS and Linux), stay in sync across all windows and devices, and save each chat in its own file.
 - **Much lower memory and faster rendering (powered by `creso-kit`):** almost half the memory on macOS (~146 vs. 269 MB), less than half on Linux (~81 vs. 207 MiB), faster startup (~70 vs. 115 ms on Linux), and ~60 % less GPU work while typing.
 - **Open projects of another computer:** connect CresoEdit to CresoEdit on another machine with a one-time code and use its agent chats, Creso Pilot, and routines right in the app.

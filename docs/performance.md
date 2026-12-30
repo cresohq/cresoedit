@@ -1,6 +1,6 @@
 # Performance
 
-CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. File I/O, project indexing, text search, Git, Tree-sitter setup, and subprocesses run on a background executor, so the editor keeps responding while they work.
+CresoEdit's interface runs on its own UI kit, [`creso-kit`](../kit/README.md), and renders on the GPU. File I/O, project indexing, text search, Git, Tree-sitter setup, and subprocesses run on a background executor, so the editor keeps responding while they work.
 
 ## Render-count check
 

@@ -29,7 +29,7 @@
 
 ## 为什么选择 CresoEdit？
 
-- **真正的原生应用。** 使用 Rust 和 [GPUI](https://www.gpui.rs/) 编写，由 GPU 渲染。不用 Electron，不用 WebView，也不是 VS Code 的分支。
+- **真正的原生应用。** 使用 Rust 和自研的 UI 工具包 [`creso-kit`](kit/README.md) 编写，由 GPU 渲染。不用 Electron，不用 WebView，也不是 VS Code 的分支。
 - **使用你自己的智能体。** 在同一个对话界面中使用九种智能体 CLI，可以在对话中途切换服务商或账号，并继续使用已有的订阅。
 - **从 issue 到 pull request。** Creso Pilot 会处理带有 `agent:ready` 标签的 issue，并为每个 issue 提交 pull request，或直接合并到基础分支。
 - **保持流畅。** 文件读写、索引、搜索和 Git 操作都在后台运行，语法高亮按需加载。
@@ -103,7 +103,7 @@ brew install --cask cresohq/tap/cresoedit
 
 使用 Git 面板需要安装 [Git for Windows](https://git-scm.com/downloads/win)。
 
-### 终端命令 `cresocli`（Beta）
+### 终端命令 `cresocli`
 
 `cresocli` 可以在 macOS 和 Linux 的终端中与智能体对话，不需要 CresoEdit 应用或图形界面，例如通过 SSH 使用。可以在应用的“设置 → 应用 → 终端命令”中安装，用 `brew install cresohq/tap/cresocli` 安装，或下载安装包，详见 [cresocli 文档](docs/user/cli.md)（英文）。
 

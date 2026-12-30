@@ -1,8 +1,8 @@
-# Agent chat in the terminal (`cresocli`, Beta)
+# Agent chat in the terminal (`cresocli`)
 
 `cresocli` is a separate command-line program for agent chats in the current folder. It needs neither the CresoEdit app nor a display, so it also works over SSH. It uses the agent CLIs installed on the computer and their existing sign-ins. If you use the app as well, both show [the same chats](#the-same-chats-in-the-app), live.
 
-`cresocli` is a **Beta**: it is published with every CresoEdit release and has the same version, but some things are [still missing](#still-missing).
+`cresocli` is published with every CresoEdit release and has the same version. A few things are [still missing](#still-missing).
 
 ## Install
 

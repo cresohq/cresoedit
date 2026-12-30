@@ -37,12 +37,10 @@
   <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
   <a href="#linux"><img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20aarch64-57606a?logo=linux&amp;logoColor=white" alt="Linux on x86_64 and aarch64"></a>
   <a href="#windows"><img src="https://img.shields.io/badge/Windows-x64-57606a" alt="Windows on x64"></a>
-  <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6e7781" alt="GPL-3.0 License"></a>
   <a href="https://rustyard.store/apps/cresoedit/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
   <a href="https://github.com/jaywcjlove/awesome-mac#ides"><img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Mac"></a>
   <a href="https://github.com/abordage/awesome-mac#-50-rising"><img src="https://img.shields.io/badge/mentioned%20in-Awesome%20Mac%20%28abordage%29-8a3d76" alt="Mentioned in Awesome Mac by abordage"></a>
-  <a href="https://github.com/zed-industries/awesome-gpui#developer-tools"><img src="https://img.shields.io/badge/mentioned%20in-Awesome%20GPUI-0e7490" alt="Mentioned in Awesome GPUI"></a>
   <a href="https://github.com/serhii-londar/open-source-mac-os-apps#editors"><img src="https://img.shields.io/badge/mentioned%20in-Open%20Source%20Mac%20OS%20Apps-57606a" alt="Mentioned in Open Source Mac OS Apps"></a>
 </p>
 
@@ -50,7 +48,7 @@ https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 
 ## Why CresoEdit?
 
-- **Truly native.** Written in Rust on [GPUI](https://www.gpui.rs/) and rendered on the GPU. No Electron, no WebView, and not a VS Code fork.
+- **Truly native.** Written in Rust on our own UI kit, [`creso-kit`](kit/README.md), and rendered on the GPU. No Electron, no WebView, and not a VS Code fork.
 - **Bring your own agent.** Nine agent CLIs in one chat UI. Turn on the ones you use, switch provider or account mid-conversation, and keep the subscriptions you already have.
 - **Agents that ship.** Creso Pilot works through your `agent:ready` issues one by one and ends each with a pull request. Agents review PRs, fix merge conflicts, and write test notes for you.
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
@@ -199,7 +197,7 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 ## Performance
 
-CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing. Its UI kit, in [`kit/`](kit/README.md), grew out of [gpui-kit](https://github.com/longbridge/gpui-kit) and [gpui-fast](https://github.com/longbridge/gpui-fast).
+CresoEdit's interface runs on its own UI kit, [`creso-kit`](kit/README.md), and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing. `creso-kit` grew out of [GPUI](https://www.gpui.rs/), [gpui-kit](https://github.com/longbridge/gpui-kit), and [gpui-fast](https://github.com/longbridge/gpui-fast).
 
 Compared with Zed and VS Code on the same Linux desktop and project (Intel Core Ultra 9 285K, warm start, median of three launches):
 
@@ -326,7 +324,7 @@ Install [Git for Windows](https://git-scm.com/downloads/win) to use the Git pane
 
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. A setup install downloads the update, verifies its signature, and installs it with **Restart and Install**. For the portable ZIP, replace the unpacked folder.
 
-### `cresocli` for the terminal (Beta)
+### `cresocli` for the terminal
 
 `cresocli` starts an agent chat in a terminal on macOS, Linux, and Windows, without the CresoEdit app or a display, for example over SSH. It uses the agent CLIs and accounts you already have, and shows the same chats as the app, live. Install it in the app under **Settings → Application → Terminal Command**, with `brew install cresohq/tap/cresocli`, or as a download: [Agent chat in the terminal](docs/user/cli.md) describes all three, and what is still missing.
 

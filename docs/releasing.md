@@ -251,7 +251,7 @@ In-app updates on Windows download the setup program of the latest release, chec
 
 ## cresocli packages
 
-The `cresocli` command ([agent chat in the terminal](user/cli.md), `crates/creso-cli`) ships with every app release, under the same version, tag, and changelog. Call it **Beta** in release notes until the maintainer decides otherwise (#406). `scripts/package-cli.sh` builds the package for the machine it runs on, with a `.sha256` file:
+The `cresocli` command ([agent chat in the terminal](user/cli.md), `crates/creso-cli`) ships with every app release, under the same version, tag, and changelog. `scripts/package-cli.sh` builds the package for the machine it runs on, with a `.sha256` file:
 
 | Package | Built on |
 | --- | --- |
