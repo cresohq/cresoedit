@@ -333,7 +333,7 @@ The iPhone app is also the iPad app. It has the version and the tag of the Andro
 
 Version 1.0.1 was the first one sent to Apple; `mobile-v1.0.0` has no iPhone app.
 
-The first version after 1.1.0 is the first one with the share extension. Before its build, register the extension and the app group once (step 3 of [the Apple account](#the-apple-account)).
+The first version after 1.1.0 is the first one with the share extension and the extension that shows a Live call. Before its build, register both and the app group once (steps 3 and 4 of [the Apple account](#the-apple-account)).
 
 Sending a build to Apple, submitting it for review, and releasing it each need the maintainer's explicit permission. In a checkout of this repository on that Mac:
 
@@ -372,10 +372,11 @@ Once, by the owner of the account in the Apple Developer Program:
 1. **Agreements:** accept what [App Store Connect](https://appstoreconnect.apple.com) asks for under **Business**. For the EU it also asks whether you are a trader (Digital Services Act); without an answer the app is not offered there. A trader's address, phone number, and email appear in the store.
 2. **Bundle ID:** on [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register the App ID `dev.creso.edit` (explicit). It is final.
 3. **Share extension:** there, under **App Groups**, register the group `group.dev.creso.edit`. Under **Identifiers**, register a second App ID, `dev.creso.edit.share` (explicit). Turn on the capability **App Groups** for both App IDs and choose the group under **Configure**. Nobody has tried whether Xcode does this by itself with the API key. Without it, signing fails, or `check-ios-app.py` refuses the signed app because its signature does not name the group.
-4. **App:** in App Store Connect, **Apps → + → New App**: iOS, the name from `mobile/store/en-US/name.txt`, English (U.S.), the bundle ID, and any SKU, for example `cresoedit-ios`. The store shows the name of the account's owner as the provider.
-5. **API key:** **Users and Access → Integrations → App Store Connect API → Team Keys → +**, with the role **Admin**. Smaller roles can upload, but by all reports cannot sign with the certificate that Apple keeps for the team. Apple offers the file `AuthKey_….p8` for download once.
-6. **Store it** in a terminal on the Mac of the `creso-mac` runner: `./scripts/ios-release.sh setup ~/Downloads/AuthKey_….p8`. It asks for the issuer ID (above the list of keys) and the team ID (**Membership details**), and writes all three to `~/Library/Application Support/cresoedit-release/apple/`, readable for this user only.
-7. **Back up** the key in a password manager and delete the download. It never goes into this repository, a GitHub secret, or a chat. If it leaks or gets lost, revoke it in App Store Connect and make a new one: unlike the Android key, nobody has to install the app again.
+4. **Extension for calls:** under **Identifiers**, register the App ID `dev.creso.edit.call` (explicit), without capabilities. It shows a Live call on the lock screen.
+5. **App:** in App Store Connect, **Apps → + → New App**: iOS, the name from `mobile/store/en-US/name.txt`, English (U.S.), the bundle ID, and any SKU, for example `cresoedit-ios`. The store shows the name of the account's owner as the provider.
+6. **API key:** **Users and Access → Integrations → App Store Connect API → Team Keys → +**, with the role **Admin**. Smaller roles can upload, but by all reports cannot sign with the certificate that Apple keeps for the team. Apple offers the file `AuthKey_….p8` for download once.
+7. **Store it** in a terminal on the Mac of the `creso-mac` runner: `./scripts/ios-release.sh setup ~/Downloads/AuthKey_….p8`. It asks for the issuer ID (above the list of keys) and the team ID (**Membership details**), and writes all three to `~/Library/Application Support/cresoedit-release/apple/`, readable for this user only.
+8. **Back up** the key in a password manager and delete the download. It never goes into this repository, a GitHub secret, or a chat. If it leaks or gets lost, revoke it in App Store Connect and make a new one: unlike the Android key, nobody has to install the app again.
 
 There is no distribution certificate to back up: Xcode signs with one that Apple keeps in the cloud. If that is refused, create an **Apple Distribution** certificate in Xcode (**Settings → Accounts → Manage Certificates**) on that Mac; Xcode then finds it in the Keychain. The Developer ID certificate of the Mac app cannot sign an iPhone app.
 

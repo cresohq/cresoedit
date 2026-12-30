@@ -23,13 +23,24 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/** What a call shows as its state. */
-enum class CallStatus { Connecting, Reconnecting, Listening, Muted, OnHold, Working, Speaking, Ended }
+/** What a call shows as its state, in the app and outside of it. */
+enum class CallStatus(val label: String) {
+    Connecting("Connecting…"),
+    Reconnecting("Connection lost. Trying again…"),
+    Listening("Listening"),
+    Muted("Microphone off"),
+    OnHold("On hold"),
+    Working("Working…"),
+    Speaking("Speaking"),
+    Ended("Call ended"),
+}
 
 /** One line of the transcript. */
 data class CallLine(val id: Long, val who: CallSpeaker, val text: String)
@@ -47,6 +58,7 @@ class LiveCall(
     private val choice: CallChoice,
     val chat: ChatRef,
     private val clock: TimeSource = TimeSource.Monotonic,
+    private val now: () -> Instant = Clock.System::now,
     private val onStarted: (CallEvent.Started) -> Unit = {},
 ) {
     var status by mutableStateOf(CallStatus.Connecting)
@@ -89,6 +101,9 @@ class LiveCall(
     private var isConnected = false
     private var onHold = false
 
+    /** When the computer took the call. */
+    private var since: Instant? = null
+
     /** Whether the computer wants to hear the user itself. */
     private var takesSound = false
     private var hostState = CallState.Connecting
@@ -122,6 +137,7 @@ class LiveCall(
             }
             val opened = audio.start(::soundChanged)
             sound = opened
+            opened.show(status, since)
             val ears = launch { listening.collectLatest { if (it > 0) listen(opened) } }
             try {
                 val lost = link.run(::greet, ::receive) { connected ->
@@ -220,7 +236,9 @@ class LiveCall(
         }
         if (next == status) return
         status = next
+        if (since == null && next != CallStatus.Connecting) since = now()
         listening.value = if (next == CallStatus.Listening) ++timesListened else 0
+        sound?.show(next, since)
     }
 
     // The computer

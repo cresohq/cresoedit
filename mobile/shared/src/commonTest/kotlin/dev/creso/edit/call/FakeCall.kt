@@ -13,6 +13,7 @@ import dev.creso.edit.platform.Heard
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlin.time.Instant
 
 /** A phone whose ears and voice are the test. */
 internal class FakeCallAudio : CallAudio {
@@ -37,6 +38,9 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
     var played = 0
     var isClosed = false
     var resumed = 0
+
+    /** What the phone showed outside of the app. */
+    val shown = mutableListOf<Pair<CallStatus, Instant?>>()
 
     /** Milliseconds until the microphone is open. */
     var opening = 0L
@@ -89,6 +93,11 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
 
     override fun stopPlaying() {
         left = 0
+    }
+
+    override fun show(status: CallStatus, since: Instant?) {
+        check(!isClosed) { "shown after its end" }
+        shown.add(status to since)
     }
 
     override fun close() {

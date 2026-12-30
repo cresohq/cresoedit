@@ -160,9 +160,12 @@ build() {
 
 # The archive is built without a signature, and only a signature can say what the app and its extensions
 # may do (their app group, notifications): exporting keeps what it finds. "-" is no identity, so this
-# needs no credentials.
+# needs no credentials. The extension for calls has no rights, but the app around it can only be signed
+# when everything in it is.
 keep_rights() {
     local part bundle group rights="$BUILD_DIR/rights.plist"
+    codesign --force --sign - "$1/PlugIns/CresoEditCall.appex" >>"$BUILD_DIR/archive.log" 2>&1 ||
+        fail "could not sign CresoEditCall.appex. See $BUILD_DIR/archive.log"
     # The signature of the app covers its extensions, so it comes last.
     for part in AppGroup:/PlugIns/CresoEditShare.appex AppGroup:/PlugIns/CresoNotifications.appex CresoEdit:; do
         bundle="$1${part#*:}"

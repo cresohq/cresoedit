@@ -10,8 +10,8 @@ still missing.
   code, a chat, locking the phone during an answer, a photo from the camera, and connecting again after Wi-Fi was off.
   Still open in [store/test-on-iphone.md](store/test-on-iphone.md): VoiceOver, and Live and sharing from other apps,
   which are newer than 1.0.1.
-- **Signing the share extension:** it was only built without the certificate so far. Before the next signed build, do the
-  step for it in [docs/releasing.md](../docs/releasing.md#the-apple-account).
+- **Signing the extensions** for sharing and for the display of a Live call: they were only built without the certificate
+  so far. Before the next signed build, do the steps for them in [docs/releasing.md](../docs/releasing.md#the-apple-account).
 - **Notifications while the app is closed** need the push server, a key of the developer account, and an iPhone. The steps
   are in [push/README.md](../push/README.md#set-it-up), [docs/releasing.md](../docs/releasing.md#notifications-of-the-iphone-app),
   and part 7 of [store/test-on-iphone.md](store/test-on-iphone.md).

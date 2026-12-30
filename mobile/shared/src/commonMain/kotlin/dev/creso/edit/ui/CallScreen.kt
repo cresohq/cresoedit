@@ -90,7 +90,7 @@ fun WithCall(app: AppController, content: @Composable () -> Unit) {
             Icon(Icons.Live, null, Modifier.size(18.dp), Creso.colors.accent)
             val title = app.titleOf(call).ifEmpty { "Live" }
             Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Muted(statusText(call.status), maxLines = 1)
+            Muted(call.status.label, maxLines = 1)
             Icon(Icons.Right, null, Modifier.size(18.dp), Creso.colors.muted)
         }
         Box(Modifier.weight(1f).consumeWindowInsets(top)) { content() }
@@ -232,17 +232,6 @@ private fun ColumnScope.RequestDetail(request: CallRequest) {
 
 // State and buttons
 
-private fun statusText(status: CallStatus): String = when (status) {
-    CallStatus.Connecting -> "Connecting…"
-    CallStatus.Reconnecting -> "Connection lost. Trying again…"
-    CallStatus.Listening -> "Listening"
-    CallStatus.Muted -> "Microphone off"
-    CallStatus.OnHold -> "On hold"
-    CallStatus.Working -> "Working…"
-    CallStatus.Speaking -> "Speaking"
-    CallStatus.Ended -> "Call ended"
-}
-
 @Composable
 private fun CallState(call: LiveCall) {
     // Who speaks before the microphone is open is not heard.
@@ -259,7 +248,7 @@ private fun CallState(call: LiveCall) {
         Alignment.CenterVertically,
     ) {
         Dot(color, size = 12)
-        Text(if (isOpening) "One moment…" else statusText(call.status), style = MaterialTheme.typography.titleMedium)
+        Text(if (isOpening) "One moment…" else call.status.label, style = MaterialTheme.typography.titleMedium)
     }
 }
 

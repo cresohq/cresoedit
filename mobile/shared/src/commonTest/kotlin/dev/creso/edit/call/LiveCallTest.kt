@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -20,6 +21,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveCallTest {
@@ -31,12 +35,14 @@ class LiveCallTest {
     private val computer get() = connections.last()
     private val ears get() = audio.sound
 
+    private fun TestScope.time() = START + currentTime.milliseconds
+
     private fun TestScope.call(choice: CallChoice = CallChoice()): LiveCall {
         val open = suspend {
             if (!reachable) throw NoAnswerException()
             FakeCallConnection().also(connections::add)
         }
-        return LiveCall(backgroundScope, audio, open, networkChanges, choice, chat, clock = testScheduler.timeSource).also {
+        return LiveCall(backgroundScope, audio, open, networkChanges, choice, chat, clock = testScheduler.timeSource, now = { time() }).also {
             it.start()
             runCurrent()
         }
@@ -446,5 +452,58 @@ class LiveCallTest {
         computer.emit(CallEvent.RequestDone("w/c/1"))
         runCurrent()
         assertTrue(call.requests.isEmpty())
+    }
+
+    @Test
+    fun thePhoneShowsEveryChangeOfTheStateOnceOutsideOfTheApp() = runTest {
+        val call = call()
+        assertEquals(listOf<Pair<CallStatus, Instant?>>(CallStatus.Connecting to null), ears.shown)
+        advanceTimeBy(3.seconds)
+        computer.start()
+        computer.state(0, CallState.Listening)
+        runCurrent()
+        ears.hears("what is")
+        ears.says("what is going on")
+        computer.state(1, CallState.Working, working = true)
+        runCurrent()
+        advanceTimeBy(5.seconds)
+        computer.emit(CallEvent.Sound(1, ByteArray(100)))
+        computer.emit(CallEvent.Sound(1, ByteArray(100)))
+        computer.state(1, CallState.Listening)
+        advanceTimeBy(1.seconds)
+        call.mute(true)
+        ears.emit(CallAudioEvent.Paused)
+        ears.emit(CallAudioEvent.Paused)
+        ears.emit(CallAudioEvent.Resumed)
+        computer.drop()
+        runCurrent()
+        val expected = listOf(
+            CallStatus.Listening, CallStatus.Working, CallStatus.Speaking, CallStatus.Listening,
+            CallStatus.Muted, CallStatus.OnHold, CallStatus.Muted, CallStatus.Reconnecting,
+        )
+        assertEquals(expected, ears.shown.drop(1).map { it.first })
+        // The time counts from the moment the computer took the call, also after a lost connection.
+        assertEquals(setOf<Instant?>(START + 3.seconds), ears.shown.drop(1).map { it.second }.toSet())
+    }
+
+    @Test
+    fun nothingShowsAnEndedCall() = runTest {
+        for (end in listOf<(LiveCall) -> Unit>(
+            { ears.emit(CallAudioEvent.HangUp) },
+            { it.hangUp() },
+            { computer.emit(CallEvent.Ended) },
+            { computer.emit(CallEvent.Failed("voice", "")) },
+        )) {
+            val call = listeningCall()
+            end(call)
+            runCurrent()
+            assertEquals(CallStatus.Ended, call.status)
+            assertTrue(ears.isClosed)
+            assertEquals(CallStatus.Listening, ears.shown.last().first)
+        }
+    }
+
+    private companion object {
+        val START = Instant.parse("2026-12-20T12:00:00Z")
     }
 }

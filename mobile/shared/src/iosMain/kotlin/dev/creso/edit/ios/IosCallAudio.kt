@@ -1,5 +1,6 @@
 package dev.creso.edit.ios
 
+import dev.creso.edit.call.CallStatus
 import dev.creso.edit.platform.CallAudio
 import dev.creso.edit.platform.CallAudioEvent
 import dev.creso.edit.platform.CallSound
@@ -8,6 +9,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.datetime.toNSDate
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioEngineConfigurationChangeNotification
 import platform.AVFAudio.AVAudioFormat
@@ -37,9 +39,10 @@ import platform.darwin.NSObjectProtocol
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
+import kotlin.time.Instant
 
 /** Live calls with the speech recognition of iOS, on the phone itself where it can do that. */
-class IosCallAudio : CallAudio {
+class IosCallAudio(private val display: CallDisplay?) : CallAudio {
     override val language: String get() = NSLocale.preferredLanguages.firstOrNull() as? String ?: "en-US"
 
     override suspend fun prepare(): String? = when {
@@ -58,12 +61,12 @@ class IosCallAudio : CallAudio {
         }
     }
 
-    override fun start(onEvent: (CallAudioEvent) -> Unit): CallSound = IosCallSound(onEvent)
+    override fun start(onEvent: (CallAudioEvent) -> Unit): CallSound = IosCallSound(display, onEvent)
 }
 
 /** One audio engine for the microphone and the voice. It keeps the app running with the screen off. */
 @OptIn(ExperimentalForeignApi::class)
-private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : CallSound {
+private class IosCallSound(private val display: CallDisplay?, private val onEvent: (CallAudioEvent) -> Unit) : CallSound {
     private val session = AVAudioSession.sharedInstance()
     private val engine = AVAudioEngine()
     private val player = AVAudioPlayerNode()
@@ -92,6 +95,7 @@ private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : Call
             observe(UIApplicationDidBecomeActiveNotification, null) { resume() },
         )
         startOver()
+        display?.start { onEvent(CallAudioEvent.HangUp) }
     }
 
     private fun observe(name: String?, sender: Any?, action: (NSNotification?) -> Unit): NSObjectProtocol =
@@ -158,18 +162,28 @@ private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : Call
     }
 
     override fun stopPlaying() {
+        silence()
+        if (engine.isRunning()) player.play()
+    }
+
+    private fun silence() {
         round += 1
         waiting.clear()
         left.value = 0
         player.stop()
-        if (engine.isRunning()) player.play()
+    }
+
+    override fun show(status: CallStatus, since: Instant?) {
+        display?.show(status, since?.toNSDate())
     }
 
     override fun close() {
         observers.forEach(NSNotificationCenter.defaultCenter::removeObserver)
         ear.close()
-        stopPlaying()
+        // Starting the player again here would end the app when the system already took the sound away.
+        silence()
         engine.stop()
         session.setActive(false, AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, null)
+        display?.end()
     }
 }

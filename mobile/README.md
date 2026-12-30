@@ -25,6 +25,8 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
 | `iosApp/CresoEditShare` | The share extension: CresoEdit in the share sheet of other apps, in Swift |
 | `iosApp/Notifications` | The extension that decrypts notifications while the app is closed, in Swift |
+| `iosApp/CresoEditCall` | The widget extension: a Live call on the lock screen and in the Dynamic Island, in Swift |
+| `iosApp/CresoEditCallShared` | What the app and that extension have in common: the state of the call and the **Hang Up** button |
 | `store` | Texts, review notes, and the test list for the App Store |
 
 Rules:
@@ -41,6 +43,9 @@ Rules:
   into the folder of the app group (`ShareFolder.swift`) and opens the app, which takes the content over and deletes it
   (`SharedInbox.kt`). It has no Compose code, no access to the tokens, and no connection. Never give the two a
   Keychain group in common.
+- The display of a Live call (`CallActivity.swift`) changes only when the state of the call does, and the system counts
+  the time. The one exception: every three minutes it is renewed, so that it does not claim a running call for long
+  after iOS ended the app. Anybody can read it on a locked phone, so it never shows the chat or what is said.
 
 ## Building for Android
 

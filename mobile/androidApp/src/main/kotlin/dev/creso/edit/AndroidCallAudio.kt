@@ -7,6 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.speech.SpeechRecognizer
+import dev.creso.edit.call.CallStatus
 import dev.creso.edit.platform.CallAudio
 import dev.creso.edit.platform.CallAudioEvent
 import dev.creso.edit.platform.CallSound
@@ -18,6 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.time.Instant
 
 /** Live calls with the speech recognition of the phone and its media volume. */
 class AndroidCallAudio(private val context: Context, private val requests: ActivityRequests) : CallAudio {
@@ -99,6 +101,8 @@ private class AndroidCallSound(private val context: Context, private val onEvent
     override fun resume() = Unit
 
     override fun stopPlaying() = voice.stop()
+
+    override fun show(status: CallStatus, since: Instant?) = CallService.show(context, status, since)
 
     override fun close() {
         headset?.close()

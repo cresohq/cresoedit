@@ -20,7 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- The share extension opens the app with it. The address says nothing, so other apps gain nothing from it. -->
+	<!--
+	  The share extension and the display of a Live call open the app with it. The address says no more than which of
+	  the two it was, so other apps gain nothing from it.
+	-->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -102,6 +105,9 @@
 	<string>CresoEdit uses the microphone while you dictate a message and during a Live call, to hear what you say to the agent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CresoEdit turns what you say in a Live call into text for the agent on your computer.</string>
+	<!-- A Live call shows on the lock screen and in the Dynamic Island. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

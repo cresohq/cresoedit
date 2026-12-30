@@ -1,6 +1,7 @@
 package dev.creso.edit.session
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.creso.edit.call.CallChoice
@@ -22,6 +23,10 @@ class Calls(
 
     /** Whether the call covers the other screens. It goes on when it does not. */
     var isShown by mutableStateOf(false)
+        private set
+
+    /** Counts how often the user came back to the call from outside of the app. */
+    var returns by mutableIntStateOf(0)
         private set
     private var computer: String? = null
 
@@ -59,6 +64,13 @@ class Calls(
     /** Shows a call that was hidden. */
     fun show() {
         isShown = current != null
+    }
+
+    /** Shows the call, also when something else covers it: the user chose it outside of the app. */
+    fun returnTo() {
+        if (current == null) return
+        show()
+        returns += 1
     }
 
     /** Ends the call with [computer], because its computer is no longer the selected one. */

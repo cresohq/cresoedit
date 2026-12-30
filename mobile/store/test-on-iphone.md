@@ -1,6 +1,6 @@
 # Test the app on a real iPhone and iPad
 
-For someone who has never seen the app. It takes about 45 minutes. Do it with the build from TestFlight before
+For someone who has never seen the app. It takes about 50 minutes. Do it with the build from TestFlight before
 the first version goes to the App Store, and again after changes to the camera, the connection, sharing, Live, notifications, or the texts for
 screen readers. A simulator has no camera and never asks for the local network, so nobody could try these steps
 before.
@@ -77,7 +77,18 @@ Download the voice on the computer under **Settings → Speech → Voice** first
 5. Connect a Bluetooth headset and ask again. Let somebody call you: Live stops, and after the phone call it goes on
    by itself or with **Resume**.
 6. During the call, share a text from **Notes** to CresoEdit and pick another chat. The call goes on.
-7. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears. The chat shows everything that
+7. Lock the phone. The lock screen shows **CresoEdit Live** with the state and the time. If the iPhone asks whether to allow
+   Live Activities, allow them. Ask something: the state changes to **Working…** and **Speaking**, also while the screen
+   dims (iPhones with an always-on display), and the time is right.
+8. Unlock the phone and go to the Home Screen. On an iPhone with a Dynamic Island, it shows a symbol and the time. Touch
+   and hold it: the state and **Hang Up** appear. Tap the small display: the call opens.
+9. Let somebody call you while the phone is locked. The display says **On hold** during the phone call.
+10. Lock the phone and tap **Hang Up** on the lock screen (iOS 17 or newer). The app does not open, the iPhone does not ask
+    for Face ID or the code, and the display disappears.
+11. Start another call and swipe the app away in the app switcher. The display disappears within a few seconds.
+12. Turn off **Live Activities** under **Settings → Apps → CresoEdit** and start a call: it works, and the lock screen shows
+    nothing. Turn it on again.
+13. Start a last call and tap **Hang Up** in the app. The orange dot for the microphone at the top of the screen disappears. The chat shows everything that
    was said, and you can type on.
 
 ## 6. Dictate a message
@@ -132,6 +143,7 @@ Do sections 1 to 4 on the iPad as well, then:
 6. Connect a keyboard. **Enter** sends a message, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste.
    Write a word in Japanese or Chinese: **Enter** takes the word and sends nothing.
 7. Start a Live call next to another app. It hears you, and it goes on when you change the size.
+   Lock the iPad: the lock screen shows the state and the time, and **Hang Up** ends the call.
 
 ## 10. Clean up
 

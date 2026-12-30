@@ -20,8 +20,11 @@ import platform.UserNotifications.UNNotification
 internal fun currentDevice(): DeviceKind =
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) DeviceKind.IPad else DeviceKind.IPhone
 
-/** The app as `mobile/iosApp` sees it. Create it once, on the main thread, and keep it. */
-class PhoneApp {
+/**
+ * The app as `mobile/iosApp` sees it. Create it once, on the main thread, and keep it. Without a [callDisplay], a
+ * call only shows in the app.
+ */
+class PhoneApp(private val callDisplay: CallDisplay?) {
     private val screen = TopScreen()
     private val clock = ClockFormat()
     private val notifications = IosNotifications(KeychainStore("dev.creso.edit.notifications", appGroup()))
@@ -49,7 +52,7 @@ class PhoneApp {
             scanner = CameraQrScanner(),
             clipboard = IosClipboard(),
             sharing = IosSharing(screen),
-            callAudio = IosCallAudio(),
+            callAudio = IosCallAudio(callDisplay),
             replyAudio = IosReplyAudio(),
             dictationAudio = IosDictationAudio(),
             display = IosDisplay,
@@ -98,6 +101,9 @@ class PhoneApp {
         if (visible) clock.refresh()
         controller.visibilityChanged(visible)
     }
+
+    /** Shows the running call. The user tapped it outside of the app. */
+    fun returnToCall() = controller.calls.returnTo()
 
     /** Takes over what the share extension left, if there is something. */
     fun receiveShares() {

@@ -30,6 +30,9 @@ SHARE_ID = f"{BUNDLE_ID}.share"
 # It decrypts notifications while the app is closed. The app leaves the keys in the app group.
 NOTIFICATIONS = "CresoNotifications.appex"
 NOTIFICATIONS_ID = f"{BUNDLE_ID}.notifications"
+# It draws a Live call on the lock screen, from what the app tells the system.
+CALL = "CresoEditCall.appex"
+CALL_ID = f"{BUNDLE_ID}.call"
 APP_GROUP = f"group.{BUNDLE_ID}"
 # https://developer.apple.com/news/upcoming-requirements/ (iOS 26 SDK since April 28, 2026).
 OLDEST_SDK = 26
@@ -103,12 +106,17 @@ def check_identity(info, bundle_id, version):
         raise Problem(f"Apple takes only apps built with the iOS {OLDEST_SDK} SDK or newer, not {info.get('DTSDKName')}: update Xcode")
     if info.get("UIDeviceFamily") != [1, 2]:
         raise Problem(f"{bundle_id} is not built for the iPhone and the iPad (TARGETED_DEVICE_FAMILY)")
+
+
+def check_group(info):
+    bundle_id = info["CFBundleIdentifier"]
     if info.get("CresoAppGroup") != APP_GROUP:
         raise Problem(f"Info.plist of {bundle_id} does not name the app group {APP_GROUP} (CresoAppGroup)")
 
 
 def check_info(info, version):
     check_identity(info, BUNDLE_ID, version)
+    check_group(info)
     if info.get("ITSAppUsesNonExemptEncryption") is not False:
         raise Problem("Info.plist does not answer the question about encryption (ITSAppUsesNonExemptEncryption)")
     for key in TEXTS:
@@ -122,30 +130,52 @@ def check_info(info, version):
     for icons, device in (("CFBundleIcons", "iPhone"), ("CFBundleIcons~ipad", "iPad")):
         if not info.get(icons, {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName"):
             raise Problem(f"the app has no icon for the {device}")
+    if info.get("NSSupportsLiveActivities") is not True:
+        raise Problem("the app cannot show a call on the lock screen (NSSupportsLiveActivities)")
 
 
-def check_notifications_info(info, version):
+def check_notifications_info(info, app, version):
     check_identity(info, NOTIFICATIONS_ID, version)
+    check_group(info)
     if info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.usernotifications.service":
         raise Problem("the extension is none for notifications")
 
 
+def check_opens_app(info, app):
+    schemes = [scheme for kind in app.get("CFBundleURLTypes", []) for scheme in kind.get("CFBundleURLSchemes", [])]
+    if not info.get("CresoAppScheme") or info["CresoAppScheme"] not in schemes:
+        raise Problem(f"{info['CFBundleIdentifier']} cannot open the app: its CresoAppScheme is no URL scheme of the app")
+
+
+def check_call_info(info, app, version):
+    check_identity(info, CALL_ID, version)
+    if info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension":
+        raise Problem("the extension for calls is no widget")
+    check_opens_app(info, app)
+
+
 def check_share_info(info, app, version):
     check_identity(info, SHARE_ID, version)
+    check_group(info)
     extension = info.get("NSExtension", {})
     if extension.get("NSExtensionPointIdentifier") != "com.apple.share-services":
         raise Problem("the extension is none for the share sheet")
     # Apple refuses an extension that is in every share sheet.
     if not isinstance(extension.get("NSExtensionAttributes", {}).get("NSExtensionActivationRule"), dict):
         raise Problem("the share extension does not say what it takes (NSExtensionActivationRule)")
-    schemes = [scheme for kind in app.get("CFBundleURLTypes", []) for scheme in kind.get("CFBundleURLSchemes", [])]
-    if not info.get("CresoAppScheme") or info["CresoAppScheme"] not in schemes:
-        raise Problem("the share extension cannot open the app: its CresoAppScheme is no URL scheme of the app")
+    check_opens_app(info, app)
 
 
 def check_rights(entitlements, bundle_id):
-    """The app and its extensions share the app group, and nothing else: the access tokens are in the Keychain of the app."""
-    if entitlements.get("com.apple.security.application-groups") != [APP_GROUP]:
+    """
+    The app and its extensions share the app group, and nothing else: the access tokens are in the Keychain of the
+    app. The extension for calls has nothing.
+    """
+    groups = entitlements.get("com.apple.security.application-groups", [])
+    if bundle_id == CALL_ID:
+        if groups:
+            raise Problem(f"{bundle_id} needs no app group")
+    elif groups != [APP_GROUP]:
         raise Problem(f"the signature of {bundle_id} does not name the app group {APP_GROUP} alone")
     own = entitlements.get("application-identifier")
     if any(group != own for group in entitlements.get("keychain-access-groups", [])):
@@ -213,13 +243,13 @@ def check_app(app, signed):
     version = mobile.current_version()
     info = read_plist(app / "Info.plist")
     check_info(info, version)
-    extensions = {name: app / "PlugIns" / name for name in (SHARE, NOTIFICATIONS)}
+    checks = {CALL: check_call_info, SHARE: check_share_info, NOTIFICATIONS: check_notifications_info}
+    extensions = {name: app / "PlugIns" / name for name in checks}
     if inside(app) != sorted(extensions):
-        raise Problem(f"expected only {' and '.join(sorted(extensions))} inside the app, found: {', '.join(inside(app)) or 'nothing'}")
+        raise Problem(f"expected only {', '.join(sorted(extensions))} inside the app, found: {', '.join(inside(app)) or 'nothing'}")
     infos = {name: read_plist(folder / "Info.plist") for name, folder in extensions.items()}
-    check_share_info(infos[SHARE], info, version)
-    check_notifications_info(infos[NOTIFICATIONS], version)
     for name, folder in extensions.items():
+        checks[name](infos[name], info, version)
         if inside(folder):
             raise Problem(f"unexpected code inside {name}: {', '.join(inside(folder))}")
     team = None

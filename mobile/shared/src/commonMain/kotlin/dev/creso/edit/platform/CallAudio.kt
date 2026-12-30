@@ -1,5 +1,8 @@
 package dev.creso.edit.platform
 
+import dev.creso.edit.call.CallStatus
+import kotlin.time.Instant
+
 /** Speech recognition and sound for Live calls, from the phone itself. */
 interface CallAudio {
     /** Language of the phone, for example `de-DE`. */
@@ -47,6 +50,12 @@ interface CallSound {
 
     /** Forgets what was not played yet. */
     fun stopPlaying()
+
+    /**
+     * The state of the call changed. The phone shows it outside of the app until [close], where it can, with the
+     * time since [since], which it counts itself. Others may see that: it must not show what the call is about.
+     */
+    fun show(status: CallStatus, since: Instant?)
 
     fun close()
 

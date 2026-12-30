@@ -54,6 +54,22 @@ class CallsTest {
     }
 
     @Test
+    fun aTapOutsideOfTheAppShowsTheRunningCall() = test { phone ->
+        val desk = phone.paired("desk")
+        phone.app.calls.returnTo()
+        assertFalse(phone.app.calls.isShown)
+        assertEquals(0, phone.app.calls.returns, "without a call, nothing on the screen closes")
+        open(phone)
+        desk.calls.single().start()
+        runCurrent()
+        phone.app.calls.hide()
+        phone.app.calls.returnTo()
+        assertTrue(phone.app.calls.isShown)
+        phone.app.calls.returnTo()
+        assertEquals(2, phone.app.calls.returns, "it may be covered although it is shown")
+    }
+
+    @Test
     fun aCallWithAnotherChatTakesThePlaceOfTheRunningOne() = test { phone ->
         val desk = phone.paired("desk")
         open(phone)

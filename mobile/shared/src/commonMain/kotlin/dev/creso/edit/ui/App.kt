@@ -64,6 +64,7 @@ fun currentPalette(app: AppController): Palette {
 @Composable
 fun CresoApp(app: AppController) {
     val navigator = remember { Navigator() }
+    LaunchedEffect(app.calls.returns) { if (app.calls.returns > 0) navigator.uncover() }
     CompositionLocalProvider(LocalApp provides app, LocalNavigator provides navigator) {
         OpenTapped(app, navigator)
         CresoTheme(currentPalette(app)) {

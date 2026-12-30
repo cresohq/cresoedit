@@ -71,6 +71,15 @@ class Navigator {
         if (overlay === current) overlay = null
     }
 
+    /** Uncovers the screen, but keeps an overlay the user may have typed something into. */
+    fun uncover() {
+        gallery = null
+        when (overlay) {
+            is Overlay.NewChat, is Overlay.EditQueued, is Overlay.Rename, is Overlay.RenameChat, is Overlay.Plan -> Unit
+            else -> close()
+        }
+    }
+
     fun pair(address: String = "") {
         overlay = null
         pairing = address

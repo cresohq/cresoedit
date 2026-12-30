@@ -5,12 +5,24 @@ import UserNotifications
 /// Holds the app's state, so it outlives the window. Everything else is shared code.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    lazy var app = PhoneApp()
+    lazy var app = PhoneApp(callDisplay: callDisplay)
+    private var callDisplay: CallDisplay?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        if #available(iOS 16.2, *) {
+            let display = CallActivity()
+            display.removeOld()
+            if #available(iOS 17.0, *) { HangUpIntent.hangUp = display.hangUp }
+            callDisplay = display
+        }
         // Before the start ends: the tap on a notification may be what starts the app.
         UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    /// The user closed the app while a call kept it running.
+    func applicationWillTerminate(_ application: UIApplication) {
+        if #available(iOS 16.2, *) { (callDisplay as? CallActivity)?.endNow() }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
@@ -61,9 +73,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         app?.receiveShares()
     }
 
-    /// The share extension opens the app like this, also when the app is already on the screen.
+    /// The share extension and the display of a call open the app like this, also when the app is already on the screen.
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         app?.receiveShares()
+        if URLContexts.contains(where: { $0.url.host == "call" }) { app?.returnToCall() }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
