@@ -2,6 +2,8 @@
 //!
 //! It has no project of its own as far as files are concerned: no file tree, no tabs, no terminal,
 //! and no Git. The chat panel fills it, and commands that need local files say where the files are.
+//! Its sidebar has only the project list: the way to every other project, also when this is the
+//! only window.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +18,7 @@ use crate::actions::{
     ArchiveAgentChat, FocusProjectSearch, MinimizeWindow, ModalSelectNext, ModalSelectPrev, NewTab,
     OpenCresoPilot, OpenFile, OpenFolder, OpenThemePicker, QuickOpen, RenameAgentChat, ReportBug,
     ToggleAgentChatMark, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleGitPanel,
-    ToggleProjectManager, ToggleSidebar, ToggleTerminal, ZoomWindow,
+    ToggleTerminal, ZoomWindow,
 };
 use crate::git_panel::SidebarTab;
 use crate::user_error::{ErrorDomain, user_message};
@@ -168,6 +170,9 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
             CresoWorkspace::open_folder_dialog(window, cx);
         }))
         .on_action(cx.listener(CresoWorkspace::on_toggle_theme))
+        .on_action(cx.listener(CresoWorkspace::on_toggle_sidebar))
+        .on_action(cx.listener(CresoWorkspace::on_toggle_sidebar_position))
+        .on_action(cx.listener(CresoWorkspace::on_toggle_project_manager))
         .on_action(cx.listener(|this, _: &OpenThemePicker, window, cx| {
             this.open_theme_picker(window, cx);
         }))
@@ -210,8 +215,6 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
         ToggleAgentDock,
         ToggleAgentFullscreen,
         ToggleGitPanel,
-        ToggleProjectManager,
-        ToggleSidebar,
         ToggleTerminal,
     );
     CresoWorkspace::attach_status_bar_actions(root, cx)

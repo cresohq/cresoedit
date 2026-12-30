@@ -230,9 +230,13 @@ impl CresoWorkspace {
     ) {
         match super::sidebar::sidebar_panel_toggle_action(
             self.config.sidebar_visible,
-            self.sidebar_tab,
+            self.shown_sidebar_tab(),
             SidebarTab::Projects,
         ) {
+            // There is no other tab to go back to.
+            super::sidebar::SidebarToggleAction::ShowFiles if self.is_away() => {
+                self.toggle_sidebar(window, cx);
+            }
             super::sidebar::SidebarToggleAction::ShowFiles => {
                 self.sidebar_tab = SidebarTab::Files;
                 self.focus_active_editor(window, cx);

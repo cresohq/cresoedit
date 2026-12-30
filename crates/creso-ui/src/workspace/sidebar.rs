@@ -73,6 +73,16 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// The tab the sidebar shows. A window without files has only the project list, whatever
+    /// else picked a tab.
+    pub(crate) const fn shown_sidebar_tab(&self) -> SidebarTab {
+        if self.is_away() {
+            SidebarTab::Projects
+        } else {
+            self.sidebar_tab
+        }
+    }
+
     /// Whether the focused element of the last drawn frame is inside the sidebar.
     pub(crate) fn sidebar_has_focus(window: &Window) -> bool {
         window

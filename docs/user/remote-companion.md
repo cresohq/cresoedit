@@ -208,7 +208,7 @@ The other computer lists this one under **Paired devices** and can revoke it at 
 
 ### Work with a project
 
-The section of a computer lists what it makes available to paired devices: projects with an open window and its **Always-Available Projects**. A click opens the project in a window of its own, with the chat in full size. The title and the status bar name the computer. The window has no file tree, no editor, no terminal, and no Git; commands that need files say where the files are. It comes back when you restart CresoEdit.
+The section of a computer lists what it makes available to paired devices: projects with an open window and its **Always-Available Projects**. A click opens the project in a window of its own, with the chat in full size. The title and the status bar name the computer. The window has no file tree, no editor, no terminal, and no Git; commands that need files say where the files are. Its sidebar has only the list of projects (`⌘⇧P`, `Ctrl+Shift+P` on Linux and Windows, shows and hides it): a click on one of your own projects or on another one of the computer opens it in its own window, or brings that window to the front. The window comes back when you restart CresoEdit.
 
 - **Chats** work as usual: live replies, tool calls, subagents, the queue, planned messages, new chats, provider, account, model, effort, mode, rename, rewind, marks, the archive, search, and usage limits. Accounts, models, and settings are those of the other computer.
 - **Files and images** you attach come from this computer and are sent along: texts up to 1 MiB, images up to 12 MiB, and one message with everything in it up to 64 MiB.

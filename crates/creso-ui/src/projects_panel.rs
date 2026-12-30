@@ -97,7 +97,11 @@ impl CresoWorkspace {
                 list = list.child(self.render_sidebar_project_row(idx, entry, is_active, cx));
             }
         }
-        list = list.child(crate::computers_panel::render_computers(&query, cx));
+        list = list.child(crate::computers_panel::render_computers(
+            &query,
+            self.explorer.away.as_deref(),
+            cx,
+        ));
 
         div()
             .flex()
@@ -282,6 +286,7 @@ impl CresoWorkspace {
 
         div()
             .id(("sidebar-pm-row", index))
+            .debug_selector(|| format!("sidebar-pm-row-{index}"))
             .flex()
             .flex_row()
             .items_center()

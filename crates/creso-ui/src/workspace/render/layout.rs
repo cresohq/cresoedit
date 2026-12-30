@@ -19,18 +19,7 @@ use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
 
 impl CresoWorkspace {
-    /// Whether the sidebar shows. A window without files has none.
-    const fn shows_sidebar(&self) -> bool {
-        self.config.sidebar_visible && !self.is_away()
-    }
-
     fn corner_rows(&self) -> CornerRows {
-        if self.is_away() {
-            return CornerRows {
-                left: TopRow::Center,
-                right: TopRow::Center,
-            };
-        }
         CornerRows::of(&self.config, self.agent_fullscreen_open)
     }
 
@@ -216,7 +205,7 @@ impl CresoWorkspace {
         };
 
         // Mount left-side panel first (either Sidebar or mirrored Agent Dock).
-        if self.shows_sidebar() && self.config.sidebar_position == SidebarPosition::Left {
+        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Left {
             main_row = main_row
                 .child(self.mounted_sidebar())
                 .child(Self::render_dock_resizer(
@@ -241,7 +230,7 @@ impl CresoWorkspace {
         main_row = main_row.child(center_column);
 
         // Mount right-side panel last (always opposite the left panel).
-        if self.shows_sidebar() && self.config.sidebar_position == SidebarPosition::Right {
+        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
                     ResizablePanel::Sidebar,

@@ -165,7 +165,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.is_away() {
-            app_state::open_project_in_new_window(dir.to_path_buf(), cx);
+            crate::computers_panel::show_project(dir.to_path_buf(), cx);
             return;
         }
         let reveal_explorer = should_reveal_explorer_on_project_open(self.explorer.tree.is_some());

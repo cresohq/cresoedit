@@ -300,7 +300,7 @@ impl Render for SidebarView {
         };
         container
             .children(strip)
-            .child(self.render_tab_switcher(chrome))
+            .children(chrome.switcher.then(|| self.render_tab_switcher(chrome)))
             .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
             .child({

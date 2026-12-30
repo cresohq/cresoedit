@@ -2,7 +2,7 @@
 
 mod dialogs;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_chats_client::computers::ComputerState;
 use creso_chats_client::protocol::AwayProject;
@@ -36,13 +36,14 @@ pub(crate) fn trouble(computer: &Computer) -> Option<String> {
     })
 }
 
-/// Shows the project of another computer: in the window that has it, or in a new one.
-fn open_project(project: PathBuf, cx: &mut App) {
+/// Shows a project from a window that cannot switch to it: in the window that has it, or in a new
+/// one. Needed for projects of other computers, and for every project in a window that shows one.
+pub(crate) fn show_project(project: PathBuf, cx: &mut App) {
     // The window that was clicked is being updated.
     cx.defer(move |cx| {
         let shown = open_windows(cx).into_iter().find(|window| {
             let workspace = window.workspace.upgrade();
-            workspace.is_some_and(|ws| ws.read(cx).explorer.away.as_deref() == Some(&project))
+            workspace.is_some_and(|ws| ws.read(cx).launch_project_root().as_ref() == Some(&project))
         });
         let activated =
             shown.and_then(|window| window.update(cx, |_, window, _| window.activate_window()));
@@ -63,8 +64,9 @@ fn matching<'a>(
         .filter(move |project| project.name.to_lowercase().contains(&query))
 }
 
-/// A section for every other computer, and how to add one. Reads only what is already known.
-pub(crate) fn render_computers(query: &str, cx: &App) -> Div {
+/// A section for every other computer, and how to add one. `current` is the project the window
+/// shows. Reads only what is already known.
+pub(crate) fn render_computers(query: &str, current: Option<&Path>, cx: &App) -> Div {
     let searches = !query.trim().is_empty();
     let muted = cx.theme().muted_foreground;
     let sections = away::computers(cx).iter().enumerate();
@@ -72,7 +74,8 @@ pub(crate) fn render_computers(query: &str, cx: &App) -> Div {
         let about = computer.about.as_deref();
         let projects = about.map_or(&[][..], |about| &about.projects);
         let shown: Vec<_> = matching(projects, query).collect();
-        (!searches || !shown.is_empty()).then(|| render_section(index, computer, &shown, cx))
+        (!searches || !shown.is_empty())
+            .then(|| render_section(index, computer, &shown, current, cx))
     });
     div()
         .flex()
@@ -102,7 +105,13 @@ pub(crate) fn render_computers(query: &str, cx: &App) -> Div {
         })
 }
 
-fn render_section(index: usize, computer: &Computer, projects: &[&AwayProject], cx: &App) -> Div {
+fn render_section(
+    index: usize,
+    computer: &Computer,
+    projects: &[&AwayProject],
+    current: Option<&Path>,
+    cx: &App,
+) -> Div {
     let theme = cx.theme();
     let trouble = trouble(computer);
     let has_projects = !projects.is_empty();
@@ -139,7 +148,7 @@ fn render_section(index: usize, computer: &Computer, projects: &[&AwayProject], 
         .child(div().px_1().text_xs().text_color(color).child(state))
         .children(projects.iter().enumerate().map(|(row, project)| {
             let id = SharedString::from(format!("computer-project-{index}-{row}"));
-            render_project(id, project, cx)
+            render_project(id, project, current == Some(&*project.path), cx)
         }))
         .when(!waits, |section| {
             section.child(
@@ -155,6 +164,7 @@ fn render_section(index: usize, computer: &Computer, projects: &[&AwayProject], 
 fn render_project(
     id: SharedString,
     project: &AwayProject,
+    is_current: bool,
     cx: &App,
 ) -> impl creso_kit::IntoElement {
     let theme = cx.theme();
@@ -168,8 +178,9 @@ fn render_project(
         .py_1p5()
         .rounded_md()
         .cursor_pointer()
+        .when(is_current, |row| row.bg(theme.secondary))
         .hover(move |row| row.bg(hover))
-        .on_click(move |_, _, cx| open_project(path.clone(), cx))
+        .on_click(move |_, _, cx| show_project(path.clone(), cx))
         .text_xs()
         .child(div().truncate().child(project.name.clone()))
         .child(

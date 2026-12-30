@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- **Projects sidebar in the window of another computer:** a window that shows a project of another computer now has the list of projects too. Before, there was no visible way back to your own projects when it was the only window left, for example after closing the main window and starting CresoEdit again.
 - The downloads of `cresocli` contain a `README.txt` that explains how to install and start it, and why macOS blocks it after a double-click in the Finder.
 
 ## 5.0.0

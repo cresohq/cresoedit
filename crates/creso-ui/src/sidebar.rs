@@ -53,7 +53,7 @@ impl CresoWorkspace {
         render_span!("render_sidebar");
         // The cached body slot does not stretch its content: fill it.
         let body = div().flex().flex_col().gap_2().size_full();
-        match self.sidebar_tab {
+        match self.shown_sidebar_tab() {
             // Drawn by their own views, which do not read the workspace.
             SidebarTab::Files | SidebarTab::Git | SidebarTab::Outline => body,
             SidebarTab::Search => body.child(self.render_search_panel(cx)),
