@@ -240,7 +240,7 @@ mod console {
             let mut size = None;
             let mut records = vec![console.read_single_input_event()?];
             loop {
-                for record in records.drain(..) {
+                for record in std::mem::take(&mut records) {
                     match record {
                         InputRecord::KeyEvent(record) => keys.add(key_of(&record)),
                         InputRecord::WindowBufferSizeEvent(resized) => size = Some(resized.size),

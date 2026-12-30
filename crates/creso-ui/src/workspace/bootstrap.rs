@@ -278,7 +278,6 @@ impl CresoWorkspace {
                 super::status_bar::WorkspaceStatus::sync,
             ),
         );
-        #[cfg(unix)]
         window_subscriptions.push(crate::cli_command::redraw_settings(cx));
         window_subscriptions.push(
             cx.observe_global::<crate::updater::UpdateState>(|_this, cx| {
