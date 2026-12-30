@@ -136,6 +136,7 @@ impl CresoWorkspace {
             super::away::follow_computers(window, cx);
             (None, PendingRestore::default())
         } else {
+            window_subscriptions.push(super::away::follow_listed_computers(cx));
             Self::schedule_initial_restore(initial_session, window, cx)
         };
         let initial_sidebar_tab =

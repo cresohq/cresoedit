@@ -35,6 +35,7 @@ mod byte_editor;
 mod closed_editor;
 // The commit box while a commit runs; checks state, not render counts.
 mod commit_box;
+mod computers;
 mod config_notice;
 mod delegation;
 // Dictating into the message field; checks the text, not render counts. Uses the chat hooks of

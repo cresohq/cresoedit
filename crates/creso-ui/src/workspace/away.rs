@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use creso_chats_client::away;
 use creso_chats_client::words::ChatError;
 use creso_core::{StatusBarItems, WindowSession};
-use creso_kit::{App, Context, Div, InteractiveElement as _, Window};
+use creso_kit::{App, Context, Div, InteractiveElement as _, Subscription, Window};
 use creso_ui_agents::away::{Computer, Computers, computer_of};
 
 use super::CresoWorkspace;
@@ -18,6 +18,7 @@ use crate::actions::{
     ToggleAgentChatMark, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleGitPanel,
     ToggleProjectManager, ToggleSidebar, ToggleTerminal, ZoomWindow,
 };
+use crate::git_panel::SidebarTab;
 use crate::user_error::{ErrorDomain, user_message};
 
 /// The project of another computer that `session` shows.
@@ -141,6 +142,15 @@ pub(super) fn follow_computers(window: &Window, cx: &mut Context<'_, CresoWorksp
     })
     .detach();
     cx.defer_in(window, |ws, window, cx| ws.update_window_title(window, cx));
+}
+
+/// Draws a window with files again when its project list shows the computers that changed.
+pub(super) fn follow_listed_computers(cx: &mut Context<'_, CresoWorkspace>) -> Subscription {
+    cx.observe_global::<Computers>(|ws, cx| {
+        if ws.config.sidebar_visible && ws.sidebar_tab == SidebarTab::Projects {
+            cx.notify();
+        }
+    })
 }
 
 /// The commands of a window without files. The others are not registered, so their menu
