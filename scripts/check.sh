@@ -17,7 +17,7 @@ audit_sources() {
 
     check_pattern() {
         local label="$1" pattern="$2" status=0
-        grep -rnE --include='*.rs' "${pattern}" crates extensions || status=$?
+        grep -rnE --include='*.rs' "${pattern}" crates || status=$?
         case "$status" in
             0)
                 echo "ERROR: Forbidden pattern detected (${label})" >&2
@@ -41,7 +41,7 @@ audit_sources() {
 
     # Keep Wasmtime engines centralized (shared OnceLock per engine config).
     local wasm_engines
-    wasm_engines="$(grep -rnE --include='*.rs' '(^|[^A-Za-z0-9_])(wasmtime::)?Engine::(new|default)\b' crates extensions \
+    wasm_engines="$(grep -rnE --include='*.rs' '(^|[^A-Za-z0-9_])(wasmtime::)?Engine::(new|default)\b' crates \
         | grep -vE '^crates/creso-ui/src/language_addons\.rs:' \
         | grep -vE '^crates/creso-extensions/src/editor_api\.rs:' || true)"
     if [ -n "${wasm_engines}" ]; then
@@ -137,7 +137,6 @@ lint_sources() {
     python3 -I scripts/test-extension-submission.py
     python3 -I scripts/test-extension-releases.py
     python3 -I scripts/test-bundled-color-picker.py
-    python3 -I scripts/extensions-to-release.py --check
 
     echo "==> Checking the extension template against the documented SDK"
     python3 -I scripts/test-extension-template.py
@@ -190,7 +189,7 @@ lint_sources() {
     # rest were looked at and are harmless. The count may only shrink: lower it after every fix.
     echo "==> Counting dropped errors"
     python3 -I scripts/test-check-dropped-errors.py
-    python3 -I scripts/check-dropped-errors.py --limit 102
+    python3 -I scripts/check-dropped-errors.py --limit 96
 
     echo "==> Checking that interface texts are in the language files"
     python3 -I scripts/test-check-ui-texts.py

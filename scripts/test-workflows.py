@@ -23,8 +23,8 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 EXTENSION_RELEASE = WORKFLOWS / "extension-release.yml"
 CI = WORKFLOWS / "ci.yml"
 SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
-# Workflows mirrored into the download repository (extensions/download-repo/README.md).
-DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
+# Workflows mirrored into the download repository (docs/download-repo/README.md).
+DOWNLOAD_REPO = WORKFLOWS.parent.parent / "docs" / "download-repo" / ".github" / "workflows"
 LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
 WINDOWS_PACKAGES = WORKFLOWS / "windows-packages.yml"
 CLI_PACKAGES = WORKFLOWS / "cli-packages.yml"
@@ -82,7 +82,7 @@ def grants_write(perms):
     return any(value not in READ_ONLY for value in perms.values())
 
 
-def extension_runners(package, submission, platforms, trusted_dispatch=True):
+def extension_runners(submission, platforms, trusted=True):
     """Run the same matrix selection as GitHub Actions."""
     block = step_block(EXTENSION_RELEASE.read_text(), "Select build runners")
     script = dedent(block.split("run: |\n", 1)[1])
@@ -95,10 +95,9 @@ def extension_runners(package, submission, platforms, trusted_dispatch=True):
             check=True,
             env={
                 **os.environ,
-                "PACKAGE": package,
                 "SUBMISSION": submission,
                 "PLATFORMS": platforms,
-                "TRUSTED_DISPATCH": str(trusted_dispatch).lower(),
+                "TRUSTED": str(trusted).lower(),
                 "GITHUB_OUTPUT": str(output),
             },
         )
@@ -144,12 +143,13 @@ class PermissionTests(unittest.TestCase):
 
 
 def step_block(text, name):
-    """The lines of the step called `name`, up to the next step."""
+    """The lines of the step called `name`, up to the next step or job."""
     lines = text.splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
     end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("- ")
-         and indent(lines[i]) <= indent(lines[start])),
+        (i for i in range(start + 1, len(lines)) if lines[i].strip() and (
+            indent(lines[i]) < indent(lines[start])
+            or (lines[i].lstrip().startswith("- ") and indent(lines[i]) == indent(lines[start])))),
         len(lines),
     )
     return "\n".join(lines[start:end])
@@ -171,7 +171,7 @@ class SubmissionTests(unittest.TestCase):
 
     def test_community_builds_get_no_token(self):
         text = EXTENSION_RELEASE.read_text()
-        block = step_block(text, "Build community extension packages")
+        block = step_block(text, "Build the submitted extension")
         self.assertIn("build-community-extension.sh", block)
         self.assertNotIn("token", block.lower())
         self.assertNotIn("secrets", block)
@@ -232,15 +232,15 @@ class RunnerTests(unittest.TestCase):
             )
         self.assertNotIn("concurrency:", job_block(workflow, "windows"))
 
-    def test_first_party_macos_dispatches_use_the_creso_runner(self):
-        self.assertEqual(extension_runners("tables", "", "macos"), ["creso-mac"])
-        self.assertEqual(extension_runners("python", "", "all"), ["creso-mac"])
-        self.assertEqual(
-            extension_runners("tables", "", "macos", trusted_dispatch=False), ["macos-15"]
-        )
+    def test_only_our_own_code_from_main_builds_on_the_creso_runner(self):
+        self.assertEqual(extension_runners("", "all"), ["creso-mac"])
+        self.assertEqual(extension_runners("", "all", trusted=False), ["macos-15"])
+        self.assertEqual(extension_runners("creso.tables", "macos"), ["creso-mac"])
+        self.assertEqual(extension_runners("creso.tables", "macos", trusted=False), ["macos-15"])
+        self.assertEqual(extension_runners("cresox.tables", "macos"), ["macos-15"])
         workflow = EXTENSION_RELEASE.read_text()
         self.assertIn(
-            "TRUSTED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' "
+            "TRUSTED: ${{ contains(fromJSON('[\"push\", \"workflow_dispatch\"]'), github.event_name) "
             "&& github.ref == 'refs/heads/main' }}",
             workflow,
         )
@@ -249,10 +249,17 @@ class RunnerTests(unittest.TestCase):
             job_block(workflow, "build"),
         )
 
+    def test_the_creso_runner_starts_with_an_empty_folder(self):
+        # It keeps its folder between jobs: packages of an earlier build would be uploaded again.
+        build = job_block(EXTENSION_RELEASE.read_text(), "build")
+        clean = step_block(build, "Empty the folder of the last build")
+        self.assertIn("if: runner.environment == 'self-hosted'", clean)
+        self.assertLess(build.index(clean), build.index("uses: actions/checkout@"))
+
     def test_community_macos_builds_use_github_hosted_runners(self):
-        self.assertEqual(extension_runners("", "jane.reverse", "macos"), ["macos-15"])
+        self.assertEqual(extension_runners("jane.reverse", "macos"), ["macos-15"])
         self.assertEqual(
-            extension_runners("", "jane.reverse", "all"),
+            extension_runners("jane.reverse", "all"),
             ["macos-15", "ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025"],
         )
         self.assertIn("runner: macos-15", SUBMISSION_CHECK.read_text())
@@ -262,16 +269,15 @@ class RunnerTests(unittest.TestCase):
         # runner would need a newer glibc than the app and fail to start there.
         app = linux_package_runners(LINUX_PACKAGES.read_text())
         self.assertEqual(app, {"ubuntu-24.04", "ubuntu-24.04-arm"})
-        self.assertEqual(set(extension_runners("tables", "", "all")), app | {"creso-mac", windows_package_runner()})
-        self.assertEqual(set(extension_runners("tables", "", "linux")), app)
+        self.assertEqual(set(extension_runners("jane.reverse", "all")), app | {"macos-15", windows_package_runner()})
+        self.assertEqual(set(extension_runners("jane.reverse", "linux")), app)
 
     def test_windows_extensions_build_where_the_app_packages_build(self):
         windows = windows_package_runner()
         self.assertEqual(windows, "windows-2025")
-        self.assertEqual(extension_runners("tables", "", "windows"), [windows])
-        self.assertEqual(extension_runners("", "jane.reverse", "windows"), [windows])
+        self.assertEqual(extension_runners("jane.reverse", "windows"), [windows])
         # Language add-ons are WebAssembly and build once, on the Mac.
-        self.assertEqual(extension_runners("python", "", "windows"), ["creso-mac"])
+        self.assertEqual(extension_runners("", "windows"), ["creso-mac"])
         self.assertIn(f"runner: {windows}", SUBMISSION_CHECK.read_text())
 
     def test_only_community_extensions_may_miss_their_windows_package(self):
@@ -289,20 +295,14 @@ class RunnerTests(unittest.TestCase):
     def test_windows_packages_need_no_visual_c_runtime(self):
         self.assertIn("check-windows-binary.py", step_block(EXTENSION_RELEASE.read_text(), "Check the Windows programs"))
         scripts = WORKFLOWS.parent.parent / "scripts"
-        packagers = [
-            path for path in sorted(scripts.glob("package-*.sh"))
-            if path.name not in ("package-cli.sh", "package-linux.sh", "package-windows.sh")
-        ]
-        for path in [*packagers, scripts / "build-community-extension.sh"]:
-            with self.subTest(script=path.name):
-                self.assertIn("/windows-static-crt.sh\"\n", path.read_text())
+        self.assertIn("/windows-static-crt.sh\"\n", (scripts / "build-community-extension.sh").read_text())
 
     def test_the_dispatch_form_offers_every_platform_choice(self):
         form = (DOWNLOAD_REPO / "publish-extension.yml").read_text()
         options = re.search(r"options: \[(.*)\]", form).group(1).split(", ")
         self.assertEqual(options, ["all", "linux", "macos", "windows"])
         for platforms in options:
-            self.assertTrue(extension_runners("tables", "", platforms))
+            self.assertTrue(extension_runners("jane.reverse", platforms))
 
 
 def job_block(text, name):
@@ -314,25 +314,19 @@ def job_block(text, name):
 
 
 class ReleaseGateTests(unittest.TestCase):
-    """A release tag builds no packages and publishes no feed while extensions are unpublished."""
+    """A release tag builds no packages while extensions are unpublished."""
 
     def test_release_jobs_wait_for_the_extension_check(self):
         for path, job in (
             (LINUX_PACKAGES, "package"),
             (WINDOWS_PACKAGES, "package"),
-            (WORKFLOWS / "release.yml", "publish-feed"),
             (APP_RELEASE, "draft"),
         ):
             with self.subTest(workflow=path.name):
                 text = path.read_text()
                 check = job_block(text, "extensions-released")
-                self.assertIn("extensions-to-release.py\" --require-published", check)
-                self.assertIn('git archive "refs/tags/$RELEASE_TAG" extensions', check)
+                self.assertIn("scripts/extensions-to-release.py --require-published", check)
                 self.assertIn("needs: extensions-released", job_block(text, job))
-        release = (WORKFLOWS / "release.yml").read_text()
-        for job in ("rebuild-website", "readme-links", "homebrew-cask", "announce"):
-            with self.subTest(job=job):
-                self.assertIn("needs: extensions-released", job_block(release, job))
 
     def test_our_extensions_are_tried_with_the_editor(self):
         own = (WORKFLOWS / "own-extensions.yml").read_text()
@@ -364,11 +358,11 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", cask)
         self.assertNotIn("permissions:", cask)
 
-    def test_the_formula_follows_the_cask_and_the_extension_check(self):
+    def test_the_formula_follows_the_cask(self):
         formula = job_block((WORKFLOWS / "release.yml").read_text(), "homebrew-formula")
         # Both push to the tap, so they must not run at once; a failed cask does not block it.
-        self.assertIn("needs: [extensions-released, homebrew-cask]", formula)
-        self.assertIn("!cancelled() && needs.extensions-released.result == 'success'", formula)
+        self.assertIn("needs: homebrew-cask", formula)
+        self.assertIn("!cancelled() &&", formula)
         self.assertIn("!github.event.release.prerelease", formula)
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", formula)
         self.assertNotIn("permissions:", formula)
@@ -596,17 +590,16 @@ class CliPackageTests(unittest.TestCase):
 
 
 class ArchiveTestTests(unittest.TestCase):
-    """First-party extension packages are loaded by the ignored archive tests before publishing."""
+    """Language packs are loaded by the ignored archive tests before publishing."""
 
     ROOT = WORKFLOWS.parent.parent
     SOURCES = {
-        "CRESO_COLOR_PICKER_ZIP": ROOT / "crates/creso-extensions/src/addons/tests.rs",
         "CRESO_ADDON_DIR": ROOT / "crates/creso-ui/src/language_addons/tests.rs",
     }
 
     def test_packages_are_tested_after_building_and_before_upload(self):
         text = EXTENSION_RELEASE.read_text()
-        build = text.index("- name: Build or migrate extension packages")
+        build = text.index("- name: Build the language pack")
         check = text.index("- name: Test the packaged archives")
         upload = text.index("uses: actions/upload-artifact@")
         self.assertLess(build, check)

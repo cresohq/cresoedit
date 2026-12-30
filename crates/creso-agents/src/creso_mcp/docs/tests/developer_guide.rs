@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::super::index::{DocIndex, anchor_of};
-use super::super::sources::{DocSource, Excerpt, github_url, is_relative, resolve_links};
+use super::super::sources::{github_url, is_relative, resolve_links};
 use super::super::{
     DEFAULT_SEARCH_RESULTS, GIT_REF, MAX_DOC_BYTES, REPOSITORY_URL, SOURCES, call_tool, lookup,
     search, topic_ids,
@@ -164,12 +164,11 @@ fn whole_guide_is_capped_with_a_hint_and_sections_fit() {
 }
 
 #[test]
-fn wasm_guide_keeps_only_the_developer_part() {
+fn wasm_guide_is_included() {
     let text = lookup("extension-wasm", None).unwrap_or_default();
     assert!(text.starts_with("# "));
     assert!(text.contains("## Develop Wasm extensions"));
     assert!(text.contains("## Publish to the online catalog"));
-    assert!(!text.contains("## Install Image Editor"));
 }
 
 #[test]
@@ -181,8 +180,8 @@ fn links_resolve_against_the_file_and_keep_anchors() {
         Some(format!("{blob}/crates/a/src/lib.rs"))
     );
     assert_eq!(
-        url("tables/extension.toml", "extensions"),
-        Some(format!("{blob}/extensions/tables/extension.toml"))
+        url("download-repo/README.md", "docs"),
+        Some(format!("{blob}/docs/download-repo/README.md"))
     );
     assert_eq!(
         url("../docs/extension-api.md#language-tools", "extensions"),
@@ -201,25 +200,6 @@ fn links_resolve_against_the_file_and_keep_anchors() {
         resolve_links(text, "docs", "main"),
         format!(
             "See [a]({REPOSITORY_URL}/blob/main/a.rs) and [b](#b \"title\").\n```\n[c](../c.rs)\n```\n"
-        )
-    );
-}
-
-#[test]
-fn excerpts_start_at_their_heading_under_a_new_title() {
-    let source = DocSource {
-        id: "sample",
-        path: "extensions/README.md",
-        markdown: "# All\n\n## Install\n\nUse it.\n\n## Develop\n\nSee [x](x/main.rs).\n",
-        excerpt: Some(Excerpt {
-            title: "Develop",
-            from: "## Develop",
-        }),
-    };
-    assert_eq!(
-        source.prepare("main"),
-        format!(
-            "# Develop\n\n## Develop\n\nSee [x]({REPOSITORY_URL}/blob/main/extensions/x/main.rs).\n"
         )
     );
 }

@@ -54,20 +54,11 @@ target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPAR
 
 ## Publish extensions before each app release
 
-Run `python3 -I scripts/extensions-to-release.py` from the repository root with full Git history.
-Publish every listed extension for all platforms first using **Publish Extension** in
-`cresohq/cresoedit-addons` with the reviewed source commit. The new app may no longer run
-older packages. Pull the resulting commits and repeat the command until it exits successfully
-with an empty list. If the check reports changed sources, bump the package version first.
+Our extensions live in [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions) and have versions of their own. `python3 -I scripts/extensions-to-release.py` compares the versions on `main` there with the catalog and lists what waits to be published. Publish every listed extension (see below) and repeat the command until the list is empty.
 
-An extension needs a new version (and so a publish) only when files in its own
-`extensions/<name>/` folder changed since its recorded commit, when `extension::VERSION`,
-`session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up, or when
-someone bumped its version on purpose (for example to ship an SDK bug fix). Additive SDK
-changes that keep every protocol version do not force a rebuild of the first-party extensions.
-The **App Release** workflow refuses to create a draft while the release commit lists any
-extension, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** workflow for a
-release tag, and the **Published Release** workflow before it publishes the feed.
+The **App Release** workflow refuses to create a draft while something is on the list, and so do `./scripts/build-macos-release.sh`, and the **Linux Packages** and **Windows Packages** workflows for a release tag. GitHub may show the old catalog for up to five minutes after a publish.
+
+An extension needs a new version when something in it changed; the checks of its repository ask for it. Additive SDK changes need none. After a breaking change (`extension::VERSION`, `session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up), the published extensions go on working through the adapter for the previous version. They move to the new SDK in this order: app release, SDK on crates.io, extensions. Do not raise a protocol version again before all of them are published with the last one.
 
 A new language pack (an entry in `ADDONS` in `crates/creso-core/src/language_addons.rs`) also has
 to be in the catalog before the app release, or users cannot install it. The list above does not
@@ -75,17 +66,10 @@ cover language packs; check them with
 `cargo test --locked -p creso-ui --lib -- --ignored signed_catalog_has_every_language_pack` and
 publish missing ones with **Publish Extension** (package: the language ID, such as `fish`).
 
-The publishing workflow records each first-party version and build commit in
-`extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
-to the add-ons repository and set its `CRESO_RELEASE_RECORD_TOKEN` secret to a fine-grained
-token with Contents read/write access only to `cresohq/cresoedit`. The add-ons repository's
-default token cannot update this file. If recording fails after publishing, correct access
-and rerun only the failed job.
-
-First-party **Publish Extension** runs dispatched from `main` build macOS packages on the
+Language packs dispatched from `main` and merged submissions of our own extensions (`creso.*`) build their macOS part on the
 Apple Silicon runner in `cresohq/cresoedit-addons` with labels
 `[self-hosted, macOS, ARM64, creso-mac]`. Its LaunchAgent starts at login, including the first
-login after a reboot. Community submissions use GitHub-hosted `macos-15`. Keep fork-run
+login after a reboot. Community submissions and all checks of pull requests use GitHub-hosted `macos-15`. Keep fork-run
 approval set to `all_external_contributors` in the public add-ons repository, and review
 workflow changes in fork PRs before approving their runs. The approval policy also applies
 to returning external contributors, and review must catch any jobs requesting a self-hosted runner.
@@ -97,9 +81,9 @@ Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS checks
 of pull requests from forks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
 `all_external_contributors` in `cresohq/cresoedit` as well.
 
-### Through a submission
+### Publish one of our extensions
 
-Our extensions move to [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions). From there they are published like community extensions, without a token for another repository:
+Our extensions are published like community extensions, without a token for another repository:
 
 1. Raise the version there, merge it into `main`, and wait for its CI.
 2. In `cresohq/cresoedit-addons`, open a pull request that sets `commit` in `submissions/creso.<name>.toml` to that commit. **Check Submission** builds it on all four platforms.
@@ -248,10 +232,6 @@ The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admi
 | `PATH` entry | `<install>\bin` appended to `Environment\Path`, other entries kept as written | `--path` or yes at the prompt |
 
 Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. CresoEdit does not start from a sandbox unless you add `--launch`; it would open your real settings and chats. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
-
-### First release with Windows packages
-
-Once, before the first release that carries Windows packages, run **Publish Extension** with `platforms` set to `windows` for every native extension that `extensions-to-release.py` does not list. Listed ones get their Windows package with `all`; for the others the check does not notice that it is missing.
 
 ### Signed Windows updates
 
@@ -406,7 +386,7 @@ The Android app is built on GitHub, but the iPhone app on the Mac that has the k
 
 ## After publishing
 
-Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:
+Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Its jobs run on their own, and each skips what is already done, so a rerun is safe:
 
 | Job | What it does |
 | --- | --- |

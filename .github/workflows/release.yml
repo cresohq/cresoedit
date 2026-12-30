@@ -12,28 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  # Installed copies must not update to an app whose first-party extensions are still unpublished.
-  extensions-released:
-    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
-    runs-on: ubuntu-latest
-    steps:
-      # The current script checks the tag's extensions, so older tags without it still build.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - name: Check that every extension is published
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          git fetch --quiet --depth 1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
-          tree="$(mktemp -d)"
-          git archive "refs/tags/$RELEASE_TAG" extensions | tar -xf - -C "$tree"
-          cd "$tree"
-          python3 -I "$GITHUB_WORKSPACE/scripts/extensions-to-release.py" --require-published
-
   publish-feed:
-    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     permissions:
@@ -50,7 +29,6 @@ jobs:
         run: bash scripts/publish-sparkle-feed.sh "$RELEASE_TAG"
 
   rebuild-website:
-    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
@@ -67,7 +45,6 @@ jobs:
 
   # Commits to main with the workflow token; the ruleset on main only blocks force pushes and deletion.
   readme-links:
-    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     permissions:
@@ -97,7 +74,6 @@ jobs:
 
   # Pushes with a deploy key that can write only to cresohq/homebrew-tap.
   homebrew-cask:
-    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
@@ -141,8 +117,8 @@ jobs:
   # The formula of the `cresocli` command. It pushes to the same tap as the cask, so it waits for that
   # job, but a failed cask does not hold it back.
   homebrew-formula:
-    needs: [extensions-released, homebrew-cask]
-    if: ${{ !cancelled() && needs.extensions-released.result == 'success' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
+    needs: homebrew-cask
+    if: ${{ !cancelled() && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check for the deploy key
@@ -241,7 +217,6 @@ jobs:
         run: cargo publish --locked -p creso-extension-api
 
   announce:
-    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     permissions:

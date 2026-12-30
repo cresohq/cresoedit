@@ -200,7 +200,7 @@ Open **Extensions** in the sidebar to browse, install, update, or remove add-ons
 - **Build your own** in Rust: commands, status bar items, sidebar trees, and full editor tabs that CresoEdit draws while your extension keeps the file and undo. An extension runs only while one of its items or tabs is in use, and up to ten minutes after one of its commands. Editor commands in WebAssembly work too. Install your package from a ZIP to try it locally.
 - **Language tools from extensions.** Rust extensions can add Go to Definition, Find References, Rename Symbol, completions, formatting, live linting with quick fixes, and editor decorations, for example as a bridge to a language server. They can also give agent chats their own tools through MCP servers. Community extensions join the signed catalog by pull request to [cresoedit-addons](https://github.com/cresohq/cresoedit-addons).
 
-The online catalog is signed. Native extensions run with your user permissions. [Build an extension](docs/extension-api.md) · [Extension guide and packaging examples](extensions/README.md)
+The online catalog is signed. Native extensions run with your user permissions. [Build an extension](docs/extension-api.md) · [Extension catalog](docs/extension-catalog.md) · [Our extensions](https://github.com/cresohq/cresoedit-extensions)
 
 ## Performance
 

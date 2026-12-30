@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       package:
-        description: Extension from this repository to publish (empty with `submission`)
+        description: Language pack to publish, by its ID such as `python` (empty with `submission`)
         required: false
         type: string
         default: ''
@@ -36,9 +36,9 @@ on:
         type: string
       platforms:
         description: >-
-          Native extensions only: all, linux, macos, or windows. Use linux or windows to add
+          Community extensions only: all, linux, macos, or windows. Use linux or windows to add
           those packages to a version that is already published (a rebuilt package of a published
-          version is refused, because its checksum differs).
+          version is refused, because its checksum differs). Ours are published for all at once.
         required: false
         type: string
         default: all
@@ -46,9 +46,6 @@ on:
         required: true
         type: string
     secrets:
-      source_write_token:
-        description: Contents write access to cresohq/cresoedit for first-party release records
-        required: false
       signing_key:
         required: true
 
@@ -74,7 +71,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.source.outputs.commit }}
-      native: ${{ steps.runners.outputs.native }}
       runners: ${{ steps.runners.outputs.runners }}
       extension_repository: ${{ steps.submission.outputs.repository }}
       extension_commit: ${{ steps.submission.outputs.commit }}
@@ -146,43 +142,29 @@ jobs:
       - name: Select build runners
         id: runners
         env:
-          PACKAGE: ${{ inputs.package }}
           SUBMISSION: ${{ inputs.submission }}
           PLATFORMS: ${{ inputs.platforms }}
-          TRUSTED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+          TRUSTED: ${{ contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
+          # The maintainer's Mac builds only our own code, and only from main. "Read the submission"
+          # has already refused a creso.* extension from any other repository than ours.
           macos=macos-15
-          # Community submissions are native extensions like the ones listed here.
-          if [ -n "$SUBMISSION" ]; then
-            PACKAGE=community
-          elif [ "$TRUSTED_DISPATCH" = true ]; then
+          if [ "$TRUSTED" = true ] && [[ -z "$SUBMISSION" || "$SUBMISSION" == creso.* ]]; then
             macos=creso-mac
           fi
-          case "$PACKAGE" in
-            color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables|community)
-              echo 'native=true' >> "$GITHUB_OUTPUT"
-              case "$PLATFORMS" in
-                all) runners=$(printf '["%s","ubuntu-24.04","ubuntu-24.04-arm","windows-2025"]' "$macos") ;;
-                linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
-                macos) runners=$(printf '["%s"]' "$macos") ;;
-                windows) runners='["windows-2025"]' ;;
-                *) echo "platforms must be all, linux, macos, or windows" >&2; exit 1 ;;
-              esac
-              ;;
-            *) runners=$(printf '["%s"]' "$macos") ;;
-          esac
-          printf 'runners=%s\n' "$runners" >> "$GITHUB_OUTPUT"
-
-      - name: Require release recording before first-party builds
-        if: inputs.submission == '' && steps.runners.outputs.native == 'true'
-        env:
-          HAS_TOKEN: ${{ secrets.source_write_token != '' }}
-        run: |
-          if [ "$HAS_TOKEN" != true ]; then
-            echo "::error::Pass CRESO_RELEASE_RECORD_TOKEN as source_write_token from the add-ons workflow. See docs/releasing.md."
-            exit 1
+          if [ -n "$SUBMISSION" ]; then
+            case "$PLATFORMS" in
+              all) runners="[\"$macos\",\"ubuntu-24.04\",\"ubuntu-24.04-arm\",\"windows-2025\"]" ;;
+              linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
+              macos) runners="[\"$macos\"]" ;;
+              windows) runners='["windows-2025"]' ;;
+              *) echo "platforms must be all, linux, macos, or windows" >&2; exit 1 ;;
+            esac
+          else
+            runners="[\"$macos\"]"
           fi
+          printf 'runners=%s\n' "$runners" >> "$GITHUB_OUTPUT"
 
   build:
     needs: source
@@ -199,6 +181,11 @@ jobs:
       run:
         shell: bash
     steps:
+      # The maintainer's Mac keeps it between jobs. Old packages would be uploaded again, and an old
+      # checkout of CresoEdit would apply to the extension next to it.
+      - name: Empty the folder of the last build
+        if: runner.environment == 'self-hosted'
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       # Windows images convert line endings on checkout: scripts would break, and the packaged
       # manifest would differ from the reviewed one.
       - name: Keep line endings
@@ -221,12 +208,12 @@ jobs:
           persist-credentials: false
       # Runs the extension's own build code, so the step gets no token. The publish job accepts
       # only packages whose manifest equals the reviewed one (scripts/publish-extensions.py).
-      - name: Build community extension packages
+      - name: Build the submitted extension
         if: inputs.submission != ''
         env:
           EXTENSION_PATH: ${{ needs.source.outputs.extension_path }}
         run: tools/scripts/build-community-extension.sh extension "$EXTENSION_PATH" dist/extensions
-      - name: Build or migrate extension packages
+      - name: Build the language pack
         if: inputs.submission == ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -234,51 +221,19 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          case "$PACKAGE" in
-            color-picker)
-              rustup toolchain install --no-self-update
-              ./scripts/package-color-picker.sh dist/extensions
-              ;;
-            image-editor)
-              rustup toolchain install --no-self-update
-              ./scripts/package-image-editor.sh dist/extensions
-              ;;
-            pdf-viewer)
-              rustup toolchain install --no-self-update
-              ./scripts/package-pdf-viewer.sh dist/extensions
-              ;;
-            joplin)
-              rustup toolchain install --no-self-update
-              bash scripts/package-joplin-extension.sh dist/extensions
-              ;;
-            github-stars)
-              rustup toolchain install --no-self-update
-              ./scripts/package-github-stars.sh dist/extensions
-              ;;
-            tables)
-              rustup toolchain install --no-self-update
-              ./scripts/package-tables.sh dist/extensions
-              ;;
-            hex-editor)
-              rustup toolchain install --no-self-update
-              ./scripts/package-hex-editor.sh dist/extensions
-              ;;
-            *)
-              tools="$RUNNER_TEMP/extension-tools"
-              mkdir -p "$tools"
-              gh release download v0.26.13 --repo tree-sitter/tree-sitter \
-                --pattern tree-sitter-macos-arm64.gz --dir "$tools"
-              gzip -dc "$tools/tree-sitter-macos-arm64.gz" > "$tools/tree-sitter"
-              chmod +x "$tools/tree-sitter"
-              gh release download wasi-sdk-32 --repo WebAssembly/wasi-sdk \
-                --pattern wasi-sdk-32.0-arm64-macos.tar.gz --dir "$tools"
-              tar -xzf "$tools/wasi-sdk-32.0-arm64-macos.tar.gz" -C "$tools"
-              export PATH="$tools:$PATH"
-              export TREE_SITTER_WASI_SDK_PATH="$tools/wasi-sdk-32.0-arm64-macos"
-              python3 scripts/package-language-addons.py "$RUNNER_TEMP/grammar-sources" dist/extensions \
-                --fetch-sources --language="$PACKAGE" --version="$VERSION"
-              ;;
-          esac
+          tools="$RUNNER_TEMP/extension-tools"
+          mkdir -p "$tools"
+          gh release download v0.26.13 --repo tree-sitter/tree-sitter \
+            --pattern tree-sitter-macos-arm64.gz --dir "$tools"
+          gzip -dc "$tools/tree-sitter-macos-arm64.gz" > "$tools/tree-sitter"
+          chmod +x "$tools/tree-sitter"
+          gh release download wasi-sdk-32 --repo WebAssembly/wasi-sdk \
+            --pattern wasi-sdk-32.0-arm64-macos.tar.gz --dir "$tools"
+          tar -xzf "$tools/wasi-sdk-32.0-arm64-macos.tar.gz" -C "$tools"
+          export PATH="$tools:$PATH"
+          export TREE_SITTER_WASI_SDK_PATH="$tools/wasi-sdk-32.0-arm64-macos"
+          python3 scripts/package-language-addons.py "$RUNNER_TEMP/grammar-sources" dist/extensions \
+            --fetch-sources --language="$PACKAGE" --version="$VERSION"
       # A color theme is one package for every platform; the other runners upload it.
       - name: Leave shared packages to the other runners
         if: inputs.submission != '' && runner.os == 'Windows'
@@ -303,24 +258,12 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          case "$PACKAGE" in
-            color-picker)
-              shopt -s nullglob
-              archives=(dist/extensions/*.zip)
-              [ "${#archives[@]}" -eq 1 ] || { echo "expected one Color Picker archive" >&2; exit 1; }
-              CRESO_COLOR_PICKER_ZIP="$PWD/${archives[0]}" \
-                cargo test --locked -p creso-extensions --lib -- --ignored real_color_picker_package
-              ;;
-            image-editor|pdf-viewer|joplin|github-stars|tables|hex-editor) ;;
-            *)
-              rustup toolchain install --no-self-update
-              archives="$RUNNER_TEMP/addon-archives"
-              mkdir -p "$archives"
-              cp "dist/extensions/creso.language-$PACKAGE-$VERSION.zip" "$archives/$PACKAGE.zip"
-              CRESO_ADDON_DIR="$archives" \
-                cargo test --locked -p creso-ui --lib -- --ignored release_archives_ wasm_grammar_recovers
-              ;;
-          esac
+          rustup toolchain install --no-self-update
+          archives="$RUNNER_TEMP/addon-archives"
+          mkdir -p "$archives"
+          cp "dist/extensions/creso.language-$PACKAGE-$VERSION.zip" "$archives/$PACKAGE.zip"
+          CRESO_ADDON_DIR="$archives" \
+            cargo test --locked -p creso-ui --lib -- --ignored release_archives_ wasm_grammar_recovers
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Several submissions of one push run in the same workflow run.
@@ -384,38 +327,3 @@ jobs:
           fi
           python3 -I scripts/publish-extensions.py dist/extensions \
             --key "$scratch/key.pem" --public-key "$CRESO_ADDON_PUBLIC_KEY" "${community[@]}"
-
-  record:
-    needs: [source, publish]
-    if: inputs.submission == '' && needs.source.outputs.native == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      # Only run scripts from main with the cross-repository credential.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.CRESO_SOURCE_REPO }}
-          ref: main
-          sparse-checkout: |
-            scripts
-            extensions
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.CRESO_SOURCE_REPO }}
-          ref: ${{ needs.source.outputs.commit }}
-          sparse-checkout: extensions
-          path: source
-          persist-credentials: false
-      - name: Record published version and build commit
-        env:
-          GH_TOKEN: ${{ secrets.source_write_token }}
-          PACKAGE: ${{ inputs.package }}
-          COMMIT: ${{ needs.source.outputs.commit }}
-        run: |
-          set -euo pipefail
-          python3 -I scripts/extensions-to-release.py --record "$PACKAGE" "$COMMIT"
-          file=extensions/released.toml
-          if git diff --quiet -- "$file"; then exit 0; fi
-          gh api --method PUT "repos/$CRESO_SOURCE_REPO/contents/$file" \
-            -f branch=main -f message="Record published $PACKAGE from $COMMIT" \
-            -f sha="$(git rev-parse "HEAD:$file")" -f content="$(base64 -w0 "$file")"

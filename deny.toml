@@ -97,7 +97,6 @@ skip = [
     { crate = "quick-error@1", reason = "rusty-fork of proptest; image has 2.0" },
     # Linux desktop.
     { crate = "hashbrown@0.14", reason = "zed-xim 0.3" },
-    { crate = "quick-xml@0.41", reason = "wayland-scanner 0.31" },
     # macOS: accesskit_macos 0.27.
     { crate = "objc2@0.5", reason = "accesskit_macos 0.27" },
     { crate = "objc2-app-kit@0.2", reason = "accesskit_macos 0.27" },

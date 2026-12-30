@@ -195,7 +195,7 @@ Reports are written to `target/bench/`. Run `./scripts/bench.sh --help` for all 
 
 ### Extension bench
 
-`./scripts/bench.sh --extensions` shows what the seven first-party extensions (Color Picker, GitHub Stars, Hex Editor, Image Editor, Joplin, PDF Viewer, Tables) cost. It runs on macOS and Linux (on Linux the first window is found with `xdotool` or `wmctrl`, so X11 or XWayland). It builds the packages from `extensions/` with the `scripts/package-*.sh` scripts (or takes ready ZIPs with `--ext-packages DIR`) and starts the release binary in throwaway profiles: `HOME` and the XDG folders point into a temporary directory, so your own profile is never touched.
+`./scripts/bench.sh --extensions` shows what the seven first-party extensions (Color Picker, GitHub Stars, Hex Editor, Image Editor, Joplin, PDF Viewer, Tables) cost. It runs on macOS and Linux (on Linux the first window is found with `xdotool` or `wmctrl`, so X11 or XWayland). It downloads the published packages (or takes ready ZIPs with `--ext-packages DIR`, for example from `./scripts/package.sh all` in the extensions repository) and starts the release binary in throwaway profiles: `HOME` and the XDG folders point into a temporary directory, so your own profile is never touched.
 
 Each configuration, without and with the extensions installed, is measured as:
 

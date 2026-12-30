@@ -1,5 +1,5 @@
 //! CresoEdit's user documentation (`docs/user/`) and extension developer guide
-//! (`docs/extension-api.md`, the developer part of `extensions/README.md`) for the `search_docs`
+//! (`docs/extension-api.md`, `docs/extension-catalog.md`) for the `search_docs`
 //! and `get_doc` tools.
 //!
 //! The Markdown files are embedded in the binary; relative repository links are turned into
@@ -20,7 +20,7 @@ use super::model::truncate_utf8;
 use super::protocol::ToolCallOutcome;
 use super::{TOOL_GET_DOC, TOOL_SEARCH_DOCS};
 use index::{DocIndex, Section};
-pub use sources::{DocSource, Excerpt, GIT_REF, REPOSITORY_URL, SOURCES};
+pub use sources::{DocSource, GIT_REF, REPOSITORY_URL, SOURCES};
 
 /// Maximum UTF-8 bytes of Markdown returned by `get_doc`.
 pub const MAX_DOC_BYTES: usize = 24 * 1024;

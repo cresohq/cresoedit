@@ -20,7 +20,7 @@
 //!   without settings.
 //! - MCP servers ([`mcp`]) are started by an agent CLI, not by CresoEdit; the helper speaks the
 //!   MCP stdio transport and needs no CresoEdit protocol version.
-//! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
+//! - Catalog payload schema is `1` (see `docs/extension-catalog.md`). The published file name remains
 //!   `catalog-v2.json`.
 //! - General extension API: [`extension::VERSION`]. Additive changes keep the version.
 //!   The API is stable under the N-1 rule: a breaking change raises the affected protocol

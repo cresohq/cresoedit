@@ -257,13 +257,15 @@ class MergeTests(unittest.TestCase):
 
     def test_first_party_native_extensions_merge_all_platforms(self):
         for folder, expected_id in (
-            ("github-stars", "creso.github-stars"),
-            ("hex-editor", "creso.hex-editor"),
-            ("tables", "creso.tables"),
+            ("project_stats", "creso.project-stats"),
+            ("byte_editor", "creso.byte-editor"),
+            ("csv_table", "creso.csv-table"),
         ):
             with self.subTest(extension=expected_id), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                manifest = SCRIPTS.parent / "extensions" / folder / "extension.toml"
+                example = SCRIPTS.parent / "crates/creso-extension-api/examples" / folder / "extension.toml"
+                manifest = root / "extension.toml"
+                manifest.write_text(example.read_text().replace('id = "example.', 'id = "creso.', 1))
                 native = root / "plugin"
                 native.write_bytes(b"\x7fELF")
                 archive = packager["package"](manifest, None, native, root / "out")

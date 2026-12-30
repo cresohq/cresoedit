@@ -278,65 +278,6 @@ fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(),
 }
 
 #[test]
-#[ignore = "requires CRESO_COLOR_PICKER_ZIP from a Color Picker build"]
-fn real_color_picker_package_reports_and_formats_colors() -> Result<(), Box<dyn std::error::Error>>
-{
-    use crate::language_tools::{DocumentInfo, LanguageTools};
-
-    let zip = std::env::var_os("CRESO_COLOR_PICKER_ZIP").ok_or("missing ZIP path")?;
-    let dir = tempdir()?;
-    let store = AddonStore {
-        directory: dir.path().to_owned(),
-        bundled_color: None,
-    };
-    store.install_trusted_local(std::path::Path::new(&zip))?;
-    let inventory = store.inventory()?;
-    let Some(AddonRuntime::Extension(extension)) = inventory
-        .installed
-        .first()
-        .and_then(|addon| addon.runtime.as_ref())
-    else {
-        return Err("the Color Picker extension is missing".into());
-    };
-    let tools = LanguageTools::new(
-        1,
-        COLOR_PICKER,
-        extension.session_program(),
-        extension.language_tools(),
-        std::sync::Arc::default(),
-    )?;
-    let found = tools
-        .color_tool_for("theme.css", "css")
-        .ok_or("no color tool for CSS")?;
-    let original = "é #0f0 rgba(1, 2, 3, 0.5)";
-    let info = DocumentInfo {
-        path: "/theme.css".into(),
-        language: "css".into(),
-        project: None,
-    };
-    let report = tools.open(7, &found.tool, &info, 1, &original.into(), None)?;
-    let colors = report.colors.ok_or("expected colors")?;
-    assert_eq!(colors.len(), 2);
-    let first = colors.first().ok_or("missing color")?;
-    assert_eq!(first.rgba, [0, 255, 0, 255]);
-    assert_eq!(original.get(first.range.clone()), Some("#0f0"));
-    let format = |literal: &str, rgba| {
-        tools.format_color(
-            7,
-            1,
-            &creso_extension_api::language::FormatColorParams::new(&found.tool, literal, rgba),
-        )
-    };
-    assert_eq!(format("#0f0", [255, 0, 0, 255])?.as_deref(), Some("#f00"));
-    assert_eq!(
-        format("rgba(1, 2, 3, 0.5)", [255, 0, 0, 128])?.as_deref(),
-        Some("rgba(255, 0, 0, 0.502)")
-    );
-    tools.stop();
-    Ok(())
-}
-
-#[test]
 #[ignore = "downloads the signed Joplin release"]
 fn install_published_joplin() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = super::StoreCatalog::fetch()?;

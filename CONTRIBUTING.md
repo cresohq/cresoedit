@@ -7,7 +7,8 @@ Thanks for helping. Bug reports, focused fixes, and new language packs or extens
 - **Bugs and ideas:** use **Help → Report a Bug…** in CresoEdit. It drafts a report with your versions and optional local diagnostics that you can paste into a new [issue](https://github.com/cresohq/cresoedit/issues). Add steps to reproduce.
 - **Security problems:** report them privately as described in [SECURITY.md](SECURITY.md).
 - **Larger changes:** open an issue first so we can agree on the approach before you invest time.
-- **Language packs and extensions** live in [`cresohq/cresoedit-addons`](https://github.com/cresohq/cresoedit-addons). See the [extension guide](extensions/README.md).
+- **Our extensions** (Color Picker, GitHub Stars, Hex Editor, Image Editor, Joplin, PDF Viewer, Tables) live in [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions). Report their problems and send their pull requests there.
+- **The extension catalog** is in [`cresohq/cresoedit-addons`](https://github.com/cresohq/cresoedit-addons). To publish an extension of your own, see the [extension guide](docs/extension-api.md).
 
 ## Set up
 
@@ -63,7 +64,6 @@ A debug build never touches the chats and data of an installed CresoEdit. It kee
 | `creso-ssh` | Remote projects over SSH |
 | `creso-setup` | Per-user Windows setup program (install, upgrade, uninstall) |
 | `creso-update` | In-app updates for the Linux packages, and `cresocli update` |
-| `creso-workbook` | Excel workbooks for the Tables extension |
 | `creso-ui` | Native GPU UI on `creso-kit`, window and workspace |
 | `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
 | `creso-ui-chat` | The chat panel: conversation, message field, chat tabs, dictation, and the agent accounts in the settings |
@@ -72,8 +72,6 @@ A debug build never touches the chats and data of an installed CresoEdit. It kee
 | `creso-app` | Thin binary entrypoint |
 
 The UI kit is in `kit/`, in crates called `creso-kit*`. It grew out of GPUI, GPUI Fast, and GPUI Kit, and knows nothing about the app; see [kit/README.md](kit/README.md).
-
-The first-party extensions in `extensions/` are workspace members too; see the [extension guide](extensions/README.md).
 
 Only `creso-ui` and the `creso-ui-*` crates may depend on the kit. Keep logic in library crates or in small, GPUI-free modules inside the UI crates so it can be unit-tested.
 

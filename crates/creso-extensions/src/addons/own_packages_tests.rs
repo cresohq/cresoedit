@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use creso_extension_api::editors::{Cell, Input, Selection};
+use creso_extension_api::language::FormatColorParams;
 use tempfile::tempdir;
 
 use super::{AddonRuntime, AddonStore, NativeExtension, StoreCatalog};
@@ -157,12 +158,27 @@ fn color_picker(id: &str, extension: &NativeExtension) -> TestResult {
         language: "css".into(),
         project: None,
     };
-    let report = tools.open(7, &found.tool, &info, 1, &"é #0f0".into(), None)?;
+    let original = "é #0f0 rgba(1, 2, 3, 0.5)";
+    let report = tools.open(7, &found.tool, &info, 1, &original.into(), None)?;
     let colors = report.colors.ok_or("expected colors")?;
-    assert_eq!(
-        colors.first().map(|color| color.rgba),
-        Some([0, 255, 0, 255])
-    );
+    assert_eq!(colors.len(), 2);
+    let first = colors.first().ok_or("missing color")?;
+    assert_eq!(first.rgba, [0, 255, 0, 255]);
+    assert_eq!(original.get(first.range.clone()), Some("#0f0"));
+    for (literal, rgba, expected) in [
+        ("#0f0", [255, 0, 0, 255], "#f00"),
+        (
+            "rgba(1, 2, 3, 0.5)",
+            [255, 0, 0, 128],
+            "rgba(255, 0, 0, 0.502)",
+        ),
+    ] {
+        let params = FormatColorParams::new(&found.tool, literal, rgba);
+        assert_eq!(
+            tools.format_color(7, 1, &params)?.as_deref(),
+            Some(expected)
+        );
+    }
     tools.stop();
     Ok(())
 }
