@@ -81,10 +81,9 @@ Behind an HTTPS reverse proxy, the app accepts the certificates the phone's brow
 
 ### Notifications on the phone
 
-The phone can tell you when an agent needs you or is done, also while the app is closed. This is off until you turn it on, for each computer:
+The phone can tell you when an agent needs you or is done, also while the app is closed. It is off until you agree, for each computer. After pairing, the app asks once: tap **Turn On**, and allow notifications if the phone asks too.
 
-1. Open the app, choose the computer, and tap the gear button.
-2. Turn on **Notifications from** your computer and allow notifications when the phone asks.
+To change it later, choose the computer, tap the gear button, and use the switch **Notifications from** your computer.
 
 Below it you choose what you want to hear about. Everything is on at first:
 

@@ -104,8 +104,8 @@ Needs a Whisper model and, for the answer, **Read replies aloud** and the voice,
 
 ## 7. Notifications
 
-1. Tap the gear button and turn on **Notifications from** your computer. The iPhone asks; tap **Allow**. Five more switches
-   appear. **Show Chat Names on the Lock Screen** is off, the others are on.
+1. After pairing, the app asks whether it may notify you. Tap **Turn On**. The iPhone asks too; tap **Allow**. Open the
+   settings with the gear button: **Notifications from** your computer is on, with five more switches below it. **Show Chat Names on the Lock Screen** is off, the others are on.
 2. Close the app: swipe it away in the app switcher. Lock the phone.
 3. On the computer, ask an agent for something it needs a permission for, such as running a command, and then look at another
    chat or program. After a few seconds the lock screen shows **CresoEdit has news.** and no name of a chat.

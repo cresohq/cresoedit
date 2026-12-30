@@ -7,7 +7,7 @@ What has to be published before the first version with notifications is released
 For the part about the app on <https://edit.creso.dev/legal/privacy/>:
 
 > **Notifications.** The phone app can notify you when an agent on your computer needs you, also while the app is closed.
-> This is off until you turn it on for a computer in the settings of the app. Google (Android) or Apple (iPhone)
+> This is off until you turn it on for a computer, when the app asks after pairing or in its settings. Google (Android) or Apple (iPhone)
 > then gives your phone an address for notifications, which the app sends to your computer.
 >
 > For each notification, your computer sends an encrypted message with this address to our server `push.creso.dev`, which

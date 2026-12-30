@@ -145,6 +145,21 @@ class AppController(
     fun isWatching(computer: String): Boolean =
         isForeground && computer == selectedId && session?.link == LinkStatus.Connected
 
+    /** The computer the user still has to decide about: whether it may send notifications to this phone. */
+    val asksForNotifications: Computer?
+        get() = selected?.takeIf {
+            !it.isDemo && !it.revoked && session?.me?.notifications != null && notifications.mayAsk(it.id)
+        }
+
+    /** The answer to [asksForNotifications]. */
+    fun decideNotifications(computer: String, on: Boolean) {
+        if (!on) return notifications.asked(computer)
+        scope.launch {
+            notifications.turnOn(computer).join()
+            notifications.problem?.takeIf { it.computer == computer }?.let { toasts.error("Notifications are still off. ${it.text}") }
+        }
+    }
+
     /** Shows what a notification is about. */
     fun open(target: NotificationTarget) {
         tapped = null

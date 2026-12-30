@@ -79,6 +79,7 @@ fun CresoApp(app: AppController) {
                     Overlays()
                     // Above everything that was open, which stays as it is until a chat is picked.
                     if (app.incoming.current != null && !isPairing(app, navigator)) ShareSheet(app)
+                    if (!isPairing(app, navigator)) NotificationQuestion(app, navigator)
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {
                         // Below the bar with the title and the buttons, which stay readable and tappable.

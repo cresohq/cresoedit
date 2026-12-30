@@ -59,6 +59,8 @@ class PhoneNotifications(
     private data class Stored(
         val showNames: Boolean = false,
         val computers: Map<String, NotificationChoice> = emptyMap(),
+        /** Computers the user does not need to be asked about any more. */
+        val asked: Set<String> = emptySet(),
         /** Public; phones register with it at Google. */
         val serverKey: String = "",
     )
@@ -89,9 +91,16 @@ class PhoneNotifications(
 
     fun choice(computer: String): NotificationChoice = stored.computers[computer] ?: NotificationChoice()
 
+    /** Whether the user never decided about this computer and was not asked yet. */
+    fun mayAsk(computer: String): Boolean = phone.unavailable == null && !isKnownTo(computer) && computer !in stored.asked
+
+    /** The user decided, whatever comes of it: asking twice would be a nuisance. */
+    fun asked(computer: String) = store(stored.copy(asked = stored.asked + computer))
+
     // Settings
 
     fun turnOn(computer: String): Job = scope.launch {
+        asked(computer)
         problem = null
         turningOn = computer
         try {
@@ -160,7 +169,7 @@ class PhoneNotifications(
 
     /** The user removed the computer. [isTold]: it knows; otherwise it may go on sending for a while. */
     fun removed(computer: String, isTold: Boolean): Job? {
-        val next = stored.copy(computers = stored.computers - computer)
+        val next = stored.copy(computers = stored.computers - computer, asked = stored.asked - computer)
         if (isTold) return drop(computer, next)
         if (!isKnownTo(computer)) return null
         store(next)
