@@ -82,6 +82,7 @@ const TEST_WORDS: &str = "This is a sentence to find out how fast I can speak on
 const TEST_LIMIT: Duration = Duration::from_secs(3);
 /// How long the fastest device gets to become fast enough. A measurement under way still ends.
 const AGAIN_FOR: Duration = Duration::from_secs(7);
+const AGAIN_LIMIT: Duration = Duration::from_secs(5);
 
 /// How fast the voice is, measured with a few words nobody hears.
 ///
@@ -101,11 +102,18 @@ pub(super) fn measure(client: &VoiceClient) -> Result<f64, VoiceError> {
 }
 
 /// Measures until the voice is fast enough, or [`AGAIN_FOR`] went by.
+///
+/// The voice goes on for about a second with a sentence that nobody waits for any more, and is
+/// slow for the next one until then. So this lets it finish its words, which are few.
 pub(super) fn measure_again(client: &VoiceClient) -> Result<f64, VoiceError> {
-    let client = client.with_read_timeout(TEST_LIMIT);
+    let client = client.with_read_timeout(AGAIN_LIMIT);
     let started = Instant::now();
     until_fast_enough(
-        || client.measure(TEST_WORDS, TEST_LIMIT).map(Generated::speed),
+        || {
+            client
+                .measure(FIRST_WORDS, AGAIN_LIMIT)
+                .map(Generated::speed)
+        },
         || started.elapsed(),
     )
 }
