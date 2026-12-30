@@ -24,7 +24,7 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 
 /// Something that happens while the program waits.
 pub(super) enum Happened {
-    Link(LinkMessage),
+    Link(Box<LinkMessage>),
     /// The user wants to leave.
     Signal,
 }
@@ -135,11 +135,15 @@ impl<'a> Line<'a> {
         loop {
             let left = end.saturating_duration_since(Instant::now());
             match self.happened.recv_timeout(left) {
-                Ok(Happened::Link(LinkMessage {
-                    event: LinkEvent::Closed | LinkEvent::Event(LineEvent::Ended(_)),
-                    ..
-                }))
-                | Err(_) => return,
+                Ok(Happened::Link(message))
+                    if matches!(
+                        message.event,
+                        LinkEvent::Closed | LinkEvent::Event(LineEvent::Ended(_))
+                    ) =>
+                {
+                    return;
+                }
+                Err(_) => return,
                 Ok(_) => {}
             }
         }

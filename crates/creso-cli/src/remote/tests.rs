@@ -35,7 +35,7 @@ struct Manager {
 impl Manager {
     fn event(&self, event: LinkEvent) {
         let attempt = self.attempt;
-        let message = Happened::Link(LinkMessage { attempt, event });
+        let message = Happened::Link(Box::new(LinkMessage { attempt, event }));
         let _ = self.happens.send(message);
     }
 
@@ -141,12 +141,12 @@ fn run_reading(
             asked: Arc::clone(&heard),
         };
         let line = LinkEvent::Line(Box::new(manager), Env::default());
-        let _ = tx.send(Happened::Link(LinkMessage {
+        let _ = tx.send(Happened::Link(Box::new(LinkMessage {
             attempt,
             event: line,
-        }));
+        })));
         let up = LinkEvent::Event(LineEvent::Connected);
-        let _ = tx.send(Happened::Link(LinkMessage { attempt, event: up }));
+        let _ = tx.send(Happened::Link(Box::new(LinkMessage { attempt, event: up })));
         Ok(())
     });
     let mut out = Vec::new();

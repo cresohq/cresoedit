@@ -150,7 +150,7 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
     let connect: Connect = Box::new(move |attempt| {
         let tx = tx.clone();
         link::connect(attempt, move |message| {
-            tx.send(Happened::Link(message)).is_ok()
+            tx.send(Happened::Link(Box::new(message))).is_ok()
         })
     });
     let profiles = AgentProfilesConfig::load_read_only_default();
