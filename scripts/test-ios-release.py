@@ -26,9 +26,7 @@ TIMESTAMPS = "NSPrivacyAccessedAPICategoryFileTimestamp"
 BOOT_TIME = "NSPrivacyAccessedAPICategorySystemBootTime"
 KEY_ID, ISSUER, TEAM = "KEY4567890", "12345678-abcd-abcd-abcd-1234567890ab", "TEAM567890"
 OWNER = "Jane Example"
-
-
-GROUP = {"com.apple.security.application-groups": ["group.dev.creso.edit"]}
+GROUP = "group.dev.creso.edit"
 
 
 def info(**changes):
@@ -36,13 +34,29 @@ def info(**changes):
     built = {
         "CFBundleExecutable": "CresoEdit", "CFBundleIdentifier": "dev.creso.edit",
         "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3",
-        "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}}, "CresoAppGroup": "group.dev.creso.edit",
+        "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}},
+        "CresoAppGroup": GROUP, "CFBundleURLTypes": [{"CFBundleURLSchemes": ["dev.creso.edit"]}],
     }
     return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
 
 
-def extension_info(**changes):
-    return info(CFBundleExecutable="CresoNotifications", CFBundleIdentifier="dev.creso.edit.notifications", **changes)
+def share_info(**changes):
+    source = plistlib.loads((ROOT / "mobile/iosApp/Share-Info.plist").read_bytes())
+    built = {
+        "CFBundleExecutable": "CresoEditShare", "CFBundleIdentifier": "dev.creso.edit.share",
+        "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3",
+        "CresoAppGroup": GROUP, "CresoAppScheme": "dev.creso.edit",
+    }
+    return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
+
+
+def notifications_info(**changes):
+    source = plistlib.loads((ROOT / "mobile/iosApp/Notifications-Info.plist").read_bytes())
+    built = {
+        "CFBundleExecutable": "CresoNotifications", "CFBundleIdentifier": "dev.creso.edit.notifications",
+        "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(CODE), "DTSDKName": "iphoneos27.3", "CresoAppGroup": GROUP,
+    }
+    return {key: value for key, value in {**source, **built, **changes}.items() if value is not None}
 
 
 def manifest(*categories, **changes):
@@ -74,9 +88,10 @@ class AppCheckTests(unittest.TestCase):
         self.refuses("tracks", check.check_privacy, manifest(TIMESTAMPS, NSPrivacyTracking=True), used)
         self.refuses("collects data", check.check_privacy, manifest(TIMESTAMPS, NSPrivacyCollectedDataTypes=[{}]), used)
 
-    def test_the_manifest_in_the_repository_is_readable(self):
-        found = plistlib.loads((ROOT / "mobile/iosApp/CresoEdit/PrivacyInfo.xcprivacy").read_bytes())
-        check.check_privacy(found, {TIMESTAMPS: ["stat"]})
+    def test_the_manifests_in_the_repository_are_readable(self):
+        for target, used in (("CresoEdit", {TIMESTAMPS: ["stat"]}), ("CresoEditShare", {}), ("Notifications", {})):
+            with self.subTest(target=target):
+                check.check_privacy(plistlib.loads((ROOT / f"mobile/iosApp/{target}/PrivacyInfo.xcprivacy").read_bytes()), used)
 
     def test_info_plist_is_ready_for_an_upload(self):
         version = (VERSION, CODE)
@@ -89,24 +104,51 @@ class AppCheckTests(unittest.TestCase):
             ({"DTSDKName": "iphoneos18.5"}, "update Xcode"),
             ({"DTSDKName": "iphonesimulator27.3"}, "update Xcode"),
             ({"CFBundleIcons": None}, "no icon"),
+            ({"CresoAppGroup": "group.dev.creso.edit.debug"}, "app group"),
         ):
             with self.subTest(changes=changes):
                 self.refuses(message, check.check_info, info(**changes), version)
 
-    def test_the_extension_fits_the_app(self):
-        check.check_extension(extension_info(), info(), {})
-        for extension, app, used, message in (
-            (info(), info(), {}, "expected dev.creso.edit.notifications"),
-            (extension_info(CFBundleVersion="999"), info(), {}, "different versions"),
-            (extension_info(CresoAppGroup="group.other"), info(), {}, "do not share"),
-            (extension_info(), info(CresoAppGroup=None), {}, "do not share"),
-            (extension_info(), info(), {TIMESTAMPS: ["stat"]}, "uses stat"),
+    def test_the_share_extension_is_for_the_share_sheet_and_opens_the_app(self):
+        version = (VERSION, CODE)
+        check.check_share_info(share_info(), info(), version)
+        point = {"NSExtensionPointIdentifier": "com.apple.share-services"}
+        for changes, message in (
+            ({"CFBundleVersion": "999"}, "expected dev.creso.edit.share"),
+            ({"CresoAppGroup": None}, "app group"),
+            ({"NSExtension": {}}, "none for the share sheet"),
+            ({"NSExtension": {**point, "NSExtensionAttributes": {"NSExtensionActivationRule": "TRUEPREDICATE"}}}, "what it takes"),
+            ({"CresoAppScheme": "dev.creso.edit.debug"}, "cannot open the app"),
         ):
-            with self.subTest(message=message):
-                self.refuses(message, check.check_extension, extension, app, used)
+            with self.subTest(changes=changes):
+                self.refuses(message, check.check_share_info, share_info(**changes), info(), version)
+
+    def test_the_other_extension_is_for_notifications(self):
+        version = (VERSION, CODE)
+        check.check_notifications_info(notifications_info(), version)
+        for changes, message in (
+            ({"CFBundleIdentifier": "dev.creso.edit"}, "expected dev.creso.edit.notifications"),
+            ({"CFBundleVersion": "999"}, "expected dev.creso.edit.notifications"),
+            ({"CresoAppGroup": "group.other"}, "app group"),
+            ({"NSExtension": share_info()["NSExtension"]}, "none for notifications"),
+        ):
+            with self.subTest(changes=changes):
+                self.refuses(message, check.check_notifications_info, notifications_info(**changes), version)
+
+    def test_an_extension_shares_the_app_group_but_not_the_keychain(self):
+        right = {"com.apple.security.application-groups": [GROUP]}
+        own = f"{TEAM}.dev.creso.edit"
+        check.check_rights(right, "app")
+        check.check_rights({**right, "application-identifier": own, "keychain-access-groups": [own]}, "app")
+        self.refuses("app group", check.check_rights, {}, "app")
+        self.refuses("app group", check.check_rights, {"com.apple.security.application-groups": [GROUP, "group.other"]}, "app")
+        shared = {**right, "application-identifier": f"{own}.share", "keychain-access-groups": [own]}
+        self.refuses("Keychain", check.check_rights, shared, "extension")
+        check.check_rights({**right, "aps-environment": "development"}, "dev.creso.edit")
+        self.refuses("may not get notifications", check.check_rights, right, "dev.creso.edit")
 
     def test_only_a_store_signature_is_accepted(self):
-        rights = {"application-identifier": f"{TEAM}.dev.creso.edit", "get-task-allow": False, "aps-environment": "production", **GROUP}
+        rights = {"application-identifier": f"{TEAM}.dev.creso.edit", "get-task-allow": False, "aps-environment": "production"}
         profile = {"Entitlements": rights}
         store = [f"Apple Distribution: {OWNER} ({TEAM})"]
         check.check_signature(rights, profile, store, TEAM)
@@ -117,14 +159,10 @@ class AppCheckTests(unittest.TestCase):
             (({**rights, "get-task-allow": True}, profile, store, TEAM), "for development"),
             ((rights, {**profile, "ProvisionedDevices": ["phone"]}, store, TEAM), "not one for App Store Connect"),
             ((rights, {}, store, TEAM), "another app or team"),
-            (({**rights, "com.apple.security.application-groups": []}, profile, store, TEAM), "could not be read"),
-            (({**rights, "aps-environment": "development"}, profile, store, TEAM), "may not get notifications"),
+            (({**rights, "aps-environment": "development"}, profile, store, TEAM), "through the App Store"),
         ):
             with self.subTest(message=message):
                 self.refuses(message, check.check_signature, *arguments)
-        # Only the app itself registers for notifications.
-        extension = {"application-identifier": f"{TEAM}.dev.creso.edit.notifications", **GROUP}
-        check.check_signature(extension, {"Entitlements": extension}, store, TEAM, check.EXTENSION_ID)
 
 
 class StoreTextTests(unittest.TestCase):
@@ -153,8 +191,16 @@ class StoreTextTests(unittest.TestCase):
             self.assertRegex(self.text(name), r"^https://\S+$")
 
 
-RIGHTS = plistlib.dumps({"application-identifier": f"{TEAM}.dev.creso.edit", "aps-environment": "production", **GROUP}).decode()
-PROFILE = plistlib.dumps({"Entitlements": {"application-identifier": f"{TEAM}.dev.creso.edit"}}).decode()
+
+
+def signed_as(bundle_id):
+    notified = {"aps-environment": "production"} if bundle_id == "dev.creso.edit" else {}
+    return {"application-identifier": f"{TEAM}.{bundle_id}", "com.apple.security.application-groups": [GROUP], **notified}
+
+
+BUNDLES = {"CresoEditShare.appex": "dev.creso.edit.share", "CresoNotifications.appex": "dev.creso.edit.notifications"}
+RIGHTS = {name: plistlib.dumps(signed_as(name)).decode() for name in ("dev.creso.edit", *BUNDLES.values())}
+PROFILES = {name: plistlib.dumps({"Entitlements": signed_as(name)}).decode() for name in RIGHTS}
 
 # Every stand-in is this program under another name. It notes its arguments, so a test sees who got
 # the credentials, and prints what the real one would print about the account.
@@ -165,6 +211,7 @@ with open(os.environ["FAKE_CALLS"], "a") as calls:
     print(name, *arguments, file=calls)
 after = lambda option: arguments[arguments.index(option) + 1]
 fails = os.environ.get("FAKE_FAILURE", "")
+bundle = next((id for name, id in {BUNDLES}.items() if arguments and name in arguments[-1]), "dev.creso.edit")
 # Loading these takes longer than everything else here, and most calls do not need them.
 if name in ("plutil", "ditto") or name == "xcodebuild" and arguments[0] != "-version":
     import plistlib, zipfile
@@ -175,9 +222,11 @@ elif name == "xcodebuild" and arguments[0] == "archive":
     if fails == "archive":
         sys.exit("e: file.kt: error: broken")
     app = Path(after("-archivePath")) / "Products/Applications/CresoEdit.app"
-    for file in ("Info.plist", "PrivacyInfo.xcprivacy", "PlugIns/CresoNotifications.appex/Info.plist"):
-        (app / file).parent.mkdir(parents=True, exist_ok=True)
-        (app / file).write_bytes((Path(os.environ["FAKE_APP"]) / file).read_bytes())
+    source = Path(os.environ["FAKE_APP"])
+    for file in source.rglob("*.*"):
+        if file.is_file():
+            (app / file.relative_to(source)).parent.mkdir(parents=True, exist_ok=True)
+            (app / file.relative_to(source)).write_bytes(file.read_bytes())
 elif name == "xcodebuild" and arguments[0] == "-exportArchive":
     print("Signing with Apple Distribution: {OWNER} ({TEAM}), key", after("-authenticationKeyID"))
     if fails == "export":
@@ -206,16 +255,18 @@ elif name == "ditto":
 elif name == "lipo":
     print("arm64")
 elif name == "nm":
-    print("" if "CresoNotifications" in arguments[-1] else "_stat")
+    print("_stat" if bundle == "dev.creso.edit" else "_open")
 elif name == "codesign" and "--force" in arguments:
-    with open(os.environ["FAKE_CALLS"] + "-rights", "a") as rights, open(after("--entitlements")) as given:
-        print(arguments[-1].rsplit("/", 1)[1], *given.read().split(), file=rights)
+    rights = open(after("--entitlements")).read()
+    assert after("--sign") == "-" and "<string>{GROUP}</string>" in rights, rights
+    # Only the app registers for notifications.
+    assert ("aps-environment" in rights) == (bundle == "dev.creso.edit"), rights
 elif name == "codesign" and "--entitlements" in arguments:
-    print("""{RIGHTS}""".replace("dev.creso.edit</", "dev.creso.edit.notifications</" if arguments[-1].endswith(".appex") else "dev.creso.edit</", 1))
+    print({RIGHTS}[bundle])
 elif name == "codesign" and "-d" in arguments:
     print("Authority=Apple Distribution: {OWNER} ({TEAM})", file=sys.stderr)
 elif name == "security":
-    print("""{PROFILE}""".replace("dev.creso.edit</", "dev.creso.edit.notifications</" if ".appex/" in arguments[-1] else "dev.creso.edit</", 1))
+    print({PROFILES}[bundle])
 '''
 
 
@@ -240,8 +291,8 @@ class ReleaseScriptTests(unittest.TestCase):
         self.folder = Path(folder.name)
         self.repo = self.folder / "repo"
         for file in ("scripts/ios-release.sh", "scripts/check-ios-app.py", "scripts/mobile-release.py", "scripts/modern-python.sh",
-                     "mobile/androidApp/build.gradle.kts", "mobile/iosApp/Config.xcconfig",
-                     "mobile/iosApp/CresoEdit.entitlements", "mobile/iosApp/Notifications.entitlements"):
+                     "mobile/androidApp/build.gradle.kts", "mobile/iosApp/Config.xcconfig", "mobile/iosApp/AppGroup.entitlements",
+                     "mobile/iosApp/CresoEdit.entitlements"):
             (self.repo / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / file, self.repo / file)
         self.releases = self.repo / "mobile/iosApp/releases.txt"
@@ -254,12 +305,13 @@ class ReleaseScriptTests(unittest.TestCase):
         self.git("remote", "add", "origin", str(self.folder / "origin"))
 
         app = self.folder / "app"
-        app.mkdir()
-        (app / "Info.plist").write_bytes(plistlib.dumps(info()))
-        (app / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(TIMESTAMPS)))
-        extension = app / "PlugIns/CresoNotifications.appex"
-        extension.mkdir(parents=True)
-        (extension / "Info.plist").write_bytes(plistlib.dumps(extension_info()))
+        share, notifications = (app / "PlugIns" / name for name in BUNDLES)
+        for folder, plist, privacy in (
+            (app, info(), manifest(TIMESTAMPS)), (share, share_info(), manifest()), (notifications, notifications_info(), manifest()),
+        ):
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "Info.plist").write_bytes(plistlib.dumps(plist))
+            (folder / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(privacy))
         self.calls = self.folder / "calls"
         self.calls.touch()
         self.apple = self.folder / "apple"
@@ -323,21 +375,25 @@ class ReleaseScriptTests(unittest.TestCase):
     def test_builds_without_and_signs_with_the_credentials(self):
         self.built()
         self.assertTrue(self.ipa.is_file())
-        archive, export = [line for line in self.calls.read_text().splitlines() if line.startswith("xcodebuild ") and "-version" not in line]
+        calls = self.calls.read_text()
+        archive, export = [line for line in calls.splitlines() if line.startswith("xcodebuild ") and "-version" not in line]
         self.assertIn("CODE_SIGNING_ALLOWED=NO", archive)
+        # Exporting keeps the rights only when a signature names them; the extensions come before the app around them.
+        for extension in BUNDLES:
+            self.assertLess(calls.index(f"{extension}\n", calls.index("codesign --force")), calls.index("CresoEdit.app\n"))
+        self.assertLess(calls.index("CresoEdit.app\n"), calls.index("-exportArchive"))
         self.assertNotIn(KEY_ID, archive)
         self.assertIn(KEY_ID, export)
         self.assertNotIn("altool", self.calls.read_text())
         self.assertEqual([path.name for path in (self.repo / "target/ios-release").glob("export*")], ["export.log"])
 
-    def test_the_app_and_its_extension_keep_their_rights(self):
-        self.built()
-        extension, app = (self.folder / "calls-rights").read_text().splitlines()
-        self.assertTrue(extension.startswith("CresoNotifications.appex ") and app.startswith("CresoEdit.app "))
-        for rights in (extension, app):
-            self.assertIn("<string>group.dev.creso.edit</string>", rights)
-        self.assertIn("aps-environment", app)
-        self.assertNotIn("aps-environment", extension)
+    def test_an_app_without_its_extensions_or_with_other_code_is_refused(self):
+        plugins = self.folder / "app/PlugIns"
+        (plugins / "Other.appex").mkdir()
+        (plugins / "Other.appex/Info.plist").write_bytes(b"")
+        self.assertIn("found: CresoEditShare.appex, CresoNotifications.appex, Other.appex", self.run_script("build", "--unsigned").stderr)
+        shutil.rmtree(plugins)
+        self.assertNotEqual(self.run_script("build", "--unsigned").returncode, 0)
 
     def test_an_unsigned_build_needs_no_credentials(self):
         result = self.run_script("build", "--unsigned")

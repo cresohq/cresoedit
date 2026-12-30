@@ -5,14 +5,16 @@ CURRENT_PROJECT_VERSION = 3
 
 // The debug app installs next to the release app, so testing never touches its data.
 CRESO_BUNDLE_ID = dev.creso.edit
-PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = $(CRESO_BUNDLE_ID).debug
-PRODUCT_BUNDLE_IDENTIFIER[config=Release] = $(CRESO_BUNDLE_ID)
+CRESO_APP_ID[config=Debug] = $(CRESO_BUNDLE_ID).debug
+CRESO_APP_ID[config=Release] = $(CRESO_BUNDLE_ID)
+PRODUCT_BUNDLE_IDENTIFIER = $(CRESO_APP_ID)
 
-// What the app shares with its extension for notifications: the keys that decrypt them.
-CRESO_APP_GROUP[config=Debug] = group.$(CRESO_BUNDLE_ID).debug
-CRESO_APP_GROUP[config=Release] = group.$(CRESO_BUNDLE_ID)
+// What the app has in common with its extensions: the folder for what is shared, and the keys that
+// decrypt notifications.
+CRESO_APP_GROUP = group.$(CRESO_APP_ID)
+
+// The rights of the app. AppGroup.entitlements is the same without notifications.
 CRESO_ENTITLEMENTS = CresoEdit.entitlements
-CRESO_NOTIFICATIONS_ENTITLEMENTS = Notifications.entitlements
 
 // Your own signing team, needed on a real iPhone only: DEVELOPMENT_TEAM = ABCDE12345
 // Local.xcconfig is ignored by Git.

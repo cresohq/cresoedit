@@ -21,6 +21,7 @@ class PhoneApp {
     private val clock = ClockFormat()
     private val notifications = IosNotifications(KeychainStore("dev.creso.edit.notifications", appGroup()))
     private val controller: AppController = createApp(platform(), createHttpClient(privateEngine()))
+    private val inbox = SharedInbox.open()
 
     private fun platform(): Platform {
         val settings = FileStore.open()
@@ -82,6 +83,11 @@ class PhoneApp {
     fun visibilityChanged(visible: Boolean) {
         if (visible) clock.refresh()
         controller.visibilityChanged(visible)
+    }
+
+    /** Takes over what the share extension left, if there is something. */
+    fun receiveShares() {
+        inbox?.moveTo(controller.incoming)
     }
 }
 

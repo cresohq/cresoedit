@@ -120,16 +120,17 @@ The field above the list in the **Chats** tab searches the selected project, act
 
 This needs a version of the phone app newer than 1.1.0 and a CresoEdit newer than 4.6.0 on the computer; otherwise the field is not there.
 
-### Share from other Android apps
+### Share from other apps on the phone
 
-On Android, the share sheet of other apps lists CresoEdit for text, links, and one or several images, for example right after a screenshot. This needs a version of the phone app newer than 1.1.0; the iPhone does not have it.
+On Android and the iPhone, the share sheet of other apps lists CresoEdit for text, links, and one or several images, for example right after a screenshot. This needs a version of the phone app newer than 1.1.0.
 
-1. Choose **CresoEdit** in the share sheet. The app shows what was shared; the **×** on an image leaves it out.
+1. Choose **CresoEdit** in the share sheet. On the iPhone it may be under **More** at the end of the row of apps. The app opens and shows what was shared; the **×** on an image leaves it out.
 2. Pick the project and one of its chats, the most recent ones first, or tap **New Chat** and choose the agent. With several computers, pick the computer first.
 3. The content is now in the message field of that chat, after a draft you already had there. Nothing is sent until you tap **Send**.
 
 - **Images** are scaled down like photos you pick in the app, and a message can have at most 6. If the agent of a chat accepts no images, the app says so and you can pick another chat or leave the images out.
 - **Without a connection,** or before a computer is paired, the app says so and keeps the content while it is open. Closing the sheet drops it. If you share something else before you picked a chat, both go into the same message.
+- **When the iPhone does not open the app,** the share sheet says **Waiting in CresoEdit**. Open the app yourself: it shows the content at once. Until then the content stays on the phone and is not part of backups.
 - **Not taken:** other files, texts of more than 100,000 characters, and images that cannot be read or are larger than 64 MB.
 
 ## Talk to your agents: Live

@@ -1,7 +1,7 @@
 # Test the app on a real iPhone
 
-For someone who has never seen the app. It takes about 40 minutes. Do it with the build from TestFlight before
-the first version goes to the App Store, and again after changes to the camera, the connection, Live, notifications, or the texts for
+For someone who has never seen the app. It takes about 45 minutes. Do it with the build from TestFlight before
+the first version goes to the App Store, and again after changes to the camera, the connection, sharing, Live, notifications, or the texts for
 screen readers. A simulator has no camera and never asks for the local network, so nobody could try these steps
 before.
 
@@ -52,7 +52,19 @@ from what is written here, take a screenshot.
 9. Tap the share button next to it. The share sheet opens; send the reply to **Notes**. Open the sheet again and close
    it by swiping down. The app works as before.
 
-## 4. Talk to it (Live)
+## 4. Share from other apps
+
+1. Take a screenshot, tap its preview, and tap the share button. Choose **CresoEdit**; if it is not in the row of apps,
+   look under **More**. CresoEdit opens and shows the screenshot.
+2. Pick a chat. The screenshot is in the message field, and nothing was sent.
+3. Close CresoEdit completely (swipe it away in the app switcher). In **Photos**, select five large photos, among them one
+   from the camera in its highest resolution, and share them. The share sheet does not disappear by itself before
+   CresoEdit opens, and all five are there.
+4. In **Safari**, share a page. Its title and address are in the message field, after what you wrote there before.
+5. If CresoEdit ever does not open, the share sheet says **Waiting in CresoEdit**. Open CresoEdit yourself: the content is
+   there, once. Write down when this happened.
+
+## 5. Talk to it (Live)
 
 Download the voice on the computer under **Settings → Speech → Voice** first.
 
@@ -64,10 +76,11 @@ Download the voice on the computer under **Settings → Speech → Voice** first
    it works: the voice is silent, and the agent goes on.
 5. Connect a Bluetooth headset and ask again. Let somebody call you: Live stops, and after the phone call it goes on
    by itself or with **Resume**.
-6. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears. The chat shows everything that
+6. During the call, share a text from **Notes** to CresoEdit and pick another chat. The call goes on.
+7. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears. The chat shows everything that
    was said, and you can type on.
 
-## 5. Notifications
+## 6. Notifications
 
 1. Tap the gear button and turn on **Notifications from** your computer. The iPhone asks; tap **Allow**. Five more switches
    appear. **Show Chat Names on the Lock Screen** is off, the others are on.
@@ -83,7 +96,7 @@ Download the voice on the computer under **Settings → Speech → Voice** first
    chat on the lock screen.
 10. Turn **Notifications from** your computer off and close the app. Nothing arrives any more.
 
-## 6. Listen to it
+## 7. Listen to it
 
 1. Turn on **VoiceOver** (Settings → Accessibility → VoiceOver). Tapping now reads aloud, and a double tap activates.
 2. Swipe right through the list of chats. Each chat is read with its title and state, and each tab at the bottom with
@@ -92,7 +105,7 @@ Download the voice on the computer under **Settings → Speech → Voice** first
    No button is read only as "button".
 4. Turn VoiceOver off again.
 
-## 7. Clean up
+## 8. Clean up
 
 1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
    **Pair a computer**.

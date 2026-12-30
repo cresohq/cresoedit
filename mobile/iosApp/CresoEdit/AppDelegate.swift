@@ -56,6 +56,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         app?.visibilityChanged(visible: true)
     }
 
+    /// Also after the start. The share extension may have left something for the app.
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        app?.receiveShares()
+    }
+
+    /// The share extension opens the app like this, also when the app is already on the screen.
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        app?.receiveShares()
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
         app?.visibilityChanged(visible: false)
     }

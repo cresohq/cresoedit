@@ -1,0 +1,3 @@
+// Settings of the extension for notifications: those of the app, with an ID below the one of the app.
+#include "Config.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = $(CRESO_APP_ID).notifications

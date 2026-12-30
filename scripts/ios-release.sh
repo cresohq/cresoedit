@@ -158,16 +158,18 @@ build() {
     echo "Signed $OUT_DIR/$name.ipa. Nothing was sent to Apple."
 }
 
-# Signing for the store keeps the rights an app already has, and one that is not signed has none. So
-# this writes them into the app and its extension, with a signature that names nobody.
+# The archive is built without a signature, and only a signature can say what the app and its extensions
+# may do (their app group, notifications): exporting keeps what it finds. "-" is no identity, so this
+# needs no credentials.
 keep_rights() {
-    local app="$1" group rights="$BUILD_DIR/rights.plist" part
-    group="$(plutil -extract CresoAppGroup raw "$app/Info.plist")"
-    # The extension first: the signature of the app covers it.
-    for part in "Notifications:$app/PlugIns/CresoNotifications.appex" "CresoEdit:$app"; do
+    local part bundle group rights="$BUILD_DIR/rights.plist"
+    # The signature of the app covers its extensions, so it comes last.
+    for part in AppGroup:/PlugIns/CresoEditShare.appex AppGroup:/PlugIns/CresoNotifications.appex CresoEdit:; do
+        bundle="$1${part#*:}"
+        group="$(plutil -extract CresoAppGroup raw "$bundle/Info.plist")" || fail "$(basename "$bundle") names no app group."
         sed "s/\$(CRESO_APP_GROUP)/$group/" "$ROOT_DIR/mobile/iosApp/${part%%:*}.entitlements" >"$rights"
-        codesign --force --sign - --entitlements "$rights" "${part#*:}" >>"$BUILD_DIR/archive.log" 2>&1 ||
-            fail "could not write the rights into the app. Everything codesign printed is in $BUILD_DIR/archive.log"
+        codesign --force --sign - --generate-entitlement-der --entitlements "$rights" "$bundle" >>"$BUILD_DIR/archive.log" 2>&1 ||
+            fail "could not write the rights into $(basename "$bundle"). See $BUILD_DIR/archive.log"
     done
     rm -f -- "$rights"
 }

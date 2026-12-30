@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!--
+	  Of the extensions; those of the app are in CresoEdit.entitlements. Never add keychain-access-groups
+	  to either: the access tokens belong to the app alone, and no extension must be able to read them.
+	-->
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>$(CRESO_APP_GROUP)</string>

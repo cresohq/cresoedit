@@ -8,11 +8,13 @@ still missing.
 
 - **The rest of the list for a real iPhone:** with 1.0.1 from TestFlight, these work (2026-12-27): pairing with the QR
   code, a chat, locking the phone during an answer, a photo from the camera, and connecting again after Wi-Fi was off.
-  Still open in [store/test-on-iphone.md](store/test-on-iphone.md): VoiceOver, and Live, which is newer than 1.0.1.
-
+  Still open in [store/test-on-iphone.md](store/test-on-iphone.md): VoiceOver, and Live and sharing from other apps,
+  which are newer than 1.0.1.
+- **Signing the share extension:** it was only built without the certificate so far. Before the next signed build, do the
+  step for it in [docs/releasing.md](../docs/releasing.md#the-apple-account).
 - **Notifications while the app is closed** need the push server, a key of the developer account, and an iPhone. The steps
   are in [push/README.md](../push/README.md#set-it-up), [docs/releasing.md](../docs/releasing.md#notifications-of-the-iphone-app),
-  and part 5 of [store/test-on-iphone.md](store/test-on-iphone.md).
+  and part 6 of [store/test-on-iphone.md](store/test-on-iphone.md).
 
 ## TestFlight and the App Store
 

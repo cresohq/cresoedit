@@ -7,7 +7,7 @@ WHAT YOU CAN DO
 • Start new chats in your projects
 • Approve or reject what an agent asks for: commands, file changes, and plans
 • Get a notification when an agent needs you, also while the app is closed
-• Attach photos and screenshots
+• Attach photos and screenshots, or share text, links, and images from other apps to a chat
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
 • Call your computer with Live and talk to your agents, in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, or Korean

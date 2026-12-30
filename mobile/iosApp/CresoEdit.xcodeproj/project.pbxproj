@@ -7,29 +7,38 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C5E50001000000000000A101 /* CresoNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C5E50001000000000000A005 /* CresoNotifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C5E50001000000000000A101 /* CresoEditShare.appex in Embed the extensions */ = {isa = PBXBuildFile; fileRef = C5E50001000000000000A005 /* CresoEditShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C5E50001000000000000A102 /* CresoNotifications.appex in Embed the extensions */ = {isa = PBXBuildFile; fileRef = C5E50001000000000000A009 /* CresoNotifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		C5E50001000000000000A102 /* PBXContainerItemProxy */ = {
+		C5E50001000000000000D101 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C5E50001000000000000D000 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = C5E50001000000000000D002;
+			remoteInfo = CresoEditShare;
+		};
+		C5E50001000000000000D103 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C5E50001000000000000D000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C5E50001000000000000D003;
 			remoteInfo = CresoNotifications;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		C5E50001000000000000C005 /* Embed Foundation Extensions */ = {
+		C5E50001000000000000C005 /* Embed the extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				C5E50001000000000000A101 /* CresoNotifications.appex in Embed Foundation Extensions */,
+				C5E50001000000000000A101 /* CresoEditShare.appex in Embed the extensions */,
+				C5E50001000000000000A102 /* CresoNotifications.appex in Embed the extensions */,
 			);
-			name = "Embed Foundation Extensions";
+			name = "Embed the extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -39,15 +48,20 @@
 		C5E50001000000000000A002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C5E50001000000000000A003 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		C5E50001000000000000A004 /* build-shared.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-shared.sh"; sourceTree = "<group>"; };
-		C5E50001000000000000A005 /* CresoNotifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CresoNotifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		C5E50001000000000000A006 /* Notifications-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Notifications-Info.plist"; sourceTree = "<group>"; };
-		C5E50001000000000000A007 /* CresoEdit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CresoEdit.entitlements; sourceTree = "<group>"; };
-		C5E50001000000000000A008 /* Notifications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Notifications.entitlements; sourceTree = "<group>"; };
+		C5E50001000000000000A005 /* CresoEditShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CresoEditShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C5E50001000000000000A009 /* CresoNotifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CresoNotifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C5E50001000000000000A006 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
+		C5E50001000000000000A00A /* Notifications-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Notifications-Info.plist"; sourceTree = "<group>"; };
+		C5E50001000000000000A007 /* Share.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Share.xcconfig; sourceTree = "<group>"; };
+		C5E50001000000000000A00B /* Notifications.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Notifications.xcconfig; sourceTree = "<group>"; };
+		C5E50001000000000000A008 /* AppGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppGroup.entitlements; sourceTree = "<group>"; };
+		C5E50001000000000000A00C /* CresoEdit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CresoEdit.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		C5E50001000000000000B001 /* CresoEdit */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CresoEdit; sourceTree = "<group>"; };
-		C5E50001000000000000B003 /* Notifications */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Notifications; sourceTree = "<group>"; };
+		C5E50001000000000000B003 /* CresoEditShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CresoEditShare; sourceTree = "<group>"; };
+		C5E50001000000000000B004 /* Notifications */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Notifications; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -65,6 +79,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C5E50001000000000000C00A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -72,12 +93,16 @@
 			isa = PBXGroup;
 			children = (
 				C5E50001000000000000B001 /* CresoEdit */,
-				C5E50001000000000000B003 /* Notifications */,
+				C5E50001000000000000B003 /* CresoEditShare */,
+				C5E50001000000000000B004 /* Notifications */,
 				C5E50001000000000000A002 /* Info.plist */,
-				C5E50001000000000000A007 /* CresoEdit.entitlements */,
-				C5E50001000000000000A006 /* Notifications-Info.plist */,
-				C5E50001000000000000A008 /* Notifications.entitlements */,
+				C5E50001000000000000A006 /* Share-Info.plist */,
+				C5E50001000000000000A00A /* Notifications-Info.plist */,
+				C5E50001000000000000A008 /* AppGroup.entitlements */,
+				C5E50001000000000000A00C /* CresoEdit.entitlements */,
 				C5E50001000000000000A003 /* Config.xcconfig */,
+				C5E50001000000000000A007 /* Share.xcconfig */,
+				C5E50001000000000000A00B /* Notifications.xcconfig */,
 				C5E50001000000000000A004 /* build-shared.sh */,
 				C5E50001000000000000B002 /* Products */,
 			);
@@ -87,7 +112,8 @@
 			isa = PBXGroup;
 			children = (
 				C5E50001000000000000A001 /* CresoEdit.app */,
-				C5E50001000000000000A005 /* CresoNotifications.appex */,
+				C5E50001000000000000A005 /* CresoEditShare.appex */,
+				C5E50001000000000000A009 /* CresoNotifications.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -103,12 +129,13 @@
 				C5E50001000000000000C003 /* Sources */,
 				C5E50001000000000000C002 /* Frameworks */,
 				C5E50001000000000000C004 /* Resources */,
-				C5E50001000000000000C005 /* Embed Foundation Extensions */,
+				C5E50001000000000000C005 /* Embed the extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				C5E50001000000000000A103 /* PBXTargetDependency */,
+				C5E50001000000000000D102 /* PBXTargetDependency */,
+				C5E50001000000000000D104 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C5E50001000000000000B001 /* CresoEdit */,
@@ -118,9 +145,9 @@
 			productReference = C5E50001000000000000A001 /* CresoEdit.app */;
 			productType = "com.apple.product-type.application";
 		};
-		C5E50001000000000000D002 /* CresoNotifications */ = {
+		C5E50001000000000000D002 /* CresoEditShare */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = C5E50001000000000000E003 /* Build configuration list for PBXNativeTarget "CresoNotifications" */;
+			buildConfigurationList = C5E50001000000000000E003 /* Build configuration list for PBXNativeTarget "CresoEditShare" */;
 			buildPhases = (
 				C5E50001000000000000C006 /* Sources */,
 				C5E50001000000000000C007 /* Frameworks */,
@@ -131,11 +158,31 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				C5E50001000000000000B003 /* Notifications */,
+				C5E50001000000000000B003 /* CresoEditShare */,
+			);
+			name = CresoEditShare;
+			productName = CresoEditShare;
+			productReference = C5E50001000000000000A005 /* CresoEditShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C5E50001000000000000D003 /* CresoNotifications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C5E50001000000000000E004 /* Build configuration list for PBXNativeTarget "CresoNotifications" */;
+			buildPhases = (
+				C5E50001000000000000C009 /* Sources */,
+				C5E50001000000000000C00A /* Frameworks */,
+				C5E50001000000000000C00B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C5E50001000000000000B004 /* Notifications */,
 			);
 			name = CresoNotifications;
 			productName = CresoNotifications;
-			productReference = C5E50001000000000000A005 /* CresoNotifications.appex */;
+			productReference = C5E50001000000000000A009 /* CresoNotifications.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -161,7 +208,8 @@
 			projectRoot = "";
 			targets = (
 				C5E50001000000000000D001 /* CresoEdit */,
-				C5E50001000000000000D002 /* CresoNotifications */,
+				C5E50001000000000000D002 /* CresoEditShare */,
+				C5E50001000000000000D003 /* CresoNotifications */,
 			);
 		};
 /* End PBXProject section */
@@ -175,6 +223,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C5E50001000000000000C008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5E50001000000000000C00B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -216,13 +271,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C5E50001000000000000C009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		C5E50001000000000000A103 /* PBXTargetDependency */ = {
+		C5E50001000000000000D102 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = C5E50001000000000000D002 /* CresoNotifications */;
-			targetProxy = C5E50001000000000000A102 /* PBXContainerItemProxy */;
+			target = C5E50001000000000000D002 /* CresoEditShare */;
+			targetProxy = C5E50001000000000000D101 /* PBXContainerItemProxy */;
+		};
+		C5E50001000000000000D104 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C5E50001000000000000D003 /* CresoNotifications */;
+			targetProxy = C5E50001000000000000D103 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -297,16 +364,35 @@
 		};
 		C5E50001000000000000F005 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C5E50001000000000000A003 /* Config.xcconfig */;
+			baseConfigurationReference = C5E50001000000000000A007 /* Share.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ARCHS = arm64;
-				CODE_SIGN_ENTITLEMENTS = "$(CRESO_NOTIFICATIONS_ENTITLEMENTS)";
+				CODE_SIGN_ENTITLEMENTS = AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = "Share-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C5E50001000000000000F007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C5E50001000000000000A00B /* Notifications.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Notifications-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).notifications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -318,16 +404,35 @@
 		};
 		C5E50001000000000000F006 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C5E50001000000000000A003 /* Config.xcconfig */;
+			baseConfigurationReference = C5E50001000000000000A007 /* Share.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ARCHS = arm64;
-				CODE_SIGN_ENTITLEMENTS = "$(CRESO_NOTIFICATIONS_ENTITLEMENTS)";
+				CODE_SIGN_ENTITLEMENTS = AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = "Share-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		C5E50001000000000000F008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C5E50001000000000000A00B /* Notifications.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Notifications-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).notifications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -358,11 +463,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		C5E50001000000000000E003 /* Build configuration list for PBXNativeTarget "CresoNotifications" */ = {
+		C5E50001000000000000E003 /* Build configuration list for PBXNativeTarget "CresoEditShare" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				C5E50001000000000000F005 /* Debug */,
 				C5E50001000000000000F006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C5E50001000000000000E004 /* Build configuration list for PBXNativeTarget "CresoNotifications" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C5E50001000000000000F007 /* Debug */,
+				C5E50001000000000000F008 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
