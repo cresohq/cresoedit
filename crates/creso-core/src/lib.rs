@@ -92,7 +92,7 @@ pub use config::{
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_MINIMAP_WIDTH, MIN_SIDEBAR_WIDTH,
     MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, MIN_VOICE_SPEED, SCHEMA_VERSION, ShortcutStyle,
     SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, edit_agent_delegation,
-    merge_three_way,
+    merge_three_way, turn_remote_access,
 };
 pub use display_loss::{note_display_lost, take_display_lost};
 pub use document::{

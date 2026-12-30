@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat_tips::ChatTipsProgress;
 
-mod delegation_file;
 mod extension_lists;
 mod extension_settings;
 mod extension_status;
+mod file_edit;
 mod file_sync;
 mod folder_move;
 mod keybindings;
@@ -31,15 +31,14 @@ mod terminal;
 mod todo_markers;
 mod types;
 
-pub use delegation_file::edit_agent_delegation;
 pub use extension_settings::{ExtensionSettings, ExtensionValues};
+pub use file_edit::{edit_agent_delegation, turn_remote_access};
 pub use file_sync::{ConfigChange, ConfigFileSync, DiskCheck, WriteOutcome, merge_three_way};
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
 pub use terminal::TerminalSettings;
 pub use todo_markers::DEFAULT_TODO_MARKERS;
-
 pub use types::{
     AutosaveTiming, ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
     KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, StatusBarItems,

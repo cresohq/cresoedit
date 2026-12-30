@@ -116,7 +116,14 @@ private fun GitRow(file: GitFile) {
 
 @Composable
 fun PilotTab(session: ComputerSession, workspace: String, pilot: PilotStatus?) {
-    if (pilot == null) return EmptyState("Creso Pilot is loading for this project…")
+    if (pilot == null) {
+        // Known to be missing once the project is loaded: no CresoEdit has it open that could run it.
+        val loaded = workspace in session.chats
+        return EmptyState(
+            if (loaded) "Creso Pilot needs this project to be open in CresoEdit on your computer."
+            else "Creso Pilot is loading for this project…",
+        )
+    }
     val runs = pilot.allRuns
     TabList {
         item("state") { PilotHeader(session, workspace, pilot) }

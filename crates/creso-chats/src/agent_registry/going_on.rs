@@ -52,6 +52,11 @@ pub struct Waiting {
     projects: BTreeSet<PathBuf>,
     /// Chats that go on once their usage limit was reset.
     limits: Vec<LimitWait>,
+    /// The projects phones see because of `cresocli remote`. While there are any, the Companion
+    /// comes back after a crash.
+    phones: BTreeSet<PathBuf>,
+    /// When the computer started that `phones` is about.
+    phones_since: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,9 +67,41 @@ struct LimitWait {
 }
 
 impl Waiting {
+    /// Whether no chat waits.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.projects.is_empty()
+    }
+
+    /// `computer_start` is asked only when there are `phones`.
+    pub(crate) fn note_phones(
+        &mut self,
+        phones: BTreeSet<PathBuf>,
+        computer_start: impl FnOnce() -> Option<String>,
+    ) {
+        let is_any = !phones.is_empty();
+        self.phones = phones;
+        self.phones_since = is_any.then(computer_start).flatten();
+    }
+
+    /// Returns whether there were any.
+    pub(crate) fn forget_phones(&mut self) -> bool {
+        self.phones_since = None;
+        !std::mem::take(&mut self.phones).is_empty()
+    }
+
+    /// The projects phones see because of `cresocli remote`, unless the computer was started
+    /// since: a chat in a terminal must not open its port then.
+    pub(crate) fn phones(
+        &self,
+        computer_start: impl FnOnce() -> Option<String>,
+    ) -> BTreeSet<PathBuf> {
+        let is_same = self.phones_since.is_some() && self.phones_since == computer_start();
+        if is_same {
+            self.phones.clone()
+        } else {
+            BTreeSet::new()
+        }
     }
 }
 
@@ -469,5 +506,27 @@ impl AgentRegistry {
             registry.persist_live_session_inner(canonical_cwd, local_id, cx);
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Waiting;
+
+    #[test]
+    fn phones_come_back_only_until_the_computer_starts_again() -> serde_json::Result<()> {
+        let first = || Some(String::from("first"));
+        let mut waiting = Waiting::default();
+        waiting.note_phones(["/work/shop".into()].into(), first);
+        let mut read: Waiting = serde_json::from_slice(&serde_json::to_vec(&waiting)?)?;
+        assert_eq!(read.phones(first).len(), 1);
+        for later in [Some(String::from("second")), None] {
+            assert!(read.phones(|| later).is_empty());
+        }
+        waiting.note_phones(["/work/shop".into()].into(), || None);
+        assert!(waiting.phones(|| None).is_empty(), "nobody knows");
+        assert!(read.forget_phones() && read.phones(first).is_empty());
+        assert!(!read.forget_phones());
+        Ok(())
     }
 }

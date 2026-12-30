@@ -22,6 +22,7 @@ creso-chats-client.workspace = true
 creso-core.workspace = true
 creso-manager.workspace = true
 creso-projects.workspace = true
+creso-remote.workspace = true
 creso-ssh.workspace = true
 creso-update.workspace = true
 crossterm.workspace = true
@@ -33,4 +34,5 @@ unicode-width.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true

@@ -191,7 +191,7 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     let side = other.side()?;
     side.welcome(None, Vec::new())?;
     assert_eq!(state(&events)?.0, ComputerState::Connected);
-    assert!(other.bridge.revoke_device(&device.id));
+    assert!(other.bridge.revoke_device(&device.id)?);
     assert_eq!(state(&events)?.0, ComputerState::Revoked);
     assert!(next(&events).is_err(), "nothing is tried any more");
 

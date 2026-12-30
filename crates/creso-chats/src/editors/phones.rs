@@ -1,16 +1,18 @@
 //! What the editors know that the phones show, and which projects stay there without an editor.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use creso_chats_client::protocol::PhoneLook;
+use creso_core::RemoteAccessConfig;
 use creso_remote::{GitOverviewDto, PilotRunState, PilotStatusDto, RoutineDto};
 
 use super::{Editors, ReadEditors};
 use crate::clients::{ClientId, Clients};
-use crate::context::{ReadCx, Reads};
+use crate::context::{Host, ReadCx, Reads};
+use crate::phone::Phone;
 
 /// An editor that starts opens its projects within this time.
 pub(super) const OPENS_WITHIN: Duration = Duration::from_secs(30);
@@ -33,6 +35,18 @@ impl Editors {
         shown
             .map(|(path, git)| (path.clone(), (**git).clone()))
             .collect()
+    }
+
+    /// The projects `cresocli remote` made reachable, while the Companion is on.
+    pub(crate) fn told_for_phones(&self) -> BTreeSet<PathBuf> {
+        let serves = self
+            .current()
+            .is_some_and(|state| state.settings.remote.enabled);
+        if serves {
+            self.told_for_phones.clone()
+        } else {
+            BTreeSet::new()
+        }
     }
 
     /// The last editor left, or this program ends: phones go on seeing its projects.
@@ -83,6 +97,47 @@ pub(crate) trait PhoneViews: ReadEditors {
 }
 
 impl<T: ReadEditors + ?Sized> PhoneViews for T {}
+
+impl dyn Host + '_ {
+    /// The user turned the Companion on or off in a terminal, for `projects` as well. The
+    /// settings of an open editor win; it follows the settings file by itself.
+    pub(crate) fn follow_phones(&mut self, remote: RemoteAccessConfig, projects: Vec<PathBuf>) {
+        let editors = self.editors_mut();
+        if remote.enabled {
+            editors.told_for_phones.extend(projects);
+        } else {
+            editors.told_for_phones.clear();
+            editors.for_phones.clear();
+        }
+        let is_on = remote.enabled;
+        if !editors.any() {
+            editors.last.get_or_insert_default().settings.remote = remote;
+        }
+        self.pin_projects();
+        Phone::follow_editors(self);
+        if is_on {
+            Phone::try_again(self);
+        }
+    }
+
+    /// The manager before this one crashed while phones could reach `projects` because of
+    /// `cresocli remote`. Without an editor, the settings the first terminal read decide.
+    pub(crate) fn phones_after_crash(&mut self, projects: BTreeSet<PathBuf>) {
+        if projects.is_empty() {
+            return;
+        }
+        let editors = self.editors_mut();
+        let told = editors.terminals.values().map(|told| &told.settings.remote);
+        let on = |remote: &&RemoteAccessConfig| remote.enabled && remote.stay_reachable;
+        let on = told.rev().find(on).cloned();
+        if let Some(remote) = on.filter(|_| !editors.any()) {
+            self.follow_phones(remote, projects.into_iter().collect());
+        } else {
+            editors.told_for_phones.extend(projects);
+            self.pin_projects();
+        }
+    }
+}
 
 /// An editor is back: once it had time to open its projects, only those are there.
 pub(super) fn editor_came(cx: &ReadCx<'_>) {

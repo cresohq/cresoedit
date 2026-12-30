@@ -130,14 +130,16 @@ function renderRun(cur, runCount, { openChat, control }) {
 /**
  * Renders the Pilot tab. `actions.openChat(chatId)` opens the run's chat;
  * `actions.control("play" | "pause" | "stop" | "refresh" | { stop_issue: { issue } })` sends a
- * Pilot button press.
+ * Pilot button press. `loaded` says that a missing `pilot` is known to be missing: no CresoEdit has
+ * the project open that could run it.
  */
-export function renderPilotTab(container, pilot, actions) {
+export function renderPilotTab(container, pilot, loaded, actions) {
   const { openChat, control } = actions;
   if (!pilot) {
-    container.append(
-      el("div", "empty-state", "Creso Pilot is loading for this workspace…"),
-    );
+    const text = loaded
+      ? "Creso Pilot needs this project to be open in CresoEdit on your computer."
+      : "Creso Pilot is loading for this workspace…";
+    container.append(el("div", "empty-state", text));
     return;
   }
 

@@ -79,7 +79,7 @@ fn only_a_paired_computer_gets_in_and_revoking_it_ends_the_connection() -> TestR
             (bridge.connected_computers(), bridge.connected_clients()),
             (1, 0)
         );
-        bridge.revoke_device(&caller.device_id);
+        bridge.revoke_device(&caller.device_id)?;
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
         assert!(caller.incoming.recv().await.is_err());
         Ok(())

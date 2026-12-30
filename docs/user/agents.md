@@ -191,7 +191,7 @@ On macOS and Linux, an agent goes on working when you quit CresoEdit, when it is
 - **Undo changes** works for these answers as well, as long as Local History is on.
 - **What is missing without an editor:** the tools and keys of extensions, and the project's environment, for an agent that starts then. The chat says so. An agent that was started with them keeps them. An agent in a place an extension provides, such as a sandbox, ends with the editor. In SSH projects, the login stays open as long as an agent works there.
 - **Creso Pilot, routines, and Live** need an open editor. They start nothing new without one, but an agent that already works for them finishes its answer.
-- **When you log out, restart, or shut down,** all agents end with your session.
+- **When you log out, restart, or shut down,** all agents end with your session. Over SSH, closing the connection is no logging out: they go on.
 
 ### After an update
 

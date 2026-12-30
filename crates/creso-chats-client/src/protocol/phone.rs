@@ -2,8 +2,10 @@
 //! manager serves.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use creso_core::RemoteAccessConfig;
 use creso_core::clock::unix_secs;
 use creso_remote::{HostThemeDto, PairedDeviceInfo, RemoteServerStatus};
 use serde::{Deserialize, Serialize};
@@ -74,7 +76,7 @@ impl fmt::Debug for PhonePairing {
     }
 }
 
-/// Something the user does in the settings of the Companion.
+/// Something the user does in the settings of the Companion, or with `cresocli remote`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PhoneCommand {
@@ -87,4 +89,11 @@ pub enum PhoneCommand {
         device_id: String,
     },
     RevokeAll,
+    /// The user turned the Companion on or off in a terminal and it says so in the settings
+    /// file. An open editor follows the file by itself, and its settings win.
+    Follow {
+        remote: Box<RemoteAccessConfig>,
+        /// The projects this computer knows, which phones may see from now on.
+        projects: Vec<PathBuf>,
+    },
 }

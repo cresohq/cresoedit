@@ -316,7 +316,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
 | `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
-| `remote.stay_reachable` | `false` | **Stay reachable while CresoEdit is closed** (macOS and Linux): a small background program keeps serving paired devices after you quit CresoEdit. |
+| `remote.stay_reachable` | `false` | **Stay reachable while CresoEdit is closed** (macOS and Linux): a small background program keeps serving paired devices after you quit CresoEdit. `cresocli remote` turns this and `remote.enabled` on, `cresocli remote off` turns both off. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
 
 ## Application

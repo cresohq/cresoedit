@@ -10,6 +10,12 @@ use std::process::{Child, Command};
 use tracing::warn;
 use win32job::{ExtendedLimitInfo, Job};
 
+/// `None`: nothing needs it here.
+#[must_use]
+pub const fn computer_start() -> Option<String> {
+    None
+}
+
 pub(super) fn prepare(command: &mut Command) {
     command.creation_flags(creso_core::child_env::CREATE_NO_WINDOW);
 }

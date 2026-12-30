@@ -18,7 +18,7 @@ use crate::store::StoreError;
 use crate::target::TargetInfo;
 use crate::words::ChatError;
 use creso_agents::chat_store::TargetBinding;
-use creso_core::FolderMove;
+use creso_core::{FolderMove, RemoteAccessConfig};
 use creso_extension_api::targets::Phase;
 use creso_remote::{
     EditorSays, GitOverviewDto, PilotControl, RemoteCommand, RoutineAction, RoutineAnswer,
@@ -119,6 +119,14 @@ fn commands() -> TestResult {
         },
         Command::Phone(PhoneCommand::Revoke {
             device_id: "device-1".into(),
+        }),
+        Command::Phone(PhoneCommand::Follow {
+            remote: Box::new(RemoteAccessConfig {
+                enabled: true,
+                stay_reachable: true,
+                ..RemoteAccessConfig::default()
+            }),
+            projects: vec![project()],
         }),
         Command::ReadChats {
             project: project(),

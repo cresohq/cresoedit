@@ -278,7 +278,9 @@ fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             answer_once_saved(asker, AgentRegistry::finish_folder_move(cx), cx);
             return None;
         }
-        Command::Phone(command) => return Some(Phone::command(command, cx)),
+        Command::Phone(command) => {
+            return Phone::command(command, move |answer, cx| asker.answer(answer, cx), cx);
+        }
         Command::Remote { mut command } => {
             let answer = command.answer_there();
             AgentRegistry::handle_remote_command(*command, cx);

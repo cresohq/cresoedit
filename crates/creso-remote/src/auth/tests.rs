@@ -48,7 +48,7 @@ fn pairing_issues_verifiable_token_and_persists_hash_only() -> Result<(), Box<dy
 
     // Revocation invalidates the token.
     assert!(reloaded.has_device(&device.id));
-    assert!(reloaded.revoke_device(&device.id));
+    assert!(reloaded.revoke_device(&device.id)?);
     assert!(!reloaded.has_device(&device.id));
     assert!(reloaded.verify_token(&token).is_none());
     Ok(())
@@ -182,6 +182,29 @@ fn an_expired_code_pairs_nobody() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn a_removal_that_cannot_be_saved_is_an_error_and_ends_the_access()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("remote-devices.json");
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let mut mgr = AuthManager::load_or_empty(path.clone());
+    let mut pair = || -> Result<_, Box<dyn std::error::Error>> {
+        let code = mgr.start_pairing()?.code;
+        let paired = mgr.redeem_pairing(ip, &code, Some("Phone"));
+        Ok(paired.map_err(|err| format!("pair failed: {err:?}"))?)
+    };
+    let ((first, token), (_, other)) = (pair()?, pair()?);
+    // A folder cannot be replaced by a file.
+    std::fs::remove_file(&path)?;
+    std::fs::create_dir(&path)?;
+    assert!(mgr.revoke_device(&first.id).is_err());
+    assert!(mgr.verify_token(&token).is_none());
+    assert!(mgr.revoke_all().is_err());
+    assert!(mgr.verify_token(&other).is_none());
+    Ok(())
+}
+
+#[test]
 fn removing_all_devices_lasts_and_ends_the_pairing() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("remote-devices.json");
@@ -193,7 +216,7 @@ fn removing_all_devices_lasts_and_ends_the_pairing() -> Result<(), Box<dyn std::
         .map_err(|err| format!("pair failed: {err:?}"))?;
     let open = mgr.start_pairing()?.code;
 
-    assert!(mgr.revoke_all());
+    assert!(mgr.revoke_all()?);
     assert!(mgr.verify_token(&token).is_none());
     assert_eq!(
         mgr.redeem_pairing(ip, &open, Some("Late")),
@@ -202,6 +225,6 @@ fn removing_all_devices_lasts_and_ends_the_pairing() -> Result<(), Box<dyn std::
     // The app may start again right after.
     let mut reloaded = AuthManager::load_or_empty(path);
     assert!(reloaded.verify_token(&token).is_none());
-    assert!(!reloaded.revoke_all(), "nothing is left to remove");
+    assert!(!reloaded.revoke_all()?, "nothing is left to remove");
     Ok(())
 }

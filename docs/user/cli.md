@@ -101,6 +101,7 @@ cresocli --continue            # go on with the last chat of this project
 | Command or option | Does |
 |---|---|
 | `config` | Shows or changes accounts, providers, and delegation (see [Settings](#settings)) |
+| `remote` | Lets you follow and answer your chats from your phone (see [Your phone](#your-phone-without-the-app)) |
 | `update` | Installs the latest release (see [Updates](#updates)) |
 | `-c`, `--continue` | Goes on with the latest chat of the project (see [Go on with a chat](#go-on-with-a-chat)). Without one, a new chat starts |
 | `--list-providers` | Lists the agents, whether they are installed, and their accounts |
@@ -141,6 +142,25 @@ The agent works in the folder you start `cresocli` in. If that is inside a proje
 ### Closing the terminal
 
 `/quit`, `Ctrl+C`, or closing the terminal does not stop a working agent. `cresocli` says so when it ends; `cresocli --continue` in the same folder or the app brings you back to the chat. To stop the answer, press `Esc` first. If the agent needs an answer while nobody has the chat open, a system notification says so (`notify_agent_questions` in [Settings](settings.md)).
+
+## Your phone without the app
+
+```bash
+cresocli remote                    # turn it on and pair a phone
+cresocli remote status             # is it on, its address, the paired devices
+cresocli remote revoke "My Phone"  # remove a device, by its name or ID
+cresocli remote off                # turn it off and close the port
+```
+
+`cresocli remote` turns on the [Remote Companion](remote-companion.md), also on a computer without a display that you reach over SSH. It shows a QR code for the phone's camera or the [CresoEdit app](remote-companion.md#phone-app-for-android-and-iphone), with the address and the one-time code as text. In a terminal that is too small for the QR code, and in a pipe, you get the text alone. The code works once, for two minutes; run the command again for another phone or a new code. `Ctrl+C` stops waiting for a phone and leaves the Companion on.
+
+- **It stays on** after the command ends and after you close the terminal or the SSH connection, until `cresocli remote off`. Without `cresocli remote`, no chat opens a port. [What ends it](remote-companion.md#while-cresoedit-is-closed) besides that: logging out at the computer itself, and a restart. Run `cresocli remote` again then; paired phones stay paired.
+- **On the phone** you see the chats of every project on this computer that has chats or that the app opened, and of the project you ran the command in. You can start new ones there, write, answer questions and plans, and stop an agent. Nothing is allowed without your answer. A project that is new later appears after the next `cresocli remote`, or while an agent works in it.
+- **With the CresoEdit app** it is the same server with the same devices. An open app takes the change over, and what you change there shows in `cresocli remote status`.
+- **Creso Pilot, routines, and Live** need the app to be open on the computer.
+- **If a phone does not reach the address,** it has to be in the same network, and a [firewall](remote-companion.md#linux-firewall) may block the port; `cresocli remote` names the command that opens it. For access from elsewhere, see [Using it away from home](remote-companion.md#using-it-away-from-home). On a rented server, do not leave the port open to the internet: put it behind a VPN or HTTPS.
+
+The command changes `enabled` and `stay_reachable` under `[remote]` in [`config.toml`](settings.md#remote) and nothing else there. The port, the network it listens on, a public address, and approvals from the phone are read from the same place.
 
 ## Commands and keys
 
@@ -236,7 +256,7 @@ cresocli config             # show the settings and where they are stored
 cresocli config --help      # all commands
 ```
 
-Only `cresocli config` commands change settings. Starting a chat and the commands inside a chat never do. A wrong value or a settings file that cannot be read changes nothing: the command names the problem and ends with an exit code other than 0, so it also works in scripts. `<account>` is the ID or the name of an account. API keys are never shown.
+Only `cresocli config` commands, `cresocli remote`, and `cresocli remote off` change settings. Starting a chat and the commands inside a chat never do. A wrong value or a settings file that cannot be read changes nothing: the command names the problem and ends with an exit code other than 0, so it also works in scripts. `<account>` is the ID or the name of an account. API keys are never shown.
 
 ### Accounts
 
@@ -290,5 +310,4 @@ API keys and model servers can only be set up in the app. Your own roles and the
 ## Still missing
 
 - At a usage limit, `cresocli` offers to switch the agent but never does it on its own.
-- The [Remote Companion](remote-companion.md) cannot be started from `cresocli`.
 - There is no `cresocli` for Windows and no `.deb` or pacman package.

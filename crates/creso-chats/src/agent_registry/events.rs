@@ -348,11 +348,12 @@ impl AgentRegistry {
         if outcome == TurnOutcome::Finished {
             Self::fire_turn_watcher(canonical_cwd, local_id, None, cancelled, cx);
         }
-        let is_headless = cx
-            .global::<Self>()
-            .workspaces
-            .get(canonical_cwd)
-            .is_some_and(|rt| !rt.is_window_open());
+        // A phone asked for the state of a project that only a terminal shows.
+        let runtime = cx.global::<Self>().workspaces.get(canonical_cwd);
+        let is_headless = runtime.is_some_and(|rt| {
+            !rt.is_window_open()
+                || (rt.git_cache.is_some() && Self::no_editor_shows(canonical_cwd, cx))
+        });
         if is_headless {
             Self::refresh_headless_git_async(canonical_cwd.to_path_buf(), cx);
         }

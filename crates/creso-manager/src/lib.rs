@@ -59,7 +59,7 @@ mod start;
 mod successor;
 mod wire;
 
-pub use children::{Children, Program, Tied};
+pub use children::{Children, Program, Tied, computer_start};
 pub use client::{Client, ClientEvent, Closed};
 pub use connect::{ConnectError, Connector};
 pub use greeting::{Greeting, PROTOCOL};

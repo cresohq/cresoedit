@@ -53,11 +53,12 @@ mod unload;
 pub mod usage_limit;
 mod work;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::context::{Cx, ReadCx, Task};
+use crate::clients::Clients;
+use crate::context::{Cx, ReadCx, Reads, Task};
 use creso_agents::{AgentHub, LocalSessionId, StoredChat};
 use creso_remote::{GitOverviewDto, RemoteCommand, WorkspaceSnapshot};
 
@@ -494,6 +495,11 @@ impl AgentRegistry {
             api_key_stored,
             now,
         };
+        let shown = cx.global::<Self>().workspaces.keys();
+        let no_editor_shows: BTreeSet<PathBuf> = shown
+            .filter(|path| Self::no_editor_shows(path, cx))
+            .cloned()
+            .collect();
         let (snapshots, headless_git_needed) = cx.update_global::<Self, _>(|reg, _| {
             let mut snapshots = BTreeMap::new();
             let mut headless_git_needed = Vec::new();
@@ -504,7 +510,7 @@ impl AgentRegistry {
                 }
                 let live_git = open_window_git.get(path);
                 if live_git.is_none()
-                    && !rt.is_window_open()
+                    && (!rt.is_window_open() || no_editor_shows.contains(path))
                     && has_connected_clients
                     && rt.git_cache.is_none()
                     && !rt.git_refreshing
@@ -522,6 +528,11 @@ impl AgentRegistry {
         }
 
         snapshots
+    }
+
+    /// A terminal may show the project, but it does not know the Git state.
+    fn no_editor_shows(project: &Path, cx: &ReadCx<'_>) -> bool {
+        Reads::<Clients>::try_state(cx).is_some_and(|clients| clients.showing(project).is_none())
     }
 
     /// Broadcasts `codex_network_access` changes to all live sessions in the hub.

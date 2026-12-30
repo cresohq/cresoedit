@@ -206,7 +206,15 @@ The Companion runs in the [chat manager](agents.md#the-chat-manager), not in the
 
 To reach your chats at any time, turn on **Stay reachable while CresoEdit is closed** in **Settings → Remote** (`remote.stay_reachable`, off by default). The chat manager then keeps running after you quit, until you log out, and changes to a new version by itself after an update as soon as no agent works. It does not start with the computer: open CresoEdit once after you log in.
 
-Without an editor the phone shows the projects that were reachable last. **Creso Pilot**, **Routines**, and **Live** are hidden until CresoEdit is open again. Pairing a new device and picking project files with `@` need the editor, too.
+Without the app at all, [`cresocli remote`](cli.md#your-phone-without-the-app) does the same from a terminal: it turns the Companion on, pairs a phone, and keeps your chats reachable, also on a computer without a display.
+
+What ends the Companion besides turning it off:
+
+- **Logging out** at the computer itself. Over SSH, closing the connection ends nothing. Only where the administrator set `KillUserProcesses=yes` for systemd, start it with `loginctl enable-linger` and then `systemd-run --user --scope cresocli remote`.
+- **A restart of the computer.** Open CresoEdit or run `cresocli remote` again; paired devices stay paired.
+- **A crash of the chat manager.** CresoEdit starts it again at once. After `cresocli remote`, the next start of `cresocli` does.
+
+Without an editor the phone shows the projects that were reachable last, and after `cresocli remote` all [projects of the computer](cli.md#your-phone-without-the-app). **Routines** and **Live** are hidden until CresoEdit is open again, and the **Pilot** tab says that it needs CresoEdit. Picking project files with `@` needs the editor, too. To pair a new device, run `cresocli remote`.
 
 ## Using it away from home
 

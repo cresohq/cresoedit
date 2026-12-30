@@ -504,7 +504,7 @@ fn a_revoked_computer_does_nothing_more() -> TestResult {
         .copy
         .request(host.chat(&chat_id, message("next")))?;
     computer.speak()?;
-    assert!(host.bridge.revoke_device(DEVICE));
+    assert!(host.bridge.revoke_device(DEVICE)?);
     host.stage.host.run_until_parked();
     assert!(computer.line.hears.is_closed());
     assert_eq!(host.guests(), 0);

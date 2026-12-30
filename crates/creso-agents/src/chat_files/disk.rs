@@ -214,3 +214,13 @@ pub(super) fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(err) => Err(err),
     }
 }
+
+/// What is in `dir`, which may be missing.
+pub(super) fn entries(dir: &Path) -> Result<Vec<PathBuf>, ChatFilesError> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err).at(dir),
+    };
+    entries.map(|entry| Ok(entry.at(dir)?.path())).collect()
+}

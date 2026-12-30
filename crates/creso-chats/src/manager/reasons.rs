@@ -1,6 +1,6 @@
 //! Why the manager goes on: what works, and what waits.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use std::time::Duration;
 use creso_chats_client::asks::TellAsks;
 use creso_chats_client::project::AgentWork;
 use creso_core::keep_awake::KeepAwakeMode;
-use creso_manager::{Manager, StayGuard, Work, WorkGuard};
+use creso_manager::{Manager, StayGuard, Work, WorkGuard, computer_start};
 use tracing::warn;
 
 use super::asks::Asks;
@@ -18,6 +18,7 @@ use super::awake::Awake;
 use super::thread::run_here;
 use crate::agent_registry::{AgentRegistry, Waiting, WorkKind};
 use crate::clients::{self, Clients};
+use crate::editors::Editors;
 use crate::history;
 use crate::phone::Phone;
 use crate::program::Program;
@@ -43,6 +44,7 @@ pub(super) struct Working {
     stays: RefCell<Option<StayGuard>>,
     awake: Awake,
     asks: Asks,
+    computer_start: OnceCell<Option<String>>,
 }
 
 impl Working {
@@ -59,6 +61,7 @@ impl Working {
             stays: RefCell::default(),
             awake: Awake::default(),
             asks: Asks::new(asks),
+            computer_start: OnceCell::new(),
         })
     }
 
@@ -97,10 +100,15 @@ impl Working {
             cx.release_hosts();
             let registry = cx.try_global::<AgentRegistry>();
             let works = registry.map_or_default(|registry| registry.working_chats(cx.time()));
-            let waiting = registry.map_or_default(AgentRegistry::waiting);
+            let mut waiting = registry.map_or_default(AgentRegistry::waiting);
             let settings = cx.settings();
             let reachable = settings
                 .is_some_and(|settings| settings.remote.enabled && settings.remote.stay_reachable);
+            if reachable {
+                let phones = cx.editors().map_or_default(Editors::told_for_phones);
+                let start = || self.computer_start.get_or_init(computer_start).clone();
+                waiting.note_phones(phones, start);
+            }
             let mode = settings.map_or(KeepAwakeMode::Off, |settings| settings.keep_awake);
             let work = registry.map_or(AgentWork::None, |registry| registry.work(cx.time()));
             let serving = cx.try_global::<Phone>().is_some_and(Phone::is_serving);
@@ -150,8 +158,13 @@ impl Working {
     }
 
     /// Looks once more before everything is saved and ends.
-    pub(super) fn end(self: &Rc<Self>) {
+    /// When no manager `follows`, only a crash may bring the Companion back: after a restart of
+    /// the computer, a chat in a terminal must not open its port.
+    pub(super) fn end(self: &Rc<Self>, follows: bool) {
         self.look();
+        if !follows {
+            self.file.forget_phones();
+        }
         self.file.finish();
     }
 }
@@ -198,6 +211,14 @@ impl WaitingFile {
         *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(waiting);
         let (next, path) = (Arc::clone(&self.next), self.path.clone());
         tokio::task::spawn_blocking(move || write_next(&next, &path));
+    }
+
+    fn forget_phones(&self) {
+        let known = self.known.borrow().clone();
+        let mut waiting = known.unwrap_or_else(|| self.read());
+        if waiting.forget_phones() {
+            *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(waiting);
+        }
     }
 
     fn finish(&self) {
