@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use creso_chats::manager::Parts;
 use creso_chats_client::asks::AgentAsks;
 use creso_core::{AppConfig, logging};
+use creso_ssh::path::plain;
 use tracing::{error, warn};
 
 /// Runs the chats of this user when this process was started for that. Call it before any thread
@@ -39,7 +40,7 @@ const ASKS: &str = "An agent needs your answer";
 
 /// Which chat asks, and how to get there from a terminal.
 fn asks_body(title: &str, project: &std::path::Path) -> String {
-    let project = project.display();
+    let project = plain(project);
     let way = format!("Run `cresocli --continue` in {project}");
     match title.trim() {
         "" => way,

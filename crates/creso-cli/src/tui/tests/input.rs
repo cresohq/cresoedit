@@ -357,7 +357,10 @@ fn a_long_list_tells_that_there_is_more() -> Result<(), std::io::Error> {
         let _ = app.handle_key(key(KeyCode::Down));
     }
     let shown = screen(app, 80, 24)?.concat();
-    assert!(shown.contains("❯ /quit"), "{shown}");
+    assert!(
+        shown.contains(&format!("{}/quit", crate::tui::glyphs::mark())),
+        "{shown}"
+    );
     Ok(())
 }
 

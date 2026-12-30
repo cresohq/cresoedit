@@ -80,7 +80,11 @@ pub(super) fn build_permission_lines(req: &PermissionRequest, cursor: usize) -> 
     }
     for (idx, opt) in req.options.iter().enumerate() {
         let selected = idx == cursor;
-        let marker = if selected { "❯ " } else { "  " };
+        let marker = if selected {
+            super::glyphs::mark()
+        } else {
+            "  "
+        };
         let color = match opt.kind {
             PermissionOptionKind::AllowOnce | PermissionOptionKind::AllowAlways => STATUS_OK,
             PermissionOptionKind::RejectOnce | PermissionOptionKind::RejectAlways => STATUS_ERR,
@@ -96,7 +100,11 @@ pub(super) fn build_permission_lines(req: &PermissionRequest, cursor: usize) -> 
         )));
     }
     let deny_selected = cursor >= req.options.len();
-    let deny_marker = if deny_selected { "❯ " } else { "  " };
+    let deny_marker = if deny_selected {
+        super::glyphs::mark()
+    } else {
+        "  "
+    };
     lines.push(Line::from(Span::styled(
         format!("{deny_marker}[n] Deny (default)"),
         if deny_selected {

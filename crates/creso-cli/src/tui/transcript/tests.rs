@@ -30,7 +30,7 @@ fn every_entry_is_indented_below_its_mark() {
         all,
         [
             "",
-            "❯ hi",
+            &format!("{}hi", crate::tui::glyphs::mark()),
             "  you",
             "",
             "  · thinking",

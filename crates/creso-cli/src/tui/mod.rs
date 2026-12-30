@@ -4,6 +4,7 @@ pub(crate) mod app;
 pub(crate) mod composer;
 #[cfg(any(windows, test))]
 mod console_keys;
+mod glyphs;
 mod input;
 mod markdown;
 mod overlays;
