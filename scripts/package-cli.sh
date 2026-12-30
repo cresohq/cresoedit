@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the download of the `cresocli` command (crates/creso-cli) for this machine: one archive with
-# the program, the license, and the third-party notices, and a .sha256 file next to it.
+# the program, a README, the license, and the third-party notices, and a .sha256 file next to it.
 #
 #   Linux:  cresocli-X.Y.Z-linux-x86_64.tar.gz, cresocli-X.Y.Z-linux-aarch64.tar.gz
 #   macOS:  cresocli-X.Y.Z-macos-arm64.tar.gz
@@ -138,6 +138,7 @@ cargo about generate --locked --fail --target "${TARGET}" \
     --manifest-path "${ROOT_DIR}/crates/creso-cli/Cargo.toml" \
     --output-file "${PAYLOAD}/Third-Party-Notices/Cargo.txt" "${ROOT_DIR}/licenses/dependencies.hbs"
 install -m 644 "${ROOT_DIR}/LICENSE" "${PAYLOAD}/LICENSE.txt"
+install -m 644 "${ROOT_DIR}/packaging/cli/README-${PLATFORM%%-*}.txt" "${PAYLOAD}/README.txt"
 
 NAME="cresocli-${VERSION}-${PLATFORM}.${FORMAT}"
 case "${PLATFORM}" in

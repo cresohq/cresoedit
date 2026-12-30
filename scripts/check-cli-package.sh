@@ -45,7 +45,7 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/package" "$work/home"
 
-expected="cresocli/LICENSE.txt cresocli/Third-Party-Notices/Cargo.txt"
+expected="cresocli/LICENSE.txt cresocli/README.txt cresocli/Third-Party-Notices/Cargo.txt"
 if [[ "$platform" == linux-* ]]; then
     expected="$expected cresocli/Third-Party-Notices/musl.txt"
 fi

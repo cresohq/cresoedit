@@ -38,6 +38,7 @@ esac
 def package_files(platform, cresocli):
     files = {
         "cresocli/LICENSE.txt": "GPL",
+        "cresocli/README.txt": "how to install",
         "cresocli/Third-Party-Notices/Cargo.txt": "notices",
         "cresocli/cresocli": cresocli,
     }
@@ -102,6 +103,7 @@ class CheckPackageTests(unittest.TestCase):
         # Its program only starts on Windows; cli-packages.yml checks that there.
         files = {
             "cresocli/LICENSE.txt": "GPL",
+            "cresocli/README.txt": "how to install",
             "cresocli/Third-Party-Notices/Cargo.txt": "notices",
             "cresocli/cresocli.exe": "",
         }
@@ -125,7 +127,7 @@ class CheckPackageTests(unittest.TestCase):
         self.assert_refused(self.check(path), "An agent is installed here")
 
     def test_refuses_missing_extra_and_empty_files(self):
-        for name, text in (("cresocli/LICENSE.txt", None), ("cresocli/._cresocli", "x")):
+        for name, text in (("cresocli/LICENSE.txt", None), ("cresocli/README.txt", None), ("cresocli/._cresocli", "x")):
             files = package_files("linux-x86_64", program())
             if text is None:
                 del files[name]

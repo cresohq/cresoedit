@@ -58,7 +58,7 @@ Every [CresoEdit release](https://github.com/cresohq/cresoedit/releases/latest) 
 
    If the shell does not find `cresocli`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` or `~/.bashrc` and open a new terminal.
 
-The macOS program is signed and notarized by Apple. macOS checks that online when you start it for the first time, so be connected to the internet then.
+The macOS program is signed and notarized by Apple. macOS checks that online when you start it for the first time, so be connected to the internet then. Start it in the terminal, not with a double-click: macOS blocks downloaded terminal programs in the Finder ("Apple could not verify…"), even signed and notarized ones. The `README.txt` in the download explains the installation as well.
 
 Update it with [`cresocli update`](#updates). To remove it, delete `~/.local/bin/cresocli`.
 

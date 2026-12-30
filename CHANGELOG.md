@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- The downloads of `cresocli` contain a `README.txt` that explains how to install and start it, and why macOS blocks it after a double-click in the Finder.
+
 ## 5.0.0
 
 ### Note from the maintainer
