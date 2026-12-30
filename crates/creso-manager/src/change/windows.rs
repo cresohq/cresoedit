@@ -1,4 +1,9 @@
 //! On Windows the manager ends with the editor, so it never has to change.
+#![expect(
+    clippy::unused_self,
+    clippy::needless_pass_by_ref_mut,
+    reason = "the other systems have a state here"
+)]
 
 use std::fs::File;
 use std::future::pending;
@@ -17,10 +22,11 @@ pub(crate) const fn before(_greeting: &Greeting) -> io::Result<Before> {
 pub(crate) const fn listens() {}
 
 #[derive(Debug)]
+#[expect(clippy::empty_enums, reason = "there never is one")]
 pub(crate) enum Successor {}
 
 impl Successor {
-    pub(crate) fn take_over(self, _state: Vec<u8>) -> io::Result<()> {
+    pub(crate) const fn take_over(self, _state: Vec<u8>) -> io::Result<()> {
         match self {}
     }
 }

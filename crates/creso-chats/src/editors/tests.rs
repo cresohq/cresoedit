@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use creso_agents::{AgentHub, AgentProfilesConfig, McpServer};
+#[cfg(unix)]
+use creso_agents::AgentHub;
+use creso_agents::{AgentProfilesConfig, McpServer};
 use creso_chats_client::protocol::{
     Command, EditorAnswer, EditorState, Env, ForEditor, OfferedServer, OfferedServers, Question,
     ToLogic,
@@ -12,6 +14,7 @@ use creso_chats_client::protocol::{
 use creso_history::ChatFileChange;
 
 use super::{Editors, ForNext, restore_cwd};
+#[cfg(unix)]
 use crate::agent_registry::{AgentRegistry, ChatFolders};
 use crate::clients::{self, ClientId};
 use crate::testing::TestHost;

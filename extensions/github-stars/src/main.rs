@@ -68,3 +68,24 @@ fn main() -> std::io::Result<()> {
         Extension::default(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    /// The editor passes only the variables the manifest lists. Without these, `gh` on Windows
+    /// does not find its sign-in and writes its state into the open project.
+    #[test]
+    fn the_manifest_requests_the_windows_folders() -> Result<(), Box<dyn std::error::Error>> {
+        let manifest: toml::Table = toml::from_str(include_str!("../extension.toml"))?;
+        let names: Vec<&str> = manifest
+            .get("environment")
+            .and_then(toml::Value::as_array)
+            .ok_or("no environment list")?
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        for name in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+            assert!(names.contains(&name), "{name}");
+        }
+        Ok(())
+    }
+}

@@ -50,6 +50,7 @@ class ReadingTests(unittest.TestCase):
 
 
 class SetupTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "makes links, which Windows only allows administrators")
     def test_only_a_scenario_with_chats_has_them(self):
         for scenario in bench.SCENARIOS:
             with self.subTest(scenario.name), tempfile.TemporaryDirectory() as folder:

@@ -185,6 +185,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn links_out_of_a_folder_are_not_inside() -> Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
