@@ -8,8 +8,24 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Note from the maintainer
+
+This is by far the biggest update CresoEdit has had. A lot of the work went into things you won't immediately see on screen: we built our own UI kit (`creso-kit`) so we have full control over rendering and performance, and moved agent chats into a background chat manager. Even though the interface stays familiar, the payoff is huge — almost half the memory on macOS, less than half on Linux, faster startup, and chats that stay alive and in sync across the editor, `cresocli`, and your phone.
+
+On top of that, the iPhone app is now available on the [App Store](https://apps.apple.com/app/id6852706717), and `cresocli` is ready for daily use.
+
+### Highlights
+
+- **iPhone & iPad app on the App Store:** download CresoEdit from the [App Store](https://apps.apple.com/app/id6852706717) (Android remains in Google Play testing). Now with Live voice directly inside every chat, voice dictation via your computer's Whisper model, push notifications while the app is closed, and 10 languages.
+- **`cresocli` is ready for daily use:** full interactive terminal UI, saved chats, `/provider`/`/model`/`/mode`/`/effort`, one-click install from CresoEdit, live sync with the app and your phone, and `cresocli remote` for headless servers.
+- **Agents keep working when you close CresoEdit or the terminal:** chats now run in a background chat manager (macOS and Linux), stay in sync across all windows and devices, and save each chat in its own file.
+- **Much lower memory and faster rendering (powered by `creso-kit`):** almost half the memory on macOS (~146 vs. 269 MB), less than half on Linux (~81 vs. 207 MiB), faster startup (~70 vs. 115 ms on Linux), and ~60 % less GPU work while typing.
+- **Open projects of another computer:** connect CresoEdit to CresoEdit on another machine with a one-time code and use its agent chats, Creso Pilot, and routines right in the app.
+- Thanks to @triadwoozie for the contributions!
+
 ### Features
 
+- **iPhone and iPad app on the App Store:** install CresoEdit directly from the [App Store](https://apps.apple.com/app/id6852706717) instead of building from source. On iPad, the chat list sits beside the open chat. Android remains available through Google Play testing (**Settings → Remote**).
 - **Suggest the next message in agent chats:** turn on **Settings → Agents → Suggest the next message** (off by default) to see a gray follow-up suggestion in the empty message box after a finished turn with supported agents (currently Claude Code). Press `Tab` or click the `Tab` hint to put the suggestion into the box for editing before sending.
 - **Agents go on working while CresoEdit is closed (macOS and Linux):** quit, update, or restart CresoEdit while an agent works, and the chat shows everything that happened when you are back. Quitting asks once and can stop the agents instead. After an update, the chats change to the new version as soon as no agent works; a notice names the chat it waits for ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/agents.md#agents-go-on-while-cresoedit-is-closed)).
 - **A notification when an agent needs your answer and CresoEdit is closed:** a click opens the chat. Turn it off under **Settings → Agents → Automation**.
