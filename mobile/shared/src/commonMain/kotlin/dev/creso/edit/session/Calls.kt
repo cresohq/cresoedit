@@ -43,7 +43,6 @@ class Calls(
             this.computer = computer.id
             val call = LiveCall(
                 scope, platform.callAudio, session.openCall, platform.networkChanges, choice(computer.id), chat,
-                onStarted = { started -> choose(computer.id) { it.copy(voices = started.voices) } },
             )
             current = call
             call.start()

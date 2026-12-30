@@ -40,8 +40,6 @@ fn messages() -> Vec<LiveServerMessage> {
     let mut messages = vec![LiveServerMessage::Started {
         call_id: String::from("call-1"),
         agent: String::from("Codex"),
-        voice: String::from("serena"),
-        voices: vec![String::from("serena"), String::from("ryan")],
         takes_sound: true,
     }];
     let states = [

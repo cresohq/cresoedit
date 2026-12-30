@@ -134,6 +134,7 @@ pub const SECTIONS: &[SettingsSection] = &[
             "speech_locale",
             "speech_vocabulary",
             "read_aloud",
+            "voice",
             "voice_speed",
         ],
     },

@@ -3,7 +3,7 @@
 
 use creso_kit::component::{ActiveTheme, Disableable, Sizable, button::Button, switch::Switch};
 use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
-use creso_speech::VOICE_MODEL_BYTES;
+use creso_speech::{VOICE_MODEL_BYTES, VOICES};
 
 use crate::settings_modal::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
@@ -37,6 +37,38 @@ pub(super) fn render_section(
         |label| read_aloud_row(ws, label, cx),
     );
     section.row(
+        tr_key!("settings.shared.speaking_voice"),
+        &["speaker", "sound", "live", "read aloud"],
+        |label| {
+            let known = ws
+                .config
+                .voice
+                .as_deref()
+                .filter(|name| VOICES.contains(name));
+            let selected = known
+                .or_else(|| VOICES.first().copied())
+                .unwrap_or_default();
+            let menu = CresoWorkspace::choice_menu(
+                "settings-speech-voice-name",
+                VOICES
+                    .iter()
+                    .map(|name| ((*name).to_owned(), voice_label(name)))
+                    .collect(),
+                selected,
+                cx,
+                |this, chosen, _, cx| {
+                    if this.config.voice.as_ref() != Some(&chosen) {
+                        this.config.voice = Some(chosen);
+                        this.persist_config_async(cx);
+                        cx.notify();
+                    }
+                },
+            );
+            let about = tr!("settings.speech.who_speaks_in_live_and_reads");
+            ws.render_setting_row(label, about, menu, cx)
+        },
+    );
+    section.row(
         tr_key!("settings.shared.speaking_speed"),
         &["faster", "slower", "rate", "tempo", "live", "read aloud"],
         |label| {
@@ -62,6 +94,17 @@ pub(super) fn render_section(
         },
     );
     section.finish(cx.theme().muted_foreground)
+}
+
+/// `uncle_fu` as `Uncle Fu`.
+fn voice_label(name: &str) -> String {
+    let words = name.split('_').map(|word| {
+        let mut letters = word.chars();
+        letters
+            .next()
+            .map_or_default(|first| first.to_uppercase().chain(letters).collect::<String>())
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// The speeds to choose from as value and label, with `current` when the config has another one.
@@ -173,7 +216,13 @@ fn live_voice_action(
 
 #[cfg(test)]
 mod tests {
-    use super::speed_choices;
+    use super::{speed_choices, voice_label};
+
+    #[test]
+    fn voices_have_readable_names() {
+        assert_eq!(voice_label("serena"), "Serena");
+        assert_eq!(voice_label("ono_anna"), "Ono Anna");
+    }
 
     #[test]
     fn a_speed_from_the_config_is_among_the_choices() {

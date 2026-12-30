@@ -57,9 +57,9 @@ class LiveCallTest {
 
     @Test
     fun theUserTalksAndHearsTheAnswer() = runTest {
-        val call = call(CallChoice(voice = "ryan", language = "en-US"))
+        val call = call(CallChoice(language = "en-US"))
         assertEquals(CallStatus.Connecting, call.status)
-        assertEquals(listOf<CallCommand>(CallCommand.Start(null, "w1", "c1", "ryan", "en-US")), computer.said)
+        assertEquals(listOf<CallCommand>(CallCommand.Start(null, "w1", "c1", "en-US")), computer.said)
         computer.start()
         runCurrent()
         assertEquals("Codex", call.agent)

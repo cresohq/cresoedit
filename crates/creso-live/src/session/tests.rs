@@ -436,7 +436,7 @@ fn a_call_comes_before_reading_a_reply() -> Result<(), Failure> {
     let reader = Box::new(Reader(ends.clone()));
     calls
         .reader
-        .start("This is a reply.", move || Ok(client), reader);
+        .start(("This is a reply.", "serena"), move || Ok(client), reader);
     assert!(calls.reader.is_reading());
 
     let (phone, caller) = Phone::new("phone", None);
@@ -452,4 +452,14 @@ fn a_call_comes_before_reading_a_reply() -> Result<(), Failure> {
     assert_eq!(ended.recv_timeout(WAIT)?, ReadingEnd::InCall);
     calls.end_call();
     phone.wait_for_end()
+}
+
+#[test]
+fn calls_and_reading_share_the_chosen_voice() {
+    let calls = LiveCalls::default();
+    assert_eq!(calls.voice(), "serena");
+    calls.set_voice(Some("ryan"), 100);
+    assert_eq!(calls.voice(), "ryan");
+    calls.set_voice(Some("nobody"), 100);
+    assert_eq!(calls.voice(), "serena", "an unknown name is the default");
 }

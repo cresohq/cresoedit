@@ -80,6 +80,8 @@ pub struct LiveCalls {
     pub(crate) engine: Arc<VoiceEngine>,
     pub(crate) reader: Reader,
     current: Arc<Mutex<Option<Current>>>,
+    /// Who speaks; `None` is the default.
+    voice: Mutex<Option<&'static str>>,
 }
 
 impl std::fmt::Debug for LiveCalls {
@@ -145,7 +147,7 @@ impl LiveCalls {
     /// Starts a call for `caller`. Ask [`Self::resume`] and [`Self::is_busy`] first.
     pub fn start(&self, caller: LiveCaller, setup: CallSetup) {
         let engine = Arc::clone(&self.engine);
-        let voice = chosen_voice(caller.start.voice.as_deref());
+        let voice = self.voice().to_owned();
         let language = Language::from_tag(&caller.start.language);
         let (program, files) = (setup.voice_program.clone(), setup.voice_files.clone());
         let model = setup.speech_model;
@@ -225,8 +227,6 @@ impl LiveCalls {
                 let info = CallInfo {
                     call_id: call_id.clone(),
                     agent,
-                    voice: chosen_voice(caller.start.voice.as_deref()),
-                    voices: VOICES.iter().map(|voice| (*voice).to_owned()).collect(),
                     takes_sound,
                 };
                 info!(agent = %info.agent, "Live call started");
@@ -251,10 +251,20 @@ impl LiveCalls {
         }
     }
 
-    /// How fast the voice talks in calls and when it reads aloud, in percent of its own tempo.
-    /// Sentences it has not begun yet follow a change.
-    pub fn set_voice_speed(&self, percent: u16) {
+    /// Who speaks in calls and when a reply is read aloud, one of [`VOICES`], and how fast, in
+    /// percent of the voice's own tempo. A name we do not know is the default. What is said at the
+    /// moment keeps its voice; the speed also changes for sentences that have not begun yet.
+    pub fn set_voice(&self, name: Option<&str>, percent: u16) {
+        let known = VOICES.iter().copied().find(|voice| Some(*voice) == name);
+        *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = known;
         self.engine.tempo.set(percent);
+    }
+
+    pub(crate) fn voice(&self) -> &'static str {
+        let chosen = *self.voice.lock().unwrap_or_else(PoisonError::into_inner);
+        chosen
+            .or_else(|| VOICES.first().copied())
+            .unwrap_or_default()
     }
 
     /// Ends the running call because the companion stops, and frees the voice unless it reads.
@@ -286,14 +296,6 @@ pub fn refuse(phone: &PhoneSender<LiveFrame>, problem: LiveProblem, message: &st
     ] {
         let _ = phone.try_send(LiveFrame::Message(message));
     }
-}
-
-pub(crate) fn chosen_voice(wanted: Option<&str>) -> String {
-    VOICES
-        .iter()
-        .find(|voice| Some(**voice) == wanted)
-        .or_else(|| VOICES.first())
-        .map_or_else(String::new, |voice| (*voice).to_owned())
 }
 
 /// Speaks sentences.

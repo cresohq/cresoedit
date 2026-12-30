@@ -40,8 +40,9 @@ pub use recovery::{ConfigNotice, LoadedConfig};
 pub use terminal::TerminalSettings;
 pub use todo_markers::DEFAULT_TODO_MARKERS;
 pub use types::{
-    AutosaveTiming, ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
-    KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, StatusBarItems,
+    AutosaveTiming, ClockFormat, DEFAULT_VOICE_SPEED, FileDisplay, FindMode, GitProfile,
+    ImageToolbarPosition, KeymapPreset, LogLevel, MAX_VOICE_SPEED, MIN_VOICE_SPEED, ShortcutStyle,
+    SidebarPosition, StatusBarItems,
 };
 
 use crate::{
@@ -105,12 +106,6 @@ pub const DEFAULT_AGENT_TOOLTIP_TITLE_CHARS: usize = 64;
 pub const MIN_UI_SCALE: f32 = 0.7;
 /// Maximum allowed per-window UI zoom scale factor.
 pub const MAX_UI_SCALE: f32 = 2.0;
-/// Slowest [`AppConfig::voice_speed`], in percent.
-pub const MIN_VOICE_SPEED: u16 = 50;
-/// Fastest [`AppConfig::voice_speed`], in percent.
-pub const MAX_VOICE_SPEED: u16 = 200;
-/// The voice's own tempo.
-pub const DEFAULT_VOICE_SPEED: u16 = 100;
 /// Default per-window UI zoom scale factor.
 pub const DEFAULT_UI_SCALE: f32 = 1.0;
 /// Increment/decrement step for per-window UI zoom adjustments.
@@ -328,6 +323,8 @@ pub struct AppConfig {
     pub speech_vocabulary: Vec<String>,
     /// Whether replies can be read aloud here and in the phone app.
     pub read_aloud: bool,
+    /// Who speaks in Live and when reading aloud; `None` or a name we do not know is the default.
+    pub voice: Option<String>,
     /// How fast the voice talks in Live and when reading aloud, in percent of its own tempo.
     pub voice_speed: u16,
     /// Saved Git author profiles (name + email) selectable per repository.
@@ -505,6 +502,7 @@ impl Default for AppConfig {
             speech_locale: None,
             speech_vocabulary: Vec::new(),
             read_aloud: false,
+            voice: None,
             voice_speed: DEFAULT_VOICE_SPEED,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),

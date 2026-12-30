@@ -296,6 +296,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: Whisper detects the language. |
 | `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Whisper should expect, for example `["Tauri", "Hyprland"]`. |
 | `read_aloud` | `false` | **Read replies aloud** lets you [listen to replies](speech-input.md#read-replies-aloud) on the desktop and in the phone app. Requires a downloaded voice. When off, the desktop speaker opens Speech settings and the phone app hides its speaker. |
+| `voice` | none | **Speaking voice**: who speaks in Live and reads replies aloud, on the desktop and in the phone app: `serena` (the default), `vivian`, `sohee`, `ono_anna`, `ryan`, `aiden`, `eric`, `dylan`, or `uncle_fu`. |
 | `voice_speed` | `100` | **Speaking speed**: how fast the [voice](speech-input.md#voice) talks in Live and when it reads replies aloud, on the desktop and in the phone app, in percent (`50` to `200`). |
 
 ## Extensions
