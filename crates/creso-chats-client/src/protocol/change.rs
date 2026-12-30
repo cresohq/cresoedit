@@ -197,8 +197,8 @@ pub enum LimitLift {
     /// A reset credit was redeemed: every chat waiting on the account continues.
     Redeemed,
     /// A read showed no full quota window before the reset time. Only chats whose wait came
-    /// from the account's quota windows continue; a limit known only from an error message may
-    /// not show in the windows, and continuing would just hit it again.
+    /// from a full quota window continue; a limit known only from an error message may not show
+    /// in the windows, and continuing would just hit it again.
     Early,
 }
 

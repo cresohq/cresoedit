@@ -173,6 +173,9 @@ pub struct UsageCost {
     pub currency: String,
 }
 
+/// From this use on, a quota window can be the one behind a usage-limit error.
+const NEARLY_FULL_PERCENT: f32 = 90.0;
+
 /// Combined live token usage (per session) and optional account quota telemetry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageSnapshot {
@@ -208,6 +211,20 @@ impl UsageSnapshot {
             .filter(|window| window.used_percent >= 100.0)
             .filter_map(UsageWindow::reset_epoch_secs)
             .max()
+    }
+
+    /// Reset time after `now_secs` of the fullest quota window that is at least
+    /// 90 % used. Only meaningful once the provider refused a turn because of
+    /// a limit: the last report may be older than the use that filled the window.
+    pub fn nearly_exhausted_until(&self, now_secs: u64) -> Option<u64> {
+        self.quota_windows
+            .iter()
+            .filter(|window| window.used_percent >= NEARLY_FULL_PERCENT)
+            .filter_map(|window| Some((window.used_percent, window.reset_epoch_secs()?)))
+            .filter(|(_, reset)| *reset > now_secs)
+            // Of equally full windows, the one that resets first.
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+            .map(|(_, reset)| reset)
     }
 
     /// Total tokens processed in the active session (input + output, falling back to reported context used).

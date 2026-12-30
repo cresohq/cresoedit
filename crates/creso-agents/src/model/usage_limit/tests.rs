@@ -354,6 +354,58 @@ fn resolves_snapshot_before_text_and_ignores_stale_snapshot() -> Result<(), Box<
 }
 
 #[test]
+fn an_error_without_a_time_waits_for_the_fullest_nearly_full_window() -> Result<(), Box<dyn Error>>
+{
+    let now = fixed_now(2026, 12, 30, 17, 34, "UTC")?;
+    let secs = unix_secs(&now)?;
+    let (soon, later) = (secs + 3000, secs + 500_000);
+    // (5h window, weekly window) as (percent, reset), and the reset to wait for.
+    let cases = [
+        ("weekly low", (98.0, soon), (22.0, later), Some(soon)),
+        ("weekly fuller", (91.0, soon), (99.0, later), Some(later)),
+        ("equally full", (95.0, soon), (95.0, later), Some(soon)),
+        ("5h over", (98.0, secs - 60), (96.0, later), Some(later)),
+        ("nothing nearly full", (89.0, soon), (22.0, later), None),
+        (
+            "too far away",
+            (98.0, secs + 15 * 86_400),
+            (22.0, later),
+            None,
+        ),
+    ];
+    for (name, five_hours, week, expected) in cases {
+        let window = |(used_percent, reset): (f32, u64)| UsageWindow {
+            label: String::new(),
+            used_percent,
+            reset_at: Some(reset.to_string()),
+        };
+        let usage = UsageSnapshot {
+            quota_windows: vec![window(five_hours), window(week)],
+            ..UsageSnapshot::default()
+        };
+        // What Codex says to a member of a team without credits.
+        let error = "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.";
+        assert_eq!(
+            resolve_reset_time(&usage, error, None, &now),
+            expected.map(|until| (until, ResetTimeSource::NearlyFullWindow)),
+            "{name}"
+        );
+        // A time in the message counts more.
+        assert_eq!(
+            resolve_reset_time(
+                &usage,
+                "Usage limit reached. Try again in 20 minutes.",
+                None,
+                &now
+            ),
+            Some((secs + 1200, ResetTimeSource::MessageText)),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn decide_handles_setting_disabled_non_usage_errors_and_wait_bounds() -> Result<(), Box<dyn Error>>
 {
     let now = fixed_now(2026, 12, 11, 11, 0, "UTC")?;

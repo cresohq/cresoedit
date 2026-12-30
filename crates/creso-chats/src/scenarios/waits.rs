@@ -7,6 +7,7 @@ use creso_agents::{
     AgentEvent, AgentRunState, AutonomousTurnCause, BackgroundTask, BackgroundTaskState,
     ProviderId, ScheduledWakeup, UsageSnapshot, UsageWindow, WakeupChange,
 };
+use creso_chats_client::protocol::LimitLift;
 
 use super::{AgentRegistry, Stage, TestResult, finished, prompts, text};
 
@@ -84,6 +85,30 @@ fn a_usage_limit_with_a_known_end_continues_the_chat() -> TestResult {
     stage.pass(MINUTE);
     assert_eq!(prompts(&stage.agents.commands(id)), ["continue"]);
     assert_eq!(stage.queued(id)?, ["two"]);
+    Ok(())
+}
+
+/// Codex refuses the turn before it reports the window as full.
+#[test]
+fn a_limit_without_a_time_waits_for_the_nearly_full_window() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Codex, "one")?;
+    let reset = stage.wall_time().duration_since(SystemTime::UNIX_EPOCH)? + 30 * MINUTE;
+    let nearly_full = UsageWindow {
+        label: "5h Window".into(),
+        used_percent: 98.0,
+        reset_at: Some(reset.as_secs().to_string()),
+    };
+    stage.edit(id, |chat| chat.usage.quota_windows = vec![nearly_full])?;
+    stage.say(AgentEvent::Error {
+        local_id: id,
+        message: "Your workspace is out of credits.".into(),
+    })?;
+    // The check for a limit lifted early would call 98 % lifted.
+    assert!(stage.chat(id, |chat| {
+        let waiting = chat.usage_limit_continue.as_ref();
+        waiting.is_some_and(|waiting| !LimitLift::Early.releases(waiting.source))
+    })?);
     Ok(())
 }
 

@@ -58,6 +58,9 @@ pub enum ResetTimeSource {
     UsageSnapshot,
     /// Parsed from the provider error message or last assistant reply.
     MessageText,
+    /// The fullest quota window, which was nearly but not fully used in the last report
+    /// (`UsageSnapshot::nearly_exhausted_until`).
+    NearlyFullWindow,
 }
 
 /// Scheduled automatic `continue` waiting for a usage limit to reset.
@@ -201,6 +204,8 @@ fn last_non_empty_paragraph(text: &str) -> Option<&str> {
 /// 1. Future `usage.exhausted_until()` from provider telemetry.
 /// 2. Parsed reset time from `primary_text` (e.g. error message or standalone limit notice).
 /// 3. Parsed reset time from `fallback_text` (e.g. last assistant reply after an error).
+/// 4. The reset of a nearly full window: Codex can refuse a turn ("out of credits") while its last
+///    report still says 98 %.
 #[must_use]
 pub fn resolve_reset_time(
     usage: &UsageSnapshot,
@@ -223,7 +228,10 @@ pub fn resolve_reset_time(
     {
         return Some((until, ResetTimeSource::MessageText));
     }
-    None
+    usage
+        .nearly_exhausted_until(now_secs)
+        .filter(|until| *until <= now_secs.saturating_add(USAGE_LIMIT_MAX_WAIT_SECS))
+        .map(|until| (until, ResetTimeSource::NearlyFullWindow))
 }
 
 /// Decides whether a finished or errored turn should wait and auto-send `continue`.
