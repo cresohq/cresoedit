@@ -27,7 +27,7 @@ use creso_agents::{
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
-use crate::live_call::{LiveCaller, LiveProjectChange, LiveProjectReply};
+use crate::live_call::LiveCaller;
 use crate::read_aloud::ReadAloudCaller;
 use crate::routines::{RoutineAction, RoutineReply};
 use crate::usage::{AccountUsageReply, UsageLimitDto};
@@ -683,14 +683,6 @@ pub enum RemoteCommand {
     /// Read a reply aloud to a phone (not tied to a workspace).
     #[serde(skip)]
     ReadAloud(ReadAloudCaller),
-    /// Change which projects paired devices can reach (not tied to a workspace).
-    #[serde(skip)]
-    LiveProject {
-        /// What to do.
-        change: LiveProjectChange,
-        /// The call that waits for the result.
-        reply: LiveProjectReply,
-    },
 }
 
 #[cfg(test)]

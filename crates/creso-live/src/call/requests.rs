@@ -1,10 +1,23 @@
-//! Requests of other agents that wait for the user.
+//! Requests of the agent that wait for the user.
 
 use creso_remote::{LiveAnswer, LiveRequest, LiveServerMessage};
 
 use super::{Action, Call};
 use crate::answer::{Answer, parse_answer};
 use crate::phrases::SpokenAnswers;
+use crate::script::spoken_length;
+
+/// A longer text, as a [`spoken_length`], is no yes or no in any language.
+const LONGEST_ANSWER: usize = 16;
+
+/// What the user meant with what they said.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Said {
+    /// An answer to a request, which was dealt with.
+    Answer,
+    /// A message to the agent.
+    Message(String),
+}
 
 /// The requests that wait, and the one the user is being asked about.
 #[derive(Debug, Default)]
@@ -31,6 +44,15 @@ impl Requests {
         self.waiting.iter().map(|w| w.request.clone()).collect()
     }
 
+    pub(super) const fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    /// Whether a plan waits. A message rejects it and tells why.
+    pub(super) fn has_plan(&self) -> bool {
+        self.waiting.iter().any(|w| w.request.plan)
+    }
+
     /// Whether a question waits for its answer.
     pub(super) const fn is_asking(&self) -> bool {
         self.asking.is_some()
@@ -49,8 +71,8 @@ impl Requests {
 }
 
 impl Call {
-    /// An agent waits for the user.
-    pub(crate) fn add_request(&mut self, mut request: LiveRequest) {
+    /// The agent waits for the user.
+    pub(super) fn add_request(&mut self, mut request: LiveRequest) {
         if request.answer == LiveAnswer::Voice && self.language.spoken_answers().is_none() {
             // Nobody can tell a yes from a no for sure.
             request.answer = LiveAnswer::Tap;
@@ -70,18 +92,10 @@ impl Call {
     }
 
     /// A request was answered somewhere or withdrawn.
-    pub(crate) fn request_gone(&mut self, id: &str) {
+    pub(super) fn request_gone(&mut self, id: &str) {
         self.requests.waiting.retain(|w| w.request.id != id);
         self.requests.asking.take_if(|asking| asking.id == id);
         self.send(LiveServerMessage::RequestDone { id: id.to_owned() });
-    }
-
-    /// Asks about `request`, also when the user was already told about it.
-    pub(crate) fn ask_about(&mut self, request: LiveRequest) {
-        let id = request.id.clone();
-        self.add_request(request);
-        self.requests.ask_again(&id);
-        self.talk.expect_no_answer();
     }
 
     /// Forgets that a question was asked whose answer is not there yet.
@@ -92,13 +106,12 @@ impl Call {
     }
 
     /// Tells the user about the next request and takes an answer to it when that is allowed.
-    /// Returns `false` when there is nothing new or the user still has to answer.
-    pub(super) fn ask_next_request(&mut self) -> bool {
+    pub(super) fn ask_next_request(&mut self) {
         if self.requests.is_asking() {
-            return false;
+            return;
         }
         let Some(next) = self.requests.waiting.iter_mut().find(|w| !w.told) else {
-            return false;
+            return;
         };
         next.told = true;
         let request = next.request.clone();
@@ -112,12 +125,11 @@ impl Call {
             id: request.id.clone(),
         });
         self.host_says(&self.language.request(&request));
-        true
     }
 
     /// Takes `text` as the answer to the request `answers`, whose question the user heard to
-    /// its end. Returns what the agent should get instead when it is no answer.
-    pub(super) fn answer_request(&mut self, text: &str, answers: Option<&str>) -> Option<String> {
+    /// its end.
+    pub(super) fn answer_request(&mut self, text: &str, answers: Option<&str>) -> Said {
         let asked = self.requests.asking.take();
         let request = answers
             .and_then(|id| self.requests.find(id))
@@ -133,29 +145,21 @@ impl Call {
             (None, _) => false,
         };
         let Some(request) = request else {
-            let unheard = asked.and_then(|asked| self.requests.find(&asked.id));
-            return Some(unheard.map_or_else(
-                || text.to_owned(),
-                |request| {
-                    format!(
-                        "{text}\n\n[CresoEdit] The user has not heard the whole question about \
-                         the chat \"{}\" yet, so nothing was allowed or rejected, and you cannot do \
-                         it for them. CresoEdit asks again right after your reply.",
-                        request.chat
-                    )
-                },
-            ));
+            // A delayed answer to a vanished question must not turn into a chat prompt.
+            if let Some(id) = answers
+                && self.requests.find(id).is_none()
+                && parse_answer(text, self.language) != Answer::Unclear
+            {
+                self.request_not_answered();
+                return Said::Answer;
+            }
+            return self.answer_unasked(text);
         };
         let accepted = match parse_answer(text, self.language) {
             Answer::Yes => true,
             Answer::No => false,
-            Answer::Unclear if was_again => {
-                return Some(format!(
-                    "[CresoEdit] The user was asked whether the chat \"{}\" may do this: {}. They \
-                     did not answer yes or no, so it still waits. They said:\n{text}",
-                    request.chat, request.title
-                ));
-            }
+            // It says something else. The agent gets it, and the request still waits.
+            Answer::Unclear if was_again => return Said::Message(text.to_owned()),
             Answer::Unclear => {
                 self.requests.asking = Some(Asking {
                     id: request.id.clone(),
@@ -163,14 +167,43 @@ impl Call {
                 });
                 self.send(LiveServerMessage::Asking { id: request.id });
                 self.host_says_about_answers(|answers| answers.yes_or_no);
-                return None;
+                return Said::Answer;
             }
         };
         self.actions.push(Action::Answer {
             request: Box::new(request),
             accepted,
         });
-        None
+        Said::Answer
+    }
+
+    /// Decides about `text`, which answers no question the user has heard. While something waits,
+    /// a yes or no is not for the agent: as a message it would reject a plan.
+    fn answer_unasked(&mut self, text: &str) -> Said {
+        let is_answer = if self.language.spoken_answers().is_some() {
+            parse_answer(text, self.language) != Answer::Unclear
+        } else {
+            spoken_length(text) <= LONGEST_ANSWER
+        };
+        // Even a remark would reject a pending plan if sent as a chat message.
+        let waiting =
+            self.requests.waiting.first_mut().filter(|w| {
+                is_answer || (w.request.plan && w.request.answer == LiveAnswer::Computer)
+            });
+        let Some(waiting) = waiting else {
+            return Said::Message(text.to_owned());
+        };
+        let phrases = self.language.phrases();
+        let hint = match waiting.request.answer {
+            LiveAnswer::Voice => {
+                waiting.told = false;
+                return Said::Answer;
+            }
+            LiveAnswer::Tap => phrases.needs_tap,
+            LiveAnswer::Computer => phrases.needs_computer,
+        };
+        self.host_says(&[hint]);
+        Said::Answer
     }
 
     /// The answer to a request was passed on.

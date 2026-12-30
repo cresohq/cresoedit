@@ -79,7 +79,6 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun TopBar(computer: Computer, status: ComputerStatus, session: ComputerSession?) {
     val navigator = LocalNavigator.current
-    val calls = LocalApp.current.calls
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
@@ -95,9 +94,6 @@ private fun TopBar(computer: Computer, status: ComputerStatus, session: Computer
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Icon(Icons.Down, null, Modifier.size(18.dp), Creso.colors.muted)
-        }
-        if (session?.me?.live == true) {
-            IconAction(Icons.Live, "Live", { if (calls.isRunning) calls.show() else navigator.open(Overlay.Calls) })
         }
         if (session?.me?.accountUsage == true) IconAction(Icons.Usage, "Usage limits", { navigator.open(Overlay.Usage) })
         IconAction(Icons.Settings, "Settings", { navigator.open(Overlay.Settings) })

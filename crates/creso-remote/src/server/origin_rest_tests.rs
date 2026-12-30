@@ -82,7 +82,6 @@ fn every_body_less_route_rejects_a_foreign_origin() -> TestResult {
                 "POST",
                 "/api/v1/workspaces/ws-1/chats/c-1/usage-limit/cancel",
             ),
-            ("DELETE", "/api/v1/live/conversations/talk1"),
             ("POST", "/api/v1/logout"),
         ];
         for (method, path) in routes {

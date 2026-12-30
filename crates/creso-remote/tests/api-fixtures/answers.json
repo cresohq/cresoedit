@@ -1,22 +1,10 @@
 {
-  "GET /api/v1/live/conversations": {
-    "body": {
-      "conversations": [
-        {
-          "agent": "Codex",
-          "id": "talk1",
-          "title": "How is the cart?",
-          "updated_at_secs": 1800000000
-        }
-      ]
-    },
-    "status": 200
-  },
   "GET /api/v1/me": {
     "body": {
       "account_usage": true,
       "allow_approvals": true,
       "api_version": 1,
+      "chat_live": true,
       "chat_search": true,
       "device_id": "device_id",
       "device_label": "Test Phone",
@@ -39,7 +27,7 @@
         "text_muted": "#A0A1A2",
         "warn": "#F0A020"
       },
-      "live": true,
+      "live": false,
       "manage_routines": true,
       "max_chat_title_chars": 255,
       "planned_messages": true,

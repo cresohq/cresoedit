@@ -189,7 +189,7 @@ lint_sources() {
     # rest were looked at and are harmless. The count may only shrink: lower it after every fix.
     echo "==> Counting dropped errors"
     python3 -I scripts/test-check-dropped-errors.py
-    python3 -I scripts/check-dropped-errors.py --limit 103
+    python3 -I scripts/check-dropped-errors.py --limit 102
 
     echo "==> Checking that interface texts are in the language files"
     python3 -I scripts/test-check-ui-texts.py

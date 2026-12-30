@@ -63,7 +63,7 @@ fn auto_approves_builtin_cresoedit_mcp_calls_and_blocks_spoofs() {
 fn antigravity_calls_of_builtin_tools_are_recognized() {
     let call = |name: &str, input: serde_json::Value| {
         let call = json!({ "toolCall": {
-            "name": name, "kind": "execute", "title": "MCP Tool live_list_projects",
+            "name": name, "kind": "execute", "title": "MCP Tool list_active_agents",
             "rawInput": input,
         } });
         map_permission_request(String::from("1"), &call).is_builtin_cresoedit_mcp()
@@ -71,19 +71,19 @@ fn antigravity_calls_of_builtin_tools_are_recognized() {
     let input = |server: &str, tool: &str| json!({ "Arguments": {}, "ServerName": server, "ToolName": tool });
     assert!(call(
         "call_mcp_tool",
-        input("cresoedit", "live_list_projects")
+        input("cresoedit", "list_active_agents")
     ));
     assert!(!call(
         "run_command",
-        input("cresoedit", "live_list_projects")
+        input("cresoedit", "list_active_agents")
     ));
-    assert!(!call("call_mcp_tool", input("other", "live_list_projects")));
+    assert!(!call("call_mcp_tool", input("other", "list_active_agents")));
     assert!(!call(
         "call_mcp_tool",
         input("cresoedit", "propose_changes")
     ));
     let with_command = json!({
-        "Arguments": {}, "ServerName": "cresoedit", "ToolName": "live_list_projects", "CommandLine": "ls",
+        "Arguments": {}, "ServerName": "cresoedit", "ToolName": "list_active_agents", "CommandLine": "ls",
     });
     assert!(!call("call_mcp_tool", with_command));
 }

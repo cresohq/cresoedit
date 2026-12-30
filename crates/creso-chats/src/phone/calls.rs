@@ -11,6 +11,7 @@ use creso_remote::{
 };
 
 use super::Phone;
+use super::spoken::Talk;
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{ClientId, Clients, serve_computer};
 use crate::context::{Cx, Reads, Task};
@@ -21,6 +22,8 @@ use crate::editors::PhoneViews as _;
 pub(super) struct Call {
     editor: ClientId,
     reach: Reach,
+    /// The chat of a Live call.
+    pub(super) talk: Option<Talk>,
     /// Passes on what the phone says.
     _hears: Task<()>,
 }
@@ -97,12 +100,23 @@ fn next_number(cx: &mut Cx<'_>) -> u64 {
 fn ask(editor: ClientId, call: EditorCall, reach: Reach, cx: &mut Cx<'_>) {
     let number = next_number(cx);
     if reach.waits() {
+        let talk = match &call {
+            EditorCall::Live { start, .. } => Talk::new(start),
+            _ => None,
+        };
         let phone = reach.clone();
         let hears = cx.spawn(async move |cx| {
             loop {
                 let says = phone.next().await;
                 let ends = says == PhoneSays::End;
                 cx.update(|cx| {
+                    if matches!(
+                        says,
+                        PhoneSays::Live(creso_remote::LiveClientMessage::HangUp)
+                    ) && let Some(call) = cx.global_mut::<Phone>().calls.get_mut(&number)
+                    {
+                        call.talk = None;
+                    }
                     let says = ForEditor::PhoneSays { number, says };
                     cx.deliver(editor, FromLogic::Editor(says));
                     if ends {
@@ -117,6 +131,7 @@ fn ask(editor: ClientId, call: EditorCall, reach: Reach, cx: &mut Cx<'_>) {
         let call = Call {
             editor,
             reach,
+            talk,
             _hears: hears,
         };
         cx.global_mut::<Phone>().calls.insert(number, call);
@@ -159,11 +174,20 @@ impl Phone {
         if !cx.has_global::<Self>() {
             return;
         }
-        let calls = &cx.global::<Self>().calls;
-        let Some(call) = calls.get(&number).filter(|call| call.editor == editor) else {
+        let calls = &mut cx.global_mut::<Self>().calls;
+        let Some(call) = calls.get_mut(&number).filter(|call| call.editor == editor) else {
             // The phone left meanwhile.
             return;
         };
+        if let EditorSays::Live(message) = &says
+            && let Some(talk) = &mut call.talk
+        {
+            match message {
+                creso_remote::LiveServerMessage::Started { .. } => talk.started = true,
+                creso_remote::LiveServerMessage::Ended => talk.started = false,
+                _ => {}
+            }
+        }
         let is_last = matches!(
             says,
             EditorSays::End | EditorSays::Read(_) | EditorSays::Routine(_) | EditorSays::Files(_)

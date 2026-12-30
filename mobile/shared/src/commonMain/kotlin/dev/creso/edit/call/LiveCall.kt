@@ -11,6 +11,7 @@ import dev.creso.edit.api.CallRecording
 import dev.creso.edit.api.CallRequest
 import dev.creso.edit.api.CallSpeaker
 import dev.creso.edit.api.CallState
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.platform.CallAudio
 import dev.creso.edit.platform.CallAudioEvent
 import dev.creso.edit.platform.CallSound
@@ -34,7 +35,7 @@ enum class CallStatus { Connecting, Reconnecting, Listening, Muted, OnHold, Work
 data class CallLine(val id: Long, val who: CallSpeaker, val text: String)
 
 /**
- * A spoken conversation with an agent on the computer, from [start] until [status] is
+ * Talking to the agent of [chat] on the computer, from [start] until [status] is
  * [CallStatus.Ended]. The phone only listens when it is the user's turn and nothing is playing, so
  * it never hears itself. All of it runs on the main thread.
  */
@@ -44,16 +45,15 @@ class LiveCall(
     private val open: suspend () -> CallConnection,
     private val networkChanges: Flow<Unit>,
     private val choice: CallChoice,
-    /** The saved conversation it goes on with. */
-    conversation: String? = null,
+    val chat: ChatRef,
     private val clock: TimeSource = TimeSource.Monotonic,
     private val onStarted: (CallEvent.Started) -> Unit = {},
 ) {
     var status by mutableStateOf(CallStatus.Connecting)
         private set
 
-    /** Names the conversation, also for another call later. */
-    var conversation: String? = conversation
+    /** Whether the agent works in the chat, no matter who speaks. */
+    var isWorking by mutableStateOf(false)
         private set
 
     /** Name of the agent, known once the computer took the call. */
@@ -152,11 +152,18 @@ class LiveCall(
         update()
     }
 
-    /** The user wants to say something: silence the computer. */
+    /** The user wants to say something: silence the computer. The chat works on. */
     fun interrupt() {
         if (!isConnected || status == CallStatus.Ended) return
         takeTurn(CallState.Listening)
         link.send(CallCommand.Interrupt)
+    }
+
+    /** Stops what the agent is doing in the chat. The call goes on. */
+    fun stopWork() {
+        if (!isConnected || !isWorking) return
+        takeTurn(CallState.Listening)
+        link.send(CallCommand.StopWork)
     }
 
     /** Tries to go on after something else used the sound of the phone. */
@@ -167,6 +174,7 @@ class LiveCall(
     private fun end(reason: String?) {
         problem = reason ?: problem
         status = CallStatus.Ended
+        isWorking = false
         listening.value = 0
         hearing = ""
         requests.clear()
@@ -219,14 +227,13 @@ class LiveCall(
 
     private fun greet(): CallCommand {
         isCatchingUp = true
-        return choice.start(callId, audio.language, conversation)
+        return choice.start(callId, chat, audio.language)
     }
 
     private fun receive(event: CallEvent) {
         when (event) {
             is CallEvent.Started -> {
                 callId = event.callId
-                conversation = event.conversationId
                 agent = event.agent
                 takesSound = event.takesSound
                 // Everything so far follows.
@@ -260,6 +267,7 @@ class LiveCall(
         if (event.turn < turn) return
         turn = event.turn
         hostState = event.state
+        isWorking = event.working
         val wasCatchingUp = isCatchingUp
         val say = unconfirmed
         if (say != null && turn >= unconfirmedTurn) {

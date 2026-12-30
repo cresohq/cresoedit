@@ -186,7 +186,6 @@ impl Tools {
             delegate: on.delegate && delegates,
             propose,
             propose_mcp: propose && on.propose_mcp,
-            live: false,
         };
         if access.is_empty() {
             return access;

@@ -19,10 +19,9 @@ mod readiness;
 mod select;
 mod tools;
 
-pub(crate) use guidance::prompt_with_context;
 pub use guidance::{
-    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note, strip_note,
-    system_prompt_channel,
+    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_context,
+    prompt_with_note, strip_note, system_prompt_channel,
 };
 pub use limits::{AccountLimits, LimitAccount, LimitEnd, UNKNOWN_RESET_SECS, limit_problem};
 pub use readiness::{start_error, targets_json};

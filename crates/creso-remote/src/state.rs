@@ -11,7 +11,6 @@ use tokio::sync::{broadcast, watch};
 
 use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
-use crate::live_conversations::LiveConversations;
 use crate::pilot::{PilotStatusDto, pilot_hints};
 use crate::protocol::{
     ChatDetailDto, GitOverviewDto, HostThemeDto, RemoteCommand, RemoteServerStatus, ServerEvent,
@@ -64,7 +63,6 @@ struct RemoteBridgeInner {
     host_name: String,
     /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
     sent_prompts: SentPrompts,
-    live_conversations: LiveConversations,
 }
 
 impl RemoteBridge {
@@ -74,7 +72,6 @@ impl RemoteBridge {
         let (event_tx, _) = broadcast::channel(EVENT_BROADCAST_CAPACITY);
         let (cmd_tx, cmd_rx) = async_channel::unbounded();
         let host_name = crate::host_name::resolve_host_name();
-        let live_conversations = LiveConversations::next_to(&devices_store_path);
 
         Self {
             inner: Arc::new(RemoteBridgeInner {
@@ -99,7 +96,6 @@ impl RemoteBridge {
                 cmd_rx,
                 host_name,
                 sent_prompts: SentPrompts::default(),
-                live_conversations,
             }),
         }
     }
@@ -114,12 +110,6 @@ impl RemoteBridge {
     #[must_use]
     pub fn command_receiver(&self) -> Receiver<RemoteCommand> {
         self.inner.cmd_rx.clone()
-    }
-
-    /// The saved conversations of Live.
-    #[must_use]
-    pub fn live_conversations(&self) -> &LiveConversations {
-        &self.inner.live_conversations
     }
 
     /// Subscribes a WebSocket client to live [`ServerEvent`] broadcasts.

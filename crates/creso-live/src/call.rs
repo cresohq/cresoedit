@@ -2,8 +2,11 @@
 //!
 //! It has no threads and no clock. What happens goes in as method calls with the current time,
 //! and what has to be done comes out as [`Action`]s.
+//!
+//! The call is only a voice for a chat. The chat works on its own: silencing the voice, hanging
+//! up, or a lost connection never stops it, and what the user says is a message like any other.
 
-mod announcement;
+mod reply;
 mod requests;
 mod talk;
 #[cfg(test)]
@@ -13,27 +16,24 @@ mod understanding;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use creso_remote::{LiveLine, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
+use creso_remote::{LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
 
-use crate::brief::NO_ANSWER;
+use crate::chat::ChatEvent;
 use crate::phrases::Language;
-use requests::Requests;
+use reply::Reply;
+use requests::{Requests, Said};
 use talk::Talk;
 use understanding::Understanding;
 
-/// How long an agent may take to stop its turn before the next prompt is sent anyway.
-const STOP_LIMIT: Duration = Duration::from_secs(10);
-/// How long the end of a failed turn may take to arrive after its error.
-const ERROR_LIMIT: Duration = Duration::from_secs(2);
-/// How long an agent may work without a sign of life before its turn is given up.
-const ANSWER_LIMIT: Duration = Duration::from_mins(2);
+/// How long the chat may take to begin to work on a message.
+const START_LIMIT: Duration = Duration::from_mins(1);
 /// How long the phone's last sign of speech keeps CresoEdit from talking.
 const HEARING_LIMIT: Duration = Duration::from_secs(20);
-/// Quiet before CresoEdit starts to talk about something new.
-const PAUSE_BEFORE_NEWS: Duration = Duration::from_millis(1500);
+/// Quiet before CresoEdit asks about a request.
+const PAUSE_BEFORE_QUESTION: Duration = Duration::from_millis(800);
 /// Quiet after an interruption before CresoEdit talks again by itself.
 const PAUSE_LIMIT: Duration = Duration::from_secs(10);
-/// Lines kept for a phone that reconnects and for later calls.
+/// Lines kept for a phone that reconnects.
 const LONGEST_TRANSCRIPT: usize = 2000;
 
 /// Something to do for the call.
@@ -52,34 +52,32 @@ pub(crate) enum Action {
         /// Whether it may be spoken in one go with its neighbors.
         joins: bool,
     },
-    /// Send a prompt to the agent of the call.
+    /// Send a message to the chat, then report a failure with [`Call::not_sent`].
     Prompt(String),
-    /// Stop the running turn of the agent.
+    /// Stop the running turn of the chat.
     Cancel,
-    /// Answer another agent's request, then report with [`Call::request_answered`].
+    /// Answer a request, then report with [`Call::request_answered`].
     Answer {
         request: Box<LiveRequest>,
         accepted: bool,
     },
 }
 
-/// What the agent of the call does.
+/// What the agent of the chat does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AgentState {
-    Starting,
+enum Work {
     Idle,
-    Working,
-    /// Its turn was stopped or failed; the end has not arrived.
-    Stopping {
+    /// It got a message from the call and has not begun yet.
+    Asked {
         until: Instant,
     },
+    Working,
 }
 
 /// How the call is shown on the phone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CallInfo {
     pub(crate) call_id: String,
-    pub(crate) conversation_id: String,
     pub(crate) agent: String,
     pub(crate) voice: String,
     pub(crate) voices: Vec<String>,
@@ -94,32 +92,17 @@ struct Line {
     text: String,
 }
 
-/// Everything that was said, also in earlier calls of the conversation.
-#[derive(Debug)]
+/// What was said in this call. The chat keeps its own history.
+#[derive(Debug, Default)]
 struct Transcript {
     lines: VecDeque<Line>,
     next_id: u32,
-    /// It changed since it was saved.
-    is_unsaved: bool,
 }
 
 impl Transcript {
-    fn new(earlier: Vec<LiveLine>) -> Self {
-        let lines: VecDeque<Line> = (0..)
-            .zip(earlier)
-            .map(|(id, LiveLine { who, text })| Line { id, who, text })
-            .collect();
-        Self {
-            next_id: lines.back().map_or(0, |line| line.id + 1),
-            lines,
-            is_unsaved: false,
-        }
-    }
-
     fn add(&mut self, who: LiveSpeaker, text: String) -> Line {
         let id = self.next_id;
         self.next_id = id.wrapping_add(1);
-        self.is_unsaved = true;
         if self.lines.len() >= LONGEST_TRANSCRIPT {
             self.lines.pop_front();
         }
@@ -128,81 +111,74 @@ impl Transcript {
         line
     }
 
-    /// Replaces the text of a line.
+    /// Replaces the text of a line. Returns the line if that changed it.
     fn change(&mut self, id: u32, text: &str) -> Option<Line> {
         let line = self.lines.iter_mut().rev().find(|line| line.id == id)?;
+        if line.text == text {
+            return None;
+        }
         text.clone_into(&mut line.text);
-        self.is_unsaved = true;
         Some(line.clone())
     }
 }
 
-/// What the agent still has to tell the user.
-#[derive(Debug, Default)]
-struct Owed {
-    /// News, told one at a time and only when it is quiet.
-    news: VecDeque<String>,
-    /// The news the agent is telling.
-    telling: Option<String>,
-    /// News the agent failed to tell. A later call tries again.
-    untold: Vec<String>,
-    /// The agent ended its turn without an answer and was asked for it once.
-    reminded: bool,
-}
-
 /// One call.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the phone, the voice, and the chat"
+)]
 pub(crate) struct Call {
     info: CallInfo,
     language: Language,
     /// Whether the phone is connected.
     online: bool,
     turn: u32,
-    agent: AgentState,
+    /// `None` until the chat was found.
+    work: Option<Work>,
     voice_ready: bool,
-    /// Prompts for the agent, sent as soon as it is free.
-    prompts: Vec<String>,
-    /// The user asked for quiet: prompts wait for what they say next, at most until then.
+    greeted: bool,
+    /// Messages of the call that have not shown up in the chat yet.
+    sent: VecDeque<String>,
+    /// The user stopped the running turn.
+    stopping: bool,
+    /// The user asked for quiet, at most until then.
     paused: Option<Instant>,
     /// The phone can neither listen nor play.
     on_hold: bool,
-    owed: Owed,
     /// Since when the user speaks.
     hearing: Option<Instant>,
     /// What the user said last, while the computer still writes it down.
     understanding: Option<Understanding>,
     talk: Talk,
+    reply: Reply,
     requests: Requests,
     transcript: Transcript,
-    shown: LiveState,
+    shown: (LiveState, bool),
     actions: Vec<Action>,
 }
 
 impl Call {
-    /// A call that goes on after `earlier`, the lines of the calls before.
-    pub(crate) fn new(
-        info: CallInfo,
-        language: Language,
-        earlier: Vec<LiveLine>,
-        now: Instant,
-    ) -> Self {
+    pub(crate) fn new(info: CallInfo, language: Language, now: Instant) -> Self {
         let mut call = Self {
             info,
             language,
             online: true,
             turn: 0,
-            agent: AgentState::Starting,
+            work: None,
             voice_ready: false,
-            prompts: Vec::new(),
+            greeted: false,
+            sent: VecDeque::new(),
+            stopping: false,
             paused: None,
             on_hold: false,
-            owed: Owed::default(),
             hearing: None,
             understanding: None,
-            talk: Talk::new(language, now),
+            talk: Talk::new(now),
+            reply: Reply::new(language, 0),
             requests: Requests::default(),
-            transcript: Transcript::new(earlier),
-            shown: LiveState::Connecting,
+            transcript: Transcript::default(),
+            shown: (LiveState::Connecting, false),
             actions: Vec::new(),
         };
         call.show_everything();
@@ -212,10 +188,6 @@ impl Call {
     /// What has to be done since the last time.
     pub(crate) fn take_actions(&mut self) -> Vec<Action> {
         std::mem::take(&mut self.actions)
-    }
-
-    pub(crate) const fn is_waiting_for_agent(&self) -> bool {
-        matches!(self.agent, AgentState::Starting)
     }
 
     /// The phone lost its connection.
@@ -232,12 +204,12 @@ impl Call {
         // Nobody knows how much of it was heard.
         self.ask_again_later();
         self.show_everything();
+        self.release_held();
     }
 
     fn show_everything(&mut self) {
         let CallInfo {
             call_id,
-            conversation_id,
             agent,
             voice,
             voices,
@@ -245,7 +217,6 @@ impl Call {
         } = self.info.clone();
         self.send(LiveServerMessage::Started {
             call_id,
-            conversation_id,
             agent,
             voice,
             voices,
@@ -257,10 +228,50 @@ impl Call {
         for request in self.requests.all() {
             self.send(LiveServerMessage::Request(Box::new(request)));
         }
-        self.send(LiveServerMessage::State {
-            turn: self.turn,
-            state: self.shown,
-        });
+        self.send_state();
+    }
+
+    /// Something happened in the chat.
+    pub(crate) fn chat(&mut self, event: ChatEvent, now: Instant) {
+        match event {
+            ChatEvent::Joined { working } => {
+                self.work = Some(if working { Work::Working } else { Work::Idle });
+                self.reply = Reply::already_running(self.language, self.talk.next_passage());
+                self.greet();
+            }
+            ChatEvent::Message(text) => self.message_arrived(&text),
+            ChatEvent::Working => {
+                self.work = Some(Work::Working);
+                self.stopping = false;
+                self.begin_reply(now);
+            }
+            ChatEvent::Text(delta) => self.reply_text(&delta),
+            ChatEvent::Tool(activity) => self.reply_tool(activity, now),
+            ChatEvent::Ended { error } => {
+                self.work = Some(Work::Idle);
+                self.end_reply(error);
+            }
+            ChatEvent::Request(request) => self.add_request(*request),
+            ChatEvent::RequestGone(id) => self.request_gone(&id),
+            // The end of the call is up to its owner.
+            ChatEvent::Gone => {}
+        }
+        self.show_state(now);
+    }
+
+    /// The chat has a new message for its agent.
+    fn message_arrived(&mut self, text: &str) {
+        if let Some(own) = self.sent.iter().position(|sent| sent == text) {
+            self.sent.remove(own);
+        } else if !text.is_empty() {
+            // Typed on the phone or the computer meanwhile.
+            self.add_line(LiveSpeaker::You, text.to_owned());
+        }
+        if self.is_working() {
+            // It went into the running turn, or the next one follows without a break.
+            self.finish_reply();
+            self.reply = Reply::new(self.language, self.talk.next_passage());
+        }
     }
 
     /// The user said something, right after the whole question about the request `answers` if
@@ -281,11 +292,42 @@ impl Call {
 
     /// Does what the user wants with `text`.
     fn reply_to(&mut self, text: &str, answers: Option<&str>, now: Instant) {
-        if let Some(prompt) = self.answer_request(text, answers) {
-            self.prompts.push(prompt);
+        match self.answer_request(text, answers) {
+            Said::Answer => {}
+            Said::Message(text) => self.send_message(text, now),
         }
-        self.send_prompts(now);
+        self.release_held();
         self.show_state(now);
+    }
+
+    fn send_message(&mut self, text: String, now: Instant) {
+        if self.is_working() && !self.requests.has_plan() {
+            self.say(self.language.phrases().queued);
+        } else {
+            self.work = Some(Work::Asked {
+                until: now + START_LIMIT,
+            });
+            self.talk.user_waits_since(now);
+        }
+        self.sent.push_back(text.clone());
+        self.actions.push(Action::Prompt(text));
+    }
+
+    /// The message `text` did not reach the chat.
+    pub(crate) fn not_sent(&mut self, text: &str, problem: &str, now: Instant) {
+        if let Some(own) = self.sent.iter().position(|sent| sent == text) {
+            self.sent.remove(own);
+        }
+        if matches!(self.work, Some(Work::Asked { .. })) {
+            self.work = Some(Work::Idle);
+        }
+        self.tell_failure(problem);
+        self.show_state(now);
+    }
+
+    fn tell_failure(&mut self, problem: &str) {
+        self.add_line(LiveSpeaker::Host, problem.trim().to_owned());
+        self.say(self.language.phrases().agent_failed);
     }
 
     /// The user speaks or stopped.
@@ -298,10 +340,21 @@ impl Call {
         }
     }
 
-    /// The user wants quiet to say something.
+    /// The user wants quiet to say something. The chat works on.
     pub(crate) fn interrupt(&mut self, now: Instant) {
         self.take_turn(now);
         self.paused = Some(now + PAUSE_LIMIT);
+        self.show_state(now);
+    }
+
+    /// The user wants the chat to stop working.
+    pub(crate) fn stop_work(&mut self, now: Instant) {
+        // The phone has already discarded this turn's sound, even if work just ended.
+        self.take_turn(now);
+        if self.is_busy() {
+            self.stopping = true;
+            self.actions.push(Action::Cancel);
+        }
         self.show_state(now);
     }
 
@@ -309,7 +362,8 @@ impl Call {
     pub(crate) fn hold(&mut self, active: bool, now: Instant) {
         self.on_hold = active;
         if active {
-            self.interrupt(now);
+            self.take_turn(now);
+            self.show_state(now);
         } else {
             self.end_pause(now);
         }
@@ -318,104 +372,16 @@ impl Call {
     fn end_pause(&mut self, now: Instant) {
         self.paused = None;
         self.ask_again_later();
-        self.send_prompts(now);
+        self.release_held();
         self.show_state(now);
     }
 
-    /// Stops everything that is being said or worked on.
+    /// Stops what is being said.
     fn take_turn(&mut self, now: Instant) {
-        if let Some(news) = self.owed.telling.take()
-            && !self.talk.has_text()
-        {
-            self.owed.news.push_front(news);
-        }
         self.turn = self.turn.wrapping_add(1);
         self.actions.push(Action::BeginTurn(self.turn));
-        self.talk = Talk::new(self.language, now);
-        self.owed.reminded = false;
-        if self.agent == AgentState::Working {
-            self.stop_agent(now);
-        }
-    }
-
-    fn stop_agent(&mut self, now: Instant) {
-        self.actions.push(Action::Cancel);
-        self.agent = AgentState::Stopping {
-            until: now + STOP_LIMIT,
-        };
-    }
-
-    fn send_prompts(&mut self, now: Instant) {
-        if self.agent == AgentState::Idle && self.has_prompts() {
-            let prompt = std::mem::take(&mut self.prompts).join("\n\n");
-            self.actions.push(Action::Prompt(prompt));
-            self.agent = AgentState::Working;
-            self.talk.agent_starts(now);
-        }
-    }
-
-    const fn has_prompts(&self) -> bool {
-        self.paused.is_none() && self.understanding.is_none() && !self.prompts.is_empty()
-    }
-
-    /// The agent is ready for its first prompt.
-    pub(crate) fn agent_ready(&mut self, now: Instant) {
-        if self.agent == AgentState::Starting {
-            self.agent = AgentState::Idle;
-            self.greet();
-            self.send_prompts(now);
-            self.show_state(now);
-        }
-    }
-
-    /// The agent ended its turn.
-    pub(crate) fn agent_done(&mut self, now: Instant) {
-        match self.agent {
-            AgentState::Working => {
-                self.finish_reply();
-                self.expect_answer();
-            }
-            AgentState::Stopping { .. } => {}
-            AgentState::Starting | AgentState::Idle => return,
-        }
-        self.agent = AgentState::Idle;
-        self.send_prompts(now);
-        self.show_state(now);
-    }
-
-    /// Asks the agent once more when it said nothing after its last tool, or only that it is
-    /// going to look: the user would wait for an answer that never comes.
-    fn expect_answer(&mut self) {
-        if self.talk.has_answer() {
-            self.owed.reminded = false;
-            self.owed.telling = None;
-        } else if std::mem::replace(&mut self.owed.reminded, true) {
-            self.give_up_answer();
-            self.host_says(&[self.language.phrases().no_answer]);
-        } else {
-            self.prompts.insert(0, NO_ANSWER.to_owned());
-        }
-    }
-
-    /// No answer comes any more.
-    fn give_up_answer(&mut self) {
-        self.owed.reminded = false;
-        self.owed.untold.extend(self.owed.telling.take());
-    }
-
-    /// The turn of the agent failed.
-    pub(crate) fn agent_failed(&mut self, message: &str, now: Instant) {
-        if self.agent != AgentState::Working {
-            return;
-        }
-        self.finish_reply();
-        self.give_up_answer();
-        self.add_line(LiveSpeaker::Host, message.trim().to_owned());
-        self.say(self.language.phrases().agent_failed);
-        self.agent = AgentState::Stopping {
-            until: now + ERROR_LIMIT,
-        };
-        self.show_state(now);
+        let begun = self.talk.silence(now);
+        self.reply.stop_speaking(begun);
     }
 
     /// The voice has loaded.
@@ -426,60 +392,19 @@ impl Call {
     }
 
     fn greet(&mut self) {
-        if self.voice_ready && self.agent == AgentState::Idle {
-            if self.transcript.lines.is_empty() {
-                self.host_says(&[self.language.phrases().greeting]);
+        if self.voice_ready && self.work.is_some() && !std::mem::replace(&mut self.greeted, true) {
+            let phrases = self.language.phrases();
+            self.host_says(&[if self.is_working() && self.requests.is_empty() {
+                phrases.already_working
             } else {
-                self.say(self.language.phrases().greeting);
-            }
+                phrases.greeting
+            }]);
         }
-    }
-
-    /// Adds something the agent should tell the user when it is quiet.
-    pub(crate) fn add_news(&mut self, prompt: String) {
-        self.owed.news.push_back(prompt);
-    }
-
-    /// The news the agent has not told yet.
-    pub(crate) fn untold_news(&self) -> Vec<String> {
-        // Once the agent talks about it, the transcript has it.
-        let telling = self.owed.telling.iter().filter(|_| !self.talk.has_text());
-        let untold = self
-            .owed
-            .untold
-            .iter()
-            .chain(telling)
-            .chain(&self.owed.news);
-        untold.cloned().collect()
-    }
-
-    pub(crate) fn agent_name(&self) -> &str {
-        &self.info.agent
-    }
-
-    /// The whole transcript.
-    pub(crate) fn lines(&self) -> Vec<LiveLine> {
-        let line = |line: &Line| LiveLine {
-            who: line.who,
-            text: line.text.clone(),
-        };
-        self.transcript.lines.iter().map(line).collect()
-    }
-
-    /// Whether the transcript changed since the last time.
-    pub(crate) const fn take_unsaved(&mut self) -> bool {
-        std::mem::replace(&mut self.transcript.is_unsaved, false)
     }
 
     /// Time went by. Call it several times per second.
     pub(crate) fn tick(&mut self, now: Instant) {
         self.stop_waiting_for_words(now);
-        if let AgentState::Stopping { until } = self.agent
-            && now >= until
-        {
-            self.agent = AgentState::Idle;
-            self.send_prompts(now);
-        }
         if self
             .hearing
             .is_some_and(|since| now.duration_since(since) > HEARING_LIMIT)
@@ -491,50 +416,50 @@ impl Call {
         {
             self.end_pause(now);
         }
-        if self.agent == AgentState::Working {
-            if self.talk.has_no_sign_for(ANSWER_LIMIT, now) {
-                self.finish_reply();
-                self.give_up_answer();
-                self.host_says(&[self.language.phrases().no_answer]);
-                self.stop_agent(now);
-            } else if self.hearing.is_none() && self.online {
+        if let Some(Work::Asked { until }) = self.work
+            && now >= until
+        {
+            self.work = Some(Work::Idle);
+            self.sent.clear();
+            self.host_says(&[self.language.phrases().no_answer]);
+        }
+        if self.can_speak() && self.voice_ready {
+            if self.talk.is_silent_for(PAUSE_BEFORE_QUESTION, now) {
+                self.ask_next_request();
+            }
+            if self.is_busy() && self.requests.is_empty() {
                 self.fill_silence(now);
             }
-        }
-        if self.is_quiet(now)
-            && !self.ask_next_request()
-            && !self.requests.is_asking()
-            && let Some(news) = self.owed.news.pop_front()
-        {
-            self.owed.telling = Some(news.clone());
-            self.prompts.push(news);
-            self.send_prompts(now);
         }
         self.show_state(now);
     }
 
-    /// Whether CresoEdit may start to talk about something new.
-    fn is_quiet(&self, now: Instant) -> bool {
+    /// Whether the user can hear what is said now.
+    const fn can_speak(&self) -> bool {
         self.online
             && !self.on_hold
             && self.paused.is_none()
-            && self.voice_ready
-            && self.agent == AgentState::Idle
-            && self.prompts.is_empty()
-            && self.understanding.is_none()
             && self.hearing.is_none()
-            && self.talk.is_silent_for(PAUSE_BEFORE_NEWS, now)
+            && self.understanding.is_none()
+    }
+
+    fn is_working(&self) -> bool {
+        self.work == Some(Work::Working)
+    }
+
+    /// Whether the chat works or is about to.
+    fn is_busy(&self) -> bool {
+        self.work.is_some_and(|work| work != Work::Idle)
     }
 
     fn state(&self, now: Instant) -> LiveState {
-        if !self.voice_ready || self.agent == AgentState::Starting {
+        if !self.voice_ready || self.work.is_none() {
             LiveState::Connecting
         } else if !self.talk.is_silent_for(Duration::ZERO, now) {
             LiveState::Speaking
-        } else if self.agent == AgentState::Working
-            || self.understanding.is_some()
-            || self.has_prompts()
-        {
+        } else if self.paused.is_some() {
+            LiveState::Listening
+        } else if self.understanding.is_some() || (self.is_busy() && self.requests.is_empty()) {
             LiveState::Working
         } else {
             LiveState::Listening
@@ -542,14 +467,20 @@ impl Call {
     }
 
     fn show_state(&mut self, now: Instant) {
-        let state = self.state(now);
+        let state = (self.state(now), self.is_busy());
         if self.talk.take_unshown_turn() || state != self.shown {
             self.shown = state;
-            self.send(LiveServerMessage::State {
-                turn: self.turn,
-                state,
-            });
+            self.send_state();
         }
+    }
+
+    fn send_state(&mut self) {
+        let (state, working) = self.shown;
+        self.send(LiveServerMessage::State {
+            turn: self.turn,
+            state,
+            working,
+        });
     }
 
     fn send(&mut self, message: LiveServerMessage) {

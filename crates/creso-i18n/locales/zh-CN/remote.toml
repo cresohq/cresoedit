@@ -10,7 +10,6 @@ the_login_shell_is_not_supported = "不支持登录 Shell {shell}。请在主机
 [live_call]
 another_device_is_in_a_call = "另一台设备正在通话中。"
 download_the_voice_in_settings = "请在计算机上的“设置 → 语音”中下载语音。"
-this_agent_is_not_installed_or = "此智能体未安装，或已在“设置 → 提供商”中关闭。"
 this_version_has_no_voice_for = "此版本的 CresoEdit 没有适用于这台计算机的语音。"
 
 [remote_bridge]

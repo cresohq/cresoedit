@@ -32,7 +32,6 @@ const ALL: ToolAccess = ToolAccess {
     delegate: true,
     propose: true,
     propose_mcp: true,
-    live: false,
 };
 
 fn manager(tools: ToolAccess) -> Result<Manager, Box<dyn Error>> {

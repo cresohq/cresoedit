@@ -100,13 +100,13 @@ fn environments_switch_from_quick_open_and_the_status_menu(cx: &mut TestAppConte
         (
             crate::environments::launch_env(cx, &root, LaunchTarget::Terminal),
             crate::environments::launch_env(cx, &root, LaunchTarget::Task),
-            crate::environments::agent_launch_env(cx, &root, &[]),
+            crate::environments::for_agents(cx),
         )
     });
     let staging = vec![("API_URL".to_owned(), "https://staging".to_owned())];
     assert_eq!(terminal, staging);
     assert_eq!(task, staging);
-    assert_eq!(agent, Vec::new(), "agents need an explicit opt-in");
+    assert!(agent.is_empty(), "agents need an explicit opt-in");
 
     // The status bar menu's action: Production asks first; Cancel keeps Staging.
     let production = harness.read_workspace(cx, |_, cx| {

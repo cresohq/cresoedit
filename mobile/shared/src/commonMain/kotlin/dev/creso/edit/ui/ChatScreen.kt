@@ -130,6 +130,7 @@ private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatAc
             if (sub.isNotEmpty()) Muted(sub, maxLines = 1)
         }
         if (summary == null || summary.archived) return@Row
+        LiveButton(session, chat)
         if (chat.detail != null) IconAction(Icons.Sliders, "Model and options", { navigator.open(Overlay.Options(chat)) })
         MarkButton(chat, summary, actions)
         MoreButton(
@@ -140,6 +141,23 @@ private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatAc
         )
     }
 }
+
+/** Goes on with the chat by voice, or returns to the call with it. */
+@Composable
+private fun LiveButton(session: ComputerSession, chat: OpenChat) {
+    val app = LocalApp.current
+    val computer = app.selected ?: return
+    val me = session.me ?: return
+    if (!me.chatLive && !me.live) return
+    val isInCall = app.calls.isIn(computer, chat.ref)
+    IconAction(
+        Icons.Live, if (isInCall) "Return to the call" else "Live",
+        { if (me.chatLive) app.calls.open(computer, session, chat.ref) else app.toasts.error(OLD_LIVE) },
+        tint = if (isInCall) Creso.colors.accent else Creso.colors.text,
+    )
+}
+
+private const val OLD_LIVE = "Update CresoEdit on the computer to use Live in a chat."
 
 /** What is needed rarely. */
 @Composable

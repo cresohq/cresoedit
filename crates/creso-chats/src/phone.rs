@@ -7,6 +7,7 @@
 
 mod calls;
 mod server;
+mod spoken;
 #[cfg(test)]
 mod tests;
 

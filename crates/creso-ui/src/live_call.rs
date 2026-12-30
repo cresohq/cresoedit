@@ -1,22 +1,10 @@
-//! Live calls of the phone app: starts them with an agent of this computer, and makes the
-//! project changes the user asks for in one.
+//! Live calls of the phone app: starts them with a chat of this computer.
 //!
 //! Unused means free: nothing exists here until a phone opens the first call.
 
-use creso_ui_agents::chats;
-use std::path::PathBuf;
-
-use creso_agents::{
-    ALL_PROVIDERS, ApprovalMode, ProviderId, SessionAccess, SessionLaunchSpec,
-    oneshot_low_effort_config,
-};
 use creso_kit::App;
-use creso_live::{CallSetup, ProjectPolicy, SpeechModel, refuse};
-use creso_remote::{
-    LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
-    workspace_id_for_path,
-};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use creso_live::{CallSetup, SpeechModel, refuse};
+use creso_remote::{LiveCaller, LiveProblem, RemoteBridge};
 
 use crate::app_state;
 use creso_ui_chat::live_voice::calls;
@@ -37,10 +25,6 @@ pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
             tr!("remote.live_call.another_device_is_in_a_call"),
         );
     }
-    let Some((agent_name, agent)) = agent_for(&caller.start, cx) else {
-        let message = tr!("remote.live_call.this_agent_is_not_installed_or");
-        return refuse(&phone, LiveProblem::Agent, message);
-    };
     let probed = SpeechModels::ensure_probed(cx);
     cx.spawn(async move |cx| {
         probed.await;
@@ -59,8 +43,6 @@ pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
                     caller,
                     CallSetup {
                         bridge,
-                        agent,
-                        agent_name,
                         voice_program,
                         voice_files,
                         speech_model,
@@ -90,92 +72,4 @@ fn speech_model(cx: &mut App) -> Option<SpeechModel> {
         ),
         vocabulary,
     })
-}
-
-/// Asked first when the phone chose no agent: they answered fastest in measured calls.
-const QUICK_PROVIDERS: [ProviderId; 3] =
-    [ProviderId::Claude, ProviderId::Cursor, ProviderId::Codex];
-
-/// The agent the phone chose, or else the first one that is installed, with its display name.
-fn agent_for(start: &LiveStart, cx: &App) -> Option<(String, SessionLaunchSpec)> {
-    let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
-    let binary_of = |provider: ProviderId| {
-        profiles
-            .is_provider_enabled(provider)
-            .then(|| chats::binary(provider, profiles, cx))
-            .flatten()
-    };
-    let (provider, binary) = match start.provider {
-        Some(provider) => (provider, binary_of(provider)?),
-        None => QUICK_PROVIDERS
-            .into_iter()
-            .chain(ALL_PROVIDERS)
-            .find_map(|provider| Some((provider, binary_of(provider)?)))?,
-    };
-    let profile = start
-        .profile_id
-        .as_deref()
-        .and_then(|id| profiles.profile_by_id(id))
-        .filter(|profile| profile.provider == provider)
-        .or_else(|| profiles.active_profile(provider))
-        .cloned();
-    let cwd = creso_core::paths::app_data_dir().join("live");
-    let extra_env = crate::environments::agent_launch_env(cx, &cwd, &[]);
-    let spec = SessionLaunchSpec {
-        provider,
-        binary,
-        profile,
-        cwd,
-        resume_remote_id: None,
-        initial_model: start.model.clone(),
-        initial_config: oneshot_low_effort_config(std::collections::BTreeMap::new()),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: false,
-        oneshot_text: false,
-        access: SessionAccess::Interactive,
-        extra_env,
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
-    };
-    Some((provider.display_name().to_owned(), spec))
-}
-
-/// Makes a project available or creates one, when the settings allow it.
-pub(crate) fn change_project(change: LiveProjectChange, reply: LiveProjectReply, cx: &App) {
-    let remote = &app_state::config(cx).remote;
-    let policy = ProjectPolicy {
-        allowed: remote.live_project_changes,
-        folder: remote.live_projects_folder.clone(),
-    };
-    let saved: Vec<PathBuf> = app_state::project_store(cx)
-        .sorted_projects()
-        .into_iter()
-        .map(|project| project.root_path.clone())
-        .collect();
-    cx.spawn(async move |cx| {
-        let changed = cx
-            .background_executor()
-            .spawn(async move {
-                let path = match change {
-                    LiveProjectChange::Create { name } => {
-                        creso_live::create_project(&policy, &name)?
-                    }
-                    LiveProjectChange::MakeAvailable { path } => {
-                        creso_live::project_to_add(&policy, &path, &saved)?
-                    }
-                };
-                let id = workspace_id_for_path(&path);
-                Ok::<_, creso_live::ProjectProblem>((path, id))
-            })
-            .await;
-        match changed {
-            Ok((path, id)) => {
-                cx.update(|cx| app_state::add_remote_project(&path, cx));
-                reply.respond(Ok(id));
-            }
-            Err(problem) => reply.respond(Err(problem.to_string())),
-        }
-    })
-    .detach();
 }

@@ -15,7 +15,6 @@ mod handover;
 mod host_name;
 mod live;
 mod live_call;
-mod live_conversations;
 mod pilot;
 mod protocol;
 mod qr;
@@ -50,12 +49,8 @@ pub use handover::{
 };
 pub use host_name::resolve_host_name;
 pub use live_call::{
-    LiveAnswer, LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveProjectChange,
-    LiveProjectReply, LiveRequest, LiveServerMessage, LiveSpeaker, LiveStart, LiveState,
-};
-pub use live_conversations::{
-    LiveConversation, LiveConversationDto, LiveConversations, LiveConversationsResponse, LiveLine,
-    LiveWatchedChat,
+    LiveAnswer, LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveRequest,
+    LiveServerMessage, LiveSpeaker, LiveStart, LiveState,
 };
 pub use pilot::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,

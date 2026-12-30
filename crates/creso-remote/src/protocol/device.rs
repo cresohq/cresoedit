@@ -36,9 +36,13 @@ pub struct MeResponse {
     /// (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_chat_title_chars: Option<usize>,
-    /// Whether the host serves Live calls at `/api/v1/live` (absent on older hosts).
+    /// Whether the host serves Live calls that belong to no chat, as CresoEdit up to 4.6 did.
+    /// Always `false`, so that apps up to 1.1.0 do not offer them.
     #[serde(default)]
     pub live: bool,
+    /// Whether a chat can be talked to at `/api/v1/live` (absent on older hosts).
+    #[serde(default)]
+    pub chat_live: bool,
     /// Whether chat replies can be read aloud (the host's setting; absent on older hosts).
     #[serde(default)]
     pub read_aloud: bool,

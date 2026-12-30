@@ -135,11 +135,14 @@ const NOTE_CLOSE: &str = "\n</cresoedit-context>\n\n";
 /// `prompt` without a leading note from [`prompt_with_note`] (what the user wrote, for example
 /// to name the chat).
 #[must_use]
-pub fn strip_note(prompt: &str) -> &str {
-    prompt
+pub fn strip_note(mut prompt: &str) -> &str {
+    while let Some((_, user)) = prompt
         .strip_prefix(NOTE_OPEN)
         .and_then(|rest| rest.split_once(NOTE_CLOSE))
-        .map_or(prompt, |(_, user)| user)
+    {
+        prompt = user;
+    }
+    prompt
 }
 
 /// The prompt sent to the CLI with `note` in front, or `None` for a slash command, whose
@@ -150,7 +153,8 @@ pub fn prompt_with_note(prompt: &str, note: &DelegationNote) -> Option<String> {
 }
 
 /// [`prompt_with_note`] for any hidden `context`.
-pub(crate) fn prompt_with_context(prompt: &str, context: &str) -> Option<String> {
+#[must_use]
+pub fn prompt_with_context(prompt: &str, context: &str) -> Option<String> {
     if prompt.trim_start().starts_with('/') {
         return None;
     }

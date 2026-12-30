@@ -17,14 +17,15 @@ class CallFixtureTest {
     @Test
     fun theComputerReadsEveryCommandOfThisApp() {
         val commands = listOf(
-            CallCommand.Start(language = "de-DE"),
-            CallCommand.Start("call-1", "codex", "work", "fast", "ryan", "en-US", "talk1"),
+            CallCommand.Start(null, "ws-1", "chat-1", language = "de-DE"),
+            CallCommand.Start("call-1", "ws-1", "chat-1", "ryan", "en-US"),
             CallCommand.Say("What is going on?"),
             CallCommand.Say("Yes", "ws-1/chat-1/1"),
             CallCommand.Say("What is going on?", recorded = true),
             CallCommand.Hearing(true),
             CallCommand.Hearing(false),
             CallCommand.Interrupt,
+            CallCommand.StopWork,
             CallCommand.Hold(true),
             CallCommand.Hold(false),
             CallCommand.HangUp,
@@ -37,8 +38,9 @@ class CallFixtureTest {
     fun thisAppReadsEveryMessageOfTheComputer() {
         for ((text, event) in events) assertNotNull(event, text)
         val read = events.map { it.second }
-        assertEquals(CallEvent.Started("call-1", "Codex", "serena", listOf("serena", "ryan"), "talk1", true), read.first())
+        assertEquals(CallEvent.Started("call-1", "Codex", "serena", listOf("serena", "ryan"), true), read.first())
         assertEquals(CallState.entries, read.filterIsInstance<CallEvent.State>().map { it.state })
+        assertEquals(listOf(false, false, true, false), read.filterIsInstance<CallEvent.State>().map { it.working })
         assertEquals(CallSpeaker.entries, read.filterIsInstance<CallEvent.Line>().map { it.who })
         val requests = read.filterIsInstance<CallEvent.Request>().map { it.request }
         assertEquals(CallAnswer.entries, requests.map { it.answer })
@@ -51,7 +53,7 @@ class CallFixtureTest {
         assertEquals(CallEvent.Asking(command.id), read.single { it is CallEvent.Asking })
         assertEquals(CallEvent.RequestDone(command.id), read.single { it is CallEvent.RequestDone })
         val problems = read.filterIsInstance<CallEvent.Failed>().map { it.problem }
-        assertEquals(listOf("no_voice_model", "no_voice", "too_slow", "busy", "agent", "voice"), problems)
+        assertEquals(listOf("no_voice_model", "no_voice", "too_slow", "busy", "agent", "chat", "voice"), problems)
     }
 
     @Test

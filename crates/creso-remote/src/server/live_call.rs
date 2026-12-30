@@ -1,6 +1,5 @@
 //! `GET /api/v1/live`: the WebSocket of a Live call. The desktop runs the call; this only moves
-//! frames between it and the phone, and ends with the device's pairing. Next to it the list of
-//! saved conversations.
+//! frames between it and the phone, and ends with the device's pairing.
 
 #[cfg(test)]
 mod tests;
@@ -9,21 +8,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
+use axum::Router;
+use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
-use axum::{Json, Router};
+use axum::http::HeaderMap;
+use axum::response::Response;
+use axum::routing::get;
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
-use serde_json::json;
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use super::{
-    AppRouterState, SignedIn, authenticate, forbidden_response, origin_allowed,
-    unauthorized_response,
+    AppRouterState, authenticate, forbidden_response, origin_allowed, unauthorized_response,
 };
 use crate::auth::AuthenticatedDevice;
 use crate::live_call::{
@@ -43,41 +40,7 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
-    Router::new()
-        .route("/api/v1/live", get(handle_live))
-        .route("/api/v1/live/conversations", get(handle_conversations))
-        .route(
-            "/api/v1/live/conversations/{conversation_id}",
-            delete(handle_delete_conversation),
-        )
-}
-
-async fn handle_conversations(State(state): State<Arc<AppRouterState>>, _: SignedIn) -> Response {
-    let store = state.bridge.live_conversations().clone();
-    match tokio::task::spawn_blocking(move || store.list()).await {
-        Ok(list) => Json(list).into_response(),
-        Err(err) => {
-            warn!(%err, "Could not list the Live conversations");
-            let error = json!({ "error": "The conversations could not be read." });
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
-        }
-    }
-}
-
-async fn handle_delete_conversation(
-    State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
-    Path(id): Path<String>,
-) -> Response {
-    let store = state.bridge.live_conversations().clone();
-    match tokio::task::spawn_blocking(move || store.delete(&id)).await {
-        Ok(Ok(())) => Json(json!({ "status": "deleted" })).into_response(),
-        failed => {
-            warn!(?failed, "Could not delete a Live conversation");
-            let error = json!({ "error": "The conversation could not be deleted." });
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
-        }
-    }
+    Router::new().route("/api/v1/live", get(handle_live))
 }
 
 async fn handle_live(
@@ -97,7 +60,7 @@ async fn handle_live(
 }
 
 async fn run(mut socket: WebSocket, state: Arc<AppRouterState>, device: AuthenticatedDevice) {
-    // Counts as a connected phone, so the chats a call asks about are kept up to date.
+    // Counts as a connected phone, so the chat of the call is kept up to date.
     let _client = ClientGuard::new(&state.bridge);
     let start = tokio::time::timeout(START_TIMEOUT, first_message(&mut socket)).await;
     let Ok(Some(start)) = start else {

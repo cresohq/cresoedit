@@ -58,7 +58,7 @@ impl Paired {
     /// Whether Live, Creso Pilot, and routines are there; `None` when nobody answers.
     fn has_editor(&self) -> Option<bool> {
         let (_, me) = self.get("me")?;
-        me.get("live")?.as_bool()
+        me.get("chat_live")?.as_bool()
     }
 
     fn send(&self, user: &User, chat: &str, text: &str, id: &str) -> Option<u16> {

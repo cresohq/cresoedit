@@ -341,14 +341,12 @@ fn tool_access_controls_listing_and_calls() {
         delegate: true,
         propose: false,
         propose_mcp: false,
-        live: false,
     };
     let delegate_only = ToolAccess {
         inspect: false,
         delegate: true,
         propose: false,
         propose_mcp: false,
-        live: false,
     };
     let names = |access| {
         tool_definitions_for(access)

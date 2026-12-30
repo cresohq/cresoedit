@@ -2259,7 +2259,6 @@ dependencies = [
  "async-channel",
  "creso-agents",
  "creso-core",
- "creso-projects",
  "creso-remote",
  "creso-speech",
  "proptest",

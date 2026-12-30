@@ -53,6 +53,10 @@ object Icons {
         "M17 16.9A7 7 0 0 1 5 12v-2M19 10v2a7 7 0 0 1-.1 1.2", "M12 19v3",
     )
     val HangUp = icon("M3 12.6c5-5 13-5 18 0l-2 2.5l-3.5-1.5V11.1c-2.2-.8-4.8-.8-7 0v2.5L5 15.1z", filled = true)
+    val Hand = icon(
+        "M18 11V6a2 2 0 0 0-4 0", "M14 10V4a2 2 0 0 0-4 0v2", "M10 10.5V6a2 2 0 0 0-4 0v8",
+        "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+    )
     val Send = icon("M12 19V5", "M5 12l7-7 7 7")
     val Stop = icon("M7 7h10v10H7z", filled = true)
     val Camera = icon(

@@ -46,13 +46,7 @@ fn the_better_text_replaces_the_one_of_the_phone() {
         format!("{line} Starte cargo clippy."),
     ];
     assert_eq!(scene.shown(), shown);
-    assert!(
-        scene
-            .call
-            .lines()
-            .iter()
-            .all(|line| !line.text.contains("klippe"))
-    );
+    assert_eq!(scene.lines(LiveSpeaker::You), ["Starte cargo clippy."]);
     scene.understands(line, Some("again"));
     assert_eq!(scene.done(), [""; 0], "it was answered already");
 }
@@ -65,8 +59,9 @@ fn the_text_of_the_phone_is_used_when_there_is_no_better_one() {
         scene.done();
         scene.understands(line, text);
         assert_eq!(scene.done(), [format!("prompt {draft}")]);
-        scene.call.agent_text("Gut.");
-        scene.call.agent_done(scene.now);
+        scene.begins(draft);
+        scene.writes("Gut.");
+        scene.ends();
         scene.wait(2);
         scene.done();
     }
@@ -85,8 +80,7 @@ fn nothing_new_is_said_while_a_sentence_is_written_down() {
     let mut scene = Scene::started();
     scene.wait(2);
     let line = scene.speaks("hallo");
-    scene.call.add_news(String::from("done"));
-    scene.call.add_request(request("r1", true));
+    scene.requests(request("r1", true));
     scene.done();
     scene.wait(4);
     assert_eq!(scene.done(), [""; 0]);
@@ -101,25 +95,21 @@ fn the_next_sentence_does_not_lose_the_one_before() {
     let second = scene.speaks("dann das");
     scene.understands(first, Some("too late"));
     scene.understands(second, Some("Dann das."));
-    scene.wait(11);
-    let done = scene.done().join("|");
-    assert!(
-        done.contains("prompt erst das") && done.contains("prompt Dann das."),
-        "{done}"
+    assert_eq!(
+        scene.done(),
+        ["turn 1", "prompt erst das", "turn 2", "prompt Dann das."]
     );
 }
 
 #[test]
-fn an_interruption_keeps_what_was_said_before() {
+fn an_interruption_does_not_lose_what_was_said_before() {
     let mut scene = Scene::started();
     let line = scene.speaks("starte die tests");
     scene.call.interrupt(scene.now);
     scene.understands(line, Some("Starte die Tests."));
-    assert_eq!(scene.done(), ["turn 1", "turn 2"]);
-    scene.says("und zwar alle");
     assert_eq!(
         scene.done(),
-        ["turn 3", "prompt Starte die Tests.\n\nund zwar alle"]
+        ["turn 1", "turn 2", "prompt Starte die Tests."]
     );
 }
 
@@ -132,7 +122,7 @@ fn a_permission_needs_both_texts_not_to_contradict_each_other() {
         ("ja", "Nein.", "say Sag bitte ja oder nein."),
     ] {
         let mut scene = Scene::started();
-        scene.call.add_request(request("r1", true));
+        scene.requests(request("r1", true));
         scene.wait(3);
         let line = scene.speaks(draft);
         scene.done();

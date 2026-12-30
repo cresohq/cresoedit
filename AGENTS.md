@@ -32,7 +32,7 @@ Library crates (no UI):
 - `creso-extensions`: native extensions and catalog. `creso-extension-api`: the extension SDK (feature `files`: the crash-safe save, which `creso-core` uses too; feature `testing`: a host for tests of extensions), published on crates.io with its own version under `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL). Its `examples/` are also the extensions this repository tests with: no test needs one from `extensions/`. An example with tests needs `test = true` in `Cargo.toml`.
 - `creso-workbook`: Excel workbooks for the Tables extension.
 - `creso-speech`: Whisper models and offline transcription (FFI only here).
-- `creso-live`: Live calls of the phone app, reading replies aloud, the voice program `cresoedit-voice`.
+- `creso-live`: Live calls of the phone app (a call is a client of an existing chat: it sends normal messages and speaks the replies), reading replies aloud, the voice program `cresoedit-voice`.
 - `creso-remote`: Remote Companion server (`/api/v1` REST + WebSocket, pairing, embedded PWA). API changes re-record `crates/creso-remote/tests/api-fixtures/`, which the phone app's tests read. CresoEdit on another computer uses `/api/computer/v1/ws` (`src/computer.rs`), which has a version of its own and leaves `/api/v1` alone.
 - `creso-media`: video playback through the system `ffmpeg`/`ffprobe`; no codecs in the binary.
 - `creso-ssh`: remote projects (`ssh://host/path`). Other crates route remote paths through its connection registry and never fall back to local execution.

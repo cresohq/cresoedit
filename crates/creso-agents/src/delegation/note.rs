@@ -15,7 +15,8 @@ use super::knowledge::target_problems;
 use super::{SessionDelegation, targets};
 use crate::LocalSessionId;
 use crate::creso_mcp::delegation::{
-    DelegationNote, ResolvedTarget, delegation_guidance, delegation_reminder, prompt_with_note,
+    DelegationNote, ResolvedTarget, delegation_guidance, delegation_reminder, prompt_with_context,
+    prompt_with_note,
 };
 
 /// The note for the next message of a chat with delegation state `delegation`.
@@ -51,6 +52,16 @@ pub fn wire_with_note(prompt: &str, wire: &str, note: &DelegationNote) -> Option
         return None;
     }
     prompt_with_note(wire, note)
+}
+
+/// The wire prompt with the hidden `context` in front, unless there is none or the user's `prompt`
+/// is a slash command, whose arguments it would change.
+#[must_use]
+pub fn wire_with_context(prompt: &str, wire: String, context: Option<&str>) -> String {
+    context
+        .filter(|_| !prompt.trim_start().starts_with('/'))
+        .and_then(|context| prompt_with_context(&wire, context))
+        .unwrap_or(wire)
 }
 
 /// The hidden note for the next prompt of chat session `local_id`, if any.

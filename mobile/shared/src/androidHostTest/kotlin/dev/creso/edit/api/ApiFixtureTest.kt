@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -40,7 +41,8 @@ class ApiFixtureTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
         assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
-        assertTrue(me.promptCommands && me.fileMentions)
+        assertTrue(me.promptCommands && me.fileMentions && me.chatLive)
+        assertFalse(me.live)
         assertEquals(255, me.maxChatTitleChars)
         assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
@@ -335,11 +337,6 @@ class ApiFixtureTest {
         assertEquals(emptyList(), decoded.detail.head.queueItems)
     }
 
-    @Test
-    fun savedConversationsOfLive() = runTest {
-        assertEquals(listOf(CallConversation("talk1", "How is the cart?", "Codex", 1_800_000_000)), api.callConversations())
-    }
-
     // Requests
 
     @Test
@@ -355,8 +352,6 @@ class ApiFixtureTest {
         transport.instead = "GET /api/v1/usage"
         api.refreshAccountUsage()
         transport.instead = null
-        api.callConversations()
-        api.deleteCallConversation("talk1")
         api.workspaceChats(home)
         transport.instead = "POST /api/v1/workspaces/ws-1/search"
         api.searchChats(home, "PLAN coupons")

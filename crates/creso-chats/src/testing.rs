@@ -1,6 +1,8 @@
 //! A program without a window that runs the chat logic in tests: one thread, and a clock that
 //! only moves when a test says so.
 
+pub(crate) mod desk;
+
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;

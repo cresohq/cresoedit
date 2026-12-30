@@ -94,7 +94,7 @@ class ReadingAloudTest {
             "back" to { phone.session.closeChat() },
             "another chat" to { phone.session.openChat(ChatRef("w1", "c2")) },
             "another app" to { phone.app.visibilityChanged(false) },
-            "a call" to { phone.app.calls.open(assertNotNull(phone.app.selected), phone.session) },
+            "a call" to { phone.app.calls.open(assertNotNull(phone.app.selected), phone.session, chat) },
             "another computer" to { phone.app.openDemo() },
         )
         for ((name, leave) in ways) {
@@ -163,7 +163,7 @@ class ReadingAloudTest {
         runCurrent()
 
         reads(phone, desk)
-        phone.app.calls.open(assertNotNull(phone.app.selected), phone.session)
+        phone.app.calls.open(assertNotNull(phone.app.selected), phone.session, chat)
         runCurrent()
         assertNull(phone.app.reading.current)
         assertScreen(true, "a call takes over")

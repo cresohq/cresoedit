@@ -271,8 +271,6 @@
           "allow_approvals": true,
           "bind_mode": "lan",
           "enabled": false,
-          "live_project_changes": false,
-          "live_projects_folder": "",
           "pinned_projects": [],
           "port": 4789,
           "public_url": "",
@@ -282,7 +280,6 @@
         "tools": {
           "delegate": false,
           "inspect": false,
-          "live": false,
           "propose": false,
           "propose_mcp": false
         }

@@ -10,6 +10,7 @@ mod texts;
 
 use creso_remote::{LiveAnswer, LiveRequest};
 
+use crate::chat::Activity;
 pub(crate) use answers::SpokenAnswers;
 pub(crate) use texts::Phrases;
 
@@ -119,19 +120,20 @@ impl Language {
         }
     }
 
-    /// Said when the agent takes long, the first time and later.
-    pub(crate) const fn still_working(self, again: bool) -> &'static str {
-        if again {
-            self.phrases().still_working
-        } else {
-            self.phrases().one_moment
+    /// Said when the agent works for long, with what it does.
+    pub(crate) const fn still_working(self, activity: Activity) -> &'static str {
+        let phrases = self.phrases();
+        match activity {
+            Activity::Reading => phrases.reading,
+            Activity::Editing => phrases.editing,
+            Activity::Running => phrases.running,
+            Activity::Other => phrases.still_working,
         }
     }
 
     /// The question about a waiting request, or why it cannot be answered by voice, in parts
     /// that are spoken one by one.
     pub(crate) fn request(self, request: &LiveRequest) -> Vec<String> {
-        let LiveRequest { chat, project, .. } = request;
         let phrases = self.phrases();
         let title = request.title.trim().trim_end_matches(['.', ':']);
         let detail = request.detail.trim();
@@ -157,7 +159,7 @@ impl Language {
             Some(answers) if request.command => answers.wants_command,
             _ => phrases.wants_something,
         };
-        let mut parts = vec![wants(chat, project)];
+        let mut parts = vec![wants.to_owned()];
         parts.extend(what);
         parts.push(end.to_owned());
         parts
