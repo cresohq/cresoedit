@@ -8,9 +8,11 @@
 mod client;
 mod device;
 mod guard;
+mod numbers;
 mod pace;
 mod passage;
 mod pauses;
+mod repetition;
 mod speaker;
 mod speech;
 mod tempo;

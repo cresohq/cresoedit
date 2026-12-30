@@ -26,6 +26,10 @@ fn a_sentence_is_ready_while_the_next_one_is_written() {
 #[test]
 fn abbreviations_numbers_and_versions_do_not_end_a_sentence() {
     assert_eq!(
+        all("The answer is 42. Next sentence."),
+        [say("The answer is 42."), say("Next sentence.")]
+    );
+    assert_eq!(
         all("Das ist z.B. am 3. Mai in v4.5.0 fertig. Danach geht es weiter."),
         [
             say("Das ist z.B. am 3. Mai in v4.5.0 fertig."),
@@ -36,6 +40,16 @@ fn abbreviations_numbers_and_versions_do_not_end_a_sentence() {
         all("Fertig seit 2026. Gut."),
         [say("Fertig seit 2026."), say("Gut.")]
     );
+}
+
+#[test]
+fn dates_and_long_numbers_are_not_shortened() {
+    for text in [
+        "On 12/31/2026 the count was 123456789012345 (12/31/2026).",
+        "3. Mai 2026, heute ist es soweit.",
+    ] {
+        assert_eq!(all(text), [say(text)], "{text}");
+    }
 }
 
 #[test]

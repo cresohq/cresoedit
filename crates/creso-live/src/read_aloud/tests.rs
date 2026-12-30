@@ -130,6 +130,53 @@ fn the_voice_is_told_the_language_and_addresses_are_named_in_it() -> TestResult 
 }
 
 #[test]
+fn both_addresses_survive_markdown_cleanup_and_language_detection() {
+    let first = "Die Adresse ist 127.0.0.1, der Server hört auf 0.0.0.0.";
+    let second = "Der Test ist fertig.";
+    let (sentences, language) = super::sentences_of(&format!("{first} {second}"));
+    assert_eq!(sentences, [first, second]);
+    assert_eq!(language, Some(crate::phrases::Language::German));
+}
+
+#[test]
+fn a_short_version_keeps_the_reply_language_and_its_own_request() -> TestResult {
+    for (text, language, spoken, next) in [
+        (
+            "5.0.0. Die Tests sind grün.",
+            "German",
+            "fünf Punkt null Punkt null.",
+            "Die Tests sind grün.",
+        ),
+        (
+            "5.0.0. The tests are green.",
+            "English",
+            "five point zero point zero.",
+            "The tests are green.",
+        ),
+        (
+            "5.0.0. Les tests sont terminés.",
+            "French",
+            "5.0.0.",
+            "Les tests sont terminés.",
+        ),
+    ] {
+        let server = VoiceServer::start("me", SHORT)?;
+        let (ear, heard, _) = ear();
+        Reader::default().start((text, "serena"), voice(&server), ear);
+        assert_eq!(end_of(&heard)?, ReadingEnd::Done);
+        let requests = server.requests();
+        assert_eq!(requests.len(), 2, "{text}");
+        for (request, expected) in requests.iter().zip([spoken, next]) {
+            let request: Value = serde_json::from_str(request)?;
+            let field = |name| request.get(name).and_then(Value::as_str);
+            assert_eq!(field("language"), Some(language), "{text}");
+            assert_eq!(field("input"), Some(expected), "{text}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn a_reply_without_text_to_read_starts_no_voice() -> TestResult {
     let reader = Reader::default();
     let (ear, heard, _) = ear();

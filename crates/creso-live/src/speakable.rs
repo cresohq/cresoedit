@@ -149,7 +149,8 @@ impl Speakable {
             Some(short) => format!("{short} {sentence}"),
             None => sentence,
         };
-        if spoken_length(&sentence) < SHORTEST_SENTENCE {
+        // Never put the next sentence at risk if the voice gets stuck on a number.
+        if spoken_length(&sentence) < SHORTEST_SENTENCE && !has_number(&sentence) {
             self.short = Some(sentence);
             return None;
         }
@@ -205,6 +206,10 @@ enum BlockLine {
     Taken(Option<Piece>),
 }
 
+pub(crate) fn has_number(text: &str) -> bool {
+    text.bytes().any(|byte| byte.is_ascii_digit())
+}
+
 /// Whether `text` ends with a mark that needs no space after it.
 pub(crate) fn ends_wide(text: &str) -> bool {
     text.trim_end_matches(CLOSING)
@@ -245,7 +250,13 @@ fn sentence_end(text: &str, finished: bool) -> Option<(usize, bool)> {
                 let ends = next.map_or(finished, |next| {
                     next.is_whitespace() || (matches!(ch, '!' | '?') && is_syllable(next))
                 });
-                if ends && !(ch == '.' && is_abbreviation(text.get(..index).unwrap_or_default())) {
+                if ends
+                    && !(ch == '.'
+                        && is_abbreviation(
+                            text.get(..index).unwrap_or_default(),
+                            closing.trim_start(),
+                        ))
+                {
                     return Some((after + rest.len() - closing.len(), false));
                 }
             }
@@ -263,7 +274,7 @@ fn sentence_end(text: &str, finished: bool) -> Option<(usize, bool)> {
 }
 
 /// Whether the period after `before` belongs to an abbreviation or a number such as "3. Mai".
-fn is_abbreviation(before: &str) -> bool {
+fn is_abbreviation(before: &str, following: &str) -> bool {
     let word = before
         .rsplit(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '"' | '„' | '*'))
         .next()
@@ -275,5 +286,12 @@ fn is_abbreviation(before: &str) -> bool {
         && word
             .chars()
             .all(|ch| ch.is_alphabetic() && !is_syllable(ch));
-    short_number || single_letter || ABBREVIATIONS.contains(&word.as_str())
+    if short_number {
+        // Wait for a possible month name in streamed text, but keep the next
+        // sentence separate when the preceding one ends in a number.
+        return before.trim() == word
+            || following.starts_with(char::is_lowercase)
+            || clean::starts_with_month(following);
+    }
+    single_letter || ABBREVIATIONS.contains(&word.as_str())
 }

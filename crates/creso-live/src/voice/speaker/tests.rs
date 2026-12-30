@@ -10,6 +10,58 @@ type Failure = Box<dyn std::error::Error>;
 const WAIT: Duration = Duration::from_secs(10);
 
 #[test]
+fn a_repeating_number_is_stopped_and_the_next_sentence_plays() -> Result<(), Failure> {
+    // Alternate two syllables with distinct gaps and slightly different loudness on each pass.
+    let mut sound = Vec::new();
+    for volume in 30_i16..50 {
+        for (samples, level) in [(4800, 100), (2400, 0), (6000, 60), (1200, 0)] {
+            sound.extend((volume * level).to_le_bytes().repeat(samples));
+        }
+    }
+    let server = VoiceServer::recorded(sound)?;
+    let client = VoiceClient::new(server.port, String::from("me"));
+    let (events, seen) = mpsc::channel();
+    let speaker = Speaker::new(
+        String::from("serena"),
+        Language::English,
+        move || Ok(client),
+        move |event| {
+            let _ = events.send(event);
+        },
+    )?;
+    speaker.say(0, "5.0.0, ".repeat(32), true);
+    speaker.say(0, String::from("All tests passed."), true);
+    drop(speaker);
+    let mut played = Vec::new();
+    let mut bytes = 0;
+    for event in seen {
+        match event {
+            VoiceEvent::Sound { pcm, .. } => bytes += pcm.len(),
+            VoiceEvent::Spoken { .. } => played.push(std::mem::take(&mut bytes)),
+            _ => {}
+        }
+    }
+    assert!(
+        matches!(played.as_slice(), [144_000..=192_000, 4800]),
+        "{played:?}"
+    );
+    let requests = server.requests();
+    for (request, prefix) in requests
+        .iter()
+        .zip(["five point zero point zero,", "All tests passed."])
+    {
+        let body: serde_json::Value = serde_json::from_str(request)?;
+        assert!(
+            body.get("input")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|s| s.starts_with(prefix))
+        );
+    }
+    assert_eq!(requests.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn sentences_are_spoken_in_order_and_old_ones_skipped() -> Result<(), Failure> {
     let server = VoiceServer::start("me", 960)?;
     let client = VoiceClient::new(server.port, String::from("me"));

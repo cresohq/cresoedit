@@ -26,6 +26,20 @@ impl VoiceServer {
         sound_bytes: usize,
         work: Duration,
     ) -> io::Result<Self> {
+        Self::serve(name, sound_bytes, work, None)
+    }
+
+    /// Returns this recording for the first sentence and 100 ms of tone afterwards.
+    pub(crate) fn recorded(pcm: Vec<u8>) -> io::Result<Self> {
+        Self::serve("me", PIECE, Duration::ZERO, Some(pcm.into()))
+    }
+
+    fn serve(
+        name: &'static str,
+        sound_bytes: usize,
+        work: Duration,
+        first: Option<Arc<[u8]>>,
+    ) -> io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let port = listener.local_addr()?.port();
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -33,8 +47,9 @@ impl VoiceServer {
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let seen = Arc::clone(&seen);
+                let first = first.clone();
                 thread::spawn(move || {
-                    let _ = answer(stream, name, sound_bytes, work, &seen);
+                    let _ = answer(stream, name, sound_bytes, work, &seen, first.as_deref());
                 });
             }
         });
@@ -56,6 +71,7 @@ fn answer(
     sound_bytes: usize,
     work: Duration,
     seen: &Mutex<Vec<String>>,
+    recording: Option<&[u8]>,
 ) -> io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut first = String::new();
@@ -75,10 +91,14 @@ fn answer(
     let mut body = vec![0_u8; length];
     reader.read_exact(&mut body)?;
     let answer = if first.starts_with("POST") {
-        seen.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(String::from_utf8_lossy(&body).into_owned());
-        3000_i16.to_le_bytes().repeat(sound_bytes / 2)
+        let mut requests = seen.lock().unwrap_or_else(PoisonError::into_inner);
+        requests.push(String::from_utf8_lossy(&body).into_owned());
+        let first = requests.len() == 1;
+        drop(requests);
+        recording.filter(|_| first).map_or_else(
+            || 3000_i16.to_le_bytes().repeat(sound_bytes / 2),
+            <[u8]>::to_vec,
+        )
     } else {
         format!(r#"{{"data":[{{"id":"{name}"}}]}}"#).into_bytes()
     };
