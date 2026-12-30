@@ -6,6 +6,12 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+## 1.2.1
+
+### Highlights
+
+- **Notifications with one tap:** the app now asks whether it may tell you when an agent needs you, so you no longer have to look for the switch.
+
 ### Features
 
 - The app asks once for each computer whether it may notify you, right after pairing or after this update. One tap turns everything on; before, you had to find the switch in the settings.
