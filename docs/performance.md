@@ -367,7 +367,7 @@ Generic code is compiled for every type it is used with, and again in every crat
 
 - **Thin generic shell:** a generic function that many types use only converts its arguments and calls one function that takes `&mut dyn FnMut(…)` or a trait object. Examples: `ErasedView` in `kit/creso-kit-engine/src/fast/retained/view.rs`, the functions at the end of `element/drawable.rs`, and `update_entity_erased` in `app.rs`. Do not do this inside a loop that runs per glyph, per line, or per key without measuring it.
 - **`#[inline(never)]` on a large generic function** lets a crate use the copy of a crate it depends on. Without it, each one gets its own.
-- **An `async fn` is compiled in every crate that awaits it.** A large one that several crates use returns a boxed future instead (`vendor/zbus`, `build_inner`).
+- **An `async fn` is compiled in every crate that awaits it.** A large one that several crates use returns a boxed future instead.
 - **One deserializer per type:** the app's TOML files are read with `toml_text::read` and theme files with `ThemeSet::from_json`. Another format or reader compiles every settings type again.
 - **To find the largest groups,** build with symbols like `scripts/record-function-order.py` does, list the functions with `readelf -sW`, and add up the sizes by name without type arguments. Compare only programs that were built the same way.
 
