@@ -284,7 +284,3 @@ debug = 0
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
-
-# Crates we patch. See vendor/README.md for their origin and our changes.
-[patch.crates-io]
-zbus = { path = "vendor/zbus" }

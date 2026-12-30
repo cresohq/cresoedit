@@ -42,7 +42,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones and iPads with iOS or iPadOS 16 and newer, with the same features and more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, it is not open to everyone yet; you get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
+Besides the web app there is a native [phone app for Android 8 and newer and for iPhones and iPads](https://edit.creso.dev/phone/) with iOS or iPadOS 16 and newer, with the same features and more: it pairs with several computers, sends notifications while closed, and lets you [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone and iPad, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, you can get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
 **Settings → Remote** links to both under **Pair a Device**.
 
@@ -54,26 +54,23 @@ Google asks new developers to have at least 12 people test an app for 14 days in
 2. Open the [test page on Google Play](https://play.google.com/apps/testing/dev.creso.edit) with the same account, confirm that you take part, and install the app from there. If the page says the app is not available, check that you joined the group with this account. Updates come from Google Play, too.
 3. Please stay in the test for at least 14 days, even if you do not use the app every day.
 
-The test version is 1.0.1. It cannot [talk to your agents](#talk-to-your-agents-live) yet.
-
 Without Google Play, you can [build the app from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-android).
 
 ### Use the phone app
 
 - **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
-- **On an iPad:** the app fills the screen and shows the chat list next to the open chat. In a narrow window, or on a small iPad held upright, it shows one of them at a time, as on a phone; changing the size keeps the open chat, your draft, and your place in it. On a real keyboard, **Enter** sends, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste. This needs a version of the phone app newer than 1.1.0; an older one runs in the size of an iPhone.
+- **On an iPad:** the app fills the screen and shows the chat list next to the open chat. In a narrow window, or on a small iPad held upright, it shows one of them at a time, as on a phone; changing the size keeps the open chat, your draft, and your place in it. On a real keyboard, **Enter** sends, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste.
 - **Addresses on the iPhone and iPad:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
 - **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
 - **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
 - **Attach images:** tap **+** next to the message field for **Photo Library** or **Camera**, or for **Paste Image** while the clipboard holds an image. **Paste** in the menu of the message field attaches it as well; when the clipboard also holds text, it pastes the text. On Android you can also tap a screenshot or an image that the keyboard suggests. Large images are scaled down, and a message takes up to six. If the agent accepts no images, the app says so.
 - **Commands and skills:** type `/` at the start of a message, or choose **+ → Commands and Skills**, for the commands of this chat's agent and your [saved skills](agents.md). Skills are also offered on a line of their own further down. Picking one only inserts it, so you can write more before you send; a skill reaches the agent with its whole text.
-- **Project files:** type `@`, or choose **+ → Project Files**, and a part of the name to attach a file or folder of the project. The agent gets its path, as from the `@` menu on the computer. Files and skills you picked show above the message field; the **×** removes one. They stay with a draft, and with queued and planned messages. The files need the project open in CresoEdit on the computer; otherwise the list says so. **File menu on @** in **Settings → Agents** (`agent_file_mentions`) turns them off for the phone, too.
-- Both lists close with their **×**, and need a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; with an older CresoEdit they are missing. The message of a new chat does not have them.
+- **Project files:** type `@`, or choose **+ → Project Files**, and a part of the name to attach a file or folder of the project. The agent gets its path, as from the `@` menu on the computer. Files and skills you picked show above the message field; the **×** removes one. They stay with a draft, and with queued and planned messages. The files need the project open in CresoEdit on the computer; otherwise the list says so. **File menu on @** in **Settings → Agents** (`agent_file_mentions`) turns them off for the phone, too. Both lists close with their **×**, and are not shown for the first message of a new chat.
 - **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times. **Privacy Policy** opens the privacy policy in the browser. **Licenses** shows the license of the app, where its source code is, and the notices of the libraries it contains.
-- **Rename a chat:** open the **⋯** menu at the top of an open chat, or touch and hold a chat in the list, and choose **Rename**. The new title shows on the computer and your other devices, too, and the agent does not replace it. Archived chats cannot be renamed. The same menus archive a chat; the one in the list also marks it. This needs a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; with an older CresoEdit, **Rename** is missing.
-- **Copy or share a reply:** every finished agent reply has a copy and a share button next to the agent's name, also in archived chats. Both take the whole reply as Markdown, without thinking and tool calls; **Share** opens the share sheet of the phone. Your own messages have a copy button. To take only a part, select the text, or tap **Copy** on a code block. This needs a version of the app newer than 1.1.0.
-- **Reject a plan with a reason:** tap **Reject** on a plan (with Claude Code and Qwen Code, the red answer) and write what should be different, then tap **Reject** again. Without a text, the second tap just rejects the plan; **Cancel** goes back. The agent gets the reason right away or as your next message, depending on the agent, and the chat shows it on the phone and the computer. If the plan was answered elsewhere while you typed, the app says so and puts your text into the message field. This needs a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; with an older CresoEdit, **Reject** rejects at once.
-- **Confirm setup changes:** when an agent proposes [changes to CresoEdit](agents.md), its chat is marked **Approval** and shows what the dialog on the computer shows: the reason and every change with its current and new value. Check the ones you want and tap **Apply**, or tap **Reject**. The dialog and the phone show the proposal at the same time; the first answer counts, and the other side closes. New MCP servers are shown, but only the dialog on the computer can confirm them; an answer on the phone leaves them out. With **Allow remote approvals** off, the app shows the changes and says that they wait on the computer. An open window of CresoEdit is needed to apply changes. This needs a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0; the web app does not show proposals.
+- **Rename a chat:** open the **⋯** menu at the top of an open chat, or touch and hold a chat in the list, and choose **Rename**. The new title shows on the computer and your other devices, too, and the agent does not replace it. Archived chats cannot be renamed. The same menus archive a chat; the one in the list also marks it.
+- **Copy or share a reply:** every finished agent reply has a copy and a share button next to the agent's name, also in archived chats. Both take the whole reply as Markdown, without thinking and tool calls; **Share** opens the share sheet of the phone. Your own messages have a copy button. To take only a part, select the text, or tap **Copy** on a code block.
+- **Reject a plan with a reason:** tap **Reject** on a plan (with Claude Code and Qwen Code, the red answer) and write what should be different, then tap **Reject** again. Without a text, the second tap just rejects the plan; **Cancel** goes back. The agent gets the reason right away or as your next message, depending on the agent, and the chat shows it on the phone and the computer. If the plan was answered elsewhere while you typed, the app says so and puts your text into the message field.
+- **Confirm setup changes:** when an agent proposes [changes to CresoEdit](agents.md), its chat is marked **Approval** and shows what the dialog on the computer shows: the reason and every change with its current and new value. Check the ones you want and tap **Apply**, or tap **Reject**. The dialog and the phone show the proposal at the same time; the first answer counts, and the other side closes. New MCP servers are shown, but only the dialog on the computer can confirm them; an answer on the phone leaves them out. With **Allow remote approvals** off, the app shows the changes and says that they wait on the computer. An open window of CresoEdit is needed to apply changes. The web app does not show proposals.
 - **Notifications:** let the phone tell you when an agent needs you while the app is closed, see [Notifications on the phone](#notifications-on-the-phone).
 - **Search chats:** type into the field above the list in the **Chats** tab, see [Search chats on the phone](#search-chats-on-the-phone).
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
@@ -106,7 +103,6 @@ Below it you choose what you want to hear about. Everything is on at first:
 - They come from a running CresoEdit or its [chat manager](agents.md#the-chat-manager), and the computer needs an internet connection. The phone can be anywhere: it does not have to reach the computer.
 - After **Force stop** in the Android settings, no app gets notifications until you open it again.
 - **Android without the Google Play services** cannot get them; the app says so. The web app has none either.
-- You need a version of the app newer than 1.1.0 and a CresoEdit newer than 4.6.0. With an older CresoEdit the switch is missing.
 
 **What leaves your computer:** Google and Apple deliver notifications only for the maker of an app, so they pass through a small server of ours, `push.creso.dev`. Your computer encrypts each one with a key that only it and your phone have. Our server, Google, and Apple cannot read it. They see the push address of the phone, the time, the approximate size, and a code that is the same for messages about the same chat; our server also sees the IP address of your computer. It stores none of this. Its [source code](https://github.com/cresohq/cresoedit/tree/main/push) is public. While no phone has notifications turned on, CresoEdit never contacts it. If the server does not answer, CresoEdit tries again for a few minutes and then gives up on that notification; everything else goes on.
 
@@ -119,11 +115,9 @@ The field above the list in the **Chats** tab searches the selected project, act
 - One search shows at most 50 chats and says when there are more.
 - The search runs on the computer, so it needs a connection. The phone gets only the results.
 
-This needs a version of the phone app newer than 1.1.0 and a CresoEdit newer than 4.6.0 on the computer; otherwise the field is not there.
-
 ### Share from other apps on the phone
 
-On Android and the iPhone, the share sheet of other apps lists CresoEdit for text, links, and one or several images, for example right after a screenshot. This needs a version of the phone app newer than 1.1.0.
+On Android and the iPhone, the share sheet of other apps lists CresoEdit for text, links, and one or several images, for example right after a screenshot.
 
 1. Choose **CresoEdit** in the share sheet. On the iPhone it may be under **More** at the end of the row of apps. The app opens and shows what was shared; the **×** on an image leaves it out.
 2. Pick the project and one of its chats, the most recent ones first, or tap **New Chat** and choose the agent. With several computers, pick the computer first.
@@ -137,8 +131,6 @@ On Android and the iPhone, the share sheet of other apps lists CresoEdit for tex
 ## Talk to your agents: Live
 
 Every chat of a project has a **Live** button in the phone app: go on with the chat by voice, for example on a walk, and type again after you hang up. You talk to the same agent, which knows everything written before, with the same account, model, folder, and permissions. What you both say are normal messages of the chat, on the phone and on the computer. It costs what the same messages would cost typed.
-
-This needs a CresoEdit newer than 4.6.0 on the computer and a phone app newer than 1.1.0. If the computer is older, the Live button says that CresoEdit needs an update. The Live button of app version 1.1.0 stays hidden with a newer CresoEdit. The app in the App Store (version 1.0.1) does not have Live yet; on an iPhone, only an app that you [build from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) has it.
 
 It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics card with Vulkan answers at once. Without a graphics card, the processor speaks; that takes a fast desktop processor with many cores and about 3.5 GB of memory during the call, so many computers without one are too slow. When the computer cannot speak without gaps, the call ends and says so. That can also happen while it is busy with something else, such as a large build.
 
@@ -162,7 +154,7 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
   - If iOS ends the app during a call, the display says **Interrupted** after at most five minutes. It goes away when you tap **Hang Up** or open the app.
 - After a short loss of the connection the call goes on where it was. The computer waits 30 seconds for the phone. If the call ends, the agent still finishes its work.
 
-**Language:** a call uses the language of your phone, or the one you choose under **Language** in the Live options. CresoEdit and the agent then speak it, too. If the voice does not know the language of the phone, the call is in English. French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean need a CresoEdit newer than 4.6.0 on the computer. If the speech recognition of your phone does not have a language, the app says so; some phones need a language pack for it.
+**Language:** a call uses the language of your phone, or the one you choose under **Language** in the Live options. CresoEdit and the agent then speak it, too. If the voice does not know the language of the phone, the call is in English. If the speech recognition of your phone does not have a language, the app says so; some phones need a language pack for it.
 
 **Permissions:** when the chat of the call needs one, Live reads the question out and shows it. A clear spoken "yes" or "no" is enough for harmless requests, such as reading files, editing a file of the project, or running tests. Plans can be accepted that way too, once Live has read out what the plan is about. Spoken answers work in calls in German and English, with the words of that language. In the other languages every permission and plan needs a tap, and Live says so. Everything else needs a tap in every language: deleting or moving files, pushing, publishing, commands that are long or name a folder or a web address, and whatever CresoEdit cannot judge. An answer only counts after you heard the whole question; if you interrupt it, Live asks again later. Commands that are too long to be shown on the phone are answered on the computer. With **Allow remote approvals** off, Live only says that the chat waits. Requests of other chats show in the app as usual.
 
@@ -178,7 +170,7 @@ When no call has been made for a few minutes, the voice and the Whisper model ar
 
 Say a message instead of typing it: tap the microphone in the message field of a chat, speak, and your computer writes it down with the [Whisper model](speech-input.md#whisper-models), the [vocabulary](speech-input.md#vocabulary), and the [language](speech-input.md#language) you chose there for dictation. The answer to a dictated message is then read to you.
 
-This needs a CresoEdit newer than 4.6.0 on the computer and a phone app newer than 1.1.0. The microphone is hidden when the computer is older. On the computer, CresoEdit must be open and a Whisper model downloaded under **Settings → Speech**; without one, the app says so as soon as you tap the microphone.
+On the computer, CresoEdit must be open and a Whisper model downloaded under **Settings → Speech**; without one, the app says so as soon as you tap the microphone.
 
 While you speak, a bar in place of the message field shows how loud you are and for how long you have been recording. **✕** discards the recording, the check mark puts the text into the message field, and the arrow sends the message at once. The text goes where the cursor is; what you typed before stays.
 
@@ -196,8 +188,6 @@ While you speak, a bar in place of the message field shows how loud you are and 
 **What leaves your phone:** only your computer gets the recording, over the connection the app already uses, and does not save it. The agent gets the text, like that of every message. The speech recognition of the phone is not used.
 
 ## Read replies aloud on the phone
-
-This needs version 1.1.0 or newer of the phone app.
 
 The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
 

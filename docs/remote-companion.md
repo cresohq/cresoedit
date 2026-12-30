@@ -2,7 +2,7 @@
 
 Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
 
-A native app for Android and iPhone with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer).
+A native [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) brings the same features for one or more computers, plus Live voice calls, dictation, and notifications: free on the [App Store](https://apps.apple.com/app/id6852706717), and open to testers on [Google Play](user/remote-companion.md#get-the-android-app-as-a-tester) (source in [`mobile/`](../mobile/README.md)). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer).
 
 | Several computers | Chats | Live chat | Plan approval | Light theme |
 | --- | --- | --- | --- | --- |
@@ -244,7 +244,7 @@ API responses and the web app's text files are compressed with gzip when the cli
 ## Security Model
 - **Disabled by default:** No socket listens unless explicitly toggled on.
 - **Short-lived one-time pairing codes:** Pairing challenges expire after 2 minutes, are single-use, and are rate-limited per client IP.
-- **Hashed device tokens:** Paired devices receive a 256-bit random token stored in an `HttpOnly; SameSite=Strict` cookie (or `Authorization: Bearer` header for future native apps). CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
+- **Hashed device tokens:** Paired devices receive a 256-bit random token stored in an `HttpOnly; SameSite=Strict` cookie (or `Authorization: Bearer` header for the native phone app). CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
 - **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**. A revoked device's open connection is closed at once and the phone shows the pairing screen. **Disconnect This Device** on the phone revokes that device, too.
 - **Origin check:** The WebSocket handshake is refused when the browser's `Origin` is neither the address the request was sent to nor the configured **Public URL**, so a page served by another service on the same machine cannot use the session cookie. Behind a reverse proxy that rewrites the `Host` header, set **Public URL**.
-- **Versioned API (`/api/v1`):** The REST + WebSocket backend is decoupled from the embedded PWA so native Android/iOS companion apps can target the same API in the future.
+- **Versioned API (`/api/v1`):** The REST + WebSocket backend is decoupled from the embedded PWA so the native Android and iOS phone app uses the same API.

@@ -54,7 +54,7 @@ UI kit (`kit/`, crates `creso-kit*`): engine, platform layers, renderers, contro
 Outside the Cargo workspace:
 - `mobile/`: phone app (Kotlin, Compose Multiplatform), its own Gradle project that `check.sh` never builds (CI does). Read `mobile/README.md` first. Its license has additional permissions (`mobile/LICENSE`): do not copy outside contributions from the rest of the repository into it without their authors' consent.
 - `push/`: the push server of the phone app, a small Cloudflare Worker in JavaScript without dependencies. It passes encrypted notifications from `crates/creso-remote/src/push/` on to Google and Apple. Read `push/README.md` first. `npm test` there (CI: `push.yml`); `check.sh` never runs it. Only the maintainer deploys it, and its keys exist only there.
-- `vendor/`: upstream crates we patch (`[patch.crates-io]`), at the moment `zbus`. Read `vendor/README.md` before touching them; keep changes minimal, marked, and listed there.
+- `vendor/`: upstream crates we patch (`[patch.crates-io]`), at the moment none. Read `vendor/README.md` before touching them; keep changes minimal, marked, and listed there.
 
 ## 1. Architecture
 - **100% native Rust + GPUI (`creso-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.

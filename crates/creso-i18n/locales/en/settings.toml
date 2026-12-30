@@ -528,7 +528,7 @@ stay_reachable = "Stay reachable while CresoEdit is closed"
 stay_reachable_explained = "A small background program keeps your chats on this computer reachable from paired devices after you quit CresoEdit (off by default)."
 step_by_step_instructions_for_home = "Step-by-step instructions for home Wi-Fi, nginx HTTPS (full-screen PWA install), and Tailscale."
 tcp_port_for_the_companion_http = "TCP port for the companion HTTP & WebSocket server (default 4789)."
-the_native_app_has_everything_the = "The native app does everything the web app does, connects to several computers, and lets you talk to your agents (Live). The guide for your phone shows how to get it."
+the_native_app_has_everything_the = "The native app does everything the web app does, connects to several computers, and lets you talk to your agents (Live)."
 
 [remote_projects]
 add_folder = "Add Folder…"
