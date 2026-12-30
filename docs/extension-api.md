@@ -7,7 +7,7 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
-The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.6.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
+The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v5.0.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
 
 The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it from the release that published your SDK version or a newer one:
 
@@ -15,6 +15,7 @@ The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it fr
 | --- | --- |
 | 1.0.0 | v4.0.0 |
 | 1.1.0 | v4.5.0 |
+| 1.2.0 | v5.0.0 |
 <!-- sdk-dependency:end -->
 
 The SDK (the `creso-extension-api` crate), its examples and the [template](../crates/creso-extension-api/template) are licensed under `MIT OR Apache-2.0`, unlike CresoEdit itself (GPL-3.0-or-later), so your extension can use any license. The crate [README](../crates/creso-extension-api/README.md) has a minimal extension and the supported Rust version.
@@ -150,7 +151,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.6.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v5.0.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -505,7 +506,7 @@ The host discards failed handles and retains the journal for a retry. If another
 
 ### Saving files
 
-An editor that owns its file must not write into it directly: a crash or a full disk would leave half a file, and recovery needs the original bytes (**After v4.6.0**). The SDK has the save CresoEdit itself uses for text files. Turn on its `files` feature:
+An editor that owns its file must not write into it directly: a crash or a full disk would leave half a file, and recovery needs the original bytes. The SDK has the save CresoEdit itself uses for text files. Turn on its `files` feature:
 
 ```toml
 creso-extension-api = { version = "1.2.0", features = ["files"] }
@@ -830,7 +831,7 @@ The declaration is information, not a sandbox: native extensions run with your u
 
 ## Testing your extension
 
-Unit tests can call your `Service` directly or run it with `session::serve_io`. To test the program you ship, use the SDK's test host (**After v4.6.0**): it starts the executable, does the handshake and speaks the session protocol like CresoEdit, with the same checks, message limits and transfers in parts. No CresoEdit is needed. Turn it on for tests:
+Unit tests can call your `Service` directly or run it with `session::serve_io`. To test the program you ship, use the SDK's test host: it starts the executable, does the handshake and speaks the session protocol like CresoEdit, with the same checks, message limits and transfers in parts. No CresoEdit is needed. Turn it on for tests:
 
 ```toml
 [dev-dependencies]

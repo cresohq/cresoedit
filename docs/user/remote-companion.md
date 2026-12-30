@@ -294,7 +294,7 @@ All windows and editors of this version share one Companion, so you can pair and
 ## Security
 
 - Off by default; nothing listens while it is off.
-- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder).
+- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder). When that file is damaged, CresoEdit keeps a copy as `remote-devices.unreadable.json` next to it and starts with an empty list; pair your devices again.
 - For [notifications on the phone](#notifications-on-the-phone), the address of the phone and the key are stored in `remote-devices.json` too, and never appear in a log. Revoking the phone deletes them.
 - A computer that is [connected to this one](#open-projects-of-another-computer) reaches the same projects as a phone, and every request is checked on the computer that runs the project. It never receives environment variables, keys, or files. The access token of a computer you connect to is kept in the folder for credentials in CresoEdit's settings folder, readable only by you, never in `config.toml` or a log. An `http://` address is not encrypted; use Tailscale or `https://` outside your own network.
 - Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
