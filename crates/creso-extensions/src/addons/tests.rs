@@ -278,7 +278,7 @@ fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(),
 }
 
 #[test]
-#[ignore = "requires CRESO_COLOR_PICKER_ZIP from scripts/package-color-picker.sh"]
+#[ignore = "requires CRESO_COLOR_PICKER_ZIP from a Color Picker build"]
 fn real_color_picker_package_reports_and_formats_colors() -> Result<(), Box<dyn std::error::Error>>
 {
     use crate::language_tools::{DocumentInfo, LanguageTools};

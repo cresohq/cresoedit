@@ -97,6 +97,24 @@ Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS checks
 of pull requests from forks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
 `all_external_contributors` in `cresohq/cresoedit` as well.
 
+### Through a submission
+
+Our extensions move to [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions). From there they are published like community extensions, without a token for another repository:
+
+1. Raise the version there, merge it into `main`, and wait for its CI.
+2. In `cresohq/cresoedit-addons`, open a pull request that sets `commit` in `submissions/creso.<name>.toml` to that commit. **Check Submission** builds it on all four platforms.
+3. Merge the pull request after the maintainer's approval. **Publish Submission** builds the commit again, signs the packages into the catalog, and needs all four platforms.
+
+The scripts accept `creso.*` from that repository only (`FIRST_PARTY_REPOSITORY` in `scripts/extension-submission.py`), and there is no override. The catalog records no source for them, because older versions of CresoEdit refuse one.
+
+### The Color Picker in the app packages
+
+The macOS app and the Windows packages ship a published Color Picker. `crates/creso-extensions/bundled/packages.toml` pins its version and checksums, and packaging stops when the package is missing or differs. After a new version is published, run `python3 scripts/bundled-color-picker.py --update` and commit the result. For a signed macOS app, `scripts/sign-bundled-addon.sh` signs the program in the package again, because Apple notarizes only programs with our Developer ID.
+
+### Tried with the editor
+
+The workflow **Own Extensions** installs our extensions into the current editor code and uses each one. CI runs it when the SDK or the extension system changed, with the published packages and with their current source. **App Release** runs it with the published packages: publish a release only when it is green.
+
 ## Publish the extension SDK
 
 The extension SDK, [`creso-extension-api`](../crates/creso-extension-api), is published on crates.io under its own [semver](https://semver.org) version (`version` in its `Cargo.toml`), independent of the app. It is never published automatically: the upload waits for the maintainer's approval, because a version on crates.io can be yanked but never deleted or replaced.

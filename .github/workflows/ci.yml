@@ -198,6 +198,35 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         run: python3 -I scripts/sdk-release.py semver
 
+  # Our extensions live in another repository. They are only tried when something they build on or
+  # run in may have changed.
+  own-extensions-changed:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            && git diff --quiet "$BASE" HEAD -- crates/creso-extension-api crates/creso-extensions \
+              crates/creso-ui-extensions crates/creso-ui/src/workspace/custom_editor \
+              .github/workflows/own-extensions.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  own-extensions:
+    needs: own-extensions-changed
+    if: needs.own-extensions-changed.outputs.run == 'true'
+    uses: ./.github/workflows/own-extensions.yml
+
   deny:
     runs-on: ubuntu-latest
     steps:

@@ -10,8 +10,9 @@ on:
         default: ''
       submission:
         description: >-
-          Community extension to publish: the ID of `submissions/<id>.toml` in the calling
-          repository, which pins the source repository and commit
+          Community extension, or one of ours from cresohq/cresoedit-extensions, to publish: the
+          ID of `submissions/<id>.toml` in the calling repository, which pins the source
+          repository and commit
         required: false
         type: string
         default: ''
@@ -192,8 +193,8 @@ jobs:
         runner: ${{ fromJSON(needs.source.outputs.runners) }}
     runs-on: ${{ fromJSON(matrix.runner == 'creso-mac' && '["self-hosted","macOS","ARM64","creso-mac"]' || toJSON(matrix.runner)) }}
     # A community extension may use something Windows does not have: it is then published without a
-    # Windows package. First-party extensions need one.
-    continue-on-error: ${{ inputs.submission != '' && startsWith(matrix.runner, 'windows') }}
+    # Windows package. Our own extensions (creso.*) need one.
+    continue-on-error: ${{ inputs.submission != '' && !startsWith(inputs.submission, 'creso.') && startsWith(matrix.runner, 'windows') }}
     defaults:
       run:
         shell: bash
@@ -281,7 +282,7 @@ jobs:
       # A color theme is one package for every platform; the other runners upload it.
       - name: Leave shared packages to the other runners
         if: inputs.submission != '' && runner.os == 'Windows'
-        run: find dist/extensions -type f ! -name '*-windows-x86_64.*' -delete
+        run: find dist/extensions -type f ! -name '*-windows-x86_64*' -delete
       # A clean Windows has no Visual C++ Redistributable, so a program that needs it fails there.
       - name: Check the Windows programs
         if: runner.os == 'Windows'

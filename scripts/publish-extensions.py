@@ -110,7 +110,7 @@ def upload_package(tag, archive, temp):
 
 
 def attach_source(releases, submission_path, source_root):
-    """Checks packages built from a community submission against its pinned source and records
+    """Checks packages built from a submission against its pinned source and records
     the source in their catalog entries and its license on their releases."""
     submissions = runpy.run_path(str(SUBMISSIONS))
     submission = submissions["load_submission"](submission_path)
@@ -118,7 +118,9 @@ def attach_source(releases, submission_path, source_root):
     license_file = submissions["license_file"](submission, source_root)
     for package in releases:
         submissions["check_built"](submission, manifest, package.entry)
-        package.entry["source"] = submissions["source_of"](submission)
+        # The catalog names no source for CresoEdit's own extensions: older versions refuse it.
+        if not submissions["is_first_party"](submission["id"]):
+            package.entry["source"] = submissions["source_of"](submission)
         package.license = license_file
 
 
@@ -185,7 +187,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--public-key", required=True)
-    parser.add_argument("--submission", type=Path, help="submissions/<id>.toml of a community extension")
+    parser.add_argument("--submission", type=Path, help="submissions/<id>.toml of the extension")
     parser.add_argument("--source", type=Path, help="checkout of the submission's pinned commit")
     parser.add_argument(
         "--allow-source-change", action="store_true",

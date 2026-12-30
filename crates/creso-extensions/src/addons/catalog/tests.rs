@@ -567,8 +567,7 @@ fn color_picker_two_comes_from_the_language_tool_section_next_to_the_retired_one
 -> Result<(), AddonError> {
     let platform = super::host_platform();
     let native: Value = toml::from_str(
-        &include_str!("../../../tests/fixtures/manifests/color-picker.toml")
-            .replace("macos-aarch64", &platform),
+        &include_str!("../../../bundled/color-picker.toml").replace("macos-aarch64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Color Picker manifest"))?;
     let retired = json!({

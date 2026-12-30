@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a community extension submission (`submissions/<id>.toml`) using Python 3.11+.
+"""Validate an extension submission (`submissions/<id>.toml`) using Python 3.11+.
 
 A submission pins one commit of a public GitHub repository that holds a native Rust extension
 (`kind = "extension"`, like the template in `crates/creso-extension-api/template`):
@@ -12,6 +12,9 @@ A submission pins one commit of a public GitHub repository that holds a native R
     license_file = "LICENSE"                              # optional, relative to the repository
     author = "Jane Doe"                                   # shown in CresoEdit's Extensions list
     contact = "@jane"                                     # GitHub handle or email for the review
+
+CresoEdit's own extensions (`creso.*`) are published the same way, from
+`cresohq/cresoedit-extensions` only.
 
 `validate` reads only files (it never runs code from the source), so the pull request check runs
 it before the per-platform builds, and the publish job runs it again on the merged submission.
@@ -33,7 +36,15 @@ ID = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 LICENSE = re.compile(r"[A-Za-z0-9.+() -]{1,100}")
 # Paths end up in GitHub outputs and checkouts: no newlines, spaces or other surprises.
 PATH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
+# The only repository that publishes `creso.*` IDs. It has no override: the IDs moved there from
+# CresoEdit's own repository once (issue #729).
+FIRST_PARTY_REPOSITORY = "https://github.com/cresohq/cresoedit-extensions"
 LICENSE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENSE-MIT", "LICENSE-APACHE", "COPYING")
+
+
+def is_first_party(ident):
+    """Whether `ident` is one of CresoEdit's own extensions."""
+    return ident.startswith(SIGNER["RESERVED_PREFIX"])
 
 
 class SubmissionError(ValueError):
@@ -58,7 +69,7 @@ def load_submission(path):
     ident = submission["id"]
     if not ID.fullmatch(ident):
         raise SubmissionError(f"`{ident}` is not a publisher-qualified ID such as `your-name.tool`")
-    if ident.startswith(SIGNER["RESERVED_PREFIX"]):
+    if is_first_party(ident) and submission["repository"] != FIRST_PARTY_REPOSITORY:
         raise SubmissionError("The creso.* prefix is reserved for CresoEdit's own extensions")
     if Path(path).name != f"{ident}.toml":
         raise SubmissionError(f"Name the file submissions/{ident}.toml after the extension ID")
@@ -217,6 +228,18 @@ def check_catalog(submission, manifest, catalog):
     if "payload" in catalog:
         catalog = json.loads(catalog["payload"])
     entry = {"manifest": manifest, "source": source_of(submission)}
+    if is_first_party(submission["id"]):
+        # The catalog names no source for our own extensions (older CresoEdit versions refuse it),
+        # so only the version is left to compare.
+        version = SIGNER["version_key"](manifest["version"])
+        for published in SIGNER["catalog_entries"](catalog):
+            if (published["manifest"]["id"] == submission["id"]
+                    and SIGNER["version_key"](published["manifest"]["version"]) >= version):
+                raise SubmissionError(
+                    f"{submission['id']}: version {manifest['version']} must be higher than the "
+                    f"published {published['manifest']['version']}"
+                )
+        return
     try:
         SIGNER["check_sources"](catalog, [entry])
     except ValueError as error:

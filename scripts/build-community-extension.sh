@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a community extension from a checkout of its pinned commit and packages it for this
+# Builds a submitted extension from a checkout of its pinned commit and packages it for this
 # machine (`<id>-<version>-<platform>.zip` and its catalog entry), like the template's release
 # workflow does. Used by the submission check and the publish workflow; run it only where no
 # secret is available, because it runs the extension's build code.
@@ -41,6 +41,13 @@ while :; do
     dir="$(dirname "$dir")"
 done
 
+# The oldest macOS that CresoEdit itself runs on.
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 (cd "$folder" && cargo build --release --locked --target-dir "$target")
-python3 -I "$scripts/package-addon.py" "$folder/extension.toml" "$output" \
-    --native "$target/release/$binary"
+archive="$(python3 -I "$scripts/package-addon.py" "$folder/extension.toml" "$output" \
+    --native "$target/release/$binary" | tr -d '\r')"
+echo "$archive"
+# Notices of libraries inside the program are published next to the package.
+if [ -f "$folder/THIRD_PARTY_NOTICES.txt" ]; then
+    cp "$folder/THIRD_PARTY_NOTICES.txt" "${archive%.zip}-NOTICES.txt"
+fi

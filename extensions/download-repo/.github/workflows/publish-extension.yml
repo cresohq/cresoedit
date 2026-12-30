@@ -10,7 +10,7 @@ on:
         required: false
         type: string
       submission:
-        description: Community extension ID to publish again from submissions/<id>.toml
+        description: ID of a community or creso.* extension to publish again from submissions/<id>.toml
         required: false
         type: string
       allow_source_change:
