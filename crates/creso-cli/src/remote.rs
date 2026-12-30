@@ -15,7 +15,7 @@ use std::io::{self, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::{
@@ -42,6 +42,9 @@ const STARTS_WITHIN: Duration = Duration::from_secs(10);
 const TRIES_AGAIN: Duration = Duration::from_secs(4);
 /// The device is there a moment after its code is used up.
 const APPEARS_WITHIN: Duration = Duration::from_secs(2);
+/// The settings file may be half written, or an edit of the user not finished.
+const READABLE_WITHIN: Duration = Duration::from_secs(5);
+const READS_AGAIN: Duration = Duration::from_millis(250);
 
 /// Why a command did not go on.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,7 +67,7 @@ struct Desk<'a> {
     /// What the settings file says now.
     remote: RemoteAccessConfig,
     /// Reads the settings file again.
-    read_settings: fn() -> Result<RemoteAccessConfig, String>,
+    read_settings: Box<dyn FnMut() -> Result<RemoteAccessConfig, String>>,
     projects: Vec<PathBuf>,
     out: &'a mut dyn Write,
     /// Columns and rows, when a QR code can be shown. Asked for each code, because the window
@@ -80,6 +83,8 @@ struct Desk<'a> {
     is_paired: bool,
     /// How long the server may be gone before the program gives up staying.
     starts_within: Duration,
+    /// How long the settings file may be unreadable.
+    readable_within: Duration,
 }
 
 pub(crate) fn run(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
@@ -161,7 +166,7 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
     let mut line = Line::new(rx, connect, told, &mut notice);
     let mut desk = Desk {
         remote: config.remote,
-        read_settings: || read_config().map(|config| config.remote),
+        read_settings: Box::new(|| read_config().map(|config| config.remote)),
         projects,
         out,
         screen,
@@ -170,6 +175,7 @@ fn start(command: &RemoteCommand, out: &mut dyn Write, err: &mut dyn Write) -> R
         goes_on_alone: GOES_ON_ALONE,
         is_paired: false,
         starts_within: STARTS_WITHIN,
+        readable_within: READABLE_WITHIN,
     };
     desk.carry_out(command, &mut line)
 }
@@ -201,11 +207,13 @@ impl Desk<'_> {
                 RemoteCommand::Revoke(device) => self.revoke(device, line),
                 RemoteCommand::Help => return Ok(()),
             };
+            // Everything a command says may be said twice, but only with the settings of now.
+            let done = match done {
+                Err(Stop::Again) => self.read_again(line).and(Err(Stop::Again)),
+                done => done,
+            };
             match done {
-                // Everything a command says may be said twice, but only with the settings of now:
-                // the user may have restricted something meanwhile.
                 Err(Stop::Again) => {
-                    self.remote = (self.read_settings)()?;
                     if *command == RemoteCommand::On && !self.remote.enabled {
                         self.say_last(OFF_ELSEWHERE);
                         return Ok(());
@@ -229,6 +237,27 @@ impl Desk<'_> {
                     line.finish(None);
                     return Err(sanitize_line(&why));
                 }
+            }
+        }
+    }
+
+    /// Reads the settings of now. It never goes on with those from before: the user may have
+    /// restricted something meanwhile.
+    fn read_again(&mut self, line: &mut Line<'_>) -> Result<(), Stop> {
+        let end = Instant::now() + self.readable_within;
+        loop {
+            match (self.read_settings)() {
+                Ok(remote) => {
+                    self.remote = remote;
+                    return Ok(());
+                }
+                Err(why) if Instant::now() >= end => return Err(Stop::Failed(why)),
+                Err(_) => {}
+            }
+            // Waits, but not when the user wants to leave.
+            match line.wait(READS_AGAIN, |_| false) {
+                Ok(_) | Err(Stop::Again) => {}
+                Err(other) => return Err(other),
             }
         }
     }

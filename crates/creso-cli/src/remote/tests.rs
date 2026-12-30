@@ -110,6 +110,23 @@ fn run_where(
     remote: RemoteAccessConfig,
     managers: &[Behaves],
 ) -> Ran {
+    let settings = || {
+        Ok(RemoteAccessConfig {
+            allow_approvals: false,
+            ..on()
+        })
+    };
+    run_reading(Box::new(settings), goes_on_alone, command, remote, managers)
+}
+
+/// [`run_where`] with what the settings file says each time it is read again.
+fn run_reading(
+    read_settings: Box<dyn FnMut() -> Result<RemoteAccessConfig, String>>,
+    goes_on_alone: bool,
+    command: &RemoteCommand,
+    remote: RemoteAccessConfig,
+    managers: &[Behaves],
+) -> Ran {
     let (tx, rx) = mpsc::channel();
     let asked: Arc<Mutex<Vec<PhoneCommand>>> = Arc::default();
     let heard = Arc::clone(&asked);
@@ -137,12 +154,7 @@ fn run_where(
     let mut line = Line::new(rx, connect, EditorState::default(), &mut notice);
     let mut desk = Desk {
         remote,
-        read_settings: || {
-            Ok(RemoteAccessConfig {
-                allow_approvals: false,
-                ..on()
-            })
-        },
+        read_settings,
         projects: vec!["/work/shop".into()],
         out: &mut out,
         screen: || None,
@@ -151,6 +163,7 @@ fn run_where(
         goes_on_alone,
         is_paired: false,
         starts_within: Duration::from_millis(50),
+        readable_within: Duration::from_millis(600),
     };
     let result = desk.carry_out(command, &mut line);
     drop(line);
@@ -359,6 +372,44 @@ fn the_next_manager_hears_everything_again() {
     assert!(ran.output.contains("Code     BBBB"), "{}", ran.output);
     let follows = |asked: &&PhoneCommand| matches!(asked, PhoneCommand::Follow { .. });
     assert_eq!(ran.asked.iter().filter(follows).count(), 2);
+}
+
+#[test]
+fn settings_that_cannot_be_read_for_a_moment_end_nothing() {
+    let managers: [Behaves; 2] = [
+        |_| vec![Does::Ends(LineEnd::HandedOver)],
+        |command| match command {
+            PhoneCommand::Follow { remote, .. } => {
+                assert!(!remote.allow_approvals, "the settings from before");
+                vec![Does::Tells(running()), DONE]
+            }
+            _ => vec![
+                Does::Tells(with_code("AAAA")),
+                DONE,
+                Does::Tells(with_device("a1", "Pixel")),
+            ],
+        },
+    ];
+    for (unreadable, result, asked) in [
+        (1, Ok(()), 3),
+        // Then it says so, and the next manager hears nothing.
+        (usize::MAX, Err(String::from("half written")), 1),
+    ] {
+        let mut left = unreadable;
+        let read = move || {
+            if left > 0 {
+                left -= 1;
+                return Err(String::from("half written"));
+            }
+            Ok(RemoteAccessConfig {
+                allow_approvals: false,
+                ..on()
+            })
+        };
+        let ran = run_reading(Box::new(read), true, &RemoteCommand::On, on(), &managers);
+        assert_eq!(ran.result, result, "{unreadable}");
+        assert_eq!(ran.asked.len(), asked, "{unreadable}: {:?}", ran.asked);
+    }
 }
 
 #[test]

@@ -337,22 +337,35 @@ impl ManagedCli {
     pub fn remove(&self) -> Result<bool, UpdateError> {
         let ours = self.is_ours();
         if ours {
-            // While this fails, the rest stays and the user can try again.
-            self.remove_from_path()?;
-            let removed = if cfg!(windows) {
-                // It may still run, in a terminal or as the chat manager.
-                replace::move_aside(&self.program).map(|_| {
-                    replace::clean_replaced(&self.program);
-                    remove_folders(self.program.parent().as_slice());
-                })
-            } else {
-                fs::remove_file(&self.program)
-            };
-            removed.map_err(|err| not_writable(err.into(), self.program.parent()))?;
+            // While this fails, everything stays and the user can try again.
+            #[cfg(windows)]
+            self.remove_with(|| self.remove_from_path())?;
+            #[cfg(not(windows))]
+            fs::remove_file(&self.program)
+                .map_err(|err| not_writable(err.into(), self.program.parent()))?;
             self.forget();
             info!("Removed cresocli");
         }
         Ok(ours)
+    }
+
+    /// Removes the program, which may still run in a terminal or as the chat manager, and its
+    /// entry in the `PATH`: both or neither.
+    #[cfg(any(windows, test))]
+    fn remove_with(
+        &self,
+        remove_from_path: impl FnOnce() -> Result<(), UpdateError>,
+    ) -> Result<(), UpdateError> {
+        let old = replace::move_aside(&self.program)
+            .map_err(|err| not_writable(err.into(), self.program.parent()))?;
+        remove_from_path().inspect_err(|_| {
+            if let Err(err) = creso_core::sharing::rename(&old, &self.program) {
+                warn!(%err, old = %old.display(), "Could not put cresocli back");
+            }
+        })?;
+        replace::clean_replaced(&self.program);
+        remove_folders(self.program.parent().as_slice());
+        Ok(())
     }
 
     /// Adds the app's folder to the `PATH` of the user on Windows, for terminals opened from now
@@ -389,16 +402,6 @@ impl ManagedCli {
     fn remove_from_path(&self) -> Result<(), UpdateError> {
         self.remove_from_path_in(&mut creso_setup::UserRegistry)?;
         search_path::invalidate();
-        Ok(())
-    }
-
-    #[cfg(not(windows))]
-    #[expect(
-        clippy::unused_self,
-        clippy::unnecessary_wraps,
-        reason = "as on Windows"
-    )]
-    const fn remove_from_path(&self) -> Result<(), UpdateError> {
         Ok(())
     }
 

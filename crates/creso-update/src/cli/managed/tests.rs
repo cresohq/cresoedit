@@ -456,3 +456,37 @@ fn the_path_entry_the_app_added_goes_with_the_program() -> TestResult {
     assert_eq!(path(&registry)?, Some(users));
     Ok(())
 }
+
+#[test]
+fn a_removal_that_fails_leaves_the_program_and_its_path_entry() -> TestResult {
+    let refused = || Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+    let computer = Computer::new()?;
+    computer.install_5_0_0()?;
+    let before = computer.files()?;
+
+    // The registry refuses.
+    assert!(computer.cli.remove_with(refused).is_err());
+    assert_eq!(computer.files()?, before);
+    assert!(computer.cli.is_ours());
+
+    // The program cannot be moved: its entry is not touched.
+    let folder = computer.path("home/.local/bin");
+    fs::set_permissions(&folder, Permissions::from_mode(0o555))?;
+    if fs::write(folder.join("probe"), "").is_err() {
+        let asked = Cell::new(false);
+        let result = computer.cli.remove_with(|| {
+            asked.set(true);
+            Ok(())
+        });
+        assert!(
+            matches!(&result, Err(UpdateError::NotWritable(dir)) if *dir == folder),
+            "{result:?}"
+        );
+        assert!(!asked.get());
+    }
+    fs::set_permissions(&folder, Permissions::from_mode(0o755))?;
+
+    computer.cli.remove_with(|| Ok(()))?;
+    assert!(!folder.exists());
+    Ok(())
+}
