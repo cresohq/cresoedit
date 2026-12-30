@@ -3,6 +3,7 @@ package dev.creso.edit
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import dev.creso.edit.call.UnplayedSound
 import dev.creso.edit.platform.CallSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Plays 16-bit mono sound that arrives in pieces. Used from the main thread, writes on another. */
+/**
+ * Plays 16-bit mono sound that arrives in pieces. Used from the main thread, writes on another. It counts as
+ * playing until it is closed, also in silence: the system would turn off the microphone of a Bluetooth headset.
+ */
 internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
     private class Piece(val pcm: ByteArray, val round: Int)
 
@@ -30,6 +34,7 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
     private var round = 0
     private var waiting = 0
     private var writtenFrames = 0
+    private val unplayed = UnplayedSound(FRAME_BYTES)
 
     /** Where the last sound ends. After it, there is only silence. */
     private var soundEnd = 0
@@ -39,6 +44,12 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         track.play()
         scope.launch(Dispatchers.IO) {
             for (piece in pieces) {
+                synchronized(lock) {
+                    if (piece.round == round && !isClosed) {
+                        unplayed.played(track.playbackHeadPosition)
+                        unplayed.started(writtenFrames)
+                    }
+                }
                 write(piece.pcm, piece.round, isSound = true)
                 val isLast = synchronized(lock) {
                     waiting -= 1
@@ -53,6 +64,7 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
     fun play(pcm: ByteArray) {
         val piece = synchronized(lock) {
             waiting += 1
+            unplayed.add(pcm)
             Piece(pcm, round)
         }
         pieces.trySend(piece)
@@ -91,12 +103,20 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         }
     }
 
+    /** Stops and returns what was not played yet. */
+    fun takeRest(): List<ByteArray> {
+        val rest = synchronized(lock) { if (isClosed) emptyList() else unplayed.rest(track.playbackHeadPosition) }
+        stop()
+        return rest
+    }
+
     fun stop() {
         synchronized(lock) {
             if (isClosed) return
             round += 1
             writtenFrames = 0
             soundEnd = 0
+            unplayed.clear()
             track.pause()
             track.flush()
             track.play()

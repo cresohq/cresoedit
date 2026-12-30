@@ -42,7 +42,7 @@ internal class Ear(private val engine: AVAudioEngine) {
         reports?.trySend(Recognized.Closed)
     }
 
-    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
+    suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
         val locale = recognizerLocale(language, supported) ?: return Heard.Failed(NOT_AVAILABLE)
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = locale))
@@ -71,7 +71,7 @@ internal class Ear(private val engine: AVAudioEngine) {
                 }
             }
         }
-        onReady()
+        onReady(true)
         try {
             return coroutineScope {
                 val listening = launch { for (pcm in recorded) onSound(pcm) }

@@ -55,8 +55,10 @@ class EarlySoundTest {
             assertTrue(early.isWorthTrying)
             early.failed()
             assertFalse(early.isWorthTrying)
+            assertFalse(early.isDeaf)
             early.endedWithout(withWords = true)
         }
+        assertTrue(early.isDeaf)
         assertFalse(early.isWorthTrying)
         early.endedWithout(withWords = false)
         assertFalse(early.isWorthTrying)

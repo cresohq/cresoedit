@@ -326,7 +326,7 @@ class LiveCall(
                     if (takesSound && hearing.isNotEmpty()) recording.begin()
                 }
                 val language = choice.language ?: audio.language
-                heard = input.listen(language, { isMicrophoneOpen = true }, onText, recording::add)
+                heard = input.listen(language, { isMicrophoneOpen = it }, onText, recording::add)
             } finally {
                 isMicrophoneOpen = false
                 val wasHearing = hearing.isNotEmpty()
