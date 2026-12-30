@@ -22,7 +22,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **Lightweight Git overview:** View current branch, ahead/behind counts, and uncommitted files (conflicted, staged, unstaged, untracked) per project.
 - **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. **New routine**, **Edit**, **Run now**, **Pause**, **Resume**, **Stop**, and **Delete** do the same as on the desktop, in the time zone of the computer. Routines run agents without asking, so creating, editing, resuming, and running them needs **Allow remote approvals**.
 
-![CresoEdit Remote Companion desktop two-pane view.](media/remote-desktop.webp)
+![The Remote settings in CresoEdit with the Pair Device button.](media/remote-desktop.webp)
 
 | Active chats & projects | Live chat | New agent chat | Git status |
 | --- | --- | --- | --- |

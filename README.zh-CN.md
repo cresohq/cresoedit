@@ -25,7 +25,7 @@
 >
 > 本页是[英文 README](README.md) 的精简版。如果内容有出入，以英文版为准。
 
-![CresoEdit 主窗口：左侧是智能体对话，中间是 Rust 代码，右侧是项目文件列表。](docs/media/workspace.webp)
+![CresoEdit 主窗口：左侧是智能体对话，中间是 TypeScript 代码，右侧是项目文件列表。](docs/media/workspace.webp)
 
 ## 为什么选择 CresoEdit？
 
@@ -53,7 +53,7 @@
 
 给 issue 加上标签，按下 **Play**，每个 issue 都会在独立的 Git worktree 中处理，你可以实时查看过程。如果某个智能体达到用量上限，下一个会接着处理。此功能需要 GitHub CLI（`gh`）。详见 [Creso Pilot 指南](docs/creso-pilot.md)（英文）。
 
-![Creso Pilot 界面，队列中有三个 agent:ready issue。](docs/media/creso-pilot.webp)
+![Creso Pilot 界面，Claude Code 正在处理一个 issue，队列中还有三个。](docs/media/creso-pilot.webp)
 
 ### 编辑器
 

@@ -457,7 +457,7 @@ Files are flushed to disk 16 at a time during the takeover; one by one it took 4
 
 ## Editor comparison
 
-A side-by-side comparison with other editors will be published together with the next CresoEdit release. It will measure every editor in its normal, signed-in setup with the same project open, using the macOS memory footprint (the *Memory* value in Activity Monitor) of the whole process tree.
+The comparison of CresoEdit 5.0 with Zed and VS Code on Linux, with its method, is on [edit.creso.dev/performance](https://edit.creso.dev/performance/#compared-with-other-editors). To compare running editors on a Mac yourself, use the script below. It reads the macOS memory footprint (the *Memory* value in Activity Monitor) of the whole process tree.
 
 Run the comparison from macOS Terminal, with the terminal in this repository. Open one window per editor, match their window sizes and display, and close agent chats and integrated terminals. For the empty-window baseline, use no open project or files. For the project comparison, open the CresoEdit repository and the same files in each editor. Let both editors settle for two minutes before starting each run.
 

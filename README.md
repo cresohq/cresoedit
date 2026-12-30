@@ -54,13 +54,13 @@ https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
 - **Local-first and open source.** No telemetry, licensed under the GPL-3.0. The Remote Companion runs on your own network and is off until you turn it on.
 
-![CresoEdit in the Paper theme with an OpenCode chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
+![CresoEdit in the Paper theme with a Claude Code chat in the agent dock on the left, a TypeScript file in the editor, and the project files on the right.](docs/media/workspace.webp)
 
 ## Creso Pilot
 
 **Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`, `Ctrl+I` on Linux and Windows) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
 
-![The Creso Pilot view with three agent:ready issues in the queue, each with its provider order and thinking level, and the Play button ready to start.](docs/media/creso-pilot.webp)
+![The Creso Pilot view while it runs: Claude Code works on one issue, three more wait in the queue, two have an open pull request, and one manual test is left.](docs/media/creso-pilot.webp)
 
 - **Provider fallback.** Put several agents in order. If one hits its usage limit or fails, the next continues the same issue in the same chat; when none is available, the Pilot waits and retries.
 - **Product questions stay yours.** When an issue leaves something open, the agent asks on the issue, labels it `agent:blocked`, and the Pilot moves on.
@@ -69,7 +69,7 @@ https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 
 **Review and merge in the same window.** The **Pull requests** view lists the repository's open PRs with checks and review state. Read the description and changed files, comment, approve, or merge. **Review with agent** has any agent review the PR and posts its findings as one review comment. When a merge fails because of conflicts, **Fix and merge with agent** resolves them in a separate worktree, runs the checks, and merges.
 
-![The Pull requests view in the AI workspace listing three open pull requests with their branches, passing checks, and review state.](docs/media/pull-requests.webp)
+![The Pull requests view in the AI workspace listing six open pull requests with their branches, checks, and review state.](docs/media/pull-requests.webp)
 
 **Watch your CI next to the code.** The **Actions** view lists the latest GitHub Actions runs with workflow, branch, commit, and status. Open a run to see its jobs and failed steps, read or copy a job's log, rerun failed jobs, cancel a run, or start a `workflow_dispatch` workflow with its inputs. Every action asks you to confirm first.
 
@@ -81,7 +81,7 @@ Everything goes through the GitHub CLI (`gh`). Pull requests and Actions load on
 
 **Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
-![The full-window AI workspace with a finished OpenCode chat, the provider tabs for all nine agents along the top, and the composer below.](docs/media/agents.webp)
+![The full-window AI workspace with a finished Claude Code chat, its tool calls and changed file, two more chats in the list, and buttons for all nine agents along the top.](docs/media/agents.webp)
 
 - **Agents keep working without the window.** On macOS and Linux, you can quit, update, or restart CresoEdit while an agent works, and the chat shows what happened when you are back. On Windows, agents end with the last open CresoEdit or `cresocli`.
 - **One agent can ask another.** Allow agents under **Settings → AI → Delegation** and click the delegation icon in the chat header. A Codex chat can then have Claude Code review its changes, for example.
@@ -140,7 +140,7 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 - **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux and Windows) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`). Switch named environments (Staging, Production, …) per project from the status bar; new terminals and tasks pick up their variables.
 - **And more.** Split view, Markdown, image, and PDF previews, video and sound playback through your system's FFmpeg, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, file icons, and Workspace Profiles that switch layout, theme, and shortcuts per project.
 
-![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
+![The Git branch switcher with search, local and remote branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
 
 ## Themes
 
