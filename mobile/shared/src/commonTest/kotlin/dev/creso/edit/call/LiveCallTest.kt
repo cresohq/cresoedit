@@ -6,6 +6,7 @@ import dev.creso.edit.api.CallRequest
 import dev.creso.edit.api.CallSpeaker
 import dev.creso.edit.api.CallState
 import dev.creso.edit.api.NoAnswerException
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.platform.CallAudioEvent
 import dev.creso.edit.platform.Heard
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +27,7 @@ class LiveCallTest {
     private val connections = mutableListOf<FakeCallConnection>()
     private val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var reachable = true
+    private val chat = ChatRef("w1", "c1")
     private val computer get() = connections.last()
     private val ears get() = audio.sound
 
@@ -34,7 +36,7 @@ class LiveCallTest {
             if (!reachable) throw NoAnswerException()
             FakeCallConnection().also(connections::add)
         }
-        return LiveCall(backgroundScope, audio, open, networkChanges, choice, clock = testScheduler.timeSource).also {
+        return LiveCall(backgroundScope, audio, open, networkChanges, choice, chat, clock = testScheduler.timeSource).also {
             it.start()
             runCurrent()
         }
@@ -49,9 +51,9 @@ class LiveCallTest {
 
     @Test
     fun theUserTalksAndHearsTheAnswer() = runTest {
-        val call = call(CallChoice(provider = "codex", language = "en-US"))
+        val call = call(CallChoice(voice = "ryan", language = "en-US"))
         assertEquals(CallStatus.Connecting, call.status)
-        assertEquals(listOf<CallCommand>(CallCommand.Start(provider = "codex", language = "en-US")), computer.said)
+        assertEquals(listOf<CallCommand>(CallCommand.Start(null, "w1", "c1", "ryan", "en-US")), computer.said)
         computer.start()
         runCurrent()
         assertEquals("Codex", call.agent)
@@ -86,8 +88,8 @@ class LiveCallTest {
     @Test
     fun aChosenLanguageWinsOverTheOneOfThePhone() {
         for ((tag, _) in CallChoice.LANGUAGES) {
-            assertEquals(tag, CallChoice(language = tag).start(null, "de-DE").language)
-            assertEquals(tag, CallChoice().start(null, tag).language)
+            assertEquals(tag, CallChoice(language = tag).start(null, chat, "de-DE").language)
+            assertEquals(tag, CallChoice().start(null, chat, tag).language)
         }
         val spoken = listOf("de", "en", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko")
         assertEquals(spoken, CallChoice.LANGUAGES.map { (tag, _) -> tag.substringBefore('-') })
@@ -169,6 +171,31 @@ class LiveCallTest {
     }
 
     @Test
+    fun stoppingTheWorkIsNotInterrupting() = runTest {
+        val call = listeningCall()
+        call.stopWork()
+        runCurrent()
+        assertEquals(1, computer.said.size, "nothing works")
+        computer.state(0, CallState.Working, working = true)
+        runCurrent()
+        call.interrupt()
+        runCurrent()
+        assertEquals(CallCommand.Interrupt, computer.said.last())
+        computer.state(1, CallState.Listening, working = true)
+        runCurrent()
+        assertTrue(ears.isListening)
+        assertTrue(call.isWorking, "the chat works on")
+
+        call.stopWork()
+        runCurrent()
+        assertEquals(CallCommand.StopWork, computer.said.last())
+        computer.state(2, CallState.Listening)
+        runCurrent()
+        assertFalse(call.isWorking)
+        assertEquals(CallStatus.Listening, call.status)
+    }
+
+    @Test
     fun aMutedPhoneDoesNotListen() = runTest {
         val call = listeningCall()
         ears.hears("hm")
@@ -228,7 +255,7 @@ class LiveCallTest {
         reachable = true
         advanceTimeBy(1_100)
         assertEquals(2, connections.size)
-        assertEquals(CallCommand.Start("call-1", language = "de-DE", conversationId = "talk-1"), computer.said.single())
+        assertEquals(CallCommand.Start("call-1", "w1", "c1", language = "de-DE"), computer.said.single())
         computer.emit(CallEvent.Started("call-1", "Codex"))
         computer.emit(CallEvent.Line(0, CallSpeaker.Host, "Hello"))
         computer.state(0, CallState.Listening)

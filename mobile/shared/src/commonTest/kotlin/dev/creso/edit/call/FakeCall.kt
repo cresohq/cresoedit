@@ -55,7 +55,7 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
         ends(Heard.Words(text))
     }
 
-    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
+    override suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         check(ear == null) { "two ears" }
         val current = CompletableDeferred<Heard>()
         ear = current
@@ -64,7 +64,7 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
         languages.add(language)
         try {
             delay(opening)
-            onReady()
+            onReady(true)
             return current.await()
         } finally {
             ear = null
@@ -114,10 +114,10 @@ internal class FakeCallConnection : CallConnection {
         events.trySend(event)
     }
 
-    fun state(turn: Long, state: CallState) = emit(CallEvent.State(turn, state))
+    fun state(turn: Long, state: CallState, working: Boolean = false) = emit(CallEvent.State(turn, state, working))
 
-    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1", conversation: String = "talk-1", takesSound: Boolean = false) {
-        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan"), conversation, takesSound))
+    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1", takesSound: Boolean = false) {
+        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan"), takesSound))
         state(turn, state)
     }
 

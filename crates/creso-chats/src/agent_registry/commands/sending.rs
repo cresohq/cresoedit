@@ -20,6 +20,7 @@ use crate::agent_registry::delegation::RunHost;
 use crate::agent_registry::runtime::normalize_workspace_path;
 use crate::agent_registry::{AgentRegistry, Used};
 use crate::context::Cx;
+use crate::phone::Phone;
 use crate::words::ChatError;
 
 impl AgentRegistry {
@@ -40,6 +41,7 @@ impl AgentRegistry {
         let canonical_cwd = normalize_workspace_path(cwd);
         let note = runs::next_note(&RunHost(cx), &canonical_cwd, local_id);
         let now = cx.now();
+        let spoken = Phone::call_note(&canonical_cwd, local_id, cx);
         let started = Self::with_session_mut(&canonical_cwd, local_id, cx, |s| {
             if author == ChatMessageRole::System {
                 s.next_asks = Asks::AsBefore;
@@ -72,6 +74,7 @@ impl AgentRegistry {
                     .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
             });
             let (wire_prompt, guidance) = noted.unwrap_or((wire_prompt, false));
+            let wire_prompt = runs::wire_with_context(prompt, wire_prompt, spoken.as_deref());
             if let Some(target) = &s.target {
                 target.map_attachments(&canonical_cwd, &mut wire_attachments);
             }

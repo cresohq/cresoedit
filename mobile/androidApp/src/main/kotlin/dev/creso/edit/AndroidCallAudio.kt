@@ -50,13 +50,18 @@ private class AndroidCallSound(private val context: Context, private val onEvent
      */
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes).setOnAudioFocusChangeListener {}.build()
-    private val player = PcmPlayer(attributes, scope)
-    private val recognition = Recognition(context)
+    private val voice = CallVoice(attributes, scope)
+
+    /** Before Android 13, the speech recognition cannot use the sound of the app. */
+    private val headset =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) BluetoothHeadset(manager, scope).route else null
+    private val recognition = Recognition(context, headset)
 
     init {
         manager.requestAudioFocus(focus)
         CallService.start(context) { onEvent(CallAudioEvent.HangUp) }
         scope.launch { watchPhoneCalls() }
+        headset?.let { scope.launch { it.route.collect(voice::follow) } }
     }
 
     /** Asking for the mode needs no permission, unlike listening to phone calls. */
@@ -71,28 +76,34 @@ private class AndroidCallSound(private val context: Context, private val onEvent
             }
             if (isBusy != wasBusy) {
                 wasBusy = isBusy
-                if (!isBusy) manager.requestAudioFocus(focus)
+                if (isBusy) {
+                    headset?.pause()
+                } else {
+                    manager.requestAudioFocus(focus)
+                    headset?.resume()
+                }
                 onEvent(if (isBusy) CallAudioEvent.Paused else CallAudioEvent.Resumed)
             }
             delay(MODE_CHECK_MS)
         }
     }
 
-    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard =
+    override suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard =
         recognition.listen(language, onReady, onText, onSound)
 
-    override fun play(pcm: ByteArray) = player.play(pcm)
+    override fun play(pcm: ByteArray) = voice.play(pcm)
 
-    override suspend fun awaitSilence() = player.awaitSilence()
+    override suspend fun awaitSilence() = voice.awaitSilence()
 
     /** The end of a phone call is always noticed. */
     override fun resume() = Unit
 
-    override fun stopPlaying() = player.stop()
+    override fun stopPlaying() = voice.stop()
 
     override fun close() {
+        headset?.close()
         scope.cancel()
-        player.close()
+        voice.close()
         manager.abandonAudioFocusRequest(focus)
         CallService.stop()
     }

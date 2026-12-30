@@ -247,16 +247,6 @@ fn settle(value: &mut Value) {
             *field = json!(key);
         }
     }
-    let conversations = fields.get_mut("conversations");
-    for conversation in conversations
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-    {
-        if let Some(conversation) = conversation.as_object_mut() {
-            conversation.insert(String::from("updated_at_secs"), json!(1_800_000_000));
-        }
-    }
     // Only `/me` has the offset of the machine that runs the test; a form's is set by the test.
     if fields.contains_key("api_version")
         && let Some(field) = fields.get_mut("utc_offset_secs")
@@ -274,7 +264,6 @@ fn api_fixtures_of_answers_are_current() -> TestResult {
             "/api/v1/me",
             "/api/v1/themes",
             "/api/v1/usage",
-            "/api/v1/live/conversations",
             &format!("{workspace}/chats"),
             &format!("{workspace}/git"),
             &format!("{workspace}/routines"),

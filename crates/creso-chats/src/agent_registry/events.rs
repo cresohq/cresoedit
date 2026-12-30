@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::context::{Cx, ReadCx};
+use crate::phone::Phone;
 use creso_agents::delegation::{self as runs, DelegationHost as _};
 use creso_agents::{
     AgentEvent, AgentRunState, ChatMessageRole, LocalSessionId, QueuedPrompt, SteerOutcome,
@@ -544,9 +545,20 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         let id = prompt.id;
+        let spoken = Phone::call_note(cwd, local_id, cx);
         let text = Self::with_session_mut(cwd, local_id, cx, |s| {
             let waits = s.pending_steers.iter().any(|other| other.id == id);
-            waits.then(|| s.setup.wire_steer(id, prompt.text))
+            waits.then(|| {
+                let text = spoken
+                    .and_then(|note| {
+                        creso_agents::creso_mcp::delegation::prompt_with_context(
+                            &prompt.text,
+                            &note,
+                        )
+                    })
+                    .unwrap_or(prompt.text);
+                s.setup.wire_steer(id, text)
+            })
         });
         let Some(text) = text.flatten() else {
             return;

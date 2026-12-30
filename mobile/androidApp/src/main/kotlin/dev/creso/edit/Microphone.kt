@@ -1,6 +1,7 @@
 package dev.creso.edit
 
 import android.annotation.SuppressLint
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -16,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
@@ -31,14 +33,19 @@ internal class Microphone private constructor(private val record: AudioRecord) :
     @Volatile
     private var isClosed = false
 
+    /** Whether anything but the silence of a microphone that is still being turned on was recorded. */
+    @Volatile
+    private var hasSound = false
+
     init {
-        // Only this thread touches `record` from here on.
+        // Only this thread reads and releases `record`.
         thread(name = "call-microphone") {
             val tenth = ByteArrayOutputStream(TENTH_BYTES)
             while (!isClosed) {
                 val pcm = ByteArray(PIECE_BYTES)
                 val read = record.read(pcm, 0, pcm.size)
                 if (read <= 0) break
+                if (!hasSound) hasSound = (0 until read).any { pcm[it] != 0.toByte() }
                 synchronized(backlog) { backlog.add(if (read == pcm.size) pcm else pcm.copyOf(read)) }
                 tenth.write(pcm, 0, read)
                 if (tenth.size() >= TENTH_BYTES) {
@@ -50,6 +57,16 @@ internal class Microphone private constructor(private val record: AudioRecord) :
             recorded.close()
         }
     }
+
+    /** Waits until the sound comes from [device]. Returns `false` when it comes from somewhere else. */
+    suspend fun awaitSoundOf(device: AudioDeviceInfo): Boolean {
+        withTimeoutOrNull(LONGEST_START_MS) {
+            while (!hasSound || !records(device)) delay(PIECE_MS)
+        }
+        return records(device)
+    }
+
+    private fun records(device: AudioDeviceInfo) = record.routedDevice?.type == device.type
 
     /** See [SoundBacklog.rewind]. */
     fun rewind() = synchronized(backlog) { backlog.rewind() }
@@ -93,19 +110,27 @@ internal class Microphone private constructor(private val record: AudioRecord) :
         private const val PIECE_BYTES = SAMPLE_RATE / 50 * FRAME_BYTES
         private const val TENTH_BYTES = SAMPLE_RATE / 10 * FRAME_BYTES
         private const val PATIENCE_MS = 1_500L
+        private const val LONGEST_START_MS = 1_500L
 
-        /** Starts to record, or returns `null` when the microphone is not available. Needs its permission. */
+        /**
+         * Starts to record, or returns `null` when the microphone is not available. Needs its permission.
+         * [headset] is the microphone of a Bluetooth headset that is turned on, `null` lets the system choose.
+         */
         @SuppressLint("MissingPermission")
-        fun open(): Microphone? {
+        fun open(headset: AudioDeviceInfo? = null): Microphone? {
             val channel = AudioFormat.CHANNEL_IN_MONO
             val encoding = AudioFormat.ENCODING_PCM_16BIT
             val buffer = maxOf(AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding), PIECE_BYTES * 10)
+            // The system does not use a headset with LE Audio for the other source.
+            val source =
+                if (headset == null) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.VOICE_COMMUNICATION
             val record = try {
-                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, channel, encoding, buffer)
+                AudioRecord(source, SAMPLE_RATE, channel, encoding, buffer)
             } catch (_: SecurityException) {
                 return null
             }
             if (record.state == AudioRecord.STATE_INITIALIZED) {
+                if (headset != null) record.preferredDevice = headset
                 record.startRecording()
                 if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) return Microphone(record)
             }

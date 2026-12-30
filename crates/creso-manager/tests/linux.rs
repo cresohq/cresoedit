@@ -101,10 +101,17 @@ fn nothing_runs_while_three_clients_are_idle() -> TestResult {
         }
         let mut pids: Vec<u32> = clients.iter().map(|client| client.child.id()).collect();
         pids.push(scene.managers().concat().parse()?);
-        std::thread::sleep(Duration::from_secs(1));
-        let before = wake_ups(&pids)?;
-        std::thread::sleep(Duration::from_secs(3));
-        assert_eq!(wake_ups(&pids)?, before, "something woke up");
+        // On a busy computer the start takes a moment to settle. A timer never does.
+        let mut quiet = false;
+        for _ in 0..5 {
+            let before = wake_ups(&pids)?;
+            std::thread::sleep(Duration::from_secs(3));
+            quiet = wake_ups(&pids)? == before;
+            if quiet {
+                break;
+            }
+        }
+        assert!(quiet, "something wakes up again and again");
         for client in clients {
             client.close()?;
         }

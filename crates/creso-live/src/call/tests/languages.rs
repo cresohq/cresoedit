@@ -2,17 +2,6 @@ use creso_remote::{LiveAnswer, LiveServerMessage};
 
 use super::{Scene, request};
 use crate::phrases::Language;
-use crate::voice::VoiceEvent;
-
-/// A call in `language` after its greeting, which is returned as well.
-fn started(language: Language) -> (Scene, Vec<String>) {
-    let mut scene = Scene::speaking(language, Vec::new());
-    scene.call.voice(VoiceEvent::Ready, scene.now);
-    scene.call.agent_ready(scene.now);
-    let greeting = scene.done();
-    scene.wait(1);
-    (scene, greeting)
-}
 
 #[test]
 fn only_a_tap_allows_something_where_no_answers_are_known() {
@@ -27,10 +16,10 @@ fn only_a_tap_allows_something_where_no_answers_are_known() {
         (Language::Korean, "네"),
     ] {
         for (answer, plan) in [(yes, false), (yes, true), ("Yes", false), ("Okay", false)] {
-            let (mut scene, _) = started(language);
+            let (mut scene, _) = Scene::joined(language, false);
             let mut asked = request("r1", true);
             asked.plan = plan;
-            scene.call.add_request(asked);
+            scene.requests(asked);
             scene.wait(3);
             let shown = scene.messages.iter().find_map(|message| match message {
                 LiveServerMessage::Request(request) => Some(request.answer),
@@ -41,20 +30,14 @@ fn only_a_tap_allows_something_where_no_answers_are_known() {
             let last = scene.done().pop();
             assert_eq!(last, tap.map(|tap| format!("say {tap}")), "{language:?}");
             scene.says(answer);
-            assert_eq!(
-                scene.done(),
-                [String::from("turn 1"), format!("prompt {answer}")],
-                "{language:?}"
-            );
-            scene.call.agent_done(scene.now);
-            // Also when the agent has it asked again.
-            scene.call.ask_about(request("r1", true));
-            scene.wait(3);
-            scene.says(answer);
             let done = scene.done();
-            assert!(
-                !done.iter().any(|step| step.starts_with("answer")),
-                "{done:?}"
+            assert_eq!(
+                done,
+                [
+                    String::from("turn 1"),
+                    format!("say {}", language.phrases().needs_tap)
+                ],
+                "{language:?}"
             );
         }
     }
@@ -62,32 +45,31 @@ fn only_a_tap_allows_something_where_no_answers_are_known() {
 
 #[test]
 fn a_request_for_the_computer_stays_there() {
-    let (mut scene, _) = started(Language::French);
+    let (mut scene, _) = Scene::joined(Language::French, false);
     let mut asked = request("r1", true);
     asked.answer = LiveAnswer::Computer;
-    scene.call.add_request(asked);
+    scene.requests(asked);
     scene.wait(3);
     assert!(scene.done().concat().contains("que sur l'ordinateur"));
 }
 
 #[test]
 fn a_call_is_held_in_its_language() {
-    let (mut scene, greeting) = started(Language::Chinese);
+    let (mut scene, greeting) = Scene::joined(Language::Chinese, false);
     assert_eq!(greeting, ["say 你好，我在听。"]);
     scene.says("怎么样了？");
     scene.done();
     scene.wait(4);
+    scene.begins("怎么样了？");
     assert_eq!(scene.done(), ["say 请稍等。"]);
-    scene.call.agent_text("有两个聊天正在运行。其中");
+    scene.writes("有两个聊天正在运行。其中");
     assert_eq!(
         scene.done(),
         ["say 有两个聊天正在运行。"],
         "while the agent still writes"
     );
-    scene
-        .call
-        .agent_text("一个在等你。\n```\nx\n```\n详见https://example.com/a。");
-    scene.call.agent_done(scene.now);
+    scene.writes("一个在等你。\n```\nx\n```\n详见https://example.com/a。");
+    scene.ends();
     assert_eq!(
         scene.done(),
         [
@@ -95,14 +77,5 @@ fn a_call_is_held_in_its_language() {
             "say 代码内容在文字记录中。",
             "say 详见链接。"
         ]
-    );
-    scene.says("然后呢？");
-    scene.done();
-    scene.call.agent_text("好的，我看一下。");
-    scene.call.agent_done(scene.now);
-    let done = scene.done().concat();
-    assert!(
-        done.contains("Your turn ended without an answer"),
-        "it only wants to look: {done}"
     );
 }

@@ -56,7 +56,10 @@ class EarlySound {
     /** Times it understood something only with the microphone. */
     private var wordsWithout = 0
 
-    val isWorthTrying: Boolean get() = works || (misses < MOST_MISSES && wordsWithout < ENOUGH_WITHOUT)
+    /** It understands the user, but not in the sound of the app. */
+    val isDeaf: Boolean get() = !works && wordsWithout >= ENOUGH_WITHOUT
+
+    val isWorthTrying: Boolean get() = works || (misses < MOST_MISSES && !isDeaf)
 
     /** The recognition ended with the sound of the app. */
     fun ended(withWords: Boolean) {

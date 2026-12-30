@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use creso_chats_client::protocol::Env;
 use creso_kit::{App, BorrowAppContext as _, Global};
 use creso_projects::environments::{
-    EnvironmentError, EnvironmentSet, EnvironmentStore, LaunchTarget, merge_env,
+    EnvironmentError, EnvironmentSet, EnvironmentStore, LaunchTarget,
 };
 
 /// Loading state of one project's environments.
@@ -133,28 +133,6 @@ pub(crate) fn ensure_loaded(root: &Path, cx: &mut App) {
 /// an active environment, or when it does not apply to `target`).
 pub(crate) fn launch_env(cx: &App, root: &Path, target: LaunchTarget) -> Vec<(String, String)> {
     project(cx, root).map_or_default(|project| project.set.launch_vars(target))
-}
-
-/// Variables for an agent started for the project at `cwd` (a canonical project path): the
-/// active environment's, if it opted in to agents, with the agent's own variables `own` on top.
-pub(crate) fn agent_launch_env(
-    cx: &App,
-    cwd: &Path,
-    own: &[(String, String)],
-) -> Vec<(String, String)> {
-    let environment = cx
-        .try_global::<EnvironmentRegistry>()
-        .and_then(|registry| {
-            registry.projects.iter().find(|(root, project)| {
-                root.as_path() == cwd || project.canonical.as_deref() == Some(cwd)
-            })
-        })
-        .map_or_default(|(_, project)| project.set.launch_vars(LaunchTarget::Agent));
-    if environment.is_empty() {
-        own.to_vec()
-    } else {
-        merge_env(&environment, own)
-    }
 }
 
 /// What the active environments of all projects add for agents, by canonical path.

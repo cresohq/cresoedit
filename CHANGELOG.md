@@ -17,6 +17,8 @@ announcement start with these bullets.
 
 - **Open projects of another computer:** connect CresoEdit to CresoEdit on another computer with its address and a one-time code, and work with its agent chats, Creso Pilot, and routines in the normal chat view. The agents keep running over there. Start with **Connect to another computer…** in the Projects sidebar ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#open-projects-of-another-computer)).
 
+- **Live in every chat of the phone app:** tap the Live button of a chat to go on by voice with the same agent, and type on after you hang up. Everything you both said is in the chat. This replaces the separate Live area, its conversations, and the settings **Let paired devices add projects** and **Folder for new projects**; the files of old conversations stay on your computer. Needs a phone app newer than 1.1.0 ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
+
 - **Joplin** lets you create notes, notebooks and sub-notebooks, rename them, move notes between notebooks, and send notes or empty notebooks to the trash.
 
 - **The same chats in `cresocli` and the app, live:** a chat you start in the terminal appears in CresoEdit and on your phone by itself, and the other way round, with answers, tool calls, questions, and plans while they happen. You can write in any of them: messages share one queue, and a question is answered once ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#the-same-chats-in-the-app)).

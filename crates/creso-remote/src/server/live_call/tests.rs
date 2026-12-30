@@ -6,12 +6,9 @@ use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::RemoteBridge;
-use crate::live_call::{
-    LiveCaller, LiveClientMessage, LiveFrame, LiveServerMessage, LiveSpeaker, LiveState,
-};
-use crate::live_conversations::{LiveConversation, LiveLine};
+use crate::live_call::{LiveCaller, LiveClientMessage, LiveFrame, LiveServerMessage, LiveState};
 use crate::protocol::RemoteCommand;
-use crate::server::tests::{http_request, pair_device};
+use crate::server::tests::pair_device;
 use crate::server::ws_tests::{Socket, TestResult, WAIT, close_code, connect_to, with_server};
 use crate::ws::CLOSE_CODE_REVOKED;
 
@@ -23,7 +20,7 @@ async fn call(
 ) -> Result<(Socket, LiveCaller), Failure> {
     let (_, token) = pair_device(addr, bridge, "").await?;
     let mut socket = connect_to(&format!("ws://{addr}/api/v1/live"), addr, &token, None).await?;
-    let start = r#"{"type":"start","language":"de-DE","voice":"serena"}"#;
+    let start = r#"{"type":"start","workspace_id":"ws-1","chat_id":"chat-1","language":"de-DE"}"#;
     socket.send(Message::Text(start.into())).await?;
     let command = tokio::time::timeout(WAIT, bridge.command_receiver().recv()).await??;
     let RemoteCommand::OpenLiveCall(caller) = command else {
@@ -46,6 +43,7 @@ async fn next(socket: &mut Socket) -> Result<Message, Failure> {
 fn messages_and_sound_go_both_ways() -> TestResult {
     with_server(None, |addr, bridge| async move {
         let (mut socket, caller) = call(addr, &bridge).await?;
+        assert_eq!(caller.start.chat(), Some(("ws-1", "chat-1")));
         assert_eq!(caller.start.language, "de-DE");
         assert_eq!(bridge.connected_clients(), 1);
 
@@ -70,6 +68,7 @@ fn messages_and_sound_go_both_ways() -> TestResult {
         let state = LiveServerMessage::State {
             turn: 1,
             state: LiveState::Listening,
+            working: true,
         };
         caller.outgoing.send(LiveFrame::Message(state)).await?;
         caller
@@ -79,7 +78,7 @@ fn messages_and_sound_go_both_ways() -> TestResult {
                 pcm: vec![5, 6],
             })
             .await?;
-        let text = r#"{"type":"state","turn":1,"state":"listening"}"#;
+        let text = r#"{"type":"state","turn":1,"state":"listening","working":true}"#;
         assert_eq!(next(&mut socket).await?, Message::Text(text.into()));
         assert_eq!(
             next(&mut socket).await?,
@@ -116,36 +115,6 @@ fn a_call_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
         let gone = tokio::time::timeout(Duration::from_secs(5), caller.incoming.recv()).await?;
         assert!(gone.is_err());
-        Ok(())
-    })
-}
-
-#[test]
-fn saved_conversations_are_listed_and_deleted_by_paired_devices_only() -> TestResult {
-    with_server(None, |addr, bridge| async move {
-        let (_, token) = pair_device(addr, &bridge, "").await?;
-        let store = bridge.live_conversations();
-        let mut saved = LiveConversation::new(String::from("talk1"));
-        saved.lines.push(LiveLine {
-            who: LiveSpeaker::You,
-            text: String::from("How is the cart?"),
-        });
-        store.save(&mut saved)?;
-        let request = |method: &str, path: &str, token: &str| {
-            format!(
-                "{method} /api/v1/live/conversations{path} HTTP/1.1\r\nHost: {addr}\r\n\
-                 Authorization: Bearer {token}\r\nConnection: close\r\n\r\n"
-            )
-        };
-        for (method, path) in [("GET", ""), ("DELETE", "/talk1")] {
-            let refused = http_request(addr, &request(method, path, "wrong")).await?;
-            assert!(refused.starts_with("HTTP/1.1 401"), "{refused}");
-        }
-        let list = http_request(addr, &request("GET", "", &token)).await?;
-        assert!(list.contains(r#""title":"How is the cart?""#), "{list}");
-        let deleted = http_request(addr, &request("DELETE", "/talk1", &token)).await?;
-        assert!(deleted.starts_with("HTTP/1.1 200"), "{deleted}");
-        assert!(!store.contains("talk1"));
         Ok(())
     })
 }

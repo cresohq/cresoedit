@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.creso.edit.call.CallChoice
 import dev.creso.edit.call.CallStatus
 import dev.creso.edit.call.LiveCall
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 
@@ -27,17 +28,16 @@ class Calls(
     val isRunning: Boolean get() = current?.let { it.status != CallStatus.Ended } == true
 
     /**
-     * Calls [computer] to go on with the saved [conversation], or to begin a new one. There is one call at a time:
-     * another one that runs ends, and its conversation stays saved.
+     * Goes on with [chat] by voice, or shows the call that already runs with it. There is one call at a time:
+     * one with another chat ends, and that chat goes on without it.
      */
-    fun open(computer: Computer, session: ComputerSession, conversation: String? = null) {
-        val isInIt = isRunning && conversation != null && current?.conversation == conversation
-        if (!isInIt) {
+    fun open(computer: Computer, session: ComputerSession, chat: ChatRef) {
+        if (!isIn(computer, chat)) {
             onOpen()
             current?.hangUp()
             this.computer = computer.id
             val call = LiveCall(
-                scope, platform.callAudio, session.openCall, platform.networkChanges, choice(computer.id), conversation,
+                scope, platform.callAudio, session.openCall, platform.networkChanges, choice(computer.id), chat,
                 onStarted = { started -> choose(computer.id) { it.copy(voices = started.voices) } },
             )
             current = call
@@ -45,6 +45,10 @@ class Calls(
         }
         isShown = true
     }
+
+    /** Whether a call runs with [chat] on [computer]. */
+    fun isIn(computer: Computer, chat: ChatRef): Boolean =
+        isRunning && this.computer == computer.id && current?.chat == chat
 
     /** Leaves the screen of the call. A running call goes on. */
     fun hide() {

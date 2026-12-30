@@ -64,6 +64,7 @@ fn a_live_call_goes_both_ways_until_one_side_leaves() -> Outcome {
     let state = LiveServerMessage::State {
         turn: 2,
         state: LiveState::Listening,
+        working: false,
     };
     for frame in [
         LiveFrame::Message(state),

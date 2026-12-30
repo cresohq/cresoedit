@@ -164,27 +164,29 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 
 ### Live calls
 
-`/me` reports `live: true` when CresoEdit has `GET /api/v1/live`, a WebSocket for one spoken conversation (`crates/creso-live`). Only one call runs at a time. Text messages are JSON with a `type`; recorded examples of all of them are in `crates/creso-remote/tests/api-fixtures/calls.json`.
+`/me` reports `chat_live: true` when CresoEdit has `GET /api/v1/live`, a WebSocket for talking to the agent of one chat (`crates/creso-live`). `live` is always `false`: apps up to 1.1.0 show their own Live area, which no longer exists, only when it is `true`. Only one call runs at a time. Text messages are JSON with a `type`; recorded examples of all of them are in `crates/creso-remote/tests/api-fixtures/calls.json`.
 
 | The phone sends | Meaning |
 | --- | --- |
-| `start` | First message. `language` is a tag such as `de-DE`; `provider`, `profile_id`, `model`, and `voice` are optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on; otherwise a new call starts, which continues the saved conversation `conversation_id` if it still exists. |
-| `say` | A finished sentence of the user. It also interrupts what the computer is doing. `answers` is the `id` of the request whose question was played to its end right before; without it, a "yes" allows nothing. |
+| `start` | First message. `workspace_id` and `chat_id` name the chat, `language` is a tag such as `de-DE`, and `voice` is optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on; otherwise a new one starts. Without a chat (apps up to 1.1.0) the answer is `failed`. |
+| `say` | A finished sentence of the user. It becomes a normal message of the chat, or answers a request, and silences the voice. `answers` is the `id` of the request whose question was played to its end right before; without it, a "yes" allows nothing. |
 | `hearing` | Whether the user is speaking (`active`), so the computer does not start with news. Repeated every few seconds while the user goes on. |
 | `hold` | The phone can neither listen nor play (`active`), for example during a phone call. |
-| `interrupt`, `hang_up`, `ping` | Silence the computer, end the call, check the connection. |
+| `interrupt` | Silences the voice. The chat works on. |
+| `stop_work` | Stops the running turn of the chat, like **Stop** there. |
+| `hang_up`, `ping` | End the call, check the connection. The chat works on after a call. |
 
 | CresoEdit sends | Meaning |
 | --- | --- |
-| `started` | `call_id`, `conversation_id`, the agent, the voice in use, and all `voices`. |
-| `state` | `connecting`, `listening`, `working`, or `speaking`, with the current `turn`. |
+| `started` | `call_id`, the agent, the voice in use, and all `voices`. |
+| `state` | `connecting`, `listening`, `working`, or `speaking`, with the current `turn`. `working` tells whether the chat works, in whatever state, so that `stop_work` has something to stop. |
 | `line` | A line of the transcript. The same `id` replaces the earlier text. |
 | `request`, `request_done` | A permission or plan the user is asked about. `answer` is `voice` (a spoken yes or no is enough), `tap`, or `computer`. Buttons use the normal REST endpoints. |
 | `asking` | The voice asks about the request `id` now. The phone shows that one. |
-| `failed`, `ended` | Why the call cannot go on (`problem`), and its end. |
+| `failed`, `ended` | Why the call cannot go on (`problem`; `chat` when the chat is closed or in the archive), and its end. |
 | Binary message | Sound: 4 bytes with the turn (unsigned, little endian), then 16-bit mono PCM at 24 kHz. Sound of an earlier turn is dropped. |
 
-`GET /api/v1/live/conversations` lists the saved conversations (`id`, `title`, `agent`, `updated_at_secs`), the newest first, and `DELETE /api/v1/live/conversations/{id}` deletes one. They are files in the `live-conversations` folder next to `remote-devices.json`. The agent of a later call gets the end of the transcript as text, so it can be another agent than before.
+The call runs in the editor and is a client of the chat like any other: it sends `SendPrompt`, `CancelTurn`, and the answers to requests, and speaks what the chat replies. It keeps no history of its own. While a phone is in a call with a chat, the chat manager adds a `<cresoedit-context>` note to what the agent gets, with the language and the wish for short, speakable answers (`crates/creso-chats/src/phone/spoken.rs`). The chat does not show it, and messages after the call go out without it. Code blocks and tables are not spoken (`crates/creso-live/src/speakable.rs`).
 
 The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere. In a language without a checked list of yes and no words (`phrases/answers.rs`), every `voice` becomes a `tap`. The languages are those of the voice (`Language` in `phrases.rs`); a call with another `language` is held in English.
 

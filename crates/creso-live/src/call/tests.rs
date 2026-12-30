@@ -1,11 +1,13 @@
 mod languages;
+mod requests;
 mod understanding;
 
 use std::time::{Duration, Instant};
 
-use creso_remote::{LiveAnswer, LiveLine, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
+use creso_remote::{LiveAnswer, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
 
 use super::{Action, Call, CallInfo};
+use crate::chat::{Activity, ChatEvent};
 use crate::phrases::Language;
 use crate::voice::VoiceEvent;
 
@@ -21,27 +23,18 @@ struct Scene {
 }
 
 impl Scene {
-    fn new() -> Self {
-        Self::after(Vec::new())
-    }
-
-    /// A call that goes on with a saved conversation.
-    fn after(earlier: Vec<LiveLine>) -> Self {
-        Self::speaking(Language::German, earlier)
-    }
-
-    fn speaking(language: Language, earlier: Vec<LiveLine>) -> Self {
+    /// A call with a chat that has not been found yet.
+    fn new(language: Language) -> Self {
         let now = Instant::now();
         let info = CallInfo {
             call_id: String::from("c1"),
-            conversation_id: String::from("t1"),
             agent: String::from("Codex"),
             voice: String::from("serena"),
             voices: Vec::new(),
             takes_sound: false,
         };
         let mut scene = Self {
-            call: Call::new(info, language, earlier, now),
+            call: Call::new(info, language, now),
             now,
             done: Vec::new(),
             messages: Vec::new(),
@@ -53,12 +46,51 @@ impl Scene {
 
     /// A call after its greeting.
     fn started() -> Self {
-        let mut scene = Self::new();
+        Self::joined(Language::German, false).0
+    }
+
+    /// A call after its greeting, which is returned as well. The chat may already work.
+    fn joined(language: Language, working: bool) -> (Self, Vec<String>) {
+        let mut scene = Self::new(language);
         scene.call.voice(VoiceEvent::Ready, scene.now);
-        scene.call.agent_ready(scene.now);
+        scene.happens(ChatEvent::Joined { working });
+        let greeting = scene.done();
         scene.wait(1);
-        scene.done.clear();
-        scene
+        (scene, greeting)
+    }
+
+    fn happens(&mut self, event: ChatEvent) {
+        self.call.chat(event, self.now);
+        self.run();
+    }
+
+    /// The chat takes `text` as a message and begins to work.
+    fn begins(&mut self, text: &str) {
+        self.happens(ChatEvent::Message(text.to_owned()));
+        self.happens(ChatEvent::Working);
+    }
+
+    /// The user says `text`, and the chat begins to work on it. Forgets what was done.
+    fn asks(&mut self, text: &str) {
+        self.says(text);
+        self.begins(text);
+        self.done.clear();
+    }
+
+    fn writes(&mut self, text: &str) {
+        self.happens(ChatEvent::Text(text.to_owned()));
+    }
+
+    fn uses(&mut self, activity: Activity) {
+        self.happens(ChatEvent::Tool(activity));
+    }
+
+    fn ends(&mut self) {
+        self.happens(ChatEvent::Ended { error: None });
+    }
+
+    fn requests(&mut self, request: LiveRequest) {
+        self.happens(ChatEvent::Request(Box::new(request)));
     }
 
     /// Does what the call asks for.
@@ -132,6 +164,28 @@ impl Scene {
         std::mem::take(&mut self.done)
     }
 
+    /// Whether the phone offers to stop the work.
+    fn shows_working(&self) -> Option<bool> {
+        let mut messages = self.messages.iter().rev();
+        messages.find_map(|message| match message {
+            LiveServerMessage::State { working, .. } => Some(*working),
+            _ => None,
+        })
+    }
+
+    /// The lines on the phone from `from`, each with its last text.
+    fn lines(&self, from: LiveSpeaker) -> Vec<&str> {
+        let mut lines = std::collections::BTreeMap::new();
+        for message in &self.messages {
+            if let LiveServerMessage::Line { id, who, text } = message
+                && *who == from
+            {
+                lines.insert(id, text.as_str());
+            }
+        }
+        lines.into_values().collect()
+    }
+
     fn state(&self) -> Option<LiveState> {
         self.messages
             .iter()
@@ -165,12 +219,12 @@ fn request(id: &str, by_voice: bool) -> LiveRequest {
     }
 }
 
+const NOTHING: [&str; 0] = [];
+
 #[test]
 fn a_reply_is_spoken_while_it_is_written() {
-    let mut scene = Scene::new();
-    assert_eq!(scene.state(), Some(LiveState::Connecting));
-    scene.call.agent_ready(scene.now);
-    scene.run();
+    let mut scene = Scene::new(Language::German);
+    scene.happens(ChatEvent::Joined { working: false });
     assert_eq!(scene.state(), Some(LiveState::Connecting));
     scene.call.voice(VoiceEvent::Ready, scene.now);
     assert_eq!(scene.done(), ["say Hallo, ich höre."]);
@@ -181,285 +235,308 @@ fn a_reply_is_spoken_while_it_is_written() {
     scene.says("Was ist los?");
     assert_eq!(scene.done(), ["turn 1", "prompt Was ist los?"]);
     assert_eq!(scene.state(), Some(LiveState::Working));
-    scene.call.agent_text("Zwei Chats arbeiten. Einer");
-    assert_eq!(scene.done(), ["say Zwei Chats arbeiten."]);
-    scene.call.agent_text(" wartet.\n```rust\nfn x() {}\n```\n");
+    scene.begins("Was ist los?");
+    scene.writes("Zwei Tests schlagen fehl. Einer");
+    assert_eq!(scene.done(), ["say Zwei Tests schlagen fehl."]);
+    scene.writes(" ist neu dabei.\n```rust\nfn x() {}\n```\n");
     assert_eq!(
         scene.done(),
-        ["say Einer wartet.", "say Den Code siehst du im Text."]
+        [
+            "say Einer ist neu dabei.",
+            "say Den Code siehst du im Text."
+        ]
     );
-    scene.call.agent_done(scene.now);
-    scene.run();
-    assert_eq!(scene.state(), Some(LiveState::Speaking));
+    scene.ends();
+    assert_eq!(scene.done(), NOTHING);
     scene.wait(4);
     assert_eq!(scene.state(), Some(LiveState::Listening));
-    let line = scene.messages.iter().rev().find_map(|m| match m {
-        LiveServerMessage::Line {
-            who: LiveSpeaker::Agent,
-            text,
-            ..
-        } => Some(text.as_str()),
-        _ => None,
-    });
-    assert!(line.is_some_and(|text| text.ends_with("fn x() {}\n```")));
+    let shown = scene.lines(LiveSpeaker::Agent);
+    assert!(shown.concat().ends_with("fn x() {}\n```"), "{shown:?}");
+    assert_eq!(scene.lines(LiveSpeaker::You), ["Was ist los?"]);
 }
 
 #[test]
-fn interrupting_stops_the_voice_and_the_agent() {
+fn speaking_and_typing_take_turns_in_one_chat() {
     let mut scene = Scene::started();
-    scene.says("Erzähl mir alles");
-    scene.done();
-    scene.call.agent_text("Also, es ist so. ");
+    for (text, spoken) in [("eins", true), ("zwei", false), ("drei", true)] {
+        if spoken {
+            scene.says(text);
+        }
+        scene.begins(text);
+        scene.done();
+        scene.writes("Das habe ich verstanden.");
+        scene.ends();
+        assert_eq!(scene.done(), ["say Das habe ich verstanden."], "{text}");
+        scene.wait(2);
+    }
+    assert_eq!(scene.lines(LiveSpeaker::You), ["eins", "zwei", "drei"]);
+}
+
+#[test]
+fn interrupting_silences_the_voice_and_the_chat_works_on() {
+    let mut scene = Scene::started();
+    scene.asks("Erzähl mir alles");
+    scene.writes("Also, die Sache ist so. ");
     scene.call.interrupt(scene.now);
-    assert_eq!(scene.done(), ["say Also, es ist so.", "turn 2", "cancel"]);
-    // It listens at once, also when the agent takes a while to stop.
-    assert_eq!(scene.state(), Some(LiveState::Listening));
-    scene.call.agent_text("Zuerst. ");
-    // The next prompt waits until the agent has stopped.
-    scene.says("Nur die Fehler");
-    assert_eq!(scene.done(), ["turn 3"]);
-    scene.call.interrupt(scene.now);
-    scene.run();
-    assert_eq!(scene.state(), Some(LiveState::Listening));
-    scene.call.agent_done(scene.now);
-    assert_eq!(scene.done(), ["turn 4"]);
-    scene.says("Und die Warnungen");
     assert_eq!(
         scene.done(),
-        ["turn 5", "prompt Nur die Fehler\n\nUnd die Warnungen"]
+        ["say Also, die Sache ist so.", "turn 2"],
+        "nothing is canceled"
     );
-}
-
-#[test]
-fn an_agent_that_does_not_stop_gets_the_next_prompt_anyway() {
-    let mut scene = Scene::started();
-    scene.says("Eins");
-    scene.says("Zwei");
-    assert_eq!(scene.done(), ["turn 1", "prompt Eins", "turn 2", "cancel"]);
+    assert_eq!(scene.state(), Some(LiveState::Listening));
+    assert_eq!(scene.shows_working(), Some(true));
+    scene.writes("Das wollte niemand mehr hören. ");
+    scene.uses(Activity::Editing);
     scene.wait(11);
+    scene.done();
+    scene.writes("Der Fehler ist behoben.");
+    scene.ends();
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
+}
+
+#[test]
+fn a_result_that_comes_while_the_user_wants_quiet_is_told_later() {
+    let mut scene = Scene::started();
+    scene.asks("Behebe den Fehler");
+    scene.uses(Activity::Editing);
+    scene.call.interrupt(scene.now);
+    scene.writes("Der Fehler ist behoben.");
+    scene.ends();
+    assert_eq!(scene.done(), ["turn 2"]);
+    scene.says("Und die Warnungen?");
     assert_eq!(
-        scene.done().first().map(String::as_str),
-        Some("prompt Zwei")
+        scene.done(),
+        [
+            "turn 3",
+            "prompt Und die Warnungen?",
+            "say Der Fehler ist behoben."
+        ]
     );
 }
 
 #[test]
-fn a_slow_agent_does_not_leave_silence() {
+fn stopping_the_work_is_something_else_than_silence() {
     let mut scene = Scene::started();
-    scene.says("Was ist los?");
+    scene.call.stop_work(scene.now);
+    assert_eq!(
+        scene.done(),
+        ["turn 1"],
+        "late tap still advances the phone's turn"
+    );
+    assert!(matches!(
+        scene.messages.last(),
+        Some(LiveServerMessage::State { turn: 1, .. })
+    ));
+    assert_eq!(scene.shows_working(), Some(false));
+    scene.asks("Räum alles auf");
+    scene.uses(Activity::Editing);
+    scene.call.stop_work(scene.now);
+    assert_eq!(scene.done(), ["turn 3", "cancel"]);
+    scene.writes("Ich habe erst");
+    scene.ends();
+    assert_eq!(scene.done(), ["say Okay, ich habe die Arbeit gestoppt."]);
+    assert_eq!(scene.shows_working(), Some(false));
+}
+
+#[test]
+fn a_call_can_start_while_the_chat_works() {
+    let (mut scene, greeting) = Scene::joined(Language::German, true);
+    assert_eq!(
+        greeting,
+        [
+            "say Hallo, ich arbeite gerade noch.",
+            "say Ich sage Bescheid, wenn ich fertig bin."
+        ]
+    );
+    assert_eq!(scene.shows_working(), Some(true));
+    scene.writes("Zuerst die Tests.");
+    scene.uses(Activity::Running);
+    scene.writes("Alle Tests sind grün.");
+    assert_eq!(scene.done(), NOTHING);
+    scene.ends();
+    assert_eq!(scene.done(), ["say Alle Tests sind grün."]);
+}
+
+#[test]
+fn what_is_said_during_the_work_waits_like_a_typed_message() {
+    let mut scene = Scene::started();
+    scene.asks("Behebe den Fehler");
+    scene.uses(Activity::Editing);
+    scene.says("Und lauf danach die Tests");
+    assert_eq!(
+        scene.done(),
+        [
+            "turn 2",
+            "say Verstanden, das kommt als Nächstes dran.",
+            "prompt Und lauf danach die Tests"
+        ]
+    );
+    scene.writes("Der Fehler ist behoben.");
+    // The next turn follows without a break.
+    scene.happens(ChatEvent::Message(String::from(
+        "Und lauf danach die Tests",
+    )));
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
+    scene.writes("Die Tests laufen jetzt. ");
+    assert_eq!(scene.done(), ["say Die Tests laufen jetzt."]);
+    assert_eq!(scene.lines(LiveSpeaker::You).len(), 2, "each only once");
+}
+
+#[test]
+fn long_work_is_not_silent() {
+    let mut scene = Scene::started();
+    scene.says("Bau alles um");
     scene.done();
     scene.wait(2);
-    assert_eq!(scene.done(), [""; 0]);
+    assert_eq!(scene.done(), NOTHING);
     scene.wait(2);
     assert_eq!(scene.done(), ["say Einen Moment."]);
-    scene.wait(45);
-    assert_eq!(scene.done(), ["say Ich bin noch dran."; 2]);
-}
-
-const NO_ANSWER: &str = "say Darauf habe ich keine Antwort bekommen. Frag mich bitte noch einmal.";
-
-#[test]
-fn an_agent_that_only_wants_to_look_is_asked_for_the_answer() {
-    let mut scene = Scene::started();
-    scene.says("Was ist los?");
-    scene.done();
-    scene.call.agent_text("Ich schaue mal nach.");
-    scene.call.agent_uses_tool();
-    scene.wait(9);
+    scene.begins("Bau alles um");
+    scene.uses(Activity::Reading);
+    scene.wait(17);
+    assert_eq!(scene.done(), ["say Ich sehe mir gerade Dateien an."]);
+    scene.uses(Activity::Editing);
+    scene.wait(32);
+    assert_eq!(scene.done(), ["say Ich ändere gerade Dateien."]);
+    scene.uses(Activity::Running);
+    scene.wait(62);
+    assert_eq!(scene.done(), ["say Ich führe gerade einen Befehl aus."]);
+    scene.uses(Activity::Other);
+    scene.wait(62);
+    assert_eq!(scene.done(), ["say Ich bin noch dran."]);
+    scene.ends();
     assert_eq!(
         scene.done(),
-        ["say Ich schaue mal nach.", "say Ich bin noch dran."]
+        ["say Ich bin fertig. Alles Weitere steht im Text."]
     );
-    scene.call.agent_done(scene.now);
-    let done = scene.done();
-    assert!(
-        done.concat()
-            .starts_with("prompt [CresoEdit] Your turn ended")
+    scene.wait(100);
+    assert_eq!(scene.done(), NOTHING, "nobody waits any more");
+}
+
+#[test]
+fn not_every_step_is_told() {
+    let mut scene = Scene::started();
+    scene.asks("Behebe den Fehler");
+    scene.writes("Ich sehe mir den Fehler an.");
+    scene.uses(Activity::Reading);
+    for step in ["Jetzt der Parser.", "Und nun die Tests."] {
+        scene.writes(step);
+        scene.uses(Activity::Editing);
+    }
+    assert_eq!(scene.done(), ["say Ich sehe mir den Fehler an."]);
+    // After a long silence one of them is welcome.
+    scene.wait(14);
+    scene.writes("Es fehlt noch ein Test.");
+    scene.uses(Activity::Editing);
+    assert_eq!(scene.done(), ["say Es fehlt noch ein Test."]);
+    scene.writes("Fast geschafft, noch ein Lauf.");
+    scene.uses(Activity::Running);
+    // The agent said nothing at the end, so its last note is the best result there is.
+    scene.ends();
+    assert_eq!(scene.done(), ["say Fast geschafft, noch ein Lauf."]);
+    assert_eq!(scene.lines(LiveSpeaker::Agent).len(), 5, "all can be read");
+}
+
+#[test]
+fn a_long_result_is_cut_and_stays_readable() {
+    let mut scene = Scene::started();
+    scene.asks("Erklär mir alles");
+    scene.uses(Activity::Reading);
+    let text = "Dieser Satz ist ungefähr fünfzig Buchstaben lang. ".repeat(40);
+    scene.writes(&text);
+    let said = scene.done();
+    assert!(said.len() > 3, "a long text does not wait for the end");
+    assert_eq!(
+        said.last().map(String::as_str),
+        Some("say Den Rest kannst du im Text lesen.")
     );
-    // Only once: then the user is told.
-    scene.call.agent_text("Moment, ich prüfe das.");
-    scene.call.agent_done(scene.now);
-    let done = scene.done();
-    assert!(
-        done.iter().any(|step| NO_ANSWER.starts_with(step)),
-        "{done:?}"
-    );
-    assert!(!done.iter().any(|step| step.starts_with("prompt")));
-    scene.says("Was ist los?");
-    scene.done();
-    scene.call.agent_uses_tool();
-    scene.call.agent_text("Es läuft kein Chat.");
-    scene.call.agent_done(scene.now);
-    assert_eq!(scene.done(), ["say Es läuft kein Chat."]);
+    assert!(said.len() < 25, "{}", said.len());
+    scene.ends();
+    assert_eq!(scene.done(), NOTHING);
+    assert_eq!(scene.lines(LiveSpeaker::Agent), [text.trim()]);
 }
 
 #[test]
 fn messages_without_a_space_between_them_are_kept_apart() {
     let mut scene = Scene::started();
-    scene.says("Was ist los?");
-    scene.done();
+    scene.asks("Was ist los?");
     for delta in [
         "\n\nIch schaue nach.",
         "Ich prüfe z.",
         "B. alle",
         " Projekte.",
     ] {
-        scene.call.agent_text(delta);
+        scene.writes(delta);
     }
-    scene.call.agent_uses_tool();
-    scene.call.agent_text("\n\nAlles ist gut.");
-    scene.call.agent_done(scene.now);
+    scene.ends();
     assert_eq!(
         scene.done(),
-        [
-            "say Ich schaue nach.",
-            "say Ich prüfe z.B. alle Projekte.",
-            "say Alles ist gut."
-        ]
+        ["say Ich schaue nach.", "say Ich prüfe z.B. alle Projekte."]
     );
-    let shown = scene
-        .messages
-        .iter()
-        .rev()
-        .find_map(|message| match message {
-            LiveServerMessage::Line { text, .. } => Some(text.as_str()),
-            _ => None,
-        });
     assert_eq!(
-        shown,
-        Some("Ich schaue nach.\n\nIch prüfe z.B. alle Projekte.\n\nAlles ist gut.")
+        scene.lines(LiveSpeaker::Agent),
+        ["Ich schaue nach.\n\nIch prüfe z.B. alle Projekte."]
     );
 }
 
 #[test]
-fn an_agent_that_hangs_is_given_up() {
+fn a_chat_that_does_not_react_is_not_waited_for_forever() {
     let mut scene = Scene::started();
     scene.says("Was ist los?");
-    scene.wait(100);
-    scene.call.agent_uses_tool();
-    scene.wait(100);
-    assert!(!scene.done().contains(&String::from("cancel")));
-    scene.wait(25);
-    let done = scene.done();
-    assert!(done.contains(&String::from("cancel")), "{done:?}");
-    assert!(done.iter().any(|step| NO_ANSWER.starts_with(step)));
-    assert_eq!(scene.state(), Some(LiveState::Listening));
+    scene.wait(61);
+    let done = scene.done().concat();
+    assert!(done.ends_with("Frag mich bitte noch einmal."), "{done}");
+    assert_eq!(scene.shows_working(), Some(false));
 }
+
+const FAILED: [&str; 1] = ["say Da ist etwas schiefgegangen. Die Meldung steht im Text."];
 
 #[test]
 fn a_failed_turn_is_said_and_the_call_goes_on() {
     let mut scene = Scene::started();
-    scene.says("Was ist los?");
-    scene.done();
-    scene.call.agent_failed("quota exceeded", scene.now);
-    scene.call.agent_done(scene.now);
+    scene.asks("Was ist los?");
+    scene.happens(ChatEvent::Ended {
+        error: Some(String::from("quota exceeded")),
+    });
+    assert_eq!(scene.done(), FAILED);
     assert_eq!(
-        scene.done(),
-        ["say Da ist etwas schiefgegangen. Die Meldung steht im Text."]
+        scene.lines(LiveSpeaker::Host).last(),
+        Some(&"quota exceeded")
     );
     scene.says("Nochmal");
     assert_eq!(scene.done(), ["turn 2", "prompt Nochmal"]);
-}
-
-#[test]
-fn a_request_is_asked_and_answered_by_voice() {
-    let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
-    scene.call.add_request(request("r1", true));
-    scene.wait(1);
-    assert!(scene.done().is_empty(), "not right after the greeting");
-    scene.wait(1);
-    assert!(scene.done().concat().ends_with("Ist das okay?"));
-    scene.says("Was heißt das?");
-    assert_eq!(scene.done(), ["turn 1", "say Sag bitte ja oder nein."]);
-    scene.says("Ja, bitte");
-    assert_eq!(
-        scene.done(),
-        ["turn 2", "answer r1 true", "say Okay, erlaubt."]
-    );
-    // From here on it is a conversation again.
-    scene.says("Ja");
-    assert_eq!(scene.done(), ["turn 3", "prompt Ja"]);
-}
-
-#[test]
-fn an_answer_that_stays_unclear_goes_to_the_agent() {
-    let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
-    scene.wait(3);
-    scene.says("Hm");
-    scene.done();
-    scene.says("Was macht der Chat da?");
-    let done = scene.done();
-    assert!(
-        done.iter()
-            .any(|step| step.starts_with("prompt [CresoEdit]") && step.contains("macht der Chat"))
-    );
-    assert!(!done.iter().any(|step| step.starts_with("answer")));
-}
-
-#[test]
-fn a_request_that_needs_a_tap_takes_no_spoken_answer() {
-    let mut scene = Scene::started();
-    scene.call.add_request(request("r1", false));
-    scene.wait(3);
-    assert!(scene.done().concat().contains("tippen"));
-    scene.says("Ja");
-    assert_eq!(scene.done(), ["turn 1", "prompt Ja"]);
-}
-
-#[test]
-fn a_request_answered_elsewhere_is_no_longer_asked() {
-    let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
-    scene.wait(3);
-    scene.done();
-    scene.call.request_gone("r1");
-    scene.says("Ja");
-    assert_eq!(scene.done(), ["turn 1", "prompt Ja"]);
-}
-
-#[test]
-fn news_waits_until_nobody_speaks() {
-    let mut scene = Scene::started();
-    scene.call.hearing(true, scene.now);
-    scene.call.add_news(String::from("done"));
-    scene.wait(5);
-    assert_eq!(scene.done(), [""; 0]);
-    scene.call.hearing(false, scene.now);
-    scene.wait(1);
-    assert_eq!(scene.done(), ["prompt done"]);
+    scene
+        .call
+        .not_sent("Nochmal", "The chat is gone.", scene.now);
+    assert_eq!(scene.done(), FAILED);
+    assert_eq!(scene.shows_working(), Some(false));
 }
 
 #[test]
 fn a_sentence_waits_while_the_user_speaks() {
     let mut scene = Scene::started();
-    scene.says("Los");
-    scene.done();
+    scene.asks("Los");
     scene.call.hearing(true, scene.now);
-    scene.call.agent_text("Alles ist fertig. ");
-    assert_eq!(scene.done(), [""; 0]);
+    scene.writes("Alles ist fertig. ");
+    scene.wait(5);
+    assert_eq!(scene.done(), NOTHING);
     scene.call.hearing(false, scene.now);
     assert_eq!(scene.done(), ["say Alles ist fertig."]);
 }
 
 #[test]
-fn a_phone_that_returns_sees_the_whole_call() {
+fn a_phone_that_returns_sees_the_whole_call_and_hears_the_result() {
     let mut scene = Scene::started();
-    scene.says("Los");
-    scene.call.add_request(request("r1", true));
-    scene.run();
+    scene.asks("Los");
     scene.call.disconnected();
-    scene.call.agent_text("Fertig. ");
-    scene.call.agent_done(scene.now);
+    scene.writes("Der Fehler ist behoben.");
+    scene.ends();
+    scene.requests(request("r1", true));
     scene.wait(10);
-    assert!(
-        !scene.done().concat().contains("Tests"),
-        "nobody would hear the question"
-    );
+    assert_eq!(scene.done(), NOTHING, "nobody would hear it");
     scene.messages.clear();
     scene.call.reconnected();
-    scene.run();
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
     let kinds: Vec<&str> = scene
         .messages
         .iter()
@@ -473,23 +550,22 @@ fn a_phone_that_returns_sees_the_whole_call() {
         .collect();
     assert_eq!(
         kinds,
-        ["started", "line", "line", "line", "request", "state"]
+        [
+            "started", "line", "line", "line", "request", "state", "state"
+        ],
+        "at last it speaks"
     );
 }
 
 #[test]
 fn a_question_that_was_not_heard_takes_no_answer() {
     let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
+    scene.requests(request("r1", true));
     scene.wait(3);
     assert_eq!(scene.asked(), ["r1"]);
     scene.done();
     scene.says_early("Ja");
-    let done = scene.done();
-    assert!(!done.iter().any(|step| step.starts_with("answer")));
-    assert!(done.concat().contains("has not heard the whole question"));
-    scene.call.agent_text("Hör erst die Frage zu Ende.");
-    scene.call.agent_done(scene.now);
+    assert_eq!(scene.done(), ["turn 1"], "and the agent gets nothing");
     scene.wait(3);
     assert_eq!(scene.asked(), ["r1"], "it is asked again");
     scene.done();
@@ -500,12 +576,12 @@ fn a_question_that_was_not_heard_takes_no_answer() {
 #[test]
 fn an_answer_belongs_to_the_question_the_user_heard() {
     let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
+    scene.requests(request("r1", true));
     scene.wait(3);
     // The phone was away: it heard the question about r1, but its answer comes late.
     scene.call.disconnected();
     scene.call.reconnected();
-    scene.call.add_request(request("r2", true));
+    scene.requests(request("r2", true));
     scene.wait(6);
     assert_eq!(scene.asked(), ["r1", "r1"], "the first one is asked again");
     scene.done();
@@ -519,55 +595,62 @@ fn an_answer_belongs_to_the_question_the_user_heard() {
 #[test]
 fn nothing_is_said_while_the_phone_is_on_hold() {
     let mut scene = Scene::started();
-    scene.call.add_request(request("r1", true));
-    scene.wait(2);
+    scene.asks("Los");
+    scene.requests(request("r1", true));
+    scene.wait(1);
     assert_eq!(scene.asked(), ["r1"]);
     scene.call.hold(true, scene.now);
-    scene.call.add_news(String::from("done"));
     scene.done();
+    scene.uses(Activity::Running);
+    scene.writes("Der Fehler ist behoben.");
+    scene.ends();
     scene.wait(60);
-    assert_eq!(scene.done(), [""; 0]);
+    assert_eq!(scene.done(), NOTHING);
     scene.call.hold(false, scene.now);
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
     scene.wait(3);
     assert_eq!(scene.asked(), ["r1"]);
 }
 
 #[test]
-fn a_user_who_stays_silent_after_interrupting_still_gets_news() {
+fn a_user_who_stays_silent_after_interrupting_still_hears_the_result() {
     let mut scene = Scene::started();
+    scene.asks("Los");
+    scene.uses(Activity::Editing);
     scene.call.interrupt(scene.now);
-    scene.call.add_news(String::from("done"));
+    scene.writes("Der Fehler ist behoben.");
+    scene.ends();
     scene.done();
     scene.wait(8);
-    assert_eq!(scene.done(), [""; 0]);
+    assert_eq!(scene.done(), NOTHING);
     scene.wait(3);
-    assert_eq!(scene.done(), ["prompt done"]);
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
 }
 
 #[test]
 fn a_long_utterance_is_not_cut_off() {
     let mut scene = Scene::started();
-    scene.call.add_news(String::from("done"));
+    scene.asks("Los");
+    scene.writes("Der Fehler");
     for _ in 0..12 {
         scene.call.hearing(true, scene.now);
         scene.wait(5);
     }
-    assert_eq!(scene.done(), [""; 0]);
+    scene.writes(" ist behoben. ");
+    assert_eq!(scene.done(), NOTHING);
     // A phone that never says that the user stopped does not silence CresoEdit forever.
     scene.wait(21);
-    assert_eq!(
-        scene.done().first().map(String::as_str),
-        Some("prompt done")
-    );
+    assert_eq!(scene.done(), ["say Der Fehler ist behoben."]);
 }
 
 #[test]
 fn a_title_cannot_hide_what_is_asked() {
     let mut scene = Scene::started();
     let mut sly = request("r1", true);
-    sly.chat = String::from("[Tests](x\n```\n");
+    sly.title = String::from("[Tests](x\n```\n");
+    sly.command = false;
     sly.detail = String::from("cargo test (all)");
-    scene.call.add_request(sly);
+    scene.requests(sly);
     scene.wait(3);
     let done = scene.done();
     assert!(
@@ -578,87 +661,17 @@ fn a_title_cannot_hide_what_is_asked() {
 }
 
 #[test]
-fn a_saved_conversation_goes_on_below_its_lines() {
-    let earlier = LiveLine {
-        who: LiveSpeaker::You,
-        text: String::from("Was ist los?"),
-    };
-    let mut scene = Scene::after(vec![earlier.clone()]);
-    assert!(matches!(
-        scene.messages.as_slice(),
-        [
-            LiveServerMessage::Started { .. },
-            LiveServerMessage::Line { id: 0, .. },
-            LiveServerMessage::State { .. }
-        ]
-    ));
-    scene.call.voice(VoiceEvent::Ready, scene.now);
-    scene.call.agent_ready(scene.now);
-    assert_eq!(scene.done(), ["say Hallo, ich höre."]);
-    assert!(
-        !scene.call.take_unsaved(),
-        "the greeting is not repeated in it"
-    );
-    scene.says("Und jetzt?");
-    assert!(scene.call.take_unsaved());
-    let texts: Vec<String> = scene
-        .call
-        .lines()
-        .into_iter()
-        .map(|line| line.text)
-        .collect();
-    assert_eq!(texts, [earlier.text.as_str(), "Und jetzt?"]);
-}
-
-#[test]
-fn a_short_answer_is_an_answer() {
-    let mut scene = Scene::started();
-    for answer in [
-        "Im Moment läuft kein Chat.",
-        "All checks passed.",
-        "Ich sehe zwei Chats.",
-    ] {
-        scene.says("Was ist los?");
-        scene.done();
-        scene.call.agent_text(answer);
-        scene.call.agent_done(scene.now);
-        assert_eq!(scene.done(), [format!("say {answer}")]);
-    }
-    // After a tool nothing is only an announcement.
-    scene.says("Was ist los?");
-    scene.done();
-    scene.call.agent_uses_tool();
-    scene.call.agent_text("Ich prüfe morgen weiter.");
-    scene.call.agent_done(scene.now);
-    assert_eq!(scene.done(), ["say Ich prüfe morgen weiter."]);
-}
-
-#[test]
-fn an_agent_that_has_a_question_asked_needs_no_answer() {
-    let mut scene = Scene::started();
-    scene.says("Frag mich nach der Freigabe");
-    scene.done();
-    scene.call.agent_uses_tool();
-    scene.call.ask_about(request("r1", true));
-    scene.call.agent_done(scene.now);
-    assert_eq!(scene.done(), [""; 0]);
-    scene.wait(3);
-    assert_eq!(scene.asked(), ["r1"]);
-}
-
-#[test]
 fn code_stays_unspoken_when_it_looks_like_a_new_message() {
     let mut scene = Scene::started();
-    scene.says("Zeig es mir");
-    scene.done();
+    scene.asks("Zeig es mir");
     for delta in [
         "So geht es:\n```java\nimport java.util.",
         "List;\n```\n",
         "Das war es schon.",
     ] {
-        scene.call.agent_text(delta);
+        scene.writes(delta);
     }
-    scene.call.agent_done(scene.now);
+    scene.ends();
     assert_eq!(
         scene.done(),
         [
@@ -667,49 +680,4 @@ fn code_stays_unspoken_when_it_looks_like_a_new_message() {
             "say Das war es schon."
         ]
     );
-}
-
-#[test]
-fn news_counts_as_told_only_when_the_agent_talked_about_it() {
-    let mut scene = Scene::started();
-    scene.call.add_news(String::from("done"));
-    scene.wait(2);
-    assert_eq!(scene.done(), ["prompt done"]);
-    assert_eq!(
-        scene.call.untold_news(),
-        ["done"],
-        "the user may hang up now"
-    );
-    // The user is faster than the agent.
-    scene.says("Warte");
-    scene.call.agent_done(scene.now);
-    scene.call.agent_text("Okay, ich warte so lange.");
-    scene.call.agent_done(scene.now);
-    scene.done();
-    scene.wait(4);
-    assert_eq!(scene.done(), ["prompt done"]);
-    scene.call.agent_failed("quota exceeded", scene.now);
-    scene.wait(5);
-    assert_eq!(
-        scene.call.untold_news(),
-        ["done"],
-        "a later call tries again"
-    );
-    assert!(!scene.done().contains(&String::from("prompt done")));
-
-    scene.call.add_news(String::from("more"));
-    scene.wait(2);
-    scene.call.agent_text("Der Chat ist fertig.");
-    assert_eq!(scene.call.untold_news(), ["done"]);
-}
-
-#[test]
-fn an_agent_that_thinks_for_long_is_not_given_up() {
-    let mut scene = Scene::started();
-    scene.says("Was ist los?");
-    for _ in 0..4 {
-        scene.wait(60);
-        scene.call.agent_is_alive();
-    }
-    assert!(!scene.done().contains(&String::from("cancel")));
 }

@@ -19,7 +19,7 @@ try_now = "立即重试"
 [dialog]
 connect_title = "连接到其他计算机"
 pair_again_title = "与 {name} 重新配对"
-explain = "在另一台计算机上打开“设置 → 远程”，开启远程访问，然后选择“配对设备”。在此输入它的地址和一次性配对码。"
+explain = "在另一台计算机上打开“设置 → 远程”，启用 Remote Companion，然后选择“配对设备”。在此输入它的地址和一次性配对码。"
 address = "地址"
 address_example = "http://192.168.1.20:4789"
 code = "一次性配对码"
@@ -36,7 +36,7 @@ wrong_address = "这不是计算机的地址。请输入类似 http://192.168.1.
 wrong_code = "配对码错误或已失效。请在另一台计算机上通过“配对设备”获取新的配对码。"
 too_often = "另一台计算机暂时阻止了更多尝试。请稍后再试。"
 no_cresoedit = "此地址上没有可以连接的 CresoEdit。如果地址正确，请更新那里的 CresoEdit。"
-unreachable = "此地址没有响应。请检查另一台计算机是否已开机，并且已开启远程访问。"
+unreachable = "此地址没有响应。请检查另一台计算机是否已开机，并且已启用 Remote Companion。"
 not_saved = "无法保存连接：{error}"
 list_broken = "无法读取计算机列表"
 

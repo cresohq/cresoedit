@@ -14,8 +14,8 @@ use creso_ui_chat::live_voice::calls;
 
 use super::RemoteService;
 
-/// Between two looks at the chats during a Live call.
-const LIVE_PAUSE: Duration = Duration::from_millis(200);
+/// Between two looks at the chats during a Live call: the user waits for the next word.
+const LIVE_PAUSE: Duration = Duration::from_millis(40);
 /// A call that did not start by then was refused.
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 
@@ -24,9 +24,6 @@ pub(crate) fn for_phone(command: RemoteCommand, cx: &mut App) {
     match command {
         RemoteCommand::OpenLiveCall(caller) => open_live(caller, cx),
         RemoteCommand::ReadAloud(caller) => creso_ui_chat::read_aloud::on_phone(caller, cx),
-        RemoteCommand::LiveProject { change, reply } => {
-            crate::live_call::change_project(change, reply, cx);
-        }
         RemoteCommand::PilotControl {
             workspace_id,
             action,
@@ -105,7 +102,7 @@ fn open_live(caller: LiveCaller, cx: &mut App) {
     .detach();
 }
 
-/// Carries out what the agent of a call wants.
+/// Passes on what the user says and answers in a call.
 fn hear(bridge: &RemoteBridge, cx: &App) -> Task<()> {
     let commands = bridge.command_receiver();
     cx.spawn(async move |cx| {
@@ -117,17 +114,22 @@ fn hear(bridge: &RemoteBridge, cx: &App) -> Task<()> {
 
 /// Shows the chats of the logic to the call.
 fn show_chats(bridge: &RemoteBridge, seen: &Sender<()>, cx: &mut App) {
-    let git = super::shown_git(cx);
+    // Calls only need the chats. Leave Git summaries to the regular phone connection.
     let (bridge, seen) = (bridge.clone(), seen.clone());
-    chats::remote_state(git, true, cx, move |snapshots, cx| {
-        // Comparing long chats takes a moment.
-        let sync = async move {
-            bridge.sync_workspaces(snapshots);
-            // Only the first time counts.
-            let _ = seen.try_send(());
-        };
-        cx.background_executor().spawn(sync).detach();
-    });
+    chats::remote_state(
+        std::collections::BTreeMap::new(),
+        true,
+        cx,
+        move |snapshots, cx| {
+            // Comparing long chats takes a moment.
+            let sync = async move {
+                bridge.sync_workspaces(snapshots);
+                // Only the first time counts.
+                let _ = seen.try_send(());
+            };
+            cx.background_executor().spawn(sync).detach();
+        },
+    );
 }
 
 /// Keeps what the call sees up to date until it ends, or does not start at all.

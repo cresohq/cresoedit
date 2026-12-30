@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use creso_remote::{
-    ChatDetailDto, LiveProjectChange, RemoteBridge, RemoteCommand, WorkspaceSnapshot,
+    ChatDetailDto, RemoteBridge, RemoteCommand, SendPromptError, WorkspaceSnapshot,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -18,28 +18,26 @@ pub(crate) const PROJECT: &str = "ws-1";
 
 pub(crate) struct Desk {
     pub(crate) bridge: RemoteBridge,
-    chats: Arc<Mutex<Vec<ChatDetailDto>>>,
     commands: Arc<Mutex<Vec<String>>>,
     _dir: TempDir,
 }
 
 impl Desk {
-    /// Starts a desktop that answers like CresoEdit: it creates chats, takes messages, and
-    /// refuses project changes.
+    /// Starts a desktop that takes messages, but whose chats change only with
+    /// [`Self::set_chats`].
     pub(crate) fn new() -> Result<Self, Failure> {
         let dir = tempfile::tempdir()?;
         let desk = Self {
             bridge: RemoteBridge::new(dir.path().join("devices.json"), true),
-            chats: Arc::default(),
             commands: Arc::default(),
             _dir: dir,
         };
-        desk.set_chats(Vec::new())?;
-        let (bridge, chats) = (desk.bridge.clone(), Arc::clone(&desk.chats));
+        desk.set_chats(&[])?;
+        let commands_in = desk.bridge.command_receiver();
         let commands = Arc::clone(&desk.commands);
         thread::spawn(move || {
-            while let Ok(command) = bridge.command_receiver().recv_blocking() {
-                let done = run(command, &bridge, &chats);
+            while let Ok(command) = commands_in.recv_blocking() {
+                let done = run(command);
                 commands
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -49,10 +47,8 @@ impl Desk {
         Ok(desk)
     }
 
-    pub(crate) fn set_chats(&self, chats: Vec<ChatDetailDto>) -> Result<(), Failure> {
-        sync(&self.bridge, &chats)?;
-        *self.chats.lock().unwrap_or_else(PoisonError::into_inner) = chats;
-        Ok(())
+    pub(crate) fn set_chats(&self, chats: &[ChatDetailDto]) -> Result<(), Failure> {
+        sync(&self.bridge, chats)
     }
 
     /// What the desktop was told to do.
@@ -64,64 +60,52 @@ impl Desk {
     }
 }
 
-fn run(command: RemoteCommand, bridge: &RemoteBridge, chats: &Mutex<Vec<ChatDetailDto>>) -> String {
+fn run(command: RemoteCommand) -> String {
     match command {
-        RemoteCommand::CreateChat {
-            provider,
-            initial_prompt,
-            model_id,
-            ..
-        } => {
-            let text = initial_prompt.unwrap_or_default();
-            let mut chats = chats.lock().unwrap_or_else(PoisonError::into_inner);
-            let id = format!("new-{}", chats.len());
-            if let Ok(chat) = chat(&id, "working", &[("User", &text)]) {
-                chats.push(chat);
-            }
-            let _ = sync(bridge, &chats);
-            let model = model_id.map_or_else(String::new, |model| format!(" with {model}"));
-            format!("create {provider:?}{model}: {text}")
-        }
-        RemoteCommand::ListProviderModels {
-            provider, reply, ..
-        } => {
-            let models = json!({
-                "provider": provider, "default_thinking": [], "preferred_model": "gpt-5.6",
-                "preferred_thinking": null,
-                "models": [
-                    {"id": "gpt-5.6", "label": "GPT-5.6", "thinking": []},
-                    {"id": "gpt-5.6-mini", "label": "GPT-5.6 Mini", "thinking": []}
-                ]
-            });
-            if let Ok(models) = serde_json::from_value(models) {
-                reply.respond(models);
-            }
-            format!("models {provider:?}")
-        }
         RemoteCommand::SendPrompt {
             chat_id,
             prompt,
             reply,
             ..
         } => {
+            let refused = prompt == "refuse this";
             if let Some(reply) = reply {
-                reply.respond(Ok(()));
+                reply.respond(if refused {
+                    Err(SendPromptError::Missing)
+                } else {
+                    Ok(())
+                });
             }
             format!("send {chat_id}: {prompt}")
         }
-        RemoteCommand::LiveProject { change, reply } => {
-            reply.respond(Err(String::from("Not allowed.")));
-            match change {
-                LiveProjectChange::Create { name } => format!("create project {name}"),
-                LiveProjectChange::MakeAvailable { path } => format!("add {}", path.display()),
-            }
-        }
+        RemoteCommand::CancelTurn { chat_id, .. } => format!("cancel {chat_id}"),
         RemoteCommand::RespondPermission {
-            chat_id, option_id, ..
-        } => format!("respond {chat_id}: {option_id}"),
+            chat_id,
+            option_id,
+            request_id,
+            reply,
+            ..
+        } => {
+            if let Some(reply) = reply {
+                reply.respond(if request_id == "expired" {
+                    Err(String::from("Too late"))
+                } else {
+                    Ok(())
+                });
+            }
+            format!("respond {chat_id}: {option_id}")
+        }
         RemoteCommand::RespondPlan {
-            chat_id, accepted, ..
-        } => format!("plan {chat_id}: {accepted}"),
+            chat_id,
+            accepted,
+            reply,
+            ..
+        } => {
+            if let Some(reply) = reply {
+                reply.respond(Ok(()));
+            }
+            format!("plan {chat_id}: {accepted}")
+        }
         other => format!("{other:?}"),
     }
 }
@@ -140,11 +124,6 @@ fn sync(bridge: &RemoteBridge, chats: &[ChatDetailDto]) -> Result<(), Failure> {
         }))?),
         root_path: PathBuf::from("/home/dev/shop"),
         active_chats: chats.to_vec(),
-        providers: serde_json::from_value(json!([
-            {"provider": "claude", "display_name": "Claude Code", "installed": true, "profiles": []},
-            {"provider": "codex", "display_name": "Codex", "installed": true, "profiles": []},
-            {"provider": "cursor", "display_name": "Cursor", "installed": false, "profiles": []}
-        ]))?,
         ..WorkspaceSnapshot::default()
     };
     bridge.sync_workspaces(BTreeMap::from([(PROJECT.to_owned(), snapshot)]));
@@ -195,5 +174,21 @@ pub(crate) fn asks(mut chat: ChatDetailDto, command: &str) -> Result<ChatDetailD
             {"option_id": "no", "label": "Reject", "kind": "RejectOnce"}
         ]
     }))?);
+    Ok(chat)
+}
+
+/// The same chat, whose newest message used these tools.
+pub(crate) fn uses(mut chat: ChatDetailDto, tools: &[&str]) -> Result<ChatDetailDto, Failure> {
+    let last = chat.messages.last_mut().ok_or("no message")?;
+    Arc::make_mut(last).tool_calls = tools
+        .iter()
+        .zip(1..)
+        .map(|(name, id)| {
+            serde_json::from_value(json!({
+                "call_id": format!("{id}"), "name": name, "summary": "", "output": null,
+                "status": "Running", "touched_files": []
+            }))
+        })
+        .collect::<Result<_, _>>()?;
     Ok(chat)
 }

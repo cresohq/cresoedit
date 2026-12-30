@@ -40,7 +40,7 @@ pub use knowledge::{
     DelegationKnowledge, ProbeKey, TargetProblems, clear_known_limit, note_usage_limit, probe_key,
     record_readiness, target_problems,
 };
-pub use note::{next_note, wire_with_note};
+pub use note::{next_note, wire_with_context, wire_with_note};
 pub use permission::{answer_routed_permission, routed_child, surface_prompt_of};
 pub use routing::{
     ChildChange, cancel_orphans, cancel_runs_of, child_change, end_foreground_runs, fail_child,

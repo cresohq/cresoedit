@@ -1,13 +1,11 @@
-//! Messages of a Live call: a spoken conversation over `GET /api/v1/live`.
+//! Messages of a Live call: talking to the agent of a chat over `GET /api/v1/live`.
 //!
 //! Text frames carry [`LiveClientMessage`] and [`LiveServerMessage`] as JSON. Binary frames carry
 //! sound as mono PCM with 16-bit little-endian samples: to the phone the turn as a little-endian
 //! `u32`, then 24 kHz; from the phone what the user is saying in 16 kHz, when
 //! [`LiveServerMessage::Started`] asks for it.
 
-use crate::reply::Reply;
 use async_channel::{Receiver, Sender};
-use creso_agents::ProviderId;
 use serde::{Deserialize, Serialize};
 
 /// What the phone wants for a call.
@@ -16,24 +14,45 @@ pub struct LiveStart {
     /// The call to go on with after the connection was lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_id: Option<String>,
-    /// The saved conversation to go on with (`None` or unknown = a new one).
+    /// Project of the chat to talk to. Apps up to 1.1.0 send no chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
-    /// Agent to talk to (`None` = the first one that is installed).
+    pub workspace_id: Option<String>,
+    /// The chat to talk to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<ProviderId>,
-    /// Account profile of the agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
-    /// Model of the agent (`None` = a fast one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
+    pub chat_id: Option<String>,
     /// Voice (`None` or unknown = the default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
     /// Language the user speaks, as a tag such as `de-DE`.
     #[serde(default)]
     pub language: String,
+}
+
+impl LiveStart {
+    /// The project and the chat to talk to.
+    #[must_use]
+    pub fn chat(&self) -> Option<(&str, &str)> {
+        self.workspace_id.as_deref().zip(self.chat_id.as_deref())
+    }
+
+    /// English name of the language the user speaks, for the agent. The voice speaks no others,
+    /// so a call in another language is held in English.
+    #[must_use]
+    pub fn language_name(&self) -> &'static str {
+        let primary = self.language.split(['-', '_']).next().unwrap_or_default();
+        match primary.to_ascii_lowercase().as_str() {
+            "de" => "German",
+            "fr" => "French",
+            "es" => "Spanish",
+            "it" => "Italian",
+            "pt" => "Portuguese",
+            "ru" => "Russian",
+            "zh" => "Chinese",
+            "ja" => "Japanese",
+            "ko" => "Korean",
+            _ => "English",
+        }
+    }
 }
 
 /// Messages from the phone.
@@ -63,8 +82,10 @@ pub enum LiveClientMessage {
         /// Whether speech is being recognized.
         active: bool,
     },
-    /// The user wants to say something: stop talking and working.
+    /// The user wants to say something: stop talking. The chat works on.
     Interrupt,
+    /// Stop the running turn of the chat.
+    StopWork,
     /// The phone can neither listen nor play for now, for example during a phone call.
     Hold {
         /// Whether it starts or is over.
@@ -83,11 +104,11 @@ pub enum LiveClientMessage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveState {
-    /// The agent and the voice are starting.
+    /// The voice is starting.
     Connecting,
     /// It is the user's turn.
     Listening,
-    /// The agent works on an answer.
+    /// The chat works, and nothing is said.
     Working,
     /// The voice speaks.
     Speaking,
@@ -99,7 +120,7 @@ pub enum LiveState {
 pub enum LiveSpeaker {
     /// The user.
     You,
-    /// The agent of the call.
+    /// The agent of the chat.
     Agent,
     /// CresoEdit itself, for example a question about a request.
     Host,
@@ -117,8 +138,10 @@ pub enum LiveProblem {
     TooSlow,
     /// Another device is in a call.
     Busy,
-    /// No agent is installed, or it did not start.
+    /// The call could not start.
     Agent,
+    /// The chat is closed or in the archive.
+    Chat,
     /// The voice stopped working.
     Voice,
 }
@@ -135,10 +158,10 @@ pub enum LiveAnswer {
     Computer,
 }
 
-/// An agent's request that waits for the user.
+/// The agent's request that waits for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveRequest {
-    /// Names the request in this call. Unlike [`Self::request_id`] no other chat has the same.
+    /// Names the request in this call.
     pub id: String,
     /// Project of the chat.
     pub workspace_id: String,
@@ -176,8 +199,6 @@ pub enum LiveServerMessage {
     Started {
         /// Names the call in [`LiveStart::call_id`].
         call_id: String,
-        /// Names the conversation in [`LiveStart::conversation_id`].
-        conversation_id: String,
         /// Name of the agent.
         agent: String,
         /// The voice that speaks.
@@ -193,6 +214,9 @@ pub enum LiveServerMessage {
         turn: u32,
         /// The new state.
         state: LiveState,
+        /// The chat works, so [`LiveClientMessage::StopWork`] has something to stop.
+        #[serde(default)]
+        working: bool,
     },
     /// A new line of the transcript, or more text of one.
     Line {
@@ -203,7 +227,7 @@ pub enum LiveServerMessage {
         /// The whole text so far.
         text: String,
     },
-    /// An agent waits for the user.
+    /// The agent waits for the user.
     Request(Box<LiveRequest>),
     /// The voice asks about this request now; the sound of the question follows.
     Asking {
@@ -274,25 +298,6 @@ impl PartialEq for LiveCaller {
 
 impl Eq for LiveCaller {}
 
-/// A change to the projects a phone can reach, asked for in a call.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LiveProjectChange {
-    /// Make a saved project available to paired devices.
-    MakeAvailable {
-        /// Root folder of the project.
-        path: std::path::PathBuf,
-    },
-    /// Create a project in the folder chosen on the desktop.
-    Create {
-        /// Name of the new folder.
-        name: String,
-    },
-}
-
-/// Completion of a [`LiveProjectChange`].
-pub type LiveProjectReply = Reply<Result<String, String>>;
-
 #[cfg(test)]
 mod tests {
     use super::{LiveClientMessage, LiveFrame, LiveStart};
@@ -304,6 +309,17 @@ mod tests {
         let short: LiveClientMessage = serde_json::from_str(r#"{"type":"start"}"#)?;
         assert_eq!(short, LiveClientMessage::Start(LiveStart::default()));
         Ok(())
+    }
+
+    #[test]
+    fn a_call_needs_a_project_and_a_chat() {
+        let mut start = LiveStart {
+            chat_id: Some(String::from("c")),
+            ..LiveStart::default()
+        };
+        assert_eq!(start.chat(), None);
+        start.workspace_id = Some(String::from("w"));
+        assert_eq!(start.chat(), Some(("w", "c")));
     }
 
     #[test]

@@ -12,8 +12,6 @@ fn defaults_are_disabled_and_lan_ready() {
     assert!(cfg.allow_approvals);
     assert_eq!(cfg.normalized_public_url(), None);
     assert_eq!(cfg.pinned_projects, Vec::<PathBuf>::new());
-    assert!(!cfg.live_project_changes);
-    assert_eq!(cfg.live_projects_folder, PathBuf::new());
 }
 
 #[test]
@@ -48,8 +46,6 @@ fn round_trips_via_toml() -> Result<(), Box<dyn std::error::Error>> {
             PathBuf::from("/tmp/project-alpha"),
             PathBuf::from("/tmp/project-beta"),
         ],
-        live_project_changes: true,
-        live_projects_folder: PathBuf::from("/tmp/projects"),
     };
     let encoded = toml::to_string(&cfg)?;
     let decoded: RemoteAccessConfig = toml::from_str(&encoded)?;
@@ -69,6 +65,25 @@ allow_approvals = true
     let decoded: RemoteAccessConfig = toml::from_str(raw)?;
     assert!(decoded.enabled);
     assert_eq!(decoded.pinned_projects, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn a_config_with_the_settings_of_the_old_live_loads() -> Result<(), Box<dyn std::error::Error>> {
+    let raw = r#"
+font_size = 15.0
+
+[remote]
+enabled = true
+port = 5123
+live_project_changes = true
+live_projects_folder = "/tmp/projects"
+"#;
+    let config: crate::AppConfig = toml::from_str(raw)?;
+    assert!(config.remote.enabled);
+    assert_eq!(config.remote.port, 5123);
+    let saved = toml::to_string(&config)?;
+    assert!(!saved.contains("live_project"), "{saved}");
     Ok(())
 }
 

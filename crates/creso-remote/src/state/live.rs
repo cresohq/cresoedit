@@ -30,6 +30,12 @@ impl RemoteBridge {
         self.inner.chat_changes.subscribe()
     }
 
+    /// Grows with every sync that changed the chats.
+    #[must_use]
+    pub fn chat_revision(&self) -> u64 {
+        *self.inner.chat_changes.borrow()
+    }
+
     pub(super) fn signal_chat_changes(&self) {
         self.inner
             .chat_changes

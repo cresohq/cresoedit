@@ -72,8 +72,7 @@ fun Overlays() {
 private fun SessionOverlay(session: ComputerSession, overlay: Overlay, close: () -> Unit) {
     when (overlay) {
         Overlay.Usage -> UsageSheet(session, close)
-        Overlay.Calls -> CallsSheet(session, close)
-        Overlay.CallOptions -> CallOptionsSheet(session, close)
+        Overlay.CallOptions -> CallOptionsSheet(close)
         is Overlay.NewChat -> NewChatSheet(session, overlay.workspace, close)
         is Overlay.Options -> OptionsSheet(session, overlay.chat, close)
         is Overlay.Provider -> ProviderSheet(session, overlay.chat, close)

@@ -11,7 +11,6 @@ description = "Spoken conversations with an agent from the phone app"
 async-channel.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
-creso-projects.workspace = true
 creso-remote.workspace = true
 creso-speech.workspace = true
 serde_json.workspace = true

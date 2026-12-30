@@ -35,7 +35,6 @@
               "access": {
                 "delegate": false,
                 "inspect": true,
-                "live": false,
                 "propose": false,
                 "propose_mcp": false
               },

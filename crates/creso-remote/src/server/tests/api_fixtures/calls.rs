@@ -39,7 +39,6 @@ fn messages() -> Vec<LiveServerMessage> {
     };
     let mut messages = vec![LiveServerMessage::Started {
         call_id: String::from("call-1"),
-        conversation_id: String::from("talk1"),
         agent: String::from("Codex"),
         voice: String::from("serena"),
         voices: vec![String::from("serena"), String::from("ryan")],
@@ -54,7 +53,11 @@ fn messages() -> Vec<LiveServerMessage> {
     messages.extend(
         (0..)
             .zip(states)
-            .map(|(turn, state)| LiveServerMessage::State { turn, state }),
+            .map(|(turn, state)| LiveServerMessage::State {
+                turn,
+                state,
+                working: state == LiveState::Working,
+            }),
     );
     let speakers = [LiveSpeaker::You, LiveSpeaker::Agent, LiveSpeaker::Host];
     messages.extend(
@@ -88,6 +91,7 @@ fn messages() -> Vec<LiveServerMessage> {
             LiveProblem::TooSlow,
             LiveProblem::Busy,
             LiveProblem::Agent,
+            LiveProblem::Chat,
             LiveProblem::Voice,
         ]
         .map(|problem| LiveServerMessage::Failed {

@@ -40,7 +40,6 @@ fn tool_groups(config: &AppConfig) -> ToolAccess {
         delegate: config.agent_delegation.is_active(),
         propose,
         propose_mcp: propose && config.agent_setup_mcp_servers,
-        live: false,
     }
 }
 

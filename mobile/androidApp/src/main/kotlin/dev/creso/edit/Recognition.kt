@@ -2,7 +2,6 @@ package dev.creso.edit
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.os.Build
@@ -12,12 +11,17 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.annotation.RequiresApi
+import dev.creso.edit.call.CallInput
 import dev.creso.edit.call.EarlySound
+import dev.creso.edit.call.HeadsetRoute
+import dev.creso.edit.call.SoundDevice
+import dev.creso.edit.call.SpokenParts
 import dev.creso.edit.platform.Heard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -42,22 +46,97 @@ private const val FINAL_WAIT_MS = 2_000L
  * Speech recognition of the phone that loses no words: the app records from the first moment on, also
  * while the recognition starts or starts again, and hands it the sound. Used from the main thread.
  */
-internal class Recognition(private val context: Context) {
+internal class Recognition(private val context: Context, private val headset: HeadsetRoute?) {
     private val early = EarlySound()
 
     /** See [dev.creso.edit.platform.CallSound.listen]. */
-    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && early.isWorthTrying && !hasBluetoothMicrophone()) {
-            Microphone.open()?.use { microphone ->
-                onReady()
+    suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
+        val parts = SpokenParts(onText)
+        while (true) {
+            headset?.want(early.isWorthTrying || mayStayOn())
+            val input = headset?.input() ?: CallInput.Phone
+            val heard = untilChanged(input, parts) { hear(input, language, onReady, parts, onSound) }
+            if (heard != null) return parts.end(heard)
+            parts.cut()
+            onReady(false)
+        }
+    }
+
+    /**
+     * Without words, the recognition gets one try of its own. It can use a classic headset that is on, and
+     * the user may start to speak while it would be turned off and on again.
+     */
+    private fun mayStayOn(): Boolean {
+        val input = headset?.route?.value?.input as? CallInput.Headset ?: return false
+        return !early.isDeaf && input.device.kind == SoundDevice.Kind.BluetoothClassic
+    }
+
+    /** Returns `null` when [input] is not the right one any more. */
+    private suspend fun untilChanged(input: CallInput, parts: SpokenParts, hear: suspend () -> Heard?): Heard? {
+        if (headset == null) return hear()
+        return coroutineScope {
+            val heard = CompletableDeferred<Heard?>()
+            launch { heard.complete(hear()) }
+            launch {
+                headset.route.first { it.input != input }
+                heard.complete(null)
+            }
+            if (parts.hasEarlierPart) {
+                // The user may have ended the sentence just when the headset came or went.
+                launch {
+                    delay(REST_WAIT_MS)
+                    if (!parts.isGoingOn) heard.complete(Heard.Nothing)
+                }
+            }
+            heard.await().also { coroutineContext.cancelChildren() }
+        }
+    }
+
+    /** Listens with [input], or returns `null` when another one has to be chosen. */
+    private suspend fun hear(
+        input: CallInput,
+        language: String,
+        onReady: (Boolean) -> Unit,
+        parts: SpokenParts,
+        onSound: (ByteArray) -> Unit,
+    ): Heard? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && early.isWorthTrying && input != CallInput.Recognition) {
+            parts.isRecorded = true
+            record(input, language, onReady, parts, onSound)?.let { return it }
+            // The recognition gets the headset the way it is used to.
+            if (input is CallInput.Headset && ((!early.isWorthTrying && !mayStayOn()) || headset?.route?.value?.input != input)) return null
+        }
+        parts.isRecorded = false
+        if (parts.isContinued) delay(RESTART_MS)
+        return recognize(context, language, null, { onReady(true) }, parts::heard).also { early.endedWithout(it is Heard.Words) }
+    }
+
+    /** Returns `null` when the microphone is not available, or the recognition cannot use the sound of the app. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private suspend fun record(
+        input: CallInput,
+        language: String,
+        onReady: (Boolean) -> Unit,
+        parts: SpokenParts,
+        onSound: (ByteArray) -> Unit,
+    ): Heard? {
+        val device = (input as? CallInput.Headset)?.let {
+            BluetoothHeadset.microphone(context.getSystemService(AudioManager::class.java), it.device)
+        }
+        val microphone = if (input is CallInput.Headset && device == null) null else Microphone.open(device)
+        microphone?.use {
+            if (device == null || microphone.awaitSoundOf(device)) {
+                onReady(true)
+                if (parts.isContinued) delay(RESTART_MS)
                 val heard = coroutineScope {
                     val recording = launch { for (pcm in microphone.sound) onSound(pcm) }
-                    listenTo(microphone, language, onText).also { recording.cancel() }
+                    listenTo(microphone, language, parts::heard).also { recording.cancel() }
                 }
-                if (heard != null) return if (heard is Heard.Words) heard.copy(isRecorded = true) else heard
+                return if (heard is Heard.Words) heard.copy(isRecorded = true) else heard
             }
         }
-        return recognize(context, language, null, onReady, onText).also { early.endedWithout(it is Heard.Words) }
+        if (input is CallInput.Headset) headset?.failed()
+        return null
     }
 
     /** Returns `null` when the recognition cannot use the sound of the app. */
@@ -112,17 +191,13 @@ internal class Recognition(private val context: Context) {
         }
     }
 
-    /** The app would record with the phone, which may be in a pocket. The recognition can use the headset. */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun hasBluetoothMicrophone(): Boolean =
-        context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-        }
-
     private companion object {
         /** Some services refuse to start again right away. */
         const val RESTART_MS = 300L
         const val LAST_WORDS_MS = 2_000L
+
+        /** How long the user may take to go on with a sentence after the microphone changed. */
+        const val REST_WAIT_MS = 5_000L
     }
 }
 

@@ -112,7 +112,8 @@ class KtorTransportTest {
         repeat(20) {
             val link = CallLink(transport::openCall, emptyFlow())
             val isConnected = CompletableDeferred<Unit>()
-            val call = launch { link.run({ CallCommand.Start(language = "de-DE") }, {}, { if (it) isConnected.complete(Unit) }) }
+            val start = CallCommand.Start(null, "ws-1", "chat-1", language = "de-DE")
+            val call = launch { link.run({ start }, {}, { if (it) isConnected.complete(Unit) }) }
             isConnected.await()
             call.cancel()
             link.hangUp()

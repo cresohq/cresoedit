@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.CallAnswer
 import dev.creso.edit.api.CallRequest
@@ -61,6 +62,9 @@ import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.ComputerSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Title of the chat of [call], as far as it is known here. */
+private fun AppController.titleOf(call: LiveCall): String = session?.titleOf(call.chat).orEmpty()
 
 /** Shows the Live call instead of [content], or above it a strip that leads back to the call. */
 @Composable
@@ -84,7 +88,9 @@ fun WithCall(app: AppController, content: @Composable () -> Unit) {
             Alignment.CenterVertically,
         ) {
             Icon(Icons.Live, null, Modifier.size(18.dp), Creso.colors.accent)
-            Text("Live · ${statusText(call.status)}", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            val title = app.titleOf(call).ifEmpty { "Live" }
+            Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Muted(statusText(call.status), maxLines = 1)
             Icon(Icons.Right, null, Modifier.size(18.dp), Creso.colors.muted)
         }
         Box(Modifier.weight(1f).consumeWindowInsets(top)) { content() }
@@ -103,10 +109,12 @@ private fun CallScreen(app: AppController, call: LiveCall) {
             IconAction(Icons.Back, "Back", app.calls::hide)
             Column(Modifier.weight(1f)) {
                 Text("Live", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                val computer = app.selected?.name.orEmpty()
-                Muted(if (call.agent.isEmpty()) computer else "${call.agent} · $computer", maxLines = 1)
+                Muted(listOf(app.titleOf(call), call.agent).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1)
             }
-            IconAction(Icons.Chat, "Conversations", { navigator.open(Overlay.Calls) })
+            IconAction(Icons.Chat, "Open chat", {
+                app.session?.openChat(call.chat)
+                app.calls.hide()
+            })
             IconAction(Icons.Sliders, "Live options", { navigator.open(Overlay.CallOptions) })
         }
         Transcript(call, Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth())
@@ -119,6 +127,8 @@ private fun CallScreen(app: AppController, call: LiveCall) {
             call.problem?.let { Banner(it) }
         }
         CallState(call)
+        // Interrupting only silences the voice, so stopping the work has a button of its own.
+        if (call.isWorking) QuietAction("Stop Work", call::stopWork, Modifier.padding(top = 12.dp), icon = Icons.Stop)
         CallButtons(app, call)
     }
 }
@@ -262,7 +272,7 @@ private fun CallButtons(app: AppController, call: LiveCall) {
             FilledAction("Continue", {
                 val computer = app.selected
                 val session = app.session
-                if (computer != null && session != null) app.calls.open(computer, session, call.conversation)
+                if (computer != null && session != null) app.calls.open(computer, session, call.chat)
             })
         }
         return
@@ -277,7 +287,7 @@ private fun CallButtons(app: AppController, call: LiveCall) {
             RoundAction(Icons.Live, "Resume", Creso.colors.accent, onClick = call::resume)
         } else {
             val talks = call.status == CallStatus.Speaking || call.status == CallStatus.Working
-            RoundAction(Icons.Stop, "Interrupt", Creso.colors.accent, enabled = talks, onClick = call::interrupt)
+            RoundAction(Icons.Hand, "Interrupt", Creso.colors.accent, enabled = talks, onClick = call::interrupt)
         }
         RoundAction(Icons.HangUp, "Hang Up", Creso.colors.danger, onClick = call::hangUp)
     }

@@ -19,7 +19,7 @@ try_now = "Try again now"
 [dialog]
 connect_title = "Connect to another computer"
 pair_again_title = "Pair with {name} again"
-explain = "On the other computer, open Settings → Remote, turn Remote Access on, and choose Pair Device. Enter its address and one-time code here."
+explain = "On the other computer, open Settings → Remote, turn on “Enable Remote Companion”, and choose Pair Device. Enter its address and one-time code here."
 address = "Address"
 address_example = "http://192.168.1.20:4789"
 code = "One-time code"
@@ -36,7 +36,7 @@ wrong_address = "This is not an address of a computer. Enter one like http://192
 wrong_code = "The code is wrong or no longer valid. Get a new one with Pair Device on the other computer."
 too_often = "The other computer blocks further attempts for a while. Try again later."
 no_cresoedit = "No CresoEdit that can be connected answers at this address. If it is the right one, update CresoEdit there."
-unreachable = "Nothing answers at this address. Check that the other computer is on and Remote Access is turned on there."
+unreachable = "Nothing answers at this address. Check that the other computer is on and Remote Companion is enabled there."
 not_saved = "The connection could not be saved: {error}"
 list_broken = "the list of computers cannot be read"
 

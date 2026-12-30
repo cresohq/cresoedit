@@ -76,9 +76,7 @@ impl Call {
         let draft = spoken.draft.as_str();
         let text = text.map(str::trim).filter(|text| !text.is_empty());
         let text = text.unwrap_or(draft);
-        if text != draft
-            && let Some(line) = self.transcript.change(spoken.line, text)
-        {
+        if let Some(line) = self.transcript.change(spoken.line, text) {
             self.send_line(&line);
         }
         let is_contradiction = matches!(

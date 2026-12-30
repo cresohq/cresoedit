@@ -14,7 +14,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `shared/src/commonMain` | The app: everything that is not listed below |
 | `… /api` | Requests, answers, and the transport of `/api/v1` |
 | `… /live` | Live events, chat patches (`chat_delta`), reconnecting |
-| `… /call` | Live calls: the spoken conversation with an agent |
+| `… /call` | Live calls: talking to the agent of a chat |
 | `… /logic` | Rules without state: resending, times, Markdown, swipes, usage limits, … |
 | `… /session` | State: computers, open chats, message fields, actions |
 | `… /demo` | The demo computer with sample chats |

@@ -19,19 +19,16 @@ class CallRecording(val pcm: ByteArray) : CallMessage
 @Serializable
 sealed interface CallCommand : CallMessage {
     /**
-     * Starts a call, or goes on with [callId] after the connection was lost. A new call continues the saved
-     * [conversationId], if there is one.
+     * Starts a call with the agent of a chat, or goes on with [callId] after the connection was lost.
      */
     @Serializable
     @SerialName("start")
     data class Start(
         val callId: String? = null,
-        val provider: String? = null,
-        val profileId: String? = null,
-        val model: String? = null,
+        val workspaceId: String,
+        val chatId: String,
         val voice: String? = null,
         val language: String,
-        val conversationId: String? = null,
     ) : CallCommand
 
     /**
@@ -47,9 +44,15 @@ sealed interface CallCommand : CallMessage {
     @SerialName("hearing")
     data class Hearing(val active: Boolean) : CallCommand
 
+    /** The user wants quiet to say something. The chat works on. */
     @Serializable
     @SerialName("interrupt")
     data object Interrupt : CallCommand
+
+    /** Stops what the agent is doing in the chat. */
+    @Serializable
+    @SerialName("stop_work")
+    data object StopWork : CallCommand
 
     /** The phone can neither listen nor play for now, for example during a phone call. */
     @Serializable
@@ -117,14 +120,16 @@ sealed interface CallEvent {
         val agent: String = "",
         val voice: String = "",
         val voices: List<String> = emptyList(),
-        val conversationId: String? = null,
         /** The computer writes down what the user says itself, from a [CallRecording]. */
         val takesSound: Boolean = false,
     ) : CallEvent
 
-    /** [turn] grows whenever the user takes the turn; sound of an earlier one is out of date. */
+    /**
+     * [turn] grows whenever the user takes the turn; sound of an earlier one is out of date. [working] tells
+     * whether the chat works, also while the voice speaks or it is the user's turn.
+     */
     @Serializable
-    data class State(val turn: Long, val state: CallState = CallState.Working) : CallEvent
+    data class State(val turn: Long, val state: CallState = CallState.Working, val working: Boolean = false) : CallEvent
 
     /** A new line of the transcript, or more text of one. */
     @Serializable
@@ -180,10 +185,3 @@ sealed interface CallEvent {
         }
     }
 }
-
-/** A saved conversation. [title] is the first thing the user said in it. */
-@Serializable
-data class CallConversation(val id: String, val title: String = "", val agent: String = "", val updatedAtSecs: Long = 0)
-
-@Serializable
-data class CallConversations(val conversations: List<CallConversation> = emptyList())

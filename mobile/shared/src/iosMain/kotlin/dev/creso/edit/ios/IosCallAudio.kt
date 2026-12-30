@@ -130,7 +130,7 @@ private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : Call
         player.play()
     }
 
-    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard =
+    override suspend fun listen(language: String, onReady: (Boolean) -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard =
         ear.listen(language, onReady, onText, onSound)
 
     override fun play(pcm: ByteArray) {

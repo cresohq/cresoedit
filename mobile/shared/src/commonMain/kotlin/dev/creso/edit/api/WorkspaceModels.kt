@@ -235,7 +235,9 @@ data class Me(
     val manageRoutines: Boolean = false,
     /** Longest title of a chat in Unicode characters; `null` from computers that cannot rename chats. */
     val maxChatTitleChars: Int? = null,
-    /** Whether Live calls are possible; the computer may still lack a voice. */
+    /** Whether the computer takes Live calls with a chat; it may still lack a voice. */
+    val chatLive: Boolean = false,
+    /** Live as it was up to CresoEdit 4.6, in conversations of its own, which this app no longer has. */
     val live: Boolean = false,
     /** Whether the computer reads replies aloud when asked to. */
     val readAloud: Boolean = false,

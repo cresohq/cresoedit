@@ -4,6 +4,20 @@ use super::Language;
 use crate::speakable::{Piece, pieces_of};
 use crate::spoken_language::language_of;
 
+/// The agent is asked to answer in the language the voice speaks.
+#[test]
+fn the_agent_gets_the_language_of_the_voice() {
+    for tag in [
+        "de-DE", "en", "fr_FR", "es", "it", "pt-BR", "ru", "zh-CN", "ja", "KO", "pl", "",
+    ] {
+        let start = creso_remote::LiveStart {
+            language: tag.into(),
+            ..creso_remote::LiveStart::default()
+        };
+        assert_eq!(start.language_name(), Language::from_tag(tag).name());
+    }
+}
+
 #[test]
 fn tags_choose_the_language_and_everything_else_is_english() {
     for (tags, language) in [
@@ -56,20 +70,19 @@ fn the_question_fits_how_a_request_may_be_answered() {
     for (question, expected) in [
         (
             english(LiveAnswer::Voice, false, true),
-            "The chat Tests in Shop wants to run this command: cargo test. Is that okay?",
+            "I want to run this command: cargo test. Is that okay?",
         ),
         (
             english(LiveAnswer::Voice, true, false),
-            "The chat Tests in Shop has a plan: Run command: cargo test. Is that okay?",
+            "I have a plan: Run command: cargo test. Is that okay?",
         ),
         (
             english(LiveAnswer::Tap, false, true),
-            "The chat Tests in Shop wants to do something: Run command. You need to tap on the \
-             phone for that.",
+            "I want to do something: Run command. You need to tap on the phone for that.",
         ),
         (
             english(LiveAnswer::Computer, true, false),
-            "The chat Tests in Shop has a plan: Run command. You can only answer that on the \
+            "I have a plan: Run command. You can only answer that on the \
              computer.",
         ),
     ] {
@@ -94,8 +107,6 @@ fn a_language_without_spoken_answers_asks_for_a_tap_or_the_computer() {
                     Some(end),
                     "{language:?}"
                 );
-                let start = question.first().map_or_default(String::as_str);
-                assert!(start.contains("Tests") && start.contains("Shop"), "{start}");
             }
         }
     }
@@ -109,11 +120,19 @@ fn the_sentences_of_a_language_are_in_it() {
         let sentences = [
             phrases.greeting,
             phrases.one_moment,
+            phrases.already_working,
             phrases.still_working,
+            phrases.reading,
+            phrases.editing,
+            phrases.running,
             phrases.code,
             phrases.table,
             phrases.agent_failed,
             phrases.no_answer,
+            phrases.queued,
+            phrases.finished,
+            phrases.stopped,
+            phrases.rest,
             phrases.needs_tap,
             phrases.needs_computer,
         ];

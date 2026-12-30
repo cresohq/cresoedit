@@ -47,10 +47,6 @@ impl RemoteBindMode {
 /// User preferences controlling the optional mobile Remote Companion server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent settings, one flag each"
-)]
 pub struct RemoteAccessConfig {
     /// Whether the remote companion HTTP/WebSocket server is active (default: `false`).
     pub enabled: bool,
@@ -68,10 +64,6 @@ pub struct RemoteAccessConfig {
     /// Project root directories kept reachable in Remote Companion even without an open window.
     #[serde(default)]
     pub pinned_projects: Vec<PathBuf>,
-    /// Whether paired devices may make projects available and create them in a Live call.
-    pub live_project_changes: bool,
-    /// Folder for projects created in a Live call (empty = none chosen yet).
-    pub live_projects_folder: PathBuf,
 }
 
 impl Default for RemoteAccessConfig {
@@ -84,8 +76,6 @@ impl Default for RemoteAccessConfig {
             public_url: String::new(),
             allow_approvals: true,
             pinned_projects: Vec::new(),
-            live_project_changes: false,
-            live_projects_folder: PathBuf::new(),
         }
     }
 }
