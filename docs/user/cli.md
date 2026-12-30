@@ -77,7 +77,7 @@ $folder = "$env:LOCALAPPDATA\Programs\cresocli"
 Then open a new terminal and run `cresocli --version`. The program has no Authenticode signature, so Windows may ask before the first start, or Smart App Control may block it. Update it with [`cresocli update`](#updates). To remove it, delete the folder and its entry in the `PATH` of your user.
 
 - **Terminals:** Windows Terminal, Windows PowerShell, PowerShell 7, and Command Prompt work. `Shift+Enter` makes a new line; `Alt+Enter` is the full screen of the terminal.
-- **Agents:** `cresocli` starts agent CLIs only as `.exe` files, as [the app does](agents.md#installation-and-updates). If one is missing, it names the command that installs it.
+- **Agents:** `cresocli` starts agent CLIs only as `.exe` files, as [the app does](agents.md#providers-and-accounts). If one is missing, it names the command that installs it.
 - **Umlauts and emoji in a pipe:** Windows PowerShell sends other programs plain ASCII. Run `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()` first.
 - **[When you leave](#closing-the-terminal),** agents end with the last open program.
 
