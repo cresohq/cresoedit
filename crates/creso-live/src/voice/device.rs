@@ -81,7 +81,7 @@ const FIRST_LIMIT: Duration = Duration::from_secs(10);
 const TEST_WORDS: &str = "This is a sentence to find out how fast I can speak on this computer.";
 const TEST_LIMIT: Duration = Duration::from_secs(3);
 /// How long the fastest device gets to become fast enough. A measurement under way still ends.
-const AGAIN_FOR: Duration = Duration::from_secs(7);
+const AGAIN_FOR: Duration = Duration::from_secs(12);
 const AGAIN_LIMIT: Duration = Duration::from_secs(5);
 
 /// How fast the voice is, measured with a few words nobody hears.
