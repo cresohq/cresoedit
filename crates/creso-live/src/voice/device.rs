@@ -80,23 +80,65 @@ const FIRST_WORDS: &str = "Hello, this is me.";
 const FIRST_LIMIT: Duration = Duration::from_secs(10);
 const TEST_WORDS: &str = "This is a sentence to find out how fast I can speak on this computer.";
 const TEST_LIMIT: Duration = Duration::from_secs(3);
+/// How long the fastest device gets to become fast enough. A measurement under way still ends.
+const AGAIN_FOR: Duration = Duration::from_secs(12);
+const AGAIN_LIMIT: Duration = Duration::from_secs(5);
 
 /// How fast the voice is, measured with a few words nobody hears.
+///
+/// One that made no sound in time has the speed 0: it may only have been held up.
 pub(super) fn measure(client: &VoiceClient) -> Result<f64, VoiceError> {
-    let first = client.measure(FIRST_WORDS, FIRST_LIMIT)?.speed();
+    let first = match client.measure(FIRST_WORDS, FIRST_LIMIT) {
+        Err(VoiceError::TooSlow) => return Ok(0.0),
+        made => made?.speed(),
+    };
     if first >= GOOD_SPEED {
         return Ok(first);
     }
-    let then = client
-        .measure(TEST_WORDS, TEST_LIMIT)
-        .map(Generated::speed)?;
-    Ok(first.max(then))
+    match client.measure(TEST_WORDS, TEST_LIMIT) {
+        Err(VoiceError::TooSlow) => Ok(first),
+        made => Ok(first.max(made?.speed())),
+    }
+}
+
+/// Measures until the voice is fast enough, or [`AGAIN_FOR`] went by.
+///
+/// The voice goes on for about a second with a sentence that nobody waits for any more, and is
+/// slow for the next one until then. So this lets it finish its words, which are few.
+pub(super) fn measure_again(client: &VoiceClient) -> Result<f64, VoiceError> {
+    let client = client.with_read_timeout(AGAIN_LIMIT);
+    let started = Instant::now();
+    until_fast_enough(
+        || {
+            client
+                .measure(FIRST_WORDS, AGAIN_LIMIT)
+                .map(Generated::speed)
+        },
+        || started.elapsed(),
+    )
+}
+
+/// The best speed of `measure`, which is asked again while it is too slow and `elapsed` allows it.
+fn until_fast_enough(
+    mut measure: impl FnMut() -> Result<f64, VoiceError>,
+    mut elapsed: impl FnMut() -> Duration,
+) -> Result<f64, VoiceError> {
+    let mut best = 0.0_f64;
+    loop {
+        match measure() {
+            Err(VoiceError::TooSlow) => {}
+            speed => best = best.max(speed?),
+        }
+        if best >= SLOWEST_SPEED || elapsed() >= AGAIN_FOR {
+            return Ok(best);
+        }
+    }
 }
 
 /// Takes the first of `devices` with a good speed, else the fastest that does not stutter.
 ///
-/// `start` starts the voice on a device and measures it. `again` measures the fastest once more
-/// before giving up, because the computer may only have been busy for a moment. Returns the place
+/// `start` starts the voice on a device and measures it. `again` measures the fastest for a
+/// while longer before giving up, because the computer may only have been busy for a moment. Returns the place
 /// of the device in `devices`, too.
 pub(super) fn choose<Voice>(
     devices: impl Iterator<Item = usize>,
@@ -139,95 +181,4 @@ pub(super) fn choose<Voice>(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::{Duration, Instant};
-
-    use super::{DEVICES, REMEMBERED_FOR, Remembered, choose, listed_devices, worth_trying};
-    use crate::voice::VoiceError;
-
-    /// What is chosen between devices of these speeds (`None` does not start), and how many
-    /// were started.
-    fn chosen(speeds: &[Option<f64>]) -> (Result<usize, VoiceError>, usize) {
-        chosen_with(speeds, 0.5)
-    }
-
-    /// The same, when the fastest device has the speed `again` the second time.
-    fn chosen_with(speeds: &[Option<f64>], again: f64) -> (Result<usize, VoiceError>, usize) {
-        let mut started = 0;
-        let start = |device| {
-            started += 1;
-            let speed = speeds.get(device).copied().flatten();
-            Ok(((), speed.ok_or(VoiceError::NotReady)?))
-        };
-        let choice = choose(0..speeds.len(), start, |()| Ok(again));
-        (choice.map(|(device, ())| device), started)
-    }
-
-    #[test]
-    fn a_choice_is_remembered_for_a_while() {
-        let start = Instant::now();
-        let last = DEVICES.len() - 1;
-        let mut remembered = Remembered::default();
-        assert_eq!(remembered.order(start).next(), Some(0));
-        remembered.set(last, start);
-        assert_eq!(remembered.order(start).next(), Some(last));
-        assert_eq!(remembered.order(start).count(), DEVICES.len());
-        remembered.set(last, start + REMEMBERED_FOR / 2);
-        assert_eq!(remembered.order(start + REMEMBERED_FOR).next(), Some(0));
-        remembered.forget();
-        let soon = start + Duration::from_secs(1);
-        assert_eq!(remembered.order(soon).next(), Some(0));
-    }
-
-    #[test]
-    fn the_devices_of_the_computer_are_read() {
-        let output = "[Load] x\n--device ? not found. Available: Vulkan0 Vulkan1 CPU\nUsage: y";
-        let devices = ["Vulkan0", "Vulkan1", "CPU"];
-        assert_eq!(listed_devices(output).as_deref(), Some(&devices[..]));
-        assert_eq!(listed_devices("Usage: y"), None);
-    }
-
-    #[test]
-    fn only_devices_that_can_help_are_tried_next() {
-        if cfg!(target_os = "macos") {
-            return; // There is only one device.
-        }
-        let list = |names: &str| Some(format!("--device ? not found. Available: {names}\n"));
-        let (graphics, processor) = (0, 1);
-        for device in [graphics, processor] {
-            assert!(worth_trying(device, || list("Vulkan0 CPU")));
-            assert!(!worth_trying(device, || list("CPU")));
-            assert!(worth_trying(device, || Some(String::new())));
-        }
-        assert!(worth_trying(processor, || None));
-        assert!(!worth_trying(graphics, || None));
-    }
-
-    #[test]
-    fn a_fast_device_is_taken_without_trying_others() {
-        assert!(matches!(chosen(&[Some(18.0), Some(2.7)]), (Ok(0), 1)));
-    }
-
-    #[test]
-    fn a_slow_or_broken_device_gives_way_to_the_next() {
-        assert!(matches!(chosen(&[Some(1.0), Some(2.7)]), (Ok(1), 2)));
-        assert!(matches!(chosen(&[None, Some(2.7)]), (Ok(1), 2)));
-        assert!(matches!(chosen(&[Some(1.3), Some(1.1)]), (Ok(0), 2)));
-        assert!(matches!(chosen(&[Some(1.3), None]), (Ok(0), 2)));
-    }
-
-    #[test]
-    fn the_fastest_device_gets_a_second_chance() {
-        let busy = [Some(0.4), Some(0.7)];
-        assert!(matches!(chosen_with(&busy, 1.8), (Ok(1), 2)));
-        let slow = chosen_with(&busy, 0.7).0;
-        assert!(matches!(slow, Err(VoiceError::TooSlow)));
-    }
-
-    #[test]
-    fn a_computer_without_a_fast_enough_device_is_too_slow() {
-        let slow = chosen(&[Some(0.4), Some(1.0)]).0;
-        assert!(matches!(slow, Err(VoiceError::TooSlow)));
-        assert!(matches!(chosen(&[None, None]).0, Err(VoiceError::NotReady)));
-    }
-}
+mod tests;

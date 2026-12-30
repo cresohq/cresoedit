@@ -97,6 +97,14 @@ impl VoiceClient {
         }
     }
 
+    /// The same voice, but one that lets a request wait for `read_timeout` is too slow.
+    pub(super) fn with_read_timeout(&self, read_timeout: Duration) -> Self {
+        Self {
+            agent: agent(read_timeout),
+            ..self.clone()
+        }
+    }
+
     /// Whether the program answers, and is the one that was started.
     pub(super) fn is_ready(&self) -> bool {
         let models: Option<Value> = self
