@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::{Instant, timeout};
 
-use super::{Change, FileId, Found, GONE_LIMIT};
+use super::{Change, FileId, Found, GONE_LIMIT, reported_names};
 
 /// An editor may stay open for days after its program was removed.
 #[tokio::test]
@@ -25,5 +25,21 @@ async fn a_program_that_is_gone_for_long_wakes_nobody_up() -> Result<(), Box<dyn
     assert!(change.is_over());
     let woken = timeout(Duration::from_millis(50), change.next()).await;
     assert!(woken.is_err(), "it spins");
+    Ok(())
+}
+
+/// On macOS an update of a program below `/var` or another link was missed.
+#[test]
+fn an_update_counts_under_the_real_path_too() -> Result<(), Box<dyn Error>> {
+    let folder = tempfile::tempdir()?;
+    let real = folder.path().canonicalize()?.join("real");
+    let link = folder.path().join("link");
+    std::fs::create_dir(&real)?;
+    std::os::unix::fs::symlink(&real, &link)?;
+    let names = reported_names(&[link.join("program")]);
+    // The program itself need not be there: an update may remove it first.
+    for path in [link.join("program"), real.join("program")] {
+        assert!(names.contains(&path), "{names:?}");
+    }
     Ok(())
 }

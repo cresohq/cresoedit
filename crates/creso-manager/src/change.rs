@@ -268,13 +268,22 @@ fn watch_point(program: &Path) -> PathBuf {
     app.unwrap_or(program).to_owned()
 }
 
+/// The paths an event can have for `files`: macOS reports the real folder, for example
+/// `/private/var` for `/var`.
+fn reported_names(files: &[PathBuf]) -> Vec<PathBuf> {
+    let real = |file: &PathBuf| Some(file.parent()?.canonicalize().ok()?.join(file.file_name()?));
+    let mut names: Vec<PathBuf> = files.iter().filter_map(real).collect();
+    names.extend_from_slice(files);
+    names
+}
+
 /// Notifies `happened` when one of `files` changes. Its folder is watched: a file that is replaced
 /// is another one.
 fn watch(files: &[PathBuf], happened: Arc<Notify>) -> Option<RecommendedWatcher> {
     if files.is_empty() {
         return None;
     }
-    let names: Vec<PathBuf> = files.to_owned();
+    let names = reported_names(files);
     let heard = move |event: notify::Result<notify::Event>| {
         // Without paths something was missed.
         let matters = event.map_or(true, |event| {
