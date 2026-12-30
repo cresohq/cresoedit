@@ -2,7 +2,7 @@
 # Extension bench, sourced by scripts/bench.sh (`--extensions`).
 #
 # Runs the release binary in throwaway profiles twice: without extensions and with the seven
-# first-party extensions installed from `extensions/` builds. Reports cold start (a fresh profile
+# published extensions of cresohq/cresoedit-extensions. Reports cold start (a fresh profile
 # with empty caches), warm start, and — after the settle period — RSS, idle CPU, and the number of
 # child processes of the whole process tree. Uses the helpers and variables of bench.sh.
 
@@ -24,7 +24,7 @@ Extension bench (--extensions): compares the app without and with the seven firs
 extensions in throwaway profiles (HOME and XDG folders in a temporary directory).
   --extensions                    Run the extension bench instead of the standard bench
   --ext-cold-runs N               Fresh-profile (cold) starts per configuration (default: ${EXT_COLD_RUNS})
-  --ext-packages DIR              Use the extension ZIPs in DIR instead of building them
+  --ext-packages DIR              Use the extension ZIPs in DIR instead of the published ones
   --max-ext-cold-delta-ms N       Cold start budget over no extensions, in ms (default: ${MAX_EXT_COLD_DELTA_MS})
   --max-ext-startup-delta-ms N    Warm start budget over no extensions, in ms (default: ${MAX_EXT_WARM_DELTA_MS})
   --max-ext-rss-delta-mib N       Idle RSS budget over no extensions, in MiB (default: ${MAX_EXT_RSS_DELTA_MIB})
@@ -45,19 +45,16 @@ ext_profile_addons_dir() {
     echo "${base}/cresoedit/addons"
 }
 
-# Builds the extension packages unless --ext-packages was given, then copies each ZIP to
+# Downloads the published packages unless --ext-packages was given, then copies each ZIP to
 # `<id>.zip` (the name the add-on store loads) in $EXT_READY_DIR.
 ext_prepare_packages() {
     local package_dir="${EXT_PACKAGE_DIR}"
     if [ -z "${package_dir}" ]; then
         package_dir="${OUT_DIR}/addons"
         if [ "${EXT_SKIP_PACKAGE_BUILD}" -eq 0 ]; then
-            echo "==> Building the extension packages into ${package_dir}..."
+            echo "==> Downloading the published extensions into ${package_dir}..."
             rm -rf "${package_dir}"
-            local name
-            for name in color-picker github-stars hex-editor image-editor joplin-extension pdf-viewer tables; do
-                bash "${ROOT_DIR}/scripts/package-${name}.sh" "${package_dir}" >/dev/null
-            done
+            python3 -I "${ROOT_DIR}/scripts/extensions-to-release.py" --download "${package_dir}"
         fi
     fi
     EXT_READY_DIR="${EXT_WORK}/packages"
@@ -196,7 +193,7 @@ run_extension_bench() {
         echo "CresoEdit extension bench report"
         echo "timestamp_utc: ${stamp}"
         echo "os: $(uname -srm)"
-        echo "extensions installed: ${EXPECTED_EXTENSIONS} first-party (from extensions/ builds)"
+        echo "extensions installed: ${EXPECTED_EXTENSIONS} first-party"
         echo
         echo "                      no extensions   with extensions   delta"
         printf 'cold_start_ms         %-15s %-17s %s\n' "${ext_base_cold}" "${ext_ext_cold}" "${cold_delta}"

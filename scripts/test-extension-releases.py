@@ -1,131 +1,81 @@
-"""Exercise the release commands with a real, local Git history."""
+"""Exercise the comparison of our extensions with the catalog, without the network."""
 
+import contextlib
+import hashlib
+import io
 from pathlib import Path
-import shutil
-import subprocess
-import sys
+import runpy
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().with_name("extensions-to-release.py")
-PROTOCOLS = ("extension", "session", "protocol")
+RELEASES = runpy.run_path(str(Path(__file__).resolve().with_name("extensions-to-release.py")))
+
+
+def entry(ident, version, **packages):
+    return {
+        "manifest": {"id": ident, "version": version, "platform": "macos-aarch64"},
+        "sha256": hashlib.sha256(b"macos").hexdigest(),
+        "packages": {
+            platform.replace("__", "-"): {"sha256": hashlib.sha256(data).hexdigest()}
+            for platform, data in packages.items()
+        },
+    }
 
 
 class Releases(unittest.TestCase):
-    def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
-
-    def setUp(self):
+    def folder(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.git("init", "--quiet")
-        self.manifest = self.root / "extensions/sample/extension.toml"
-        self.manifest.parent.mkdir(parents=True)
-        self.manifest.write_text('version = "1.0.9"\n')
-        self.sdk = self.root / "crates/creso-extension-api/src/lib.rs"
-        self.sdk.parent.mkdir(parents=True)
-        self.sdk.write_text("original")
-        for name in PROTOCOLS:
-            self.protocol(name).write_text("//! Docs.\npub const VERSION: u32 = 1;\n")
-        self.git("add", ".")
-        tree = self.git("write-tree")
-        # A tree object works as a diff base without a Git identity.
-        self.ledger = self.root / "extensions/released.toml"
-        self.ledger.write_text(f'sample = {{ version = "1.0.9", commit = "{tree}" }}\n')
+        return Path(temp.name)
 
-    def protocol(self, name):
-        return self.sdk.parent / f"{name}.rs"
+    def test_only_versions_above_the_catalog_wait(self):
+        # Extensions are spread over several lists of the catalog, with their old versions.
+        catalog = {
+            "schema": 1,
+            "releases": [entry("creso.same", "1.0.9"), entry("creso.same", "1.0.10")],
+            "extensions": [entry("creso.newer", "1.0.9")],
+            "canvas_extensions": [entry("creso.older", "2.0.0"), entry("jane.other", "0.1.0")],
+        }
+        versions = {
+            "creso.first": "0.1.0", "creso.newer": "1.0.10", "creso.older": "1.9.0", "creso.same": "1.0.10",
+        }
+        self.assertEqual(RELEASES["pending"](versions, catalog),
+                         ["creso.first: unpublished → 0.1.0", "creso.newer: 1.0.9 → 1.0.10"])
 
-    def command(self, *args, status=0):
-        result = subprocess.run([sys.executable, "-X", "utf8", "-I", SCRIPT, *args], cwd=self.root,
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, status, result.stderr)
-        return result
+    def test_versions_come_from_the_manifests(self):
+        root = self.folder()
+        with self.assertRaisesRegex(ValueError, "No extensions"):
+            RELEASES["source_versions"](root)
+        manifest = root / "extensions/sample/extension.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('id = "creso.sample"\nversion = "1.2.3"\n')
+        self.assertEqual(RELEASES["source_versions"](root), {"creso.sample": "1.2.3"})
 
-    def test_unchanged(self):
-        self.command("--check")
-        self.assertEqual(self.command().stdout, "")
+    def test_a_release_stops_only_while_something_waits(self):
+        for lines, required, status in ((["a: 1 → 2"], True, 1), (["a: 1 → 2"], False, 0), ([], True, 0)):
+            with self.subTest(lines=lines, required=required):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(RELEASES["report"](lines, required), status)
+                shown = err if status else out
+                self.assertEqual("a: 1 → 2" in shown.getvalue(), bool(lines))
 
-    def test_crlf_protocols(self):
-        for name in PROTOCOLS:
-            self.protocol(name).write_bytes(b"pub const VERSION: u32 = 1;\r\n")
-        self.command("--check")
-        self.protocol("session").write_bytes(b"pub const VERSION: u32 = 2;\r\n")
-        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
+    def test_downloads_are_compared_with_the_catalog(self):
+        entries = {"creso.sample": entry("creso.sample", "1.0.0", linux__x86_64=b"linux")}
+        folder = self.folder() / "packages"
+        asked = []
 
-    def test_source_and_bump(self):
-        (self.manifest.parent / "new.rs").touch()
-        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
-        self.manifest.write_text('version = "1.0.10"\n')
-        self.command("--check")
-        self.assertEqual(self.command().stdout, "sample: 1.0.9 → 1.0.10\n")
+        def fetch(url):
+            asked.append(url.rsplit("/", 1)[1])
+            return b"linux"
 
-    def test_additive_sdk_change_does_not_require_bump(self):
-        self.sdk.write_text("changed")
-        example = self.root / "crates/creso-extension-api/examples/demo.rs"
-        example.parent.mkdir(parents=True)
-        example.write_text("fn main() {}")
-        self.git("add", "crates")
-        self.command("--check")
-        self.assertEqual(self.command().stdout, "")
-
-    def test_template_change_does_not_require_bump(self):
-        template = self.root / "crates/creso-extension-api/template/Cargo.toml"
-        template.parent.mkdir(parents=True)
-        template.write_text('tag = "v3.2.0"\n')
-        self.git("add", "crates")
-        self.command("--check")
-        self.assertEqual(self.command().stdout, "")
-
-    def test_protocol_bump_requires_bump(self):
-        for name in PROTOCOLS:
-            with self.subTest(name=name):
-                self.protocol(name).write_text("pub const VERSION: u32 = 2;\n")
-                self.assertIn("sample: bump", self.command("--check", status=1).stderr)
-                self.manifest.write_text('version = "1.0.10"\n')
-                self.command("--check")
-                self.protocol(name).write_text("pub const VERSION: u32 = 1;\n")
-                self.manifest.write_text('version = "1.0.9"\n')
-
-    def test_unreadable_protocol_version_fails(self):
-        self.protocol("session").write_text("pub const VERSION: u32 = TWO;\n")
-        self.assertIn("error: Cannot read `pub const VERSION: u32`",
-                      self.command("--check", status=2).stderr)
-
-    def test_lower_version_fails(self):
-        self.manifest.write_text('version = "1.0.8"\n')
-        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
-
-    def test_require_published(self):
-        self.command("--require-published")
-        self.manifest.write_text('version = "1.0.10"\n')
-        other = self.root / "extensions/other/extension.toml"
-        other.parent.mkdir()
-        other.write_text('version = "0.1.0"\n')
-        stderr = self.command("--require-published", status=1).stderr
-        self.assertIn("  other: unpublished → 0.1.0\n  sample: 1.0.9 → 1.0.10\n", stderr)
-        self.assertIn("Publish extensions before each app release", stderr)
-
-    def test_require_published_needs_no_history(self):
-        # A shallow checkout or source snapshot has no ledger commits to diff against.
-        # Keep Git's read-only objects under the temporary directory's cleanup.
-        (self.root / ".git").rename(self.root / "detached-history")
-        (self.manifest.parent / "new.rs").touch()
-        self.command("--require-published")
-
-    def test_require_published_before_the_ledger(self):
-        self.ledger.unlink()
-        self.assertIn("predates", self.command("--require-published").stdout)
-
-    def test_record_uses_published_source(self):
-        source = self.root / "source/extensions"
-        shutil.copytree(self.root / "extensions", source)
-        (source / "sample/extension.toml").write_text('version = "1.1.0"\n')
-        self.command("--record", "sample", "a" * 40)
-        self.command("--record", "sample", "b" * 40)
-        self.assertEqual(self.ledger.read_text(),
-                         'sample = { version = "1.1.0", commit = "' + "a" * 40 + '" }\n')
+        RELEASES["download"](entries, "linux-x86_64", folder, fetch)
+        self.assertEqual(asked, ["creso.sample-1.0.0-linux-x86_64.zip"])
+        self.assertEqual((folder / "creso.sample.zip").read_bytes(), b"linux")
+        with self.assertRaisesRegex(ValueError, "differs from the catalog"):
+            RELEASES["download"](entries, "macos-aarch64", folder, fetch)
+        with self.assertRaisesRegex(ValueError, "not published for windows-x86_64"):
+            RELEASES["download"](entries, "windows-x86_64", folder, fetch)
 
 
 if __name__ == "__main__":

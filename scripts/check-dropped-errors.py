@@ -121,7 +121,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int)
     parser.add_argument("--list", action="store_true")
-    parser.add_argument("folders", nargs="*", default=["crates", "extensions"])
+    parser.add_argument("folders", nargs="*", default=["crates"])
     args = parser.parse_args()
 
     found = []

@@ -50,10 +50,10 @@ def read_pin(bundled=BUNDLED):
     return pin
 
 
-def asset_url(version, platform):
+def asset_url(version, platform, ident=ID):
     """The macOS package is the entry's own one, whose name has no platform."""
     suffix = "" if platform == SIGNER["PRIMARY_PLATFORM"] else f"-{platform}"
-    return f"https://github.com/{ADDONS}/releases/download/addon-{ID}-v{version}/{ID}-{version}{suffix}.zip"
+    return f"https://github.com/{ADDONS}/releases/download/addon-{ident}-v{version}/{ident}-{version}{suffix}.zip"
 
 
 def download(url):

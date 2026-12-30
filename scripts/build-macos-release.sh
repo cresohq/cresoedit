@@ -71,20 +71,11 @@ check_appcast() {
         fail "Expected a signed appcast pointing to the release archive."
 }
 
-# Every first-party extension changed for this release must be published first: the new app may no
-# longer run the older packages. Checks the release commit's ledger, so it also works for an older tag.
+# Every new version of our extensions must be published first: the new app may no longer run the
+# older packages.
 require_published_extensions() {
-    local commit="$1" dir status=0
-    dir="$(mktemp -d)"
-    if git archive "$commit" extensions | tar -xf - -C "$dir"; then
-        (cd "$dir" && python3 -I "$root_dir/scripts/extensions-to-release.py" --require-published) || status=$?
-    else
-        status=2
-    fi
-    rm -rf -- "$dir"
-    [[ "$status" -ne 2 ]] || fail "Could not read the extensions of $commit."
-    [[ "$status" -eq 0 ]] ||
-        fail "Publish the extensions listed above, pull the commits that record them, and tag that commit."
+    python3 -I "$root_dir/scripts/extensions-to-release.py" --require-published ||
+        fail "Publish the extensions listed above first."
 }
 
 # Reads a repository variable unless the environment already provides it.
@@ -131,7 +122,7 @@ notes="$("$root_dir/scripts/release-notes.sh" "$version" "$changelog_file")" || 
 rm -f -- "$changelog_file"
 [[ "$notes_status" -eq 0 ]] || exit "$notes_status"
 if [[ "$unsigned" -eq 0 ]]; then
-    require_published_extensions "$source_commit"
+    require_published_extensions
 fi
 
 codesign_identity="-"

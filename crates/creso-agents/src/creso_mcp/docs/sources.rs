@@ -1,6 +1,5 @@
 //! The embedded documentation files and how they are prepared for agents that work outside the
-//! CresoEdit repository: relative links become GitHub links, and only the developer part of
-//! `extensions/README.md` is kept.
+//! CresoEdit repository: relative links become GitHub links.
 
 use super::DocTopic;
 
@@ -15,15 +14,6 @@ pub const GIT_REF: &str = if cfg!(debug_assertions) {
     concat!("v", env!("CARGO_PKG_VERSION"))
 };
 
-/// Keeps a file from one heading to its end, under a new title.
-#[derive(Debug, Clone, Copy)]
-pub struct Excerpt {
-    /// Title line text (without `# `) of the embedded part.
-    pub title: &'static str,
-    /// Heading line (with its `#`s) the embedded part starts at.
-    pub from: &'static str,
-}
-
 /// One embedded Markdown file as it is in the repository.
 #[derive(Debug, Clone, Copy)]
 pub struct DocSource {
@@ -33,8 +23,6 @@ pub struct DocSource {
     pub path: &'static str,
     /// Markdown text of the file.
     pub markdown: &'static str,
-    /// Part of the file to embed; `None` embeds the whole file.
-    pub excerpt: Option<Excerpt>,
 }
 
 macro_rules! user_topic {
@@ -43,7 +31,6 @@ macro_rules! user_topic {
             id: $id,
             path: concat!("docs/user/", $id, ".md"),
             markdown: include_str!(concat!("../../../../../docs/user/", $id, ".md")),
-            excerpt: None,
         }
     };
 }
@@ -70,16 +57,11 @@ pub const SOURCES: &[DocSource] = &[
         id: "extension-api",
         path: "docs/extension-api.md",
         markdown: include_str!("../../../../../docs/extension-api.md"),
-        excerpt: None,
     },
     DocSource {
         id: "extension-wasm",
-        path: "extensions/README.md",
-        markdown: include_str!("../../../../../extensions/README.md"),
-        excerpt: Some(Excerpt {
-            title: "Develop local providers and WebAssembly extensions, and publish to the catalog",
-            from: "## Develop local document providers",
-        }),
+        path: "docs/extension-catalog.md",
+        markdown: include_str!("../../../../../docs/extension-catalog.md"),
     },
 ];
 
@@ -88,32 +70,8 @@ impl DocSource {
     /// `git_ref` on GitHub.
     pub fn prepare(&self, git_ref: &str) -> String {
         let base = self.path.rsplit_once('/').map_or("", |(dir, _)| dir);
-        self.excerpt.map_or_else(
-            || resolve_links(self.markdown, base, git_ref),
-            |excerpt| {
-                let part = find_line(self.markdown, excerpt.from)
-                    .and_then(|start| self.markdown.get(start..))
-                    .unwrap_or(self.markdown);
-                format!(
-                    "# {}\n\n{}",
-                    excerpt.title,
-                    resolve_links(part, base, git_ref)
-                )
-            },
-        )
+        resolve_links(self.markdown, base, git_ref)
     }
-}
-
-/// Byte offset of the line that is exactly `line`.
-fn find_line(markdown: &str, line: &str) -> Option<usize> {
-    let mut offset = 0;
-    for candidate in markdown.split_inclusive('\n') {
-        if candidate.trim_end() == line {
-            return Some(offset);
-        }
-        offset += candidate.len();
-    }
-    None
 }
 
 /// `markdown` with every relative link target outside code fences turned into a GitHub link.

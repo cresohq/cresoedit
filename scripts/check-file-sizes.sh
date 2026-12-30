@@ -8,7 +8,7 @@ inline_test_limit=100
 allowlist=scripts/file-size-allowlist.txt
 # Folders with our Rust files. The kit only has the hard limit: its tests and large files keep the
 # places they have upstream, so that fixes can still be compared and taken over (kit/ORIGIN.md).
-roots="crates extensions kit"
+roots="crates kit"
 cd "$(dirname "$0")/.."
 
 # Local checks compare with HEAD. CI provides the target branch (PR) or
@@ -95,8 +95,8 @@ failed=0
 # actionable for whoever touches the file. CRESO_FILE_SIZE_WARN_ALL=1 lists every file.
 changed_files="$(
     {
-        git diff --name-only ${base:+"$base"} -- crates extensions 2>/dev/null || true
-        git ls-files --others --exclude-standard -- crates extensions 2>/dev/null || true
+        git diff --name-only ${base:+"$base"} -- crates 2>/dev/null || true
+        git ls-files --others --exclude-standard -- crates 2>/dev/null || true
     } | sort -u
 )"
 should_warn() {
@@ -104,7 +104,7 @@ should_warn() {
 }
 
 echo "Checking inline test modules (max $inline_test_limit lines)..."
-if ! find crates extensions -type f -name '*.rs' -print0 | xargs -0 awk -v max="$inline_test_limit" '
+if ! find crates -type f -name '*.rs' -print0 | xargs -0 awk -v max="$inline_test_limit" '
     FNR == 1 { in_mod = 0; test_attr = 0 }
     !in_mod && /^#\[cfg\((all\()?test/ { test_attr = 1; next }
     !in_mod && /^#\[/ { next }
@@ -148,7 +148,7 @@ done < <(find $roots -type f -name '*.rs' -print0)
 while read -r file _; do
     case "$file" in '' | \#*) continue ;; esac
     case "$file" in
-        crates/*.rs | extensions/*.rs | kit/*.rs)
+        crates/*.rs | kit/*.rs)
             if [ -f "$file" ]; then
                 continue
             fi

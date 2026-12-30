@@ -35,7 +35,6 @@ METADATA = {
         package("creso-kit-base", "kit/creso-kit-base"),
         package("creso-app", "crates/creso-app", ["creso-ui"]),
         package("creso-extension-api", "crates/creso-extension-api"),
-        package("creso-tables", "extensions/tables", ["creso-extension-api"]),
     ],
 }
 
@@ -70,16 +69,11 @@ class ScopeTests(unittest.TestCase):
             ["creso-app", "creso-git", "creso-remote", "creso-ui"],
         )
 
-    def test_extension_change_leaves_the_app_alone(self):
-        result = self.scope("extensions/tables/src/main.rs")
-        self.assertEqual(result["PACKAGES"], "creso-tables")
-        self.assertEqual(result["PERF"], "0")
-
     def test_workspace_files_check_everything(self):
         for name in ("Cargo.lock", "Cargo.toml", "clippy.toml", "vendor/zbus/src/a.rs", "kit/clippy.toml", ".config/nextest.toml"):
             result = self.scope(name)
             self.assertEqual(result["FULL"], "1", name)
-            self.assertEqual(len(result["PACKAGES"].split()), 8, name)
+            self.assertEqual(len(result["PACKAGES"].split()), 7, name)
             self.assertEqual(result["DENY"], "1", name)
 
     def test_crate_manifest_runs_cargo_deny_but_not_everything(self):
@@ -108,7 +102,6 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(self.scope("crates/creso-extension-api/README.md")["SDK"], "1")
         self.assertEqual(self.scope("Cargo.lock")["SDK"], "1")
         self.assertEqual(self.scope("scripts/sdk-release.py")["SDK"], "1")
-        self.assertEqual(self.scope("extensions/tables/src/main.rs")["SDK"], "0")
         self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["SDK"], "0")
 
     def test_doctests_only_run_for_packages_with_a_library(self):

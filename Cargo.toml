@@ -20,7 +20,6 @@ members = [
     "crates/creso-media",
     "crates/creso-ssh",
     "crates/creso-setup",
-    "crates/creso-workbook",
     "crates/creso-chats",
     "crates/creso-chats-client",
     "crates/creso-manager",
@@ -53,13 +52,6 @@ members = [
     "kit/creso-kit-util",
     "kit/creso-kit-wgpu",
     "kit/creso-kit-windows",
-    "extensions/joplin",
-    "extensions/color-picker",
-    "extensions/image-editor",
-    "extensions/pdf-viewer",
-    "extensions/github-stars",
-    "extensions/hex-editor",
-    "extensions/tables",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
 exclude = ["vendor"]
@@ -90,7 +82,6 @@ creso-update = { path = "crates/creso-update" }
 creso-setup = { path = "crates/creso-setup" }
 creso-media = { path = "crates/creso-media" }
 creso-ssh = { path = "crates/creso-ssh" }
-creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
 creso-chats = { path = "crates/creso-chats" }
 creso-chats-client = { path = "crates/creso-chats-client" }
@@ -150,11 +141,6 @@ tempfile = "3"
 wait-timeout = "0.2"
 xattr = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Legacy .xls workbooks (read-only); .xlsx is read and written by creso-workbook itself.
-calamine = "0.40"
-# Builds legacy .xls fixtures in tests.
-cfb = "0.17"
-quick-xml = "0.42"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws", "query"] }
 futures-util = "0.3"
 # Turns SIGTERM/SIGINT into a normal quit (already in the tree through async-process).

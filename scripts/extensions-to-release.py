@@ -1,141 +1,126 @@
 #!/usr/bin/env python3
-"""Compare first-party extension manifests with their published sources, offline."""
+"""Compare our extensions with the catalog that CresoEdit reads (Python 3.11+, needs Git and the network).
+
+    extensions-to-release.py                       list the versions that wait to be published
+    extensions-to-release.py --require-published   the same, and fail while there are any
+    extensions-to-release.py --download <folder>   get the published packages for this computer
+
+The source is `main` of cresohq/cresoedit-extensions. Its own check asks for a new version whenever an
+extension changed, so comparing versions is enough here.
+"""
 
 import argparse
+import json
 from pathlib import Path
-import re
+import platform
 import runpy
 import subprocess
 import sys
+import tempfile
 import tomllib
 
-version_key = runpy.run_path(str(Path(__file__).with_name("sign-addon-catalog.py")))["version_key"]
-LEDGER = Path("extensions/released.toml")
-SDK = "crates/creso-extension-api"
+BUNDLED = runpy.run_path(str(Path(__file__).with_name("bundled-color-picker.py")))
+SIGNER = BUNDLED["SIGNER"]
+version_key = SIGNER["version_key"]
+REPOSITORY = runpy.run_path(str(Path(__file__).with_name("extension-submission.py")))["FIRST_PARTY_REPOSITORY"]
 GUIDE = 'docs/releasing.md, "Publish extensions before each app release"'
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args])
+def source_versions(root):
+    """ID and version of every extension in a checkout of the extensions repository."""
+    versions = {}
+    for path in sorted(root.glob("extensions/*/extension.toml")):
+        manifest = tomllib.loads(path.read_text(encoding="utf-8"))
+        versions[manifest["id"]] = manifest["version"]
+    if not versions:
+        raise ValueError(f"No extensions in {root}")
+    return versions
 
 
-PROTOCOLS = tuple(f"{SDK}/src/{name}.rs" for name in ("extension", "session", "protocol"))
-VERSION_CONST = re.compile(rb"^pub const VERSION: u32 = (\d+);\r?$", re.MULTILINE)
+def newest_entries(catalog, ids):
+    """The catalog entry with the highest version of each of `ids` that is published."""
+    newest = {}
+    for entry in SIGNER["catalog_entries"](catalog):
+        manifest = entry["manifest"]
+        known = newest.get(manifest["id"])
+        if manifest["id"] in ids and (
+            known is None or version_key(manifest["version"]) > version_key(known["manifest"]["version"])
+        ):
+            newest[manifest["id"]] = entry
+    return newest
 
 
-def protocol_version(source, path):
-    match = VERSION_CONST.search(source)
-    if match is None:
-        raise ValueError(f"Cannot read `pub const VERSION: u32` from {path}")
-    return int(match.group(1))
+def pending(versions, catalog):
+    """One line for every extension whose source is ahead of the catalog."""
+    published = newest_entries(catalog, versions)
+    lines = []
+    for ident, version in versions.items():
+        old = published[ident]["manifest"]["version"] if ident in published else None
+        if old is None or version_key(version) > version_key(old):
+            lines.append(f"{ident}: {old or 'unpublished'} → {version}")
+    return lines
 
 
-def protocol_raised(commit, cache={}):
-    """True when a protocol version in the working tree is above the one at `commit`."""
-    if commit not in cache:
-        raised = False
-        for path in PROTOCOLS:
-            try:
-                recorded = git("show", f"{commit}:{path}")
-            except subprocess.CalledProcessError as error:
-                raise ValueError(f"Cannot read {path} at {commit}") from error
-            current = protocol_version(Path(path).read_bytes(), path)
-            raised |= current > protocol_version(recorded, f"{path} at {commit}")
-        cache[commit] = raised
-    return cache[commit]
+def report(lines, require_published):
+    if not lines or not require_published:
+        print("".join(f"{line}\n" for line in lines), end="")
+        return 0
+    print("Publish these extensions before the app release:", file=sys.stderr)
+    for line in lines:
+        print(f"  {line}", file=sys.stderr)
+    print(f"See {GUIDE}.", file=sys.stderr)
+    return 1
 
 
-def changed(commit, folder):
-    """Own sources changed, or a protocol version went up since `commit`.
-
-    Additive SDK changes keep every protocol version and need no extension release (N-1 rule).
-    """
-    if not re.fullmatch("[0-9a-f]{40}", commit):
-        raise ValueError(f"Invalid release commit for {folder}")
-    paths = ("--", str(folder))
-    return bool(
-        git("diff", "--name-only", commit, *paths)
-        or git("ls-files", "--others", "--exclude-standard", *paths)
-        or protocol_raised(commit)
-    )
+def package(entry, target):
+    """Version and checksum of the package of a catalog entry for `target`."""
+    manifest = entry["manifest"]
+    if manifest["platform"] == target:
+        return manifest["version"], entry["sha256"]
+    if target not in entry.get("packages", {}):
+        raise ValueError(f"{manifest['id']} {manifest['version']} is not published for {target}")
+    return manifest["version"], entry["packages"][target]["sha256"]
 
 
-def compare(releases, check):
-    failed = False
-    for manifest in sorted(Path("extensions").glob("*/extension.toml")):
-        name = manifest.parent.name
-        version = tomllib.loads(manifest.read_text())["version"]
-        current = version_key(version)
-        previous = releases.get(name)
-        if previous is None or current > version_key(previous["version"]):
-            if not check:
-                old = previous["version"] if previous else "unpublished"
-                print(f"{name}: {old} → {version}")
-        elif current < version_key(previous["version"]) or changed(previous["commit"], manifest.parent):
-            print(f"{name}: bump the version in {manifest} above {previous['version']}", file=sys.stderr)
-            failed = True
-    return int(failed)
+def download(entries, target, folder, fetch=BUNDLED["download"]):
+    """Writes `<id>.zip` for every entry, after comparing it with the catalog."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for ident, entry in entries.items():
+        version, checksum = package(entry, target)
+        data = fetch(BUNDLED["asset_url"](version, target, ident))
+        if BUNDLED["sha256"](data) != checksum:
+            raise ValueError(f"The package of {ident} {version} differs from the catalog")
+        (folder / f"{ident}.zip").write_bytes(data)
 
 
-def require_published(releases):
-    """Fails while a manifest is newer than its published version. Reads no Git history."""
-    pending = []
-    for manifest in sorted(Path("extensions").glob("*/extension.toml")):
-        name = manifest.parent.name
-        version = tomllib.loads(manifest.read_text())["version"]
-        previous = releases.get(name)
-        if previous is None or version_key(version) > version_key(previous["version"]):
-            old = previous["version"] if previous else "unpublished"
-            pending.append(f"{name}: {old} → {version}")
-    if pending:
-        print("Publish these extensions before the app release:", file=sys.stderr)
-        for line in pending:
-            print(f"  {line}", file=sys.stderr)
-        print(f"See {GUIDE}.", file=sys.stderr)
-    return int(bool(pending))
-
-
-def record(releases, name, commit):
-    """Run in the checkout of main with the published manifests under source/."""
-    if not re.fullmatch("[a-z0-9-]+", name) or not re.fullmatch("[0-9a-f]{40}", commit):
-        raise ValueError("Invalid package or source commit")
-    manifest = Path("source/extensions") / name / "extension.toml"
-    version = tomllib.loads(manifest.read_text())["version"]
-    current = version_key(version)
-    if name in releases and current <= version_key(releases[name]["version"]):
-        # Adding a platform to an existing release keeps its original source.
-        return
-    releases[name] = {"version": version, "commit": commit}
-    LEDGER.write_text("".join(
-        f'{key} = {{ version = "{row["version"]}", commit = "{row["commit"]}" }}\n'
-        for key, row in sorted(releases.items())
-    ))
+def this_platform():
+    system = {"darwin": "macos", "win32": "windows"}.get(sys.platform, sys.platform)
+    machine = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
+    return f"{system}-{machine}"
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true")
     mode.add_argument("--require-published", action="store_true",
-                      help="fail while any extension still has to be published")
-    mode.add_argument("--record", nargs=2, metavar=("PACKAGE", "COMMIT"))
+                      help="fail while an extension still has to be published")
+    mode.add_argument("--download", type=Path, metavar="FOLDER")
     args = parser.parse_args()
-    if args.require_published and not LEDGER.exists():
-        # Releases before the ledger existed (v3.0.0 and older) cannot be checked.
-        print(f"No {LEDGER}: this release predates first-party extension tracking.")
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run(["git", "clone", "--quiet", "--depth", "1", REPOSITORY, directory], check=True)
+        versions = source_versions(Path(directory))
+    # Users get the signature checked by CresoEdit. Here it only decides what still waits, and the
+    # OpenSSL of macOS could not check it.
+    catalog = json.loads(json.loads(BUNDLED["download"](BUNDLED["CATALOG"]))["payload"])
+    if args.download:
+        download(newest_entries(catalog, versions), this_platform(), args.download)
         return 0
-    releases = tomllib.loads(LEDGER.read_text())
-    if args.record:
-        record(releases, *args.record)
-        return 0
-    if args.require_published:
-        return require_published(releases)
-    return compare(releases, args.check)
+    return report(pending(versions, catalog), args.require_published)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except ValueError as error:
+    except (ValueError, subprocess.CalledProcessError, BUNDLED["BundleError"]) as error:
         print(f"error: {error}", file=sys.stderr)
         sys.exit(2)
