@@ -290,7 +290,7 @@ fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
     for text in [
         include_str!("../../../tests/fixtures/manifests/hex-editor.toml"),
         include_str!("../../../tests/fixtures/manifests/tables.toml"),
-        include_str!("../../../tests/fixtures/manifests/color-picker.toml"),
+        include_str!("../../../bundled/color-picker.toml"),
         include_str!("../../../../creso-extension-api/template/extension.toml"),
     ] {
         let manifest = parse_manifest(text)?;

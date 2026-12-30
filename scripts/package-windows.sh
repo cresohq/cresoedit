@@ -162,14 +162,9 @@ if ! grep -q '^CRESO_WHISPER_RELEASE_FLAGS:STRING=.*/O2' "${whisper_cache}"; the
     exit 1
 fi
 
-echo "==> Building the Color Picker add-on..."
-cargo build --locked --release --target "${TRIPLE}" --manifest-path "${ROOT_DIR}/Cargo.toml" \
-    --package creso-color-picker
-# package-addon.py prints the path of the versioned archive; the app looks for the plain name.
-addon_archive="$(python3 "${ROOT_DIR}/scripts/package-addon.py" \
-    "${ROOT_DIR}/extensions/color-picker/extension.toml" "${WORK_DIR}/addons" \
-    --native "${TARGET_DIR}/${TRIPLE}/release/creso-color-picker.exe" | tail -n 1 | tr -d '\r')"
-install -m 644 "${addon_archive}" "${APP_DIR}/addons/${COLOR_PICKER_ID}.zip"
+echo "==> Adding the published Color Picker..."
+python3 -I "${ROOT_DIR}/scripts/bundled-color-picker.py" "windows-${ARCH}" \
+    "${APP_DIR}/addons/${COLOR_PICKER_ID}.zip" --cache "${TARGET_DIR}/bundled-addons"
 
 echo "==> Building the voice of Live calls..."
 VOICE_PROGRAM="$(CARGO_TARGET_DIR="${TARGET_DIR}" "${ROOT_DIR}/scripts/build-voice.sh" | tr -d '\r')"
@@ -191,7 +186,7 @@ echo "==> Checking the binaries..."
 python3 "${ROOT_DIR}/scripts/check-windows-binary.py" \
     --subsystem gui "${APP_DIR}/${BIN_NAME}.exe" \
     --subsystem console "${APP_DIR}/bin/${BIN_NAME}.exe" \
-    "${TARGET_DIR}/${TRIPLE}/release/creso-color-picker.exe"
+    "${APP_DIR}/addons/${COLOR_PICKER_ID}.zip"
 "${ROOT_DIR}/scripts/check-windows-voice.sh" "${APP_DIR}"
 # Explorer reads the version from the resource the build script embeds.
 for exe in "${APP_DIR}/${BIN_NAME}.exe" "${APP_DIR}/bin/${BIN_NAME}.exe"; do

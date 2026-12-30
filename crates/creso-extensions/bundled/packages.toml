@@ -1,0 +1,10 @@
+# The published Color Picker that the macOS app and the Windows packages ship. Packaging downloads
+# it and accepts only these checksums (scripts/bundled-color-picker.py), so a build stays repeatable.
+#
+# `python3 scripts/bundled-color-picker.py --update` takes the newest version from the signed
+# catalog and also rewrites color-picker.toml, its manifest.
+version = "2.0.2"
+
+[sha256]
+macos-aarch64 = "87d471c513a07c3a857ee9d7563e494a2d8f223af2f43a00fcd0ff25bcfba3da"
+windows-x86_64 = "de81850317ae1d5a1c4e0a139021b6451a19f3df3eaffcc06aa30eab2e2764d4"

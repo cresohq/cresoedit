@@ -45,6 +45,14 @@ jobs:
           cd "$tree"
           python3 -I "$GITHUB_WORKSPACE/scripts/extensions-to-release.py" --require-published
 
+  # Next to the builds, so it costs no time. A release is published only when this run is green.
+  own-extensions:
+    needs: extensions-released
+    uses: ./.github/workflows/own-extensions.yml
+    with:
+      ref: refs/tags/${{ inputs.release_tag || github.ref_name }}
+      source: false
+
   draft:
     needs: extensions-released
     runs-on: ubuntu-latest

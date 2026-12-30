@@ -128,6 +128,16 @@ class SubmissionFieldTests(Workspace):
                 with self.assertRaisesRegex(SubmissionError, message):
                     self.submission(text, name)
 
+    def test_our_own_ids_come_from_our_repository_only(self):
+        ours = submissions["FIRST_PARTY_REPOSITORY"]
+        text = SUBMISSION.replace('"jane.reverse"', '"creso.reverse"')
+        accepted = self.submission(text.replace(REPOSITORY, ours), "creso.reverse.toml")
+        self.assertTrue(submissions["is_first_party"](accepted["id"]))
+        self.assertFalse(submissions["is_first_party"]("jane.reverse"))
+        for other in ("https://github.com/cresohq/cresoedit", ours + "-fork", ours.replace("cresohq", "mallory")):
+            with self.subTest(other), self.assertRaisesRegex(SubmissionError, "reserved"):
+                self.submission(text.replace(REPOSITORY, other), "creso.reverse.toml")
+
     def test_absolute_license_path_is_refused(self):
         with self.assertRaisesRegex(SubmissionError, "inside the repository"):
             self.submission(SUBMISSION + 'license_file = "/etc/passwd"\n')
@@ -321,6 +331,16 @@ class SubmittedCatalogTests(Workspace):
             submissions["check_catalog"](submission, manifest, {"payload": json.dumps(owned)})
         submissions["check_catalog"](submission, manifest, catalog(entry("jane.reverse", "1.0.0", source())))
 
+    def test_our_own_updates_need_a_higher_version(self):
+        text = SUBMISSION.replace('"jane.reverse"', '"creso.reverse"').replace(REPOSITORY, submissions["FIRST_PARTY_REPOSITORY"])
+        submission = self.submission(text, "creso.reverse.toml")
+        published = catalog(entry("creso.reverse", "1.9.0"), entry("creso.other", "9.0.0"))
+        check = lambda version: submissions["check_catalog"](submission, {"id": "creso.reverse", "version": version}, published)
+        check("1.10.0")
+        for version in ("1.9.0", "1.8.5"):
+            with self.subTest(version), self.assertRaisesRegex(SubmissionError, "must be higher"):
+                check(version)
+
     def test_cli_reports_the_result(self):
         source_tree(self.source)
         path = write(self.root / "submissions/jane.reverse.toml", SUBMISSION)
@@ -358,6 +378,31 @@ class PublishTests(Workspace):
         self.assertEqual((self.root / "extra/jane.reverse-1.2.0-LICENSE.txt").read_text(), "MIT License\n")
         [written] = publisher["write_entries"]([package], self.root / "temp")
         self.assertEqual(json.loads(written.read_text())["source"], source())
+
+    def test_our_own_packages_name_no_source(self):
+        manifest = MANIFEST.replace('"jane.reverse"', '"creso.reverse"')
+        source_tree(self.source, manifest)
+        package = self.build(manifest)
+        text = SUBMISSION.replace('"jane.reverse"', '"creso.reverse"').replace(REPOSITORY, submissions["FIRST_PARTY_REPOSITORY"])
+        path = write(self.root / "submissions/creso.reverse.toml", text)
+        publisher["attach_source"]([package], path, self.source)
+        self.assertNotIn("source", package.entry)
+        signer["check_sources"](catalog(entry("creso.reverse", "1.0.0")), [package.entry])
+
+    def test_our_own_versions_are_published_once_and_for_every_platform(self):
+        def packages(version, platforms, ident="creso.reverse"):
+            made = [entry(ident, version, platform=platform) for platform in platforms]
+            return [publisher["Package"](item, Path("x.zip"), None) for item in made]
+        every = sorted(publisher["FIRST_PARTY_PLATFORMS"])
+        published = catalog(entry("creso.reverse", "1.5.0"), entry("creso.other", "9.0.0"))
+        check = publisher["check_first_party"]
+        check(packages("1.10.0", every), published)
+        for version in ("1.5.0", "1.4.0"):
+            with self.subTest(version), self.assertRaisesRegex(ValueError, "must be higher"):
+                check(packages(version, every), published)
+        with self.assertRaisesRegex(ValueError, "missing: windows-x86_64"):
+            check(packages("1.6.0", every[:-1]), published)
+        check(packages("1.0.0", every[:1], "jane.reverse"), published)
 
     def test_a_build_cannot_publish_another_manifest(self):
         source_tree(self.source)

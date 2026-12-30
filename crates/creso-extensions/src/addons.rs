@@ -21,6 +21,8 @@ mod image_editor_tests;
 mod joplin_tests;
 mod manifest;
 pub mod mcp_servers;
+#[cfg(test)]
+mod own_packages_tests;
 mod package;
 #[cfg(all(test, unix))]
 mod pdf_viewer_tests;
@@ -61,7 +63,7 @@ pub use pending::PendingInstall;
 pub use themes::{ThemeContribution, ThemeSource};
 
 const LANGUAGE_PREFIX: &str = "creso.language-";
-const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
+const BUNDLED_COLOR_PICKER: &str = include_str!("../bundled/color-picker.toml");
 /// Stable ID of the bundled Color Picker.
 pub const COLOR_PICKER: &str = "creso.color-picker";
 /// Stable ID of the Hex Editor extension.

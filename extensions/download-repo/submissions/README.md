@@ -26,7 +26,7 @@ the packages into the catalog, and CresoEdit lists the extension as **Community*
 
    | Field | Meaning |
    | --- | --- |
-   | `id` | The extension ID. `creso.*` is reserved. |
+   | `id` | The extension ID. `creso.*` is reserved for CresoEdit's own extensions, which are published from [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions) the same way. |
    | `repository` | `https://github.com/<owner>/<repository>`, public. |
    | `commit` | Full 40-character commit SHA on the repository's default branch. Branches and tags are not accepted. |
    | `path` | Folder with `extension.toml` and `Cargo.toml` (optional, default `.`). |

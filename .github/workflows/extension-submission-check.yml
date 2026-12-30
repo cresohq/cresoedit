@@ -30,6 +30,7 @@ jobs:
       repository: ${{ steps.submission.outputs.repository }}
       commit: ${{ steps.submission.outputs.commit }}
       path: ${{ steps.submission.outputs.path }}
+      id: ${{ steps.validation.outputs.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,13 +92,15 @@ jobs:
           persist-credentials: false
       # Manifest, reserved and taken IDs, version above the published one, license file.
       - name: Validate the submission
+        id: validation
         env:
           FILE: ${{ steps.changed.outputs.file }}
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location "$CRESO_CATALOG_URL" --output "$RUNNER_TEMP/catalog.json"
           python3 -I tools/scripts/extension-submission.py validate "registry/$FILE" \
-            --source extension --catalog "$RUNNER_TEMP/catalog.json" --summary "$GITHUB_STEP_SUMMARY"
+            --source extension --catalog "$RUNNER_TEMP/catalog.json" --summary "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT"
 
   build:
     needs: validate
@@ -116,8 +119,8 @@ jobs:
             platform: windows-x86_64
     runs-on: ${{ matrix.runner }}
     # Optional, like in extension-release.yml: without it the extension is published for the
-    # other platforms.
-    continue-on-error: ${{ matrix.platform == 'windows-x86_64' }}
+    # other platforms. Our own extensions (creso.*) need it.
+    continue-on-error: ${{ matrix.platform == 'windows-x86_64' && !startsWith(needs.validate.outputs.id, 'creso.') }}
     defaults:
       run:
         shell: bash
@@ -156,7 +159,8 @@ jobs:
         if: failure()
         env:
           PLATFORM: ${{ matrix.platform }}
+          EXTENSION_ID: ${{ needs.validate.outputs.id }}
         run: |
           note=''
-          if [ "$PLATFORM" = windows-x86_64 ]; then note=' (optional: it would be published without Windows)'; fi
+          if [ "$PLATFORM" = windows-x86_64 ] && [[ "$EXTENSION_ID" != creso.* ]]; then note=' (optional: it would be published without Windows)'; fi
           printf -- '- `%s`: the build failed, see the job log%s\n' "$PLATFORM" "$note" >> "$GITHUB_STEP_SUMMARY"

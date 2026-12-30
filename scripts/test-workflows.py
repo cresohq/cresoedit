@@ -276,11 +276,13 @@ class RunnerTests(unittest.TestCase):
 
     def test_only_community_extensions_may_miss_their_windows_package(self):
         self.assertIn(
-            "continue-on-error: ${{ inputs.submission != '' && startsWith(matrix.runner, 'windows') }}",
+            "continue-on-error: ${{ inputs.submission != '' && !startsWith(inputs.submission, 'creso.') "
+            "&& startsWith(matrix.runner, 'windows') }}",
             job_block(EXTENSION_RELEASE.read_text(), "build"),
         )
         self.assertIn(
-            "continue-on-error: ${{ matrix.platform == 'windows-x86_64' }}",
+            "continue-on-error: ${{ matrix.platform == 'windows-x86_64' "
+            "&& !startsWith(needs.validate.outputs.id, 'creso.') }}",
             job_block(SUBMISSION_CHECK.read_text(), "build"),
         )
 
@@ -331,6 +333,18 @@ class ReleaseGateTests(unittest.TestCase):
         for job in ("rebuild-website", "readme-links", "homebrew-cask", "announce"):
             with self.subTest(job=job):
                 self.assertIn("needs: extensions-released", job_block(release, job))
+
+    def test_our_extensions_are_tried_with_the_editor(self):
+        own = (WORKFLOWS / "own-extensions.yml").read_text()
+        test = "our_extensions_work_in_this_editor"
+        self.assertEqual(own.count(f"--ignored {test}"), 2)
+        source = WORKFLOWS.parent.parent / "crates/creso-extensions/src/addons/own_packages_tests.rs"
+        self.assertRegex(source.read_text(), rf"#\[ignore = .*\]\nfn {test}\(")
+        self.assertIn("own-extensions.yml", job_block(APP_RELEASE.read_text(), "own-extensions"))
+        ci = CI.read_text()
+        self.assertIn("own-extensions.yml", job_block(ci, "own-extensions"))
+        for path in re.findall(r"crates/[\w/-]+", job_block(ci, "own-extensions-changed")):
+            self.assertTrue((WORKFLOWS.parent.parent / path).exists(), path)
 
     def test_follow_ups_get_only_the_access_they_need(self):
         top, jobs = permissions((WORKFLOWS / "release.yml").read_text())

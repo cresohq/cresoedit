@@ -136,6 +136,7 @@ lint_sources() {
     python3 -I scripts/test-addon-catalog.py
     python3 -I scripts/test-extension-submission.py
     python3 -I scripts/test-extension-releases.py
+    python3 -I scripts/test-bundled-color-picker.py
     python3 -I scripts/extensions-to-release.py --check
 
     echo "==> Checking the extension template against the documented SDK"

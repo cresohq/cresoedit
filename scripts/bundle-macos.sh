@@ -8,6 +8,8 @@ fi
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/macos-signing.sh
 source "${ROOT_DIR}/scripts/macos-signing.sh"
+# shellcheck source=scripts/modern-python.sh
+source "${ROOT_DIR}/scripts/modern-python.sh"
 
 APP_NAME="CresoEdit"
 BIN_NAME="cresoedit"
@@ -233,9 +235,16 @@ ${SPARKLE_INFO}
 </plist>
 EOF
 
-addon_archive="$("$ROOT_DIR/scripts/package-color-picker.sh" "$CARGO_TARGET_DIR/bundled-addons")"
+# The Color Picker is the published package of the pinned version. A release signs its program again:
+# Apple notarizes only programs with our Developer ID.
 mkdir -p "${RESOURCES_DIR}/addons"
-cp "$addon_archive" "${RESOURCES_DIR}/addons/creso.color-picker.zip"
+color_picker="${RESOURCES_DIR}/addons/creso.color-picker.zip"
+python3 -I "${ROOT_DIR}/scripts/bundled-color-picker.py" macos-aarch64 "${color_picker}" \
+    --cache "${CARGO_TARGET_DIR}/bundled-addons"
+if [[ "${CODESIGN_IDENTITY}" != "-" ]]; then
+    "${ROOT_DIR}/scripts/sign-bundled-addon.sh" "${color_picker}" "${CODESIGN_IDENTITY}" \
+        "dev.cresoedit.addon.color-picker"
+fi
 
 if [[ -n "${SPARKLE_INFO}" ]]; then
     mkdir -p "${CONTENTS_DIR}/Helpers"

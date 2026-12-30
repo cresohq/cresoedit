@@ -1,0 +1,85 @@
+name: Own Extensions
+
+# Tries our extensions (cresohq/cresoedit-extensions) with this editor. The parts that changed decide
+# what is worth trying:
+# - `source`: their current source, built and tested with the SDK of this repository. CI runs it when
+#   the SDK or the extension system changed.
+# - `published`: the packages users have. app-release.yml runs it before every release.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or tag of this repository to test (empty for the calling commit)
+        required: false
+        type: string
+        default: ''
+      source:
+        required: false
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or tag of this repository to test (empty for the chosen branch)
+        required: false
+        type: string
+        default: ''
+      source:
+        description: Also build and try the current source of the extensions
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  published:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/linux-build-deps
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Try the published packages
+        run: cargo test --locked -p creso-extensions --lib -- --ignored our_extensions_work_in_this_editor
+
+  source:
+    if: ${{ inputs.source }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cresohq/cresoedit-extensions
+          path: own-extensions
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/linux-build-deps
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            own-extensions
+      - name: Check their source with this SDK
+        run: own-extensions/scripts/check.sh --sdk .
+      - name: Try packages of their source
+        run: |
+          own-extensions/scripts/package.sh --sdk . all "$RUNNER_TEMP/packages"
+          CRESO_EXTENSION_PACKAGES="$RUNNER_TEMP/packages" \
+            cargo test --locked -p creso-extensions --lib -- --ignored our_extensions_work_in_this_editor
