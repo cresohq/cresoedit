@@ -43,6 +43,8 @@ Whisper writes a whole dictation in one language. When a short take mixes langua
 
 **Speaking speed** (`voice_speed`, 100 % by default) there makes the voice talk faster or slower, in Live and when it reads replies aloud, on the computer and on the phone. The pitch stays the same. A change also applies to a call or reply that is running, after the sentences that are already prepared. On a computer that makes speech only a little faster than it plays, a high speed can cause short waits between sentences.
 
+In German and English replies, the voice reads out separators in numbers such as versions and IP addresses. For example, it reads `5.0.0` as “five point zero point zero” and `0.0.0.0` as “four zeros separated by dots” in English. If the voice gets stuck repeating a number, it skips ahead to the next sentence. This applies to Live and to reading aloud on both the computer and the phone.
+
 ## Read replies aloud
 
 On the desktop, every finished agent reply has a speaker button next to **Copy**, including in archived chats. If reading aloud is off (the default) or the voice is missing, click the speaker to open **Settings → Speech → Voice**. Turn on **Read replies aloud** (`read_aloud`) and download the voice. You can also do both in the **Listen to replies** step of the first-run setup.

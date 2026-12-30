@@ -4,11 +4,11 @@
 //! made one by one sound as if somebody else said each of them, short ones most of all.
 
 use crate::script::{is_hangul, is_syllable, spoken_length};
-use crate::speakable::ends_wide;
+use crate::speakable::{ends_wide, has_number};
 
 /// [`spoken_length`] of a passage at most, about 40 seconds. Longer ones are steadier, but what
 /// the user changes, such as the tempo, is only heard in the next one.
-const LONGEST: usize = 600;
+pub(super) const LONGEST: usize = 600;
 
 /// One or more sentences.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +27,12 @@ impl Passage {
 
     /// Adds a sentence. Returns `false` when it does not fit any more.
     pub(crate) fn add(&mut self, sentence: &str) -> bool {
-        if spoken_length(&self.text) + 2 + spoken_length(sentence) > LONGEST {
+        // A request can only be stopped as a whole. Leave the sentence after a number
+        // for its own request, even if the previous one had to be abandoned.
+        if has_number(&self.text)
+            || has_number(sentence)
+            || spoken_length(&self.text) + 2 + spoken_length(sentence) > LONGEST
+        {
             return false;
         }
         self.text.push_str(separator(&self.text, sentence));

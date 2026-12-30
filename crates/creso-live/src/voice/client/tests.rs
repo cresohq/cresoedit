@@ -151,3 +151,37 @@ fn speed_compares_sound_with_work() {
     };
     assert!((made.speed() - 1.5).abs() < 0.001);
 }
+
+#[test]
+fn expanded_lists_fit_and_cancellation_stops_the_rest() -> Result<(), Failure> {
+    let server = VoiceServer::start("me", 4800)?;
+    let client = VoiceClient::new(server.port, String::from("me"));
+    let passage = Passage::new(&"5.0.0, ".repeat(32));
+    for wanted in [false, true] {
+        client.speak(
+            &passage,
+            "serena",
+            Some(Language::English),
+            Tempo::NORMAL,
+            |_| wanted,
+        )?;
+        if !wanted {
+            assert_eq!(server.requests().len(), 1);
+        }
+    }
+    let mut parts = Vec::new();
+    for request in server.requests().iter().skip(1) {
+        let value: Value = serde_json::from_str(request)?;
+        let text = value
+            .get("input")
+            .and_then(Value::as_str)
+            .ok_or("no input")?;
+        assert!(text.chars().count() <= super::LONGEST);
+        parts.push(text.to_owned());
+    }
+    assert_eq!(
+        parts.join(" ").trim(),
+        "five point zero point zero, ".repeat(32).trim()
+    );
+    Ok(())
+}

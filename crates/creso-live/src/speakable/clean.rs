@@ -42,6 +42,7 @@ fn strip_line_marker(line: &str) -> &str {
     if (1..=2).contains(&digits)
         && let Some(item) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") "))
         && bullet.is_none()
+        && !(rest.starts_with('.') && starts_with_month(item))
         && item.starts_with(|ch: char| {
             ch.is_uppercase() || is_syllable(ch) || matches!(ch, '*' | '`' | '[')
         })
@@ -49,6 +50,30 @@ fn strip_line_marker(line: &str) -> &str {
         return item;
     }
     line
+}
+
+/// At the start of a sentence, "3. Mai" looks like a numbered list.
+pub(super) fn starts_with_month(text: &str) -> bool {
+    const MONTHS: &[&str] = &[
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    text.split(|ch: char| !ch.is_alphabetic())
+        .next()
+        .is_some_and(|word| {
+            MONTHS.contains(&word)
+                || (text == word && MONTHS.iter().any(|month| month.starts_with(word)))
+        })
 }
 
 /// Replaces `[text](address)` and `![text](address)` by the text.
@@ -121,6 +146,7 @@ fn clean_word(word: &str, link: &str) -> String {
     if core.len() > LONGEST_HEX
         && core.bytes().all(|byte| byte.is_ascii_hexdigit())
         && core.bytes().any(|byte| byte.is_ascii_digit())
+        && core.bytes().any(|byte| byte.is_ascii_alphabetic())
     {
         return String::new();
     }
@@ -154,11 +180,21 @@ fn without_symbols(word: &str) -> String {
 /// Whether a word is a path, unlike "und/oder" or "24/7".
 fn is_path(word: &str) -> bool {
     let slashes = word.matches('/').count();
+    if slashes == 0 {
+        return false;
+    }
+    // A date like 12/31/2026 would otherwise be shortened to just its year.
+    let date = word.trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '/');
+    if date.starts_with(|ch: char| ch.is_ascii_digit())
+        && date.bytes().all(|b| b.is_ascii_digit() || b == b'/')
+    {
+        return false;
+    }
     let last = word.rsplit('/').next().unwrap_or_default();
     let has_extension = last
         .rsplit_once('.')
         .is_some_and(|(_, end)| !end.is_empty() && end.chars().all(char::is_alphanumeric));
-    slashes > 0 && (slashes > 1 || has_extension || word.starts_with(['/', '~', '.']))
+    slashes > 1 || has_extension || word.starts_with(['/', '~', '.'])
 }
 
 /// Emoji and decorative symbols.

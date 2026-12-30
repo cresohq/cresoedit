@@ -7,11 +7,14 @@ use creso_speech::VOICES;
 use serde_json::{Value, json};
 
 use super::VoiceError;
-use super::passage::Passage;
+use super::numbers;
+use super::passage::{LONGEST, Passage};
 use super::pauses::{Next, Pauses};
+use super::repetition::Repetition;
 use super::tempo::{SharedTempo, Stretch, Tempo};
 use crate::phrases::Language;
 use crate::script::spoken_length;
+use crate::speakable::has_number;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest wait for more sound of one sentence.
@@ -30,6 +33,25 @@ const SPARE_SECS: usize = 3;
 const SEED: u32 = 7;
 /// The model's own default is 0.9.
 const TEMPERATURE: f32 = 0.5;
+
+struct Input<'a> {
+    text: &'a str,
+    sentences: usize,
+    watch_numbers: bool,
+}
+
+/// Writing numbers out can make a list many times longer. Keep each request within
+/// the usual passage size, splitting only between words.
+fn part(text: &str) -> (&str, &str) {
+    if let Some((at, _)) = text.char_indices().nth(LONGEST)
+        && let Some(gap) = text.get(..at).and_then(|s| s.rfind(' '))
+        && gap > 0
+    {
+        let (first, rest) = text.split_at(gap);
+        return (first, rest.trim_start());
+    }
+    (text, "")
+}
 
 /// Talks to the voice program on this computer.
 #[derive(Debug, Clone)]
@@ -129,9 +151,36 @@ impl VoiceClient {
         voice: &str,
         language: Option<Language>,
         tempo: Tempo,
-        play: impl FnMut(Vec<u8>) -> bool,
+        mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
-        self.generate(passage, (voice, language), tempo, None, play)
+        let watch_numbers = has_number(&passage.text);
+        let text = numbers::rewrite(&passage.text, language);
+        let mut rest = text.as_ref();
+        let mut total = Generated::default();
+        let mut wanted = true;
+        while wanted && !rest.is_empty() {
+            let (text, next) = if matches!(text, std::borrow::Cow::Owned(_)) {
+                part(rest)
+            } else {
+                (rest, "")
+            };
+            let input = Input {
+                text,
+                sentences: passage.sentences,
+                watch_numbers,
+            };
+            let (made, repeated) = self.generate(input, (voice, language), tempo, None, |pcm| {
+                wanted = play(pcm);
+                wanted
+            })?;
+            total.sound += made.sound;
+            total.took += made.took;
+            if repeated {
+                break;
+            }
+            rest = next;
+        }
+        Ok(total)
     }
 
     /// Speaks for nobody, for `limit` at most, to find out how fast the voice is.
@@ -139,22 +188,31 @@ impl VoiceClient {
         let voice = VOICES.first().unwrap_or(&"");
         let voice = (*voice, Some(Language::English));
         self.generate(
-            &Passage::new(text),
+            Input {
+                text,
+                sentences: 1,
+                watch_numbers: false,
+            },
             voice,
             Tempo::NORMAL,
             Some(limit),
             |_| true,
         )
+        .map(|(made, _)| made)
     }
 
     fn generate(
         &self,
-        Passage { text, sentences }: &Passage,
+        Input {
+            text,
+            sentences,
+            watch_numbers,
+        }: Input<'_>,
         (voice, language): (&str, Option<Language>),
         tempo: Tempo,
         limit: Option<Duration>,
         mut play: impl FnMut(Vec<u8>) -> bool,
-    ) -> Result<Generated, VoiceError> {
+    ) -> Result<(Generated, bool), VoiceError> {
         let started = Instant::now();
         let longest = (spoken_length(text) / SLOW_LENGTH + SPARE_SECS * sentences) * MODEL_FRAMES;
         let mut request = json!({
@@ -176,7 +234,9 @@ impl VoiceClient {
             .send_json(request)
             .map_err(slow_or_broken)?;
         let mut reader = answer.body_mut().as_reader();
-        let mut pauses = Pauses::new(tempo, *sentences);
+        let mut pauses = Pauses::new(tempo, sentences);
+        let mut repetition = watch_numbers.then(Repetition::default);
+        let mut repeated = false;
         let mut stretch = Stretch::new(tempo);
         let mut chunk = vec![0_u8; CHUNK].into_boxed_slice();
         let mut bytes = 0_usize;
@@ -202,6 +262,11 @@ impl VoiceClient {
             bytes += read;
             took = started.elapsed();
             // Leaving the loop closes the connection, which stops the model.
+            if repetition.as_mut().is_some_and(|check| check.push(sound)) {
+                tracing::debug!("Voice repeating a number, moving on");
+                repeated = true;
+                break;
+            }
             let Next::Play(sound) = pauses.push(&stretch.push(sound)) else {
                 break;
             };
@@ -209,10 +274,13 @@ impl VoiceClient {
                 break;
             }
         }
-        Ok(Generated {
-            sound: sound_length(bytes),
-            took,
-        })
+        Ok((
+            Generated {
+                sound: sound_length(bytes),
+                took,
+            },
+            repeated,
+        ))
     }
 }
 
