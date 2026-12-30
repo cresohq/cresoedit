@@ -252,7 +252,11 @@ fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         Link::Connecting => ("○", STATUS_WARN, String::from("connecting…")),
         Link::Waiting(_) => ("○", STATUS_WARN, String::from("waiting…")),
         Link::Again => (spin, STATUS_WARN, String::from("reconnecting…")),
-        Link::Down => ("✗", STATUS_ERR, String::from("not connected")),
+        Link::Down => (
+            super::glyphs::failed(),
+            STATUS_ERR,
+            String::from("not connected"),
+        ),
         Link::Up => activity(app, spin),
     };
 
@@ -293,7 +297,7 @@ fn activity(app: &TuiApp, spin: &'static str) -> (&'static str, Color, String) {
     let working = |started: Instant| format!("working {}s", started.elapsed().as_secs());
     match (chat.run_state, chat.turn_started_at) {
         (AgentRunState::Connecting, None) => ("○", STATUS_WARN, String::from("connecting…")),
-        (AgentRunState::Error, _) => ("✗", STATUS_ERR, String::from("error")),
+        (AgentRunState::Error, _) => (super::glyphs::failed(), STATUS_ERR, String::from("error")),
         (_, started) if app.is_working() => {
             let status = started.map_or_else(|| String::from("working"), working);
             (spin, STATUS_WARN, status)

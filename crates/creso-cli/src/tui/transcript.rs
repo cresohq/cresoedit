@@ -236,7 +236,7 @@ fn fixed_lines(item: &TranscriptItem, width: usize, tick: usize) -> Vec<Line<'st
             marked(label, &mark, plain(TEXT_SECONDARY), width)
         }
         TranscriptItem::Error(text) => {
-            let mark = Span::styled("✗ ", plain(STATUS_ERR));
+            let mark = Span::styled(format!("{} ", super::glyphs::failed()), plain(STATUS_ERR));
             marked(text, &mark, plain(STATUS_ERR), width)
         }
         TranscriptItem::Notice(text)
