@@ -124,7 +124,7 @@ Newer extension kinds appear under their own optional signed lists (`image_tools
 
 ### Platform packages
 
-A native extension ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, and `windows-x86_64`. The workflow builds them on `macos-15`, `ubuntu-24.04`, `ubuntu-24.04-arm`, and `windows-2025` and publishes them together. Windows packages link the C runtime statically (`scripts/windows-static-crt.sh`), and the workflow checks that they load only DLLs that ship with Windows. One catalog entry describes the whole version:
+A native extension ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, and `windows-x86_64`. The workflow builds them on `macos-15` (ours on the maintainer's Mac), `ubuntu-24.04`, `ubuntu-24.04-arm`, and `windows-2025` and publishes them together. Windows packages link the C runtime statically (`scripts/windows-static-crt.sh`), and the workflow checks that they load only DLLs that ship with Windows. One catalog entry describes the whole version:
 
 ```json
 {

@@ -343,7 +343,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Joplin sidebar | Create a notebook, a sub-notebook and a note. Rename the open note, move it, cancel a trash request, then confirm and restore in Joplin. Check that nonempty notebooks stay put. | [Organizing Joplin notes](../user/extensions.md#organizing-joplin-notes) |
 | Language packs | The offer when a file opens, install, colors at once, **Don't ask again**. | [Language packs](../user/extensions.md#language-packs) `setting:suggest_language_packs` `setting:language_prompts_dismissed` |
 | Settings of extensions | Text, number, switch, list, and secret; for one project. | [Extension settings](../user/extensions.md#extension-settings) [Settings](../user/settings.md#extensions) `setting:extension_settings` |
-| Views, editors, status items | Trees, buttons, forms, canvas, and menus of an example in `extensions/`; hide a status item. | [Status bar items, views, and editors](../user/extensions.md#status-bar-items-views-and-editors) `setting:extension_status_hidden` |
+| Views, editors, status items | Trees, buttons, forms, canvas, and menus of an example in `crates/creso-extension-api/examples/`; hide a status item. | [Status bar items, views, and editors](../user/extensions.md#status-bar-items-views-and-editors) `setting:extension_status_hidden` |
 | MCP servers of extensions | Turn one on and use it in a new chat. | [MCP servers](../user/extensions.md#mcp-servers-from-extensions) |
 | Building one | `scripts/check-extension-template.py` passes and the template runs. | [Building your own](../user/extensions.md#building-your-own) |
 

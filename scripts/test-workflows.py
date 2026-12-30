@@ -249,6 +249,13 @@ class RunnerTests(unittest.TestCase):
             job_block(workflow, "build"),
         )
 
+    def test_the_creso_runner_starts_with_an_empty_folder(self):
+        # It keeps its folder between jobs: packages of an earlier build would be uploaded again.
+        build = job_block(EXTENSION_RELEASE.read_text(), "build")
+        clean = step_block(build, "Empty the folder of the last build")
+        self.assertIn("if: runner.environment == 'self-hosted'", clean)
+        self.assertLess(build.index(clean), build.index("uses: actions/checkout@"))
+
     def test_community_macos_builds_use_github_hosted_runners(self):
         self.assertEqual(extension_runners("jane.reverse", "macos"), ["macos-15"])
         self.assertEqual(
@@ -307,13 +314,12 @@ def job_block(text, name):
 
 
 class ReleaseGateTests(unittest.TestCase):
-    """A release tag builds no packages and publishes no feed while extensions are unpublished."""
+    """A release tag builds no packages while extensions are unpublished."""
 
     def test_release_jobs_wait_for_the_extension_check(self):
         for path, job in (
             (LINUX_PACKAGES, "package"),
             (WINDOWS_PACKAGES, "package"),
-            (WORKFLOWS / "release.yml", "publish-feed"),
             (APP_RELEASE, "draft"),
         ):
             with self.subTest(workflow=path.name):
@@ -321,10 +327,6 @@ class ReleaseGateTests(unittest.TestCase):
                 check = job_block(text, "extensions-released")
                 self.assertIn("scripts/extensions-to-release.py --require-published", check)
                 self.assertIn("needs: extensions-released", job_block(text, job))
-        release = (WORKFLOWS / "release.yml").read_text()
-        for job in ("rebuild-website", "readme-links", "homebrew-cask", "announce"):
-            with self.subTest(job=job):
-                self.assertIn("needs: extensions-released", job_block(release, job))
 
     def test_our_extensions_are_tried_with_the_editor(self):
         own = (WORKFLOWS / "own-extensions.yml").read_text()
@@ -356,11 +358,11 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", cask)
         self.assertNotIn("permissions:", cask)
 
-    def test_the_formula_follows_the_cask_and_the_extension_check(self):
+    def test_the_formula_follows_the_cask(self):
         formula = job_block((WORKFLOWS / "release.yml").read_text(), "homebrew-formula")
         # Both push to the tap, so they must not run at once; a failed cask does not block it.
-        self.assertIn("needs: [extensions-released, homebrew-cask]", formula)
-        self.assertIn("!cancelled() && needs.extensions-released.result == 'success'", formula)
+        self.assertIn("needs: homebrew-cask", formula)
+        self.assertIn("!cancelled() &&", formula)
         self.assertIn("!github.event.release.prerelease", formula)
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", formula)
         self.assertNotIn("permissions:", formula)

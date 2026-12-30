@@ -181,6 +181,11 @@ jobs:
       run:
         shell: bash
     steps:
+      # The maintainer's Mac keeps it between jobs. Old packages would be uploaded again, and an old
+      # checkout of CresoEdit would apply to the extension next to it.
+      - name: Empty the folder of the last build
+        if: runner.environment == 'self-hosted'
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       # Windows images convert line endings on checkout: scripts would break, and the packaged
       # manifest would differ from the reviewed one.
       - name: Keep line endings

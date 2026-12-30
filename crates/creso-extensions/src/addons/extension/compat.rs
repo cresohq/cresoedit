@@ -5,8 +5,7 @@
 //! (`fixtures/v<N>/`) for `VERSION - 1`, and deletes any older adapter (`OLDEST_EXTENSION_API`
 //! advances to `VERSION - 1`). Extensions built for the current version take the direct path.
 //! The session protocol (views, editors, canvases, panels, language tools) has its own version
-//! and N-1 adapter in [`session`]. Update and bump every extension in `extensions/` in the same
-//! PR. See "Compatibility" in `docs/extension-api.md`.
+//! and N-1 adapter in [`session`]. Update the SDK's examples in the same PR. See "Compatibility" in `docs/extension-api.md`.
 
 use std::ops::RangeInclusive;
 

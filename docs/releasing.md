@@ -56,7 +56,7 @@ target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPAR
 
 Our extensions live in [`cresohq/cresoedit-extensions`](https://github.com/cresohq/cresoedit-extensions) and have versions of their own. `python3 -I scripts/extensions-to-release.py` compares the versions on `main` there with the catalog and lists what waits to be published. Publish every listed extension (see below) and repeat the command until the list is empty.
 
-The **App Release** workflow refuses to create a draft while something is on the list, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** and **Windows Packages** workflows for a release tag, and the **Published Release** workflow before it publishes the feed.
+The **App Release** workflow refuses to create a draft while something is on the list, and so do `./scripts/build-macos-release.sh`, and the **Linux Packages** and **Windows Packages** workflows for a release tag. GitHub may show the old catalog for up to five minutes after a publish.
 
 An extension needs a new version when something in it changed; the checks of its repository ask for it. Additive SDK changes need none. After a breaking change (`extension::VERSION`, `session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up), the published extensions go on working through the adapter for the previous version. They move to the new SDK in this order: app release, SDK on crates.io, extensions. Do not raise a protocol version again before all of them are published with the last one.
 
@@ -386,7 +386,7 @@ The Android app is built on GitHub, but the iPhone app on the Mac that has the k
 
 ## After publishing
 
-Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:
+Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Its jobs run on their own, and each skips what is already done, so a rerun is safe:
 
 | Job | What it does |
 | --- | --- |

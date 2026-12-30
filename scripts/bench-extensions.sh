@@ -54,6 +54,8 @@ ext_prepare_packages() {
         if [ "${EXT_SKIP_PACKAGE_BUILD}" -eq 0 ]; then
             echo "==> Downloading the published extensions into ${package_dir}..."
             rm -rf "${package_dir}"
+            # shellcheck source=scripts/modern-python.sh
+            . "${ROOT_DIR}/scripts/modern-python.sh"
             python3 -I "${ROOT_DIR}/scripts/extensions-to-release.py" --download "${package_dir}"
         fi
     fi
