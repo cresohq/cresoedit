@@ -36,6 +36,12 @@ jobs:
               ids+=("${BASH_REMATCH[1]}")
             fi
           done < <(git diff --name-only --no-renames --diff-filter=AM "$BEFORE" HEAD -- submissions)
+          # All builds of a push share one workflow run and its artifacts. CresoEdit's own extensions
+          # are never published next to the build code of somebody else.
+          if [ "${#ids[@]}" -gt 1 ] && [[ " ${ids[*]}" == *" creso."* ]]; then
+            echo "::error::Publish a creso.* submission on its own: Actions, Publish Extension, submission."
+            exit 1
+          fi
           printf 'ids=%s\n' "$(printf '%s\n' "${ids[@]}" | jq -Rnc '[inputs | select(. != "")]')" >> "$GITHUB_OUTPUT"
 
   publish:

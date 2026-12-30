@@ -11,6 +11,7 @@ the build. Nothing is built here: the package is the one users get from the cata
 
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -113,7 +114,8 @@ def verified_catalog(data, public_key):
             capture_output=True,
         )
     if result.returncode:
-        raise BundleError("The signature of the catalog is not valid")
+        reason = result.stderr.decode(errors="replace").strip()
+        raise BundleError(f"Cannot verify the catalog (this needs OpenSSL 3, not LibreSSL): {reason}")
     return json.loads(envelope["payload"])
 
 
@@ -122,8 +124,8 @@ def app_public_key():
     return (ROOT / "crates/creso-extensions/src/addons/catalog-key.txt").read_text(encoding="utf-8").strip()
 
 
-def update(catalog, bundled=BUNDLED):
-    """Pins the newest version of `catalog` (a payload) and returns it."""
+def newest(catalog):
+    """Version and checksums of the newest Color Picker in `catalog` (a payload)."""
     entries = [entry for entry in SIGNER["catalog_entries"](catalog) if entry["manifest"]["id"] == ID]
     entry = max(entries, key=lambda entry: SIGNER["version_key"](entry["manifest"]["version"]))
     version = entry["manifest"]["version"]
@@ -132,27 +134,24 @@ def update(catalog, bundled=BUNDLED):
     missing = [platform for platform in PLATFORMS if platform not in sums]
     if missing:
         raise BundleError(f"Color Picker {version} is not published for {', '.join(missing)}")
+    return version, sums
+
+
+def update(catalog, bundled=BUNDLED, download=download):
+    """Pins the newest version of `catalog`. Writes only after its package was checked."""
+    version, sums = newest(catalog)
+    platform = PLATFORMS[0]
+    data = download(asset_url(version, platform))
+    if sha256(data) != sums[platform]:
+        raise BundleError("The published package differs from the catalog")
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        manifest = package.read("extension.toml")
     path = bundled / "packages.toml"
     comment = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True) if line.startswith("#"))
     lines = "".join(f'{platform} = "{sums[platform]}"\n' for platform in PLATFORMS)
     path.write_text(f'{comment}version = "{version}"\n\n[sha256]\n{lines}', encoding="utf-8")
+    (bundled / "color-picker.toml").write_bytes(manifest)
     return version
-
-
-def update_from_catalog():
-    version = update(verified_catalog(download(CATALOG), app_public_key()))
-    pin = read_pin()
-    platform = PLATFORMS[0]
-    data = download(asset_url(version, platform))
-    if sha256(data) != pin["sha256"][platform]:
-        raise BundleError("The published package differs from the catalog")
-    with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / "package.zip"
-        archive.write_bytes(data)
-        with zipfile.ZipFile(archive) as package:
-            manifest = package.read("extension.toml")
-    (BUNDLED / "color-picker.toml").write_bytes(manifest)
-    print(f"Color Picker {version}")
 
 
 def main():
@@ -163,7 +162,7 @@ def main():
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
     if args.update:
-        update_from_catalog()
+        print("Color Picker", update(verified_catalog(download(CATALOG), app_public_key())))
     elif args.platform and args.output:
         fetch(args.platform, args.output, args.cache)
     else:

@@ -22,6 +22,9 @@ SUBMISSIONS = Path(__file__).with_name("extension-submission.py")
 LICENSE = Path(__file__).resolve().parent.parent / "LICENSE"
 
 
+FIRST_PARTY_PLATFORMS = {"macos-aarch64", "linux-x86_64", "linux-aarch64", "windows-x86_64"}
+
+
 def gh(*args, input_data=None, missing_ok=False):
     result = subprocess.run(["gh", *args], input=input_data, capture_output=True)
     if result.returncode:
@@ -124,6 +127,30 @@ def attach_source(releases, submission_path, source_root):
         package.license = license_file
 
 
+def check_first_party(releases, catalog):
+    """One of CresoEdit's own extensions is published once per version, for every platform.
+
+    The catalog does not say which commit its packages came from, so nothing is added to a version
+    later: raise the version instead.
+    """
+    signer = runpy.run_path(str(SIGNER))
+    ident = releases[0].entry["manifest"]["id"]
+    if not ident.startswith(signer["RESERVED_PREFIX"]):
+        return
+    version = releases[0].entry["manifest"]["version"]
+    platforms = {package.entry["manifest"].get("platform") for package in releases}
+    if platforms != FIRST_PARTY_PLATFORMS:
+        missing = ", ".join(sorted(FIRST_PARTY_PLATFORMS - platforms)) or "none"
+        raise ValueError(f"{ident}: needs a package for every platform (missing: {missing})")
+    for published in signer["catalog_entries"](catalog):
+        if (published["manifest"]["id"] == ident
+                and signer["version_key"](published["manifest"]["version"]) >= signer["version_key"](version)):
+            raise ValueError(
+                f"{ident}: version {version} must be higher than the published "
+                f"{published['manifest']['version']}"
+            )
+
+
 def write_entries(releases, temp):
     """The release entries as files for the signer, including any recorded source."""
     paths = []
@@ -157,6 +184,9 @@ def publish(directory, key, public_key, submission=None, source=None, allow_sour
         if metadata:
             previous_catalog = temp / "previous.json"
             previous_catalog.write_bytes(base64.b64decode(json.loads(metadata)["content"]))
+            if submission:
+                envelope = json.loads(previous_catalog.read_text(encoding="utf-8"))
+                check_first_party(releases, json.loads(envelope["payload"]))
             command.extend(["--previous", str(previous_catalog)])
             request["sha"] = json.loads(metadata)["sha"]
         subprocess.run(command, check=True)

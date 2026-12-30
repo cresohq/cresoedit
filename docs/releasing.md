@@ -103,13 +103,13 @@ Our extensions move to [`cresohq/cresoedit-extensions`](https://github.com/creso
 
 1. Raise the version there, merge it into `main`, and wait for its CI.
 2. In `cresohq/cresoedit-addons`, open a pull request that sets `commit` in `submissions/creso.<name>.toml` to that commit. **Check Submission** builds it on all four platforms.
-3. Merge the pull request after the maintainer's approval. **Publish Submission** builds the commit again, signs the packages into the catalog, and needs all four platforms.
+3. Merge the pull request after the maintainer's approval. **Publish Submission** builds the commit again, signs the packages into the catalog, for all four platforms at once. A published version never changes: to add or replace a package, raise the version. One pull request per extension.
 
 The scripts accept `creso.*` from that repository only (`FIRST_PARTY_REPOSITORY` in `scripts/extension-submission.py`), and there is no override. The catalog records no source for them, because older versions of CresoEdit refuse one.
 
 ### The Color Picker in the app packages
 
-The macOS app and the Windows packages ship a published Color Picker. `crates/creso-extensions/bundled/packages.toml` pins its version and checksums, and packaging stops when the package is missing or differs. After a new version is published, run `python3 scripts/bundled-color-picker.py --update` and commit the result. For a signed macOS app, `scripts/sign-bundled-addon.sh` signs the program in the package again, because Apple notarizes only programs with our Developer ID.
+The macOS app and the Windows packages ship a published Color Picker. `crates/creso-extensions/bundled/packages.toml` pins its version and checksums, and packaging stops when the package is missing or differs. After a new version is published, run `python3 scripts/bundled-color-picker.py --update` (Python 3.11 and OpenSSL 3, not the ones of macOS) and commit the result. For a signed macOS app, `scripts/sign-bundled-addon.sh` signs the program in the package again, because Apple notarizes only programs with our Developer ID.
 
 ### Tried with the editor
 

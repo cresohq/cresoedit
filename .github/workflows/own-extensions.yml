@@ -18,6 +18,17 @@ on:
         type: boolean
         default: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or tag of this repository to test (empty for the chosen branch)
+        required: false
+        type: string
+        default: ''
+      source:
+        description: Also build and try the current source of the extensions
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -43,7 +54,7 @@ jobs:
         run: cargo test --locked -p creso-extensions --lib -- --ignored our_extensions_work_in_this_editor
 
   source:
-    if: ${{ github.event_name == 'workflow_dispatch' || inputs.source }}
+    if: ${{ inputs.source }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: cresohq/cresoedit-extensions
-          path: target/own-extensions
+          path: own-extensions
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/linux-build-deps
@@ -64,11 +75,11 @@ jobs:
         with:
           workspaces: |
             .
-            target/own-extensions
+            own-extensions
       - name: Check their source with this SDK
-        run: target/own-extensions/scripts/check.sh --sdk .
+        run: own-extensions/scripts/check.sh --sdk .
       - name: Try packages of their source
         run: |
-          target/own-extensions/scripts/package.sh all "$RUNNER_TEMP/packages"
+          own-extensions/scripts/package.sh --sdk . all "$RUNNER_TEMP/packages"
           CRESO_EXTENSION_PACKAGES="$RUNNER_TEMP/packages" \
             cargo test --locked -p creso-extensions --lib -- --ignored our_extensions_work_in_this_editor

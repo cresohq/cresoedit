@@ -389,6 +389,21 @@ class PublishTests(Workspace):
         self.assertNotIn("source", package.entry)
         signer["check_sources"](catalog(entry("creso.reverse", "1.0.0")), [package.entry])
 
+    def test_our_own_versions_are_published_once_and_for_every_platform(self):
+        def packages(version, platforms, ident="creso.reverse"):
+            made = [entry(ident, version, platform=platform) for platform in platforms]
+            return [publisher["Package"](item, Path("x.zip"), None) for item in made]
+        every = sorted(publisher["FIRST_PARTY_PLATFORMS"])
+        published = catalog(entry("creso.reverse", "1.5.0"), entry("creso.other", "9.0.0"))
+        check = publisher["check_first_party"]
+        check(packages("1.10.0", every), published)
+        for version in ("1.5.0", "1.4.0"):
+            with self.subTest(version), self.assertRaisesRegex(ValueError, "must be higher"):
+                check(packages(version, every), published)
+        with self.assertRaisesRegex(ValueError, "missing: windows-x86_64"):
+            check(packages("1.6.0", every[:-1]), published)
+        check(packages("1.0.0", every[:1], "jane.reverse"), published)
+
     def test_a_build_cannot_publish_another_manifest(self):
         source_tree(self.source)
         path = write(self.root / "submissions/jane.reverse.toml", SUBMISSION)

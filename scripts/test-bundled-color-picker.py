@@ -84,16 +84,25 @@ class Bundled(unittest.TestCase):
             self.fetch(WINDOWS)
 
     def test_update_takes_the_newest_version_for_all_platforms(self):
+        new = package(MANIFEST.replace("2.0.2", "2.0.10"))
+        digest = hashlib.sha256(new).hexdigest()
+
         def entry(version, *platforms):
-            return {"manifest": {"id": SCRIPT["ID"], "version": version, "platform": MAC}, "sha256": "a" * 64,
+            return {"manifest": {"id": SCRIPT["ID"], "version": version, "platform": MAC}, "sha256": digest,
                     "packages": {platform: {"sha256": "b" * 64} for platform in platforms}}
         catalog = {"language_tool_extensions": [entry("2.0.10", WINDOWS), entry("2.0.9", WINDOWS)]}
-        self.assertEqual(SCRIPT["update"](catalog, self.root), "2.0.10")
-        pin = SCRIPT["read_pin"](self.root)
-        self.assertEqual((pin["version"], pin["sha256"]), ("2.0.10", {MAC: "a" * 64, WINDOWS: "b" * 64}))
-        self.assertTrue((self.root / "packages.toml").read_text(encoding="utf-8").startswith("# Why.\n"))
+        before = (self.root / "packages.toml").read_bytes()
+        with self.assertRaisesRegex(BundleError, "differs from the catalog"):
+            SCRIPT["update"](catalog, self.root, lambda url: b"other")
         with self.assertRaisesRegex(BundleError, "not published for windows"):
-            SCRIPT["update"]({"extensions": [entry("3.0.0")]}, self.root)
+            SCRIPT["update"]({"extensions": [entry("3.0.0")]}, self.root, lambda url: new)
+        self.assertEqual((self.root / "packages.toml").read_bytes(), before, "a failed update writes nothing")
+
+        self.assertEqual(SCRIPT["update"](catalog, self.root, lambda url: new), "2.0.10")
+        pin = SCRIPT["read_pin"](self.root)
+        self.assertEqual((pin["version"], pin["sha256"]), ("2.0.10", {MAC: digest, WINDOWS: "b" * 64}))
+        self.assertIn('"2.0.10"', (self.root / "color-picker.toml").read_text(encoding="utf-8"))
+        self.assertTrue((self.root / "packages.toml").read_text(encoding="utf-8").startswith("# Why.\n"))
 
 
 if __name__ == "__main__":
