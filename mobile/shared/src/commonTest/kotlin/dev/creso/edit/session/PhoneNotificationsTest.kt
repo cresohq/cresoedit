@@ -75,6 +75,58 @@ class PhoneNotificationsTest {
     }
 
     @Test
+    fun the_user_is_asked_once_for_each_computer() = runTest {
+        withOne { computer ->
+            assertEquals(id("a"), app.asksForNotifications?.id)
+            restart()
+            assertEquals(id("a"), app.asksForNotifications?.id, "no answer yet, as after an update of the app")
+            app.decideNotifications(id("a"), on = false)
+            runCurrent()
+            assertNull(app.asksForNotifications)
+            assertEquals(emptyList(), computer.requestsTo(path))
+            restart()
+            assertNull(app.asksForNotifications)
+
+            computer("b").sendsNotifications()
+            val second = paired("b")
+            assertEquals(id("b"), app.asksForNotifications?.id)
+            app.decideNotifications(id("b"), on = true)
+            runCurrent()
+            assertNull(app.asksForNotifications)
+            assertTrue(app.notifications.choice(id("b")).on)
+            assertEquals(listOf("on address-1"), second.told())
+            app.notifications.turnOff(id("b"))
+            runCurrent()
+            assertNull(app.asksForNotifications)
+        }
+    }
+
+    @Test
+    fun a_problem_after_the_question_is_shown_and_it_does_not_come_back() = runTest {
+        withOne { _ ->
+            notifications.userAllows = false
+            app.decideNotifications(id("a"), on = true)
+            runCurrent()
+            assertEquals(listOf("Notifications are still off. " + PhoneNotifications.blocked(DeviceKind.Android)), toasts())
+            assertFalse(app.notifications.choice(id("a")).on)
+            restart()
+            assertNull(app.asksForNotifications)
+        }
+    }
+
+    @Test
+    fun nobody_is_asked_where_there_are_no_notifications() = runTest {
+        withOne { _ ->
+            notifications.unavailable = "No Google"
+            assertNull(app.asksForNotifications)
+            notifications.unavailable = null
+            app.openDemo()
+            runCurrent()
+            assertNull(app.asksForNotifications)
+        }
+    }
+
+    @Test
     fun what_goes_wrong_leaves_them_off() = runTest {
         withOne { computer ->
             fun problem(): String? {
@@ -233,6 +285,7 @@ class PhoneNotificationsTest {
         phone.show()
         val computer = phone.paired("a")
         assertNull(phone.session.me?.notifications)
+        assertNull(phone.app.asksForNotifications)
         assertEquals(emptyList(), computer.requestsTo(path))
     }
 

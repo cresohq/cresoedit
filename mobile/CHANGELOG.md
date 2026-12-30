@@ -6,6 +6,10 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+### Features
+
+- The app asks once for each computer whether it may notify you, right after pairing or after this update. One tap turns everything on; before, you had to find the switch in the settings.
+
 ## 1.2.0
 
 ### Highlights

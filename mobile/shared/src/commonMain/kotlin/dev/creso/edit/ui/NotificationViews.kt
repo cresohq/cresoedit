@@ -1,13 +1,17 @@
 package dev.creso.edit.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import dev.creso.edit.api.Me
 import dev.creso.edit.logic.NotificationKinds
+import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.Computer
 import dev.creso.edit.session.PhoneNotifications
@@ -51,6 +55,33 @@ fun NotificationSettings(app: AppController, computer: Computer, me: Me?) {
         "For all computers. When off, the lock screen only shows that CresoEdit has news.",
         notifications.showNames,
     ) { notifications.showNames(it) }
+}
+
+/** Asks once for each computer whether it may send notifications. Waits while the user does something else. */
+@Composable
+internal fun NotificationQuestion(app: AppController, navigator: Navigator) {
+    val computer = app.asksForNotifications ?: return
+    val isBusy = navigator.overlay != null || navigator.sheets > 0 || navigator.gallery != null || app.incoming.current != null ||
+        app.session?.routineForm != null || app.keepsScreenOn
+    if (isBusy || !app.isForeground) return
+    val device = app.platform.device
+    val carrier = if (device == DeviceKind.Android) "Google" else "Apple"
+    AlertDialog(
+        onDismissRequest = { app.decideNotifications(computer.id, on = false) },
+        title = { Text("Notify you when an agent needs you?") },
+        text = {
+            Text(
+                "This ${device.word} tells you when an agent on ${computer.name} waits for you, stops with an error, or is done, " +
+                    "even while the app is closed.\n\nThe messages are encrypted. $carrier and our server deliver them but " +
+                    "cannot read them. You can change this at any time in the settings of the app.",
+            )
+        },
+        confirmButton = { FilledAction("Turn On", { app.decideNotifications(computer.id, on = true) }) },
+        dismissButton = { QuietAction("Not Now", { app.decideNotifications(computer.id, on = false) }) },
+        containerColor = Creso.colors.surface,
+        // It comes only once, so a tap beside it must not answer it.
+        properties = DialogProperties(dismissOnClickOutside = false),
+    )
 }
 
 /** Makes room for what a tapped notification is about, and opens it. */
