@@ -31,8 +31,8 @@ interface Notifications {
      */
     suspend fun register(serverKey: String): String?
 
-    /** Ends what [register] began: nothing arrives any more. */
-    fun unregister()
+    /** Ends what [register] with the same key began: nothing arrives any more. */
+    fun unregister(serverKey: String)
 
     /** 32 random bytes that nobody can guess. */
     fun newKey(): ByteArray

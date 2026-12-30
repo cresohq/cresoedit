@@ -5,6 +5,7 @@ import dev.creso.edit.live.applyPatch
 import dev.creso.edit.live.decodeChat
 import dev.creso.edit.logic.Appearance
 import dev.creso.edit.logic.GroupedCalls
+import dev.creso.edit.logic.NotificationKinds
 import dev.creso.edit.logic.RoutineDraft
 import dev.creso.edit.logic.isShowable
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ class ApiFixtureTest {
         assertEquals("host_name", me.hostName)
         assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
         assertTrue(me.promptCommands && me.fileMentions)
+        assertEquals(NotificationState(on = false), me.notifications)
         assertEquals(255, me.maxChatTitleChars)
         assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
@@ -400,6 +402,8 @@ class ApiFixtureTest {
         api.archive(home, chat)
         api.restore(home, "old-1")
         manageRoutines(home)
+        api.turnOnNotifications(notificationRequest())
+        api.turnOffNotifications()
         api.logout()
 
         val accepted = ApiFixtures.read("requests.json").field("http").jsonArray.map {
@@ -421,6 +425,13 @@ class ApiFixtureTest {
         api.runRoutine(home, "r-1", "run-1")
         for (action in listOf("stop", "pause", "resume")) api.controlRoutine(home, "r-1", action)
         api.deleteRoutine(home, "r-1")
+    }
+
+    private fun notificationRequest(): NotificationRequest {
+        val address = "cAfe_Phone-1:" + "A1b2C3d4-_".repeat(14)
+        return NotificationRequest(
+            "android", address, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", NotificationKinds(finished = false),
+        )
     }
 
     private fun imageOfPrompt(): String = ApiFixtures.read("requests.json").field("http").jsonArray

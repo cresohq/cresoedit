@@ -10,6 +10,9 @@
     <!-- Scanning the pairing code and taking photos; everything else works without it. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Notifications while the app is closed; Google delivers them, so the app itself never runs for them. -->
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+
     <!-- Live calls: asked at the first one. The service runs only during a call. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -24,8 +27,9 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
-    <!-- Finding the speech recognition of the phone. -->
+    <!-- Finding the speech recognition of the phone, and the Play services that deliver notifications. -->
     <queries>
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -83,6 +87,17 @@
             android:name=".CallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Only the Google Play services have this permission. -->
+        <receiver
+            android:name=".PushReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+                <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
+            </intent-filter>
+        </receiver>
 
         <!-- Lets the camera app write the photo into this app's cache. -->
         <provider

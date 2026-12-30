@@ -30,7 +30,7 @@ internal class FakeNotifications : Notifications {
         return address ?: "address-${++addresses}".also { address = it }
     }
 
-    override fun unregister() {
+    override fun unregister(serverKey: String) {
         address = null
     }
 

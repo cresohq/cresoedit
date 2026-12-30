@@ -238,7 +238,7 @@ class PhoneNotifications(
     private suspend fun endUnlessNeeded() {
         val keys = keys() ?: return
         if (keys.computers.values.any { !it.muted }) return
-        phone.unregister()
+        phone.unregister(stored.serverKey)
         address = null
     }
 
