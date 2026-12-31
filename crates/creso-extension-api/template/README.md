@@ -4,7 +4,13 @@ A complete starting point for a native CresoEdit extension: a Cargo project, its
 `extension.toml`, and a GitHub Actions workflow that builds packages for `macos-aarch64`,
 `linux-x86_64`, `linux-aarch64`, and `windows-x86_64` and attaches them to a release.
 
-Copy this folder into a new repository (it is self-contained), then:
+With a coding agent, paste this prompt and say what the extension should do:
+
+```text
+Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
+```
+
+To do it yourself, copy this folder into a new repository (it is self-contained), then:
 
 1. Change `id` in `extension.toml` to `your-name.something`, and `name`, `description`, and the
    package `name` in `Cargo.toml` (also update `dev_binary` to match it).

@@ -14,6 +14,16 @@ panels, custom editor tabs (grids, canvases, text buffers), language tools (diag
 Definition, completions, formatting, decorations), document sidebars, settings, and MCP servers
 for agent chats.
 
+## Let your coding agent build it
+
+Paste this prompt into Claude Code, Codex, or another agent and say what the extension should do:
+
+```text
+Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
+```
+
+The skill tells the agent how to pick the right kind of extension, write it, test it, and package it.
+
 ## A minimal extension
 
 Add the crate with `cargo add creso-extension-api`, then write `src/main.rs`:
@@ -62,7 +72,7 @@ Extension Folder…** and run **Say Hello** from the command palette.
 The [template](https://github.com/cresohq/cresoedit/tree/main/crates/creso-extension-api/template)
 is the same extension as a complete repository, with a GitHub Actions workflow that builds and
 releases packages for every platform. The
-[developer guide](https://github.com/cresohq/cresoedit/blob/main/docs/extension-api.md) covers the
+[developer guide](https://edit.creso.dev/docs/rust-extensions/) covers the
 manifest, every capability, packaging, and publishing. The `examples/` folder of this crate has a
 complete extension for each kind of contribution.
 
