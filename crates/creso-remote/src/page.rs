@@ -5,6 +5,7 @@ use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 
 const PAGE: &str = include_str!("page/index.html");
+const STYLE: &str = include_str!("page/page.css");
 
 /// Browsers that used the web app of 5.0 and earlier ask for its service worker again and would
 /// show the cached web app without this one.
@@ -15,6 +16,9 @@ pub(crate) async fn handle_page(uri: Uri) -> Response {
     let path = uri.path();
     if path == "/sw.js" {
         return text_response("text/javascript; charset=utf-8", LAST_SERVICE_WORKER);
+    }
+    if path == "/page.css" {
+        return text_response("text/css; charset=utf-8", STYLE);
     }
     if path == "/index.html" || !(path.starts_with("/api/") || path.contains('.')) {
         return text_response("text/html; charset=utf-8", PAGE);
@@ -32,7 +36,7 @@ fn text_response(kind: &'static str, text: &'static str) -> Response {
         (header::REFERRER_POLICY, "no-referrer"),
         (
             header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         ),
     ]
     .map(|(name, value)| (name, HeaderValue::from_static(value)));
@@ -54,6 +58,7 @@ mod tests {
             ("/index.html", html),
             ("/chats/1", html),
             ("/sw.js", Some("text/javascript; charset=utf-8")),
+            ("/page.css", Some("text/css; charset=utf-8")),
             ("/app.js", None),
             ("/api/v1/unknown", None),
         ];

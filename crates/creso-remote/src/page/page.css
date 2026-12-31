@@ -1,0 +1,4 @@
+:root { color-scheme: dark light; font: 17px/1.5 system-ui, sans-serif; }
+body { box-sizing: border-box; max-width: 30rem; min-height: 100vh; margin: 0 auto; padding: 2rem 1.5rem; display: flex; flex-direction: column; justify-content: center; }
+h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
+a { display: block; margin-top: .75rem; padding: .8rem 1rem; border: 1px solid; border-radius: .75rem; color: inherit; text-align: center; text-decoration: none; }
