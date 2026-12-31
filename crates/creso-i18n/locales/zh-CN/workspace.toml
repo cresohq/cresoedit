@@ -288,9 +288,10 @@ saved = "已保存：{name}"
 wait_for_the_current_save_to = "请等待当前保存完成。"
 
 [status_bar]
-chat_view = "聊天"
-editor_view = "编辑器"
-switch_view = "切换聊天和编辑器 ({toggle_agent_fullscreen})"
+simple_mode = "简洁"
+full_mode = "完整"
+switch_simple = "切换到简洁模式 ({toggle_agent_fullscreen})"
+switch_full = "切换到完整模式 ({toggle_agent_fullscreen})"
 ai = "✦ AI"
 ai_2 = "✦ AI ({count})"
 ai_3 = "✦ AI ({count}!)"

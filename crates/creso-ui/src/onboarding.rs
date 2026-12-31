@@ -22,6 +22,7 @@ mod read_aloud;
 mod shortcut_style;
 mod steps;
 mod terminal_command;
+mod welcome;
 
 pub(crate) use exit::CloseRequest as OnboardingCloseRequest;
 pub(crate) use shortcut_style::style_after as shortcut_style_after;
@@ -542,23 +543,29 @@ impl CresoWorkspace {
                     .text_sm()
                     .child(tr!("onboarding.onboarding.start_view")),
             )
-            .child(Self::render_choices(
-                self.config.agent_fullscreen_start,
-                [
-                    (true, "start-chat", tr!("workspace.status_bar.chat_view")),
-                    (
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .gap_3()
+                    .child(welcome::mode_card(
+                        self.config.agent_fullscreen_start,
+                        true,
+                        cx,
+                    ))
+                    .child(welcome::mode_card(
+                        self.config.agent_fullscreen_start,
                         false,
-                        "start-editor",
-                        tr!("workspace.status_bar.editor_view"),
-                    ),
-                ],
-                cx,
-                |ws, chat, cx| {
-                    ws.config.agent_fullscreen_start = chat;
-                    ws.agent_fullscreen_open = chat || ws.is_away();
-                    cx.notify();
-                },
-            ))
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_center()
+                    .text_color(theme.muted_foreground)
+                    .child(tr!("onboarding.onboarding.mode_hint")),
+            )
     }
 
     fn render_onboarding_theme(&self, scroll: &ScrollHandle, cx: &Context<'_, Self>) -> Div {

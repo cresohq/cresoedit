@@ -75,7 +75,10 @@ turn_on_agent_help = "开启智能体帮助…"
 what_is_creso_pilot = "什么是 Creso Pilot？"
 
 [onboarding]
-start_view = "启动时显示哪个视图？"
+start_view = "你希望如何工作？"
+simple_description = "以 AI 对话为主，随时打开文件或使用开发工具。"
+full_description = "打开代码编辑器，让 AI 助手在侧边栏随时提供帮助。"
+mode_hint = "两种模式都包含全部功能，可随时切换。"
 choose_a_folder_to_start_editing = "选择一个文件夹即可开始编辑。你可以随时按 {open_folder} 打开其他项目。"
 current_project = "当前项目：{name}"
 native_linux_editing_your_choice_of = "原生 Linux 编辑体验，编码智能体由你选择。"

@@ -1,7 +1,8 @@
 //! Switches at the right edge of the status bar.
 
 use super::{StatusBarView, model::StatusBarModel};
-use creso_kit::component::{ActiveTheme, Icon, IconName, Sizable, tooltip::Tooltip};
+use creso_kit::assets::IconName;
+use creso_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
 use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, div,
@@ -124,19 +125,32 @@ impl StatusBarView {
             .rounded_sm()
             .cursor_pointer()
             .hover(move |s| s.bg(hover_surface).text_color(active_text))
-            .tooltip(|window, cx| {
-                Tooltip::new(crate::actions::shortcut_text(tr_template!(
-                    "workspace.status_bar.switch_view"
-                )))
+            .tooltip(move |window, cx| {
+                Tooltip::new(crate::actions::shortcut_text(if chat {
+                    tr_template!("workspace.status_bar.switch_full")
+                } else {
+                    tr_template!("workspace.status_bar.switch_simple")
+                }))
                 .build(window, cx)
             })
             .on_click(self.listener(|ws, _, window, cx| {
                 ws.with_chat(cx, |chat, cx| chat.switch_workspace_view(window, cx));
             }))
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                Icon::new(if chat {
+                    IconName::MessageSquare
+                } else {
+                    IconName::FileCode
+                })
+                .xsmall(),
+            )
             .child(if chat {
-                tr!("workspace.status_bar.chat_view")
+                tr!("workspace.status_bar.simple_mode")
             } else {
-                tr!("workspace.status_bar.editor_view")
+                tr!("workspace.status_bar.full_mode")
             })
     }
 }

@@ -191,7 +191,7 @@ impl CresoWorkspace {
     }
 
     /// One button per choice `(value, id, label)`; the one for `current` is highlighted.
-    pub(crate) fn render_choices<T: Copy + PartialEq + 'static>(
+    pub(super) fn render_choices<T: Copy + PartialEq + 'static>(
         current: T,
         choices: impl IntoIterator<Item = (T, &'static str, &'static str)>,
         cx: &Context<'_, Self>,

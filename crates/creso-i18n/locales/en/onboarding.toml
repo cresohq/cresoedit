@@ -75,7 +75,10 @@ turn_on_agent_help = "Turn on agent help…"
 what_is_creso_pilot = "What is Creso Pilot?"
 
 [onboarding]
-start_view = "Which view should open at startup?"
+start_view = "How would you like to work?"
+simple_description = "Put AI conversations first. Open files and use developer tools whenever you need them."
+full_description = "Start with the code editor and keep your AI assistant by your side."
+mode_hint = "Both modes include all features. You can switch anytime."
 choose_a_folder_to_start_editing = "Choose a folder to start editing. You can open another project anytime with {open_folder}."
 current_project = "Current project: {name}"
 native_linux_editing_your_choice_of = "Native Linux editing. Your choice of coding agent."
