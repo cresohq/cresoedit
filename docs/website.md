@@ -60,9 +60,9 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 ## Remote Companion
 
-| Creso Pilot | Active chats | Live chat | Git status |
-| --- | --- | --- | --- |
-| ![The Pilot tab on the phone: running, the current issue in testing, the queue, and pull requests that are open.](media/remote-mobile-pilot.webp) | ![The chat list on the phone with Pilot, review, and fix chats and a New Chat button.](media/remote-mobile-chats.webp) | ![An OpenCode conversation on the phone with formatted replies and the message composer.](media/remote-mobile-chat.webp) | ![The Git tab on the phone with the branch and its staged, modified, and untracked files.](media/remote-mobile-git.webp) |
+| Several computers | Chats | Live chat | Plan approval | Light theme |
+| --- | --- | --- | --- | --- |
+| ![The phone app with the list of paired computers and their status.](media/phone-app-computers.webp) | ![The chat list of the phone app with chats that wait for an approval.](media/phone-app-chats.webp) | ![A chat in the phone app with a code block and a command to approve.](media/phone-app-chat.webp) | ![A plan with its steps and the buttons to approve or reject it.](media/phone-app-plan.webp) | ![The Git tab of the phone app in a light theme.](media/phone-app-light.webp) |
 
 ## Themes
 
