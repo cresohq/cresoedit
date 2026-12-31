@@ -17,6 +17,7 @@ announcement start with these bullets.
 - Fixed: **Continue after usage limit** now also works when Codex stops a chat with "Your workspace is out of credits" before it reports the limit as fully used. Before, the chat just stopped with the error.
 - The downloads of `cresocli` contain a `README.txt` that explains how to install and start it, and why macOS blocks it after a double-click in the Finder.
 - Reading aloud and Live now spell out numbers in German and English and move on if the voice gets stuck repeating a number.
+- Fixed: a tooltip could end CresoEdit under Sway on Intel graphics.
 
 ## 5.0.0
 

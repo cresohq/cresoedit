@@ -24,7 +24,7 @@ use std::cell::RefCell;
 
 use gpui::{
     Anchor, AnchoredPlacement, Bounds, DevicePixels, Pixels, PlatformPopupHost,
-    PlatformWindow as _, PopupFrame, Scene, WindowVisibility, point, px, size,
+    PlatformWindow as _, PopupFrame, Scene, Size, WindowVisibility, point, px, size,
 };
 use gpui_renderer_wgpu::{WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use gpui_util::ResultExt as _;
@@ -49,6 +49,14 @@ use crate::{
 
 /// The most renderers of hidden popups a window keeps for its next ones.
 const SPARE_RENDERERS: usize = 4;
+
+/// Popup buffers are whole steps of this many device pixels wide.
+///
+/// Mesa's Intel driver ends a compressed buffer with the last tile in use, but its rows are four
+/// tiles (512 bytes) apart. A narrower last row makes a small buffer shorter than its row length
+/// times its height, and wlroots then ends the connection, and the app with it. 128 pixels of
+/// 4 bytes, and of more, fill the rows.
+const BUFFER_WIDTH_STEP: i32 = 128;
 
 thread_local! {
     /// The popups of each window, by its `wl_surface`.
@@ -411,8 +419,14 @@ fn redraw(
         DevicePixels(((bounds.size.width.as_f32() * scale).round() as i32).max(1)),
         DevicePixels(((bounds.size.height.as_f32() * scale).round() as i32).max(1)),
     );
+    let buffer = if popup.viewport.is_some() {
+        buffer_size(device)
+    } else {
+        // Nothing could hide the rest of a wider buffer.
+        device
+    };
     let config = WgpuSurfaceConfig {
-        size: device,
+        size: buffer,
         transparent: true,
         preferred_present_mode: Some(wgpu::PresentMode::Mailbox),
     };
@@ -437,7 +451,7 @@ fn redraw(
     }
     let renderer = match popup.renderer.take() {
         Some(mut renderer) => {
-            renderer.update_drawable_size(device);
+            renderer.update_drawable_size(buffer);
             renderer
         }
         None => {
@@ -462,10 +476,20 @@ fn redraw(
     };
     let renderer = popup.renderer.insert(renderer);
     match &popup.viewport {
-        Some(viewport) => viewport.set_destination(
-            (bounds.size.width.as_f32().round() as i32).max(1),
-            (bounds.size.height.as_f32().round() as i32).max(1),
-        ),
+        Some(viewport) => {
+            // Only the popup's own part of its buffer, which is no larger than a texture can be.
+            let largest = f64::from(renderer.max_texture_size());
+            viewport.set_source(
+                0.,
+                0.,
+                f64::from(device.width.0).min(largest),
+                f64::from(device.height.0).min(largest),
+            );
+            viewport.set_destination(
+                (bounds.size.width.as_f32().round() as i32).max(1),
+                (bounds.size.height.as_f32().round() as i32).max(1),
+            );
+        }
         None => popup.surface.set_buffer_scale(scale.ceil().max(1.) as i32),
     }
     let globals = &window.borrow().globals;
@@ -486,8 +510,22 @@ fn redraw(
     // Nothing asks for the popup's frame again, so a failed one is tried once more at once.
     let mut draw =
         || present_changes::draw(renderer, &popup.surface, WindowVisibility::Visible, scene);
-    let _ = draw() || draw();
+    let drawn = draw() || draw();
+    if !drawn && let Some(viewport) = &popup.viewport {
+        // The surface keeps its last buffer. A part that reaches beyond it would end the
+        // connection with the next commit, so show all of it.
+        viewport.set_source(-1., -1., -1., -1.);
+    }
     Ok(())
+}
+
+/// The size of the buffer for a popup of `content` size: as wide as [`BUFFER_WIDTH_STEP`] asks for.
+fn buffer_size(content: Size<DevicePixels>) -> Size<DevicePixels> {
+    let steps = (content.width.0.max(1) - 1) / BUFFER_WIDTH_STEP + 1;
+    size(
+        DevicePixels(steps.saturating_mul(BUFFER_WIDTH_STEP)),
+        content.height,
+    )
 }
 
 impl Dispatch<xdg_popup::XdgPopup, PopupKey> for WaylandClientStatePtr {
@@ -643,6 +681,37 @@ pub(crate) fn window_closed(window: &WaylandWindowStatePtr) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bytes of the pixels in a buffer as Mesa's Intel driver lays it out: tiles of 128 bytes and
+    /// 32 rows, rows of tiles in fours, and nothing after the last tile in use. And the bytes
+    /// wlroots wants a buffer to have.
+    fn intel_bytes(size: Size<DevicePixels>) -> (i32, i32) {
+        let (tiles, rows) = ((size.width.0 * 4 + 127) / 128, (size.height.0 + 31) / 32);
+        let row = (tiles + 3) / 4 * 4;
+        (((rows - 1) * row + tiles) * 4096, row * 128 * size.height.0)
+    }
+
+    #[test]
+    fn a_popup_buffer_is_as_long_as_its_rows_say() {
+        let pixels = |width, height| size(DevicePixels(width), DevicePixels(height));
+        // As measured with Mesa 26.3.1: what the first plane had and what Sway asked for.
+        assert_eq!(intel_bytes(pixels(148, 95)), (86016, 97280));
+        assert_eq!(intel_bytes(pixels(263, 95)), (135168, 145920));
+        for width in 1..=1200 {
+            for height in [1, 31, 32, 33, 95, 96, 400] {
+                let content = pixels(width, height);
+                let buffer = buffer_size(content);
+                let (has, asked) = intel_bytes(buffer);
+                assert!(has >= asked, "{content:?} is drawn in {buffer:?}");
+                assert!(
+                    buffer.width >= content.width
+                        && buffer.width.0 < content.width.0 + BUFFER_WIDTH_STEP
+                        && buffer.height == content.height,
+                    "{content:?} is drawn in {buffer:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn a_popup_is_drawn_again_only_when_placed_elsewhere_than_drawn() {
