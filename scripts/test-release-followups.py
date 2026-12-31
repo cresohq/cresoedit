@@ -164,9 +164,9 @@ class ReleaseNotesTests(unittest.TestCase):
                 with self.subTest(path=path):
                     changelog = Path(folder) / path
                     changelog.parent.mkdir(exist_ok=True)
-                    changelog.write_text("## 2\n### Highlights\n- New\n## 1\n- Old\n", encoding="utf-8")
+                    changelog.write_bytes(b"## 2\n### Highlights\n- New\n## 1\n- Old\n")
                     notes = subprocess.check_output(
-                        ["bash", ROOT / "scripts/release-notes.sh", "2", changelog], text=True
+                        ["bash", ROOT / "scripts/release-notes.sh", "2", changelog], encoding="utf-8"
                     )
                     body, footer = notes.split("\n---\n\n### 🚀 Getting started")
                     self.assertEqual(body.strip(), "### Highlights\n- New")

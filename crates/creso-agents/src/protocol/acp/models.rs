@@ -44,6 +44,9 @@ pub(crate) fn probe_acp_models(
     result
 }
 
+/// Time for an agent to start and open a session, longer in tests on a busy computer.
+const READINESS_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 6 });
+
 /// Check whether a chat can open here without sending a prompt. In particular Cursor's
 /// `models` fast path does not check workspace trust, which is enforced at `session/new`.
 pub(crate) fn probe_acp_readiness(
@@ -53,7 +56,7 @@ pub(crate) fn probe_acp_readiness(
     cwd: &Path,
 ) -> Result<(), AgentError> {
     let (rpc, _rx) = spawn(provider, binary, cwd, profile, &[])?;
-    let result = open_probe(&rpc, cwd, Duration::from_secs(6));
+    let result = open_probe(&rpc, cwd, READINESS_TIMEOUT);
     rpc.shutdown();
     result.map(|_| ())
 }

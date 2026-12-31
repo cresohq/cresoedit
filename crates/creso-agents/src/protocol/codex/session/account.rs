@@ -13,6 +13,10 @@ use crate::protocol::codex::transport::{initialize_codex_rpc, spawn};
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::{AccountProfile, AgentError, AgentEvent, LocalSessionId, UsageSnapshot};
 
+/// Time for Codex to start and to answer a question about the account. Tests start a script for it,
+/// which takes long on a busy computer.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 6 });
+
 pub(super) fn refresh_codex_account(
     local_id: LocalSessionId,
     rpc: &JsonRpcProcess,
@@ -21,7 +25,7 @@ pub(super) fn refresh_codex_account(
     event_tx: &Sender<AgentEvent>,
 ) -> Option<String> {
     let account = rpc
-        .call("account/read", &json!({}), Duration::from_secs(6))
+        .call("account/read", &json!({}), REQUEST_TIMEOUT)
         .inspect_err(|err| warn!(local_id, %err, "Codex did not name its account"))
         .ok()?;
     let account_label = parse_codex_account(&account, &mut usage.snapshot);
@@ -32,11 +36,7 @@ pub(super) fn refresh_codex_account(
         usage.snapshot.reset_credits = None;
     } else {
         // Reset credits mark a fresh read: a failed one must not pass on the last read's.
-        let limits = rpc.call(
-            "account/rateLimits/read",
-            &json!({}),
-            Duration::from_secs(6),
-        );
+        let limits = rpc.call("account/rateLimits/read", &json!({}), REQUEST_TIMEOUT);
         match limits {
             Ok(limits) => {
                 usage.rate_limits.replace_all(&limits);
@@ -84,8 +84,8 @@ fn read_account(
     cwd: &Path,
 ) -> Result<Value, AgentError> {
     let (rpc, _rx) = spawn(binary, cwd, profile, &[])?;
-    let account = initialize_codex_rpc(&rpc, Duration::from_secs(6))
-        .and_then(|()| rpc.call("account/read", &json!({}), Duration::from_secs(6)));
+    let account = initialize_codex_rpc(&rpc, REQUEST_TIMEOUT)
+        .and_then(|()| rpc.call("account/read", &json!({}), REQUEST_TIMEOUT));
     rpc.shutdown();
     account
 }

@@ -96,6 +96,23 @@ fn a_planned_message_due_during_the_change_is_sent_by_the_new_version() -> TestR
     Ok(())
 }
 
+/// The user has to look at the error first. The manager would run forever for the message.
+#[test]
+fn a_queue_that_stopped_with_an_error_is_no_reason_to_go_on() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "one")?;
+    stage.enqueue(id, "two")?;
+    stage.say(AgentEvent::Error {
+        local_id: id,
+        message: "no network".into(),
+    })?;
+    assert_eq!(stage.queued(id)?, ["two"]);
+    stage.close_window();
+    stage.pass(Duration::from_secs(60));
+    assert!(stage.registry(Registry::waiting).is_empty());
+    Ok(())
+}
+
 #[test]
 fn the_queue_goes_on_when_the_new_version_does_not_come() -> TestResult {
     let stage = Stage::new()?;

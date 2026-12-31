@@ -162,7 +162,7 @@ impl WorkspaceAgentRuntime {
             || self.has_background_work(now)
             || self.has_usage_limit_continues()
             || self.has_scheduled_prompts()
-            || self.has_waiting_prompts()
+            || self.has_held_prompts()
     }
 
     /// True if Remote Companion snapshots include this workspace: an open window always counts;
@@ -180,13 +180,11 @@ impl WorkspaceAgentRuntime {
             .any(|session| !session.scheduled_prompts.is_empty())
     }
 
-    /// True if messages wait in a chat to be sent without the user, such as for a new version of the
-    /// program that takes over. Those of a paused chat wait for the user.
+    /// True if a chat waits for a new version of the program that sends its messages. A queue that
+    /// stopped for another reason, such as an error, waits for the user and keeps nothing alive.
     #[must_use]
-    pub fn has_waiting_prompts(&self) -> bool {
-        self.sessions
-            .iter()
-            .any(|session| !session.queue_paused && !session.prompt_queue.is_empty())
+    pub const fn has_held_prompts(&self) -> bool {
+        !self.held_for_change.is_empty()
     }
 
     /// True when this runtime can safely be dropped from memory without interrupting remote access
@@ -202,7 +200,7 @@ impl WorkspaceAgentRuntime {
             && !self.has_live_target()
             && !self.has_background_work(now)
             && !self.has_scheduled_prompts()
-            && !self.has_waiting_prompts()
+            && !self.has_held_prompts()
             && !self.has_usage_limit_continues()
     }
 
