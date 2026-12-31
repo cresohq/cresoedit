@@ -28,13 +28,11 @@ pub(crate) fn normalize_project_path(path: &Path) -> PathBuf {
 #[cfg(windows)]
 fn strip_windows_verbatim(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        PathBuf::from(format!(r"\\{rest}"))
-    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
-        PathBuf::from(rest)
-    } else {
-        path
-    }
+    let share = text.strip_prefix(r"\\?\UNC\");
+    let plain = share
+        .map(|rest| PathBuf::from(format!(r"\\{rest}")))
+        .or_else(|| text.strip_prefix(r"\\?\").map(PathBuf::from));
+    plain.unwrap_or(path)
 }
 
 #[cfg(not(windows))]
@@ -58,9 +56,13 @@ pub(crate) fn paths_match(a: &Path, b: &Path) -> bool {
 /// Returns the temporary directory roots excluded from project discovery.
 #[must_use]
 pub(crate) fn default_temp_dirs() -> Vec<PathBuf> {
+    const FIXED: &[&str] = if cfg!(unix) {
+        &["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
+    } else {
+        &[]
+    };
     let mut dirs = vec![normalize_project_path(&std::env::temp_dir())];
-    #[cfg(unix)]
-    for candidate in ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"] {
+    for candidate in FIXED {
         let path = PathBuf::from(candidate);
         if path.is_dir() {
             let norm = normalize_project_path(&path);
