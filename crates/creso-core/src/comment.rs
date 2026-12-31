@@ -35,6 +35,7 @@ pub const fn comment_syntax_for_language(language: LanguageId) -> Option<Comment
         | LanguageId::Kotlin
         | LanguageId::Swift
         | LanguageId::Zig
+        | LanguageId::Blood
         | LanguageId::Less
         | LanguageId::Scss => Some(CommentSyntax::Line("//")),
         LanguageId::Python

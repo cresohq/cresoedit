@@ -53,6 +53,7 @@ impl AddonSpec {
 
 /// Supported language packages in settings display order.
 pub const ADDONS: &[AddonSpec] = &[
+    AddonSpec::new("blood", "Blood", ".blood", &["blood"]),
     AddonSpec::new("c", "C", ".c, .h", &["c"]),
     AddonSpec::new("cpp", "C++", ".cpp, .cc, .cxx, .hpp", &["cpp"]),
     AddonSpec::new("csharp", "C#", ".cs, .csx", &["csharp"]),

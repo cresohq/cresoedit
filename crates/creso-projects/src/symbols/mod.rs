@@ -405,6 +405,7 @@ pub const fn is_symbol_indexable_language(language: LanguageId) -> bool {
             | LanguageId::Ruby
             | LanguageId::Lua
             | LanguageId::Zig
+            | LanguageId::Blood
             | LanguageId::Shell
             | LanguageId::Fish
     )

@@ -147,6 +147,7 @@ fn vscode_ids_map_to_languages() {
         ("shellscript", LanguageId::Shell),
         ("zsh", LanguageId::Shell),
         ("fish", LanguageId::Fish),
+        ("blood", LanguageId::Blood),
         ("cpp", LanguageId::Cpp),
         ("csharp", LanguageId::CSharp),
         ("jsonc", LanguageId::Json),

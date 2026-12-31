@@ -141,6 +141,12 @@ const ZIG: Rules = Rules {
     ..C_LIKE
 };
 
+const BLOOD: Rules = Rules {
+    rust_raw: true,
+    block: None,
+    ..JVM
+};
+
 const JSON: Rules = Rules {
     single: SingleQuote::None,
     ..C_LIKE
@@ -241,6 +247,7 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         LanguageId::Kotlin => &KOTLIN,
         LanguageId::Swift => &SWIFT,
         LanguageId::Zig => &ZIG,
+        LanguageId::Blood => &BLOOD,
         LanguageId::Json => &JSON,
         LanguageId::Php => &PHP,
         LanguageId::Css | LanguageId::Less | LanguageId::Scss => &CSS,

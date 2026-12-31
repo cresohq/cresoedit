@@ -22,6 +22,8 @@ Native extensions run with your user's permissions. Only install extensions you 
 
 ## Language packs
 
+Open a `.blood` file and install **Blood** for syntax highlighting. Line comments (`//`) and Go to Definition for functions and types work without the pack or a language server.
+
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.
 
 When you open a file whose language pack is missing, a toast in the bottom-right corner offers it. **Install** downloads the pack and colors the file right away, **×** hides the toast for that language until the next start, and **Don't ask again** turns it off for that language. Turn the offer off for every language with **Settings → Editor → Suggest missing language packs** (`suggest_language_packs`).

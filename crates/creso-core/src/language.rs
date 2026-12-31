@@ -67,6 +67,8 @@ pub enum LanguageId {
     Lua,
     /// Zig (`.zig`, `.zon`).
     Zig,
+    /// Blood (`.blood`).
+    Blood,
     /// Dockerfiles and Containerfiles.
     Dockerfile,
     /// Terraform and HCL (`.tf`, `.tfvars`, `.hcl`).
@@ -112,6 +114,7 @@ pub const ALL_LANGUAGES: &[LanguageId] = &[
     LanguageId::Ruby,
     LanguageId::Lua,
     LanguageId::Zig,
+    LanguageId::Blood,
     LanguageId::Dockerfile,
     LanguageId::Hcl,
     LanguageId::Make,
@@ -176,6 +179,7 @@ impl LanguageId {
             "rb" | "gemspec" | "rake" | "ru" => Self::Ruby,
             "lua" => Self::Lua,
             "zig" | "zon" => Self::Zig,
+            "blood" => Self::Blood,
             "dockerfile" | "containerfile" => Self::Dockerfile,
             "tf" | "tfvars" | "hcl" => Self::Hcl,
             "mk" | "mak" => Self::Make,
@@ -219,6 +223,7 @@ impl LanguageId {
             "ruby" => Self::Ruby,
             "lua" => Self::Lua,
             "zig" => Self::Zig,
+            "blood" => Self::Blood,
             "dockerfile" => Self::Dockerfile,
             "terraform" | "hcl" => Self::Hcl,
             "makefile" => Self::Make,
@@ -282,6 +287,7 @@ impl LanguageId {
             Self::Ruby => "Ruby",
             Self::Lua => "Lua",
             Self::Zig => "Zig",
+            Self::Blood => "Blood",
             Self::Dockerfile => "Dockerfile",
             Self::Hcl => "Terraform / HCL",
             Self::Make => "Makefile",
@@ -321,6 +327,7 @@ impl LanguageId {
             Self::Ruby => "ruby",
             Self::Lua => "lua",
             Self::Zig => "zig",
+            Self::Blood => "blood",
             Self::Dockerfile => "dockerfile",
             Self::Hcl => "hcl",
             Self::Make => "make",

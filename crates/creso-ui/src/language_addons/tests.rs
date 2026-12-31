@@ -101,6 +101,7 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         ("ruby", "def greet(name)\n  puts name\nend\n"),
         ("lua", "local function twice(x) return x * 2 end\n"),
         ("zig", "pub fn square(n: u32) u32 { return n * n; }\n"),
+        ("blood", "fn square(n: u32) -> u32 { n * n }\n"),
         ("dockerfile", "FROM alpine:3\nRUN echo hello\n"),
         (
             "hcl",

@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Selected projects, tabs, bookmarks and working indicators are easier to see on the phone in Creso One Dark and other themes with faint accents.
+- **Blood** files (`.blood`) now support syntax highlighting with the Blood language pack, line comments and Go to Definition.
 
 - **The Remote Companion web app will go away in a future release.** You can keep using it for now. Links on the pairing screen and in the web app take you to the phone app or CresoEdit for your computer.
 

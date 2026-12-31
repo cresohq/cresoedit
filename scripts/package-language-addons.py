@@ -19,15 +19,18 @@ import zipfile
 # After 3.7.0: fish 4 `{ … }` blocks, `^` in words, and `NAME=value command`. crates.io only has
 # 3.6.0, which reads the lines after them wrong.
 FISH_REVISION = "b7f1d682941e0c62dfcd6bf9ef481638351bab16"
+BLOOD_REVISION = "53868306130cb4039580b2d12bf9d57684f93ab8"
 
 # Grammars built from a pinned upstream commit instead of a crate: repository and commit.
 GIT_SOURCES = {
+    "blood": ("https://github.com/anomalyco/tree-sitter-blood", BLOOD_REVISION),
     "fish": ("https://github.com/ram02z/tree-sitter-fish", FISH_REVISION),
 }
 
 # Grammar key, source subdirectory, and optional GPUI query directory.
 PACKAGES = {
     "bash": ("bash-0.23.3", [("bash", ".", None)]),
+    "blood": (f"blood-{BLOOD_REVISION}", [("blood", ".", None)]),
     "c": ("c-0.24.1", [("c", ".", None)]),
     "cmake": ("cmake-0.7.1", [("cmake", ".", None)]),
     "cpp": ("cpp-0.23.4", [("cpp", ".", None)]),

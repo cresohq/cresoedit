@@ -8,6 +8,21 @@ use tempfile::tempdir;
 use super::{SymbolIndex, SymbolKind, active_symbols_at_line, extract_file_symbols};
 
 #[test]
+fn blood_project_indexes_functions_and_types() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    fs::write(
+        dir.path().join("geometry.blood"),
+        "priv linear struct Point { x: u32 }\nshareable service Clock {}\n// fn hidden() {}\npub fn square(n: u32) -> u32 { n * n }\n",
+    )?;
+    let index = SymbolIndex::build_for_project(dir.path(), true);
+    assert_eq!(index.symbols_by_name("Point").count(), 1);
+    assert_eq!(index.symbols_by_name("square").count(), 1);
+    assert_eq!(index.symbols_by_name("Clock").count(), 1);
+    assert_eq!(index.total_symbols(), 3);
+    Ok(())
+}
+
+#[test]
 fn php_use_alias_and_psr4_and_this_method_resolve_accurately() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     fs::create_dir_all(dir.path().join("src/Services"))?;

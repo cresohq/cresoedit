@@ -69,6 +69,7 @@ fn detects_supported_file_types() {
         ("Rakefile", LanguageId::Ruby),
         ("init.lua", LanguageId::Lua),
         ("src/main.zig", LanguageId::Zig),
+        ("src/main.blood", LanguageId::Blood),
         ("build.zig.zon", LanguageId::Zig),
         ("container/Dockerfile", LanguageId::Dockerfile),
         ("Dockerfile.dev", LanguageId::Dockerfile),

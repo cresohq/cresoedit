@@ -96,6 +96,7 @@ pub(super) fn extract_symbols(language: LanguageId, source: &str, out: Emit<'_>)
         }
         LanguageId::Python => extract_python_symbols(source, out),
         LanguageId::Go => extract_go_symbols(source, out),
+        LanguageId::Blood => extract_blood_symbols(source, out),
         _ if super::is_symbol_indexable_language(language) => extract_generic_symbols(source, out),
         _ => {}
     }
@@ -505,6 +506,30 @@ fn extract_go_symbols(source: &str, out: Emit<'_>) {
                     None,
                 ));
             }
+        }
+    }
+}
+
+fn extract_blood_symbols(source: &str, out: Emit<'_>) {
+    for (idx, line) in source.lines().enumerate() {
+        let item = strip_leading_words(line, &["pub", "priv", "linear", "shareable", "extern"]);
+        let Some((keyword, rest)) = item.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let kind = match keyword {
+            "fn" => SymbolKind::Function,
+            "struct" => SymbolKind::Struct,
+            "enum" => SymbolKind::Enum,
+            "trait" => SymbolKind::Trait,
+            "type" => SymbolKind::Type,
+            "const" => SymbolKind::Const,
+            "service" => SymbolKind::Interface,
+            "namespace" | "bundle" | "layer" => SymbolKind::Module,
+            _ => continue,
+        };
+        let rest = rest.trim_start();
+        if let Some(name) = take_ident(rest.strip_prefix("r#").unwrap_or(rest)) {
+            out(raw_symbol(idx + 1, line, name, kind, None, None));
         }
     }
 }

@@ -10,6 +10,14 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// `(bracket, level, unmatched)`.
 type Summary = Vec<(char, u32, bool)>;
 
+#[test]
+fn blood_ignores_brackets_in_comments_chars_and_block_strings() -> TestResult {
+    let source =
+        "fn main() { // }\nlet c = '['\nlet raw = r#\"\"]\"#\nlet s = \"\"\"\n(\n\"\"\"\n}";
+    assert_eq!(brackets_only(LanguageId::Blood, source)?, "(){}");
+    Ok(())
+}
+
 fn cache(language: LanguageId) -> Result<BracketDepthCache, Box<dyn Error>> {
     BracketDepthCache::for_language(language).ok_or_else(|| "no rules".into())
 }
