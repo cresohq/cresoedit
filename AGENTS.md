@@ -138,6 +138,7 @@ A task is complete only when:
 **Which check:**
 - **While working:** `./scripts/check.sh --changed` covers the changed packages and everything that depends on them. It is not a merge gate.
 - **Final state:** the full `./scripts/check.sh` once.
+- **After a failure:** one run reports every failed step, so fix all of them before you run anything again. While fixing, repeat only what failed: the printed command for the failed tests, or that one step. Then run the check once more. Never start it to see whether a single fix worked.
 - **Small changes:** `./scripts/check.sh --small` replaces both, also as the merge gate, when all of this holds: the change stays inside one package and does not touch manifests, `kit/`, `vendor/`, or the extension SDK; no public item that other crates use changes its signature or meaning; and it is easy to oversee (a text, an icon, a color, a list entry, a fix in one function with its tests). Never for concurrency, file writes and other data-loss risks, security, protocols, or saved formats.
 - **No code, no checks:** Markdown and the changelog need no `check.sh` run. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
 

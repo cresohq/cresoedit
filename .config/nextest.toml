@@ -1,3 +1,7 @@
+# check.sh reads the failed tests from this report (scripts/failed-tests.py).
+[profile.default.junit]
+path = "junit.xml"
+
 # The tests of the kit's Windows layer open real windows. Side by side they take the focus from each
 # other and miss their time limits, so only one of them runs at a time. All other tests run in parallel.
 [test-groups]

@@ -125,9 +125,20 @@ if ! find crates -type f -name '*.rs' -print0 | xargs -0 awk -v max="$inline_tes
     failed=1
 fi
 
-while IFS= read -r -d '' file; do
-    lines="$(awk 'END { print NR }' "$file")"
-    max="$(awk -v path="$file" '$1 == path { print $2; exit }' "$allowlist")"
+# Counts every file in one pass: a program per file took longer than all other source checks.
+# shellcheck disable=SC2016 # awk's own variables
+count_lines='
+    FILENAME == allowlist { if ($0 !~ /^[[:space:]]*(#|$)/) limit[$1] = $2; next }
+    { lines[FILENAME] = FNR }
+    END {
+        for (i = 2; i < ARGC; i++) print lines[ARGV[i]] + 0, (ARGV[i] in limit ? limit[ARGV[i]] : "-"), ARGV[i]
+    }
+'
+# shellcheck disable=SC2086 # one word per folder
+line_counts="$(find $roots -type f -name '*.rs' -print0 \
+    | xargs -0 sh -c 'awk -v allowlist="$1" "$0" "$@"' "$count_lines" "$allowlist")"
+while read -r lines max file; do
+    [ "$max" != - ] || max=""
 
     if [ "$lines" -ge "$soft_limit" ] && should_warn "$file"; then
         echo "WARN: $file has $lines lines (soft limit $soft_limit)."
@@ -142,8 +153,7 @@ while IFS= read -r -d '' file; do
         echo "ERROR: $file shrank to $lines lines. Lower its allowlist entry." >&2
         failed=1
     fi
-# shellcheck disable=SC2086 # one word per folder
-done < <(find $roots -type f -name '*.rs' -print0)
+done <<< "$line_counts"
 
 while read -r file _; do
     case "$file" in '' | \#*) continue ;; esac

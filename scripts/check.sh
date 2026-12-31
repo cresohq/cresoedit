@@ -12,6 +12,62 @@ cd "$(dirname "$0")/.."
 
 . ./scripts/windows-python.sh
 
+# Runs one of the slow steps and goes on when it fails, so that one run shows every problem instead of
+# only the first. `finish_steps` fails at the end.
+failed_steps=()
+step() {
+    local status=0
+    # `set -e` does not work inside a function called in a condition, so the subshell stands alone.
+    set +e
+    (set -e; "$@")
+    status=$?
+    set -e
+    case "${status}" in
+        0) ;;
+        130 | 143) exit "${status}" ;; # stopped by the user
+        *)
+            echo "FAILED: $*" >&2
+            failed_steps+=("$*")
+            ;;
+    esac
+}
+
+finish_steps() {
+    [ "${#failed_steps[@]}" -gt 0 ] || return 0
+    echo "CHECKS FAILED in ${#failed_steps[@]} step(s), the output is above:" >&2
+    printf '  %s\n' "${failed_steps[@]}" >&2
+    exit 1
+}
+
+# Runs every argument as a command, several at once, and fails when one of them does. Prints the output
+# of those that failed, and of the others only the warnings. They must not share files.
+run_side_by_side() {
+    local output index=0 failed=0 most command
+    local pids=()
+    most="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+    output="$(mktemp -d)"
+    for command in "$@"; do
+        while [ "$(jobs -rp | wc -l)" -ge "${most}" ]; do sleep 0.05; done
+        (set -e; eval "${command}") >"${output}/${index}" 2>&1 &
+        pids+=("$!")
+        index=$((index + 1))
+    done
+    index=0
+    for command in "$@"; do
+        if wait "${pids[${index}]}"; then
+            echo "    ok: ${command}"
+            grep -E '^(WARN|WARNING|NOTE)\b' "${output}/${index}" || true
+        else
+            echo "    FAILED: ${command}" >&2
+            cat "${output}/${index}" >&2
+            failed=1
+        fi
+        index=$((index + 1))
+    done
+    rm -rf "${output}"
+    return "${failed}"
+}
+
 audit_sources() {
     local audit_failed=0
 
@@ -119,95 +175,56 @@ check_vendor_patches() {
     done
 }
 
-# Checks that read sources and scripts only. They take seconds, so every mode runs them.
+# Checks that read sources and scripts only. They take seconds, so every mode runs them, and first: a
+# failure here ends the run before the slow steps, with everything that is wrong.
 lint_sources() {
-    echo "==> Checking patched vendor crates are in use"
-    check_vendor_patches
-
-    echo "==> Checking that the UI kit stands on its own"
-    python3 -I scripts/test-check-kit.py
-    python3 -I scripts/check-kit.py
-
-    echo "==> Checking Rust source file sizes"
-    ./scripts/check-file-sizes.sh
-    python3 scripts/check-workspace-structure.py
-
-    echo "==> Testing extension packaging and catalog scripts"
-    python3 -I scripts/test-addon-catalog.py
-    python3 -I scripts/test-extension-submission.py
-    python3 -I scripts/test-extension-releases.py
-    python3 -I scripts/test-bundled-color-picker.py
-
-    echo "==> Checking the extension template against the documented SDK"
-    python3 -I scripts/test-extension-template.py
-    python3 -I scripts/check-extension-template.py
-
-    echo "==> Checking the extension SDK's crates.io metadata"
-    python3 -I scripts/test-sdk-release.py
-    python3 -I scripts/sdk-release.py check
-
-    echo "==> Checking GitHub workflow permissions and runners"
-    python3 -I scripts/test-workflows.py
-
-    echo "==> Testing the merged branch cleanup"
-    python3 -I scripts/test-prune-merged-branches.py
-
-    echo "==> Testing the release follow-up script"
-    python3 -I scripts/test-release-followups.py
-
-    echo "==> Checking the phone app's version and release scripts"
-    python3 -I scripts/test-mobile-release.py
-    python3 -I scripts/test-ios-release.py
-    python3 -I scripts/mobile-release.py check
-
-    echo "==> Testing the cresocli package scripts"
-    python3 -I scripts/test-package-cli.py
-
-    echo "==> Testing the build cache cleanup"
-    python3 -I scripts/test-prune-build-units.py
-
-    echo "==> Testing the try-build script"
-    python3 -I scripts/test-try-build.py
-
-    echo "==> Testing the macOS install script"
-    python3 -I scripts/test-install-macos.py
-
-    echo "==> Testing benchmark sampling and cleanup"
-    python3 -I scripts/test-bench.py
-    python3 -I scripts/test-bench-editors.py >/dev/null
-    python3 -I scripts/test-bench-app.py
-    python3 -I scripts/test-bench-macos.py
-    python3 -I scripts/test-function-order.py
-
-    echo "==> Checking embedded asset budgets"
-    ./scripts/check-assets.sh
-
-    echo "==> Running anti-shortcut source audit"
-    audit_sources
-
-    # Places that forget why reading, writing, parsing, or a program failed (AGENTS.md §2). The
-    # rest were looked at and are harmless. The count may only shrink: lower it after every fix.
-    echo "==> Counting dropped errors"
-    python3 -I scripts/test-check-dropped-errors.py
-    python3 -I scripts/check-dropped-errors.py --limit 96
-
-    echo "==> Checking that interface texts are in the language files"
-    python3 -I scripts/test-check-ui-texts.py
-    python3 -I scripts/check-ui-texts.py
-
-    echo "==> Checking the feature list and testing the reference screenshots script"
-    python3 -I scripts/test-check-features.py
-    python3 -I scripts/check-features.py
-    python3 -I scripts/test-reference-screenshots.py
-
-    echo "==> Testing the Python lookup"
-    python3 -I scripts/test-modern-python.py
-
-    echo "==> Testing the check scope script"
-    python3 -I scripts/test-check-scope.py
-
-    echo "==> Checking Rust formatting"
-    cargo fmt --all -- --check
+    echo "==> Checking sources and testing scripts"
+    local checks=(
+        "check_vendor_patches"
+        "python3 -I scripts/test-check-kit.py"
+        "python3 -I scripts/check-kit.py"
+        "./scripts/check-file-sizes.sh"
+        "python3 scripts/check-workspace-structure.py"
+        "python3 -I scripts/test-addon-catalog.py"
+        "python3 -I scripts/test-extension-submission.py"
+        "python3 -I scripts/test-extension-releases.py"
+        "python3 -I scripts/test-bundled-color-picker.py"
+        "python3 -I scripts/test-extension-template.py"
+        "python3 -I scripts/check-extension-template.py"
+        "python3 -I scripts/test-sdk-release.py"
+        "python3 -I scripts/sdk-release.py check"
+        "python3 -I scripts/test-workflows.py"
+        "python3 -I scripts/test-prune-merged-branches.py"
+        "python3 -I scripts/test-release-followups.py"
+        "python3 -I scripts/test-mobile-release.py"
+        "python3 -I scripts/test-ios-release.py"
+        "python3 -I scripts/mobile-release.py check"
+        "python3 -I scripts/test-package-cli.py"
+        "python3 -I scripts/test-prune-build-units.py"
+        "python3 -I scripts/test-try-build.py"
+        "python3 -I scripts/test-install-macos.py"
+        "python3 -I scripts/test-bench.py"
+        "python3 -I scripts/test-bench-editors.py"
+        "python3 -I scripts/test-bench-app.py"
+        "python3 -I scripts/test-bench-macos.py"
+        "python3 -I scripts/test-function-order.py"
+        "./scripts/check-assets.sh"
+        "audit_sources"
+        "python3 -I scripts/test-check-dropped-errors.py"
+        # Places that forget why reading, writing, parsing, or a program failed (AGENTS.md §2). The rest
+        # were looked at and are harmless. The count may only shrink: lower it after every fix.
+        "python3 -I scripts/check-dropped-errors.py --limit 96"
+        "python3 -I scripts/test-check-ui-texts.py"
+        "python3 -I scripts/check-ui-texts.py"
+        "python3 -I scripts/test-check-features.py"
+        "python3 -I scripts/check-features.py"
+        "python3 -I scripts/test-reference-screenshots.py"
+        "python3 -I scripts/test-modern-python.py"
+        "python3 -I scripts/test-check-scope.py"
+        "python3 -I scripts/test-failed-tests.py"
+        "cargo fmt --all -- --check"
+    )
+    run_side_by_side "${checks[@]}"
 }
 
 # The SDK is published on crates.io: it must package and build on its own, outside the workspace.
@@ -216,19 +233,26 @@ check_sdk_package() {
     python3 -I scripts/sdk-release.py package
 }
 
-lint() {
-    lint_sources
-    check_sdk_package
-
+clippy_workspace() {
     echo "==> Running Clippy"
     cargo clippy --locked --workspace --all-targets -- -D warnings
     # Tests that need a graphics driver or a desktop are left out of `--all-targets`.
     # `--workspace` keeps the features, so nothing is checked a second time.
     cargo clippy --locked --workspace --test rendering --test native_shutdown -- -D warnings
+}
 
+# Checks the Rust documentation of the given packages. Not for the kit: many links in the comments it
+# came with lead nowhere.
+check_docs() {
     echo "==> Checking Rust documentation"
-    # Not for the kit: many links in the comments it came with lead nowhere.
-    RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --exclude 'creso-kit*' --no-deps --document-private-items
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked "$@" --no-deps --document-private-items
+}
+
+lint() {
+    lint_sources
+    step check_sdk_package
+    step clippy_workspace
+    step check_docs --workspace --exclude 'creso-kit*'
 }
 
 # The Remote Companion PWA ships plain JavaScript with `node:test` suites. Node is optional
@@ -249,14 +273,17 @@ test_companion_js() {
 
 # Runs the Rust tests for the given cargo package arguments (`--workspace` or `-p a -p b`).
 # cargo-nextest runs the test binaries in parallel (cargo test runs them one after another);
-# without it, cargo test runs them. nextest skips doctests, so they run separately.
-# DOCTEST_ARGS: package arguments for the doctests (only packages with a library; empty skips).
+# without it, cargo test runs them. After a failure it prints the command for the failed tests alone.
 run_rust_tests() {
     if cargo nextest --version >/dev/null 2>&1; then
-        cargo nextest run --locked "$@" --no-fail-fast --status-level fail --final-status-level slow
-        if [ -n "${DOCTEST_ARGS:-}" ]; then
-            # shellcheck disable=SC2086 # one word per argument
-            cargo test --locked ${DOCTEST_ARGS} --doc
+        local report status=0
+        report="$(cargo metadata --locked --format-version=1 --no-deps \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/nextest/default/junit.xml"
+        rm -f "${report}"
+        cargo nextest run --locked "$@" --no-fail-fast --status-level fail --final-status-level slow || status=$?
+        if [ "${status}" -ne 0 ]; then
+            python3 -I scripts/failed-tests.py "${report}" "$@"
+            return "${status}"
         fi
     else
         echo "NOTE: cargo-nextest not found, running tests one binary at a time (cargo install --locked cargo-nextest)" >&2
@@ -264,11 +291,20 @@ run_rust_tests() {
     fi
 }
 
+# nextest skips doctests. Without it, `cargo test` has run them already.
+run_doctests() {
+    if cargo nextest --version >/dev/null 2>&1; then
+        echo "==> Running documentation tests"
+        cargo test --locked "$@" --doc
+    fi
+}
+
 test_workspace() {
     echo "==> Running workspace tests"
-    DOCTEST_ARGS="--workspace" run_rust_tests --workspace
-    test_companion_js
-    ./scripts/perf-check.sh
+    step run_rust_tests --workspace
+    step run_doctests --workspace
+    step test_companion_js
+    step ./scripts/perf-check.sh
 }
 
 check_dependencies() {
@@ -303,7 +339,7 @@ quick() {
             done
         fi
         echo "==> Running Clippy (${PACKAGES})"
-        cargo clippy --locked "${package_args[@]}" --all-targets -- -D warnings
+        step cargo clippy --locked "${package_args[@]}" --all-targets -- -D warnings
         # Not for the kit, as in `lint`.
         local doc_args=()
         if [ "${FULL}" = "1" ]; then
@@ -314,42 +350,47 @@ quick() {
             done
         fi
         if [ "${#doc_args[@]}" -gt 0 ]; then
-            echo "==> Checking Rust documentation"
-            RUSTDOCFLAGS="-D warnings" cargo doc --locked "${doc_args[@]}" --no-deps --document-private-items
+            step check_docs "${doc_args[@]}"
         fi
         echo "==> Running tests (${PACKAGES})"
-        local doctest_args=""
+        step run_rust_tests "${package_args[@]}"
+        # Only packages with a library have doctests.
+        local doctest_args=()
         if [ "${FULL}" = "1" ]; then
-            doctest_args="--workspace"
+            doctest_args=(--workspace)
         else
             for package in ${LIBS}; do
-                doctest_args+=" -p ${package}"
+                doctest_args+=(-p "${package}")
             done
         fi
-        DOCTEST_ARGS="${doctest_args}" run_rust_tests "${package_args[@]}"
+        if [ "${#doctest_args[@]}" -gt 0 ]; then
+            step run_doctests "${doctest_args[@]}"
+        fi
     fi
     if [ "${SDK}" = "1" ]; then
-        check_sdk_package
+        step check_sdk_package
     fi
     if [ "${PERF}" = "1" ]; then
-        ./scripts/perf-check.sh
+        step ./scripts/perf-check.sh
     fi
     if [ "${JS}" = "1" ]; then
-        test_companion_js
+        step test_companion_js
     fi
     if [ "${DENY}" = "1" ]; then
-        check_dependencies
+        step check_dependencies
     fi
 }
 
 if [ "${1:-}" = "--changed" ]; then
     quick
+    finish_steps
     echo "QUICK CHECKS PASSED (not a merge gate: run ./scripts/check.sh before merging)."
     exit 0
 fi
 
 if [ "${1:-}" = "--small" ]; then
     quick --small
+    finish_steps
     echo "SMALL CHANGE CHECKS PASSED."
     exit 0
 fi
@@ -358,7 +399,7 @@ case "${1:-all}" in
     all)
         lint
         test_workspace
-        check_dependencies
+        step check_dependencies
         ;;
     lint) lint ;;
     test) test_workspace ;;
@@ -367,6 +408,7 @@ case "${1:-all}" in
         exit 2
         ;;
 esac
+finish_steps
 
 echo "==> Pruning oversized build caches"
 ./scripts/prune-build-artifacts.sh --quiet
