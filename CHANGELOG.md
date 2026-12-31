@@ -8,30 +8,41 @@ announcement start with these bullets.
 
 ## Unreleased
 
-- Chat imports now exclude remembered CresoEdit sessions across projects, preserve slash commands and forked conversations, and let you undo multiple imports together or retry a failed Undo.
+## 5.1.0
 
-- Click a computer’s name in Projects to fold its list. Search still finds projects in folded lists.
+### Highlights
+
+- **Bring projects and chats from Claude Code, Codex, and Antigravity:** first-run setup discovers your local projects from those tools, adding a local project imports its earlier chats into the archive in the background (with **Show** and **Undo**), and existing projects get an **Import chats** button in the Projects sidebar.
+- **New languages through Extensions without an editor update:** language packs can now add new languages at runtime (including **Blood** `.blood` support) and highlight matching files you already have open.
+- **Projects sidebar improvements:** click a computer's name to fold its project list (search still finds projects inside), and windows showing another computer's project now include the Projects sidebar too.
+- **The Remote Companion web app is gone:** use the [phone app](https://edit.creso.dev/phone/) on iOS and Android, or CresoEdit itself on another computer.
+- **What's Changed shows every version you skipped:** after an update, the dialog lists the release notes of all versions since the one you used before.
+
+### Features
+
+- **Bring projects and chats along from Claude Code, Codex, and Antigravity:** first-run setup discovers your existing local projects from those tools and adds and imports the ones you keep selected when you finish. Adding any new local project automatically imports its earlier chats into the project's archive in the background (`import_chats_on_add`, on by default) with a notice offering **Show** and **Undo** (keeping any chat you have continued). Existing local projects also get an **Import chats** button in the Projects sidebar to pick unimported chats by tool, and imported chats can be searched, previewed, and restored to continue with any provider through history handoff. Chat imports exclude remembered CresoEdit sessions across projects, preserve slash commands and forked conversations, and let you undo multiple imports together or retry a failed Undo.
 - **New languages can arrive through Extensions** without another editor update. Installing a language pack also updates matching files you already have open.
-
-- The delegation button now sits just left of the account selector on the right side of the chat header.
-
-- Antigravity’s **Default** mode selector now lives in the approval menu. Other active modes, such as **Plan**, still appear above the message.
-
-- Selected projects, tabs, bookmarks and working indicators are easier to see on the phone in Creso One Dark and other themes with faint accents.
 - **Blood** files (`.blood`) now support syntax highlighting with the Blood language pack, line comments and Go to Definition.
-- **Bring projects and chats along from Claude Code, Codex, and Antigravity:** first-run setup discovers your existing local projects from those tools and adds and imports the ones you keep selected when you finish. Adding any new local project automatically imports its earlier chats into the project's archive in the background (`import_chats_on_add`, on by default) with a notice offering **Show** and **Undo** (keeping any chat you have continued). Existing local projects also get an **Import chats** button in the Projects sidebar to pick unimported chats by tool, and imported chats can be searched, previewed, and restored to continue with any provider through history handoff.
+- Click a computer’s name in Projects to fold its list. Search still finds projects in folded lists.
+- **Projects sidebar in the window of another computer:** a window that shows a project of another computer now has the list of projects too. Before, there was no visible way back to your own projects when it was the only window left, for example after closing the main window and starting CresoEdit again.
+- **What's Changed shows every version you skipped:** after an update, the dialog has the notes of all versions since the one you used before, from the oldest to the newest, instead of only those of the new one.
+
+### Changes
 
 - **The Remote Companion web app is gone.** Use the [phone app](https://edit.creso.dev/phone/) instead: it is in the App Store for iPhone and iPad, and on Android you can get it as a tester on Google Play. On another computer, use CresoEdit itself. Opening the old address in a browser shows links to all of them. If you only used the browser, pair the app once under **Settings → Remote**; phone apps that are already paired keep working. There is no ready-made replacement for Android phones without Google Play or for computers without CresoEdit.
-
-- **What's Changed shows every version you skipped:** after an update, the dialog has the notes of all versions since the one you used before, from the oldest to the newest, instead of only those of the new one.
-- **Projects sidebar in the window of another computer:** a window that shows a project of another computer now has the list of projects too. Before, there was no visible way back to your own projects when it was the only window left, for example after closing the main window and starting CresoEdit again.
-- Fixed: **Continue after usage limit** now also works when Codex stops a chat with "Your workspace is out of credits" before it reports the limit as fully used. Before, the chat just stopped with the error.
+- The delegation button now sits just left of the account selector on the right side of the chat header.
+- Antigravity’s **Default** mode selector now lives in the approval menu. Other active modes, such as **Plan**, still appear above the message.
+- Selected projects, tabs, bookmarks and working indicators are easier to see on the phone in Creso One Dark and other themes with faint accents.
 - The downloads of `cresocli` contain a `README.txt` that explains how to install and start it, and why macOS blocks it after a double-click in the Finder.
 - Reading aloud and Live now spell out numbers in German and English and move on if the voice gets stuck repeating a number.
-- Fixed: a tooltip could end CresoEdit under Sway on Intel graphics.
-- Fixed: a planned message could be lost when it became due while CresoEdit was changing to a new version and no window was open.
-- Updating straight from 2.8.1 or earlier on Linux no longer moves the window session, Creso Pilot data, paired phones, and installed extensions to their new folders. Chats still come along. To keep the rest, update to 5.0.0 first.
 - Extensions have 30 instead of 10 seconds to start, so they no longer fail on a busy computer.
+- Updating straight from 2.8.1 or earlier on Linux no longer moves the window session, Creso Pilot data, paired phones, and installed extensions to their new folders. Chats still come along. To keep the rest, update to 5.0.0 first.
+
+### Fixes
+
+- **Continue after usage limit** now also works when Codex stops a chat with "Your workspace is out of credits" before it reports the limit as fully used. Before, the chat just stopped with the error.
+- A tooltip could end CresoEdit under Sway on Intel graphics.
+- A planned message could be lost when it became due while CresoEdit was changing to a new version and no window was open.
 
 ## 5.0.0
 

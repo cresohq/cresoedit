@@ -57,7 +57,7 @@ members = [
 exclude = ["vendor"]
 
 [workspace.package]
-version = "5.0.0"
+version = "5.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 # CresoEdit is an application: MSRV == pinned toolchain in rust-toolchain.toml.

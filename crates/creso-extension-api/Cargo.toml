@@ -2,7 +2,7 @@
 name = "creso-extension-api"
 # The SDK has its own semver version, independent of the app. Raise it when the published
 # sources change (docs/releasing.md, "Publish the extension SDK").
-version = "1.2.0"
+version = "1.2.1"
 edition.workspace = true
 license = "MIT OR Apache-2.0"
 rust-version.workspace = true
