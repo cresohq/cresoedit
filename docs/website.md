@@ -70,13 +70,13 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 ## Extensions
 
-Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
-
-**Let your agent build one.** Paste this prompt into Claude Code, Codex, or another agent and say what the extension should do:
+**Let your agent build an extension.** Paste this prompt into Claude Code, Codex, or another agent and say what the extension should do:
 
 ```text
 Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
 ```
+
+Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
 
 ![The Extensions sidebar searching for Rust, with the installed Rust language pack shown next to the editor.](media/language-extensions.webp)
 
