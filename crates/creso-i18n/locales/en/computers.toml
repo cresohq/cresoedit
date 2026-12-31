@@ -1,6 +1,7 @@
 # Projects of other computers that run CresoEdit.
 
 [sidebar]
+local = "This computer"
 connect = "Connect to another computer…"
 connected = "Connected"
 connecting = "Connecting…"

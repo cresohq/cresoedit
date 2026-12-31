@@ -1,6 +1,7 @@
 # 其他运行 CresoEdit 的计算机上的项目。
 
 [sidebar]
+local = "此计算机"
 connect = "连接到其他计算机…"
 connected = "已连接"
 connecting = "正在连接…"

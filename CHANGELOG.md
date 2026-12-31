@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Click a computer’s name in Projects to fold its list. Search still finds projects in folded lists.
+
 - The delegation button now sits just left of the account selector on the right side of the chat header.
 
 - Antigravity’s **Default** mode selector now lives in the approval menu. Other active modes, such as **Plan**, still appear above the message.

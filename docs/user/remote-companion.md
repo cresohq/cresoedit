@@ -200,6 +200,10 @@ The voice is made on your computer and sent to the phone over the connection the
 
 CresoEdit on one computer can open the projects of another computer that runs CresoEdit too, and work with its agent chats, Creso Pilot, and routines in the same chat view as for your own projects. The agents keep running on the other computer. It works between macOS, Linux, and Windows, in both directions. Nothing is connected until you add a computer.
 
+Click the arrow or computer name to fold or unfold its projects. A folded row shows the project count, connection status and **…** menu. Chats and notifications keep working. While another computer is connected, you can also fold **This computer**. If the last connection drops, local projects reappear until a computer reconnects.
+
+All windows share these choices. CresoEdit remembers them across restarts, renaming and pairing again. Removing a computer clears its choice. Search shows matching projects even in folded lists. Clear the search to restore your view.
+
 ### Connect to a computer
 
 1. On the other computer, open **Settings → Remote**, turn on **Enable Remote Companion**, and click **Pair Device**.

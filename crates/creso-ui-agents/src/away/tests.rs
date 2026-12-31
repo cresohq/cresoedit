@@ -173,9 +173,16 @@ fn an_older_list_is_never_written_over_a_newer_one() -> Result<(), Box<dyn std::
     };
     let (older, newer) = (saves.next(), saves.next());
     let list = [saved(&computer("desk"))];
-    saves.write(&store, &list, newer)?;
-    saves.write(&store, &[], older)?;
-    assert_eq!(store.load()?, list);
+    let mut all = Computers::default();
+    all.list.push(computer("desk"));
+    all.folds.local = true;
+    all.folds.remote.insert("desk".into());
+    saves.write(&store, &list, &all.folds, newer)?;
+    saves.write(&store, &[], &Folds::default(), older)?;
+    assert_eq!(store.load()?, (list.to_vec(), all.folds.clone()));
+    all.forget("desk");
+    assert!(all.folds.remote.is_empty());
+    assert!(all.folds.local);
     Ok(())
 }
 
@@ -200,7 +207,7 @@ fn a_token_that_cannot_be_kept_leaves_the_one_from_before() -> Result<(), Box<dy
         computer,
         token: Token::new("new").ok_or("no token")?,
     };
-    let kept = keep(&paired, &[], SAVES.next());
+    let kept = keep(&paired, &[], &Folds::default(), SAVES.next());
     assert!(matches!(kept, Err(AddError::NotSaved(_))));
     assert_eq!(paired.store.token(&paired.computer.id)?, Some(old));
     Ok(())
