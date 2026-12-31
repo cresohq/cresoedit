@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -196,6 +197,28 @@ class FormulaTests(unittest.TestCase):
         self.formula.unlink()
         with self.assertRaises(followups.FollowupError):
             followups.fill_formula("", "v3.6.0", {})
+
+
+class ReleaseNotesTests(unittest.TestCase):
+    def test_getting_started_matches_the_changelog(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for path, download, guide in [
+                ("CHANGELOG.md", "download", "getting-started.md"),
+                ("mobile/CHANGELOG.md", "phone", "remote-companion.md#pairing-a-device"),
+            ]:
+                with self.subTest(path=path):
+                    changelog = Path(folder) / path
+                    changelog.parent.mkdir(exist_ok=True)
+                    changelog.write_text("## 2\n### Highlights\n- New\n## 1\n- Old\n", encoding="utf-8")
+                    notes = subprocess.check_output(
+                        ["bash", ROOT / "scripts/release-notes.sh", "2", changelog], text=True
+                    )
+                    body, footer = notes.split("\n---\n\n### 🚀 Getting started")
+                    self.assertEqual(body.strip(), "### Highlights\n- New")
+                    self.assertIn(f"https://edit.creso.dev/{download}/", footer)
+                    self.assertIn(f"/docs/user/{guide}", footer)
+                    self.assertEqual("updates.md" in footer, download == "download")
+                    self.assertEqual(followups.highlights(notes), ["- New"])
 
 
 class AnnouncementTests(unittest.TestCase):

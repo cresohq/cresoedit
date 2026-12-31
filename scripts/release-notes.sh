@@ -34,3 +34,21 @@ awk '
 ' <<< "$notes" || fail "Add 3-5 bullets under ### Highlights in ## $version of $changelog."
 
 printf '%s\n' "$notes"
+
+docs=https://github.com/cresohq/cresoedit/blob/main/docs/user
+printf '\n---\n\n### 🚀 Getting started\n\n'
+if [[ "/$changelog" == */mobile/CHANGELOG.md ]]; then
+    cat <<EOF
+- [Get the phone app for Android, iPhone or iPad](https://edit.creso.dev/phone/)
+- [Set up Remote Companion]($docs/remote-companion.md#turning-it-on)
+- [Pair your device]($docs/remote-companion.md#pairing-a-device)
+- [Use the phone app]($docs/remote-companion.md#use-the-phone-app)
+EOF
+else
+    cat <<EOF
+- [Download and install CresoEdit](https://edit.creso.dev/download/)
+- [First steps with CresoEdit]($docs/getting-started.md)
+- [How to update CresoEdit]($docs/updates.md)
+- [Full documentation]($docs/README.md)
+EOF
+fi
