@@ -72,6 +72,12 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
 
+**Let your agent build one.** Paste this prompt into Claude Code, Codex, or another agent and say what the extension should do:
+
+```text
+Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
+```
+
 ![The Extensions sidebar searching for Rust, with the installed Rust language pack shown next to the editor.](media/language-extensions.webp)
 
 - **Tree-sitter language packs** add syntax highlighting to open files as soon as you install them. When you open a file without its pack, CresoEdit offers to install it.
@@ -82,12 +88,6 @@ Open **Extensions** in the sidebar to browse, install, update, or remove add-ons
 - **GitHub Stars** shows the star count of the project's repository in the status bar.
 - **Build your own** in Rust: commands, status bar items, sidebar trees, and full editor tabs that CresoEdit draws while your extension keeps the file and undo. An extension runs only while one of its items or tabs is in use, and up to ten minutes after one of its commands. Editor commands in WebAssembly work too. Install your package from a ZIP to try it locally.
 - **Language tools from extensions.** Rust extensions can add Go to Definition, Find References, Rename Symbol, completions, formatting, live linting with quick fixes, and editor decorations, for example as a bridge to a language server. They can also give agent chats their own tools through MCP servers. Community extensions join the signed catalog by pull request to [cresoedit-addons](https://github.com/cresohq/cresoedit-addons).
-
-**Let your agent build one.** Paste this prompt into Claude Code, Codex, or another agent and say what the extension should do:
-
-```text
-Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
-```
 
 The online catalog is signed. Native extensions run with your user permissions. [Build an extension](extension-api.md) · [Extension catalog](extension-catalog.md) · [Our extensions](https://github.com/cresohq/cresoedit-extensions)
 
