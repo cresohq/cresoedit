@@ -89,7 +89,7 @@ impl IconPackManifest {
             .map(String::as_str)
     }
 
-    pub fn resolve_file(&self, name: &str, language: &str, light: bool) -> &str {
+    pub fn resolve_file_specific(&self, name: &str, language: &str, light: bool) -> Option<&str> {
         let name = name.to_ascii_lowercase();
         self.lookup(&name, light, |a| &a.file_names)
             .or_else(|| {
@@ -98,6 +98,10 @@ impl IconPackManifest {
                 })
             })
             .or_else(|| self.lookup(&language.to_ascii_lowercase(), light, |a| &a.language_ids))
+    }
+
+    pub fn resolve_file(&self, name: &str, language: &str, light: bool) -> &str {
+        self.resolve_file_specific(name, language, light)
             .unwrap_or(&self.default_file)
     }
 
@@ -144,6 +148,11 @@ mod tests {
         assert_eq!(pack.resolve_file("app.TS", "rust", true), "light-ts");
         assert_eq!(pack.resolve_file("", "rust", false), "rs");
         assert_eq!(pack.resolve_file("unknown", "", true), "file");
+        assert_eq!(pack.resolve_file_specific("unknown", "", true), None);
+        assert_eq!(
+            pack.resolve_file_specific("app.TS", "rust", true),
+            Some("light-ts")
+        );
         for name in ["src", ".git"] {
             assert_eq!(
                 pack.resolve_folder(name, false, FolderIconStyle::Uniform, false),

@@ -18,6 +18,23 @@ const MAX_ARCHIVE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_GRAMMAR_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const MAX_QUERY_BYTES: usize = 128 * 1024;
+const MAX_ICON_BYTES: usize = 64 * 1024;
+
+/// Optional SVG icons shipped inside a language pack archive (`icon.svg` and `icon-light.svg`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AddonIcons {
+    /// Default icon (used in dark themes, and in light themes when `light` is absent).
+    pub default: Option<Vec<u8>>,
+    /// Optional light-theme variant (`icon-light.svg`).
+    pub light: Option<Vec<u8>>,
+}
+
+impl AddonIcons {
+    /// Whether the archive contained neither `icon.svg` nor `icon-light.svg`.
+    pub const fn is_empty(&self) -> bool {
+        self.default.is_none() && self.light.is_none()
+    }
+}
 
 /// Metadata for a downloadable language and its editor grammar keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +217,8 @@ pub struct LanguageAddon {
     pub version: String,
     /// Tree-sitter resources for the package and its variants.
     pub grammars: Vec<AddonGrammar>,
+    /// Optional SVG file icons included in the archive.
+    pub icons: AddonIcons,
 }
 
 /// One parser and its optional Tree-sitter queries.
@@ -241,6 +260,8 @@ pub struct LanguageAddonMetadata {
     pub version: String,
     /// Query metadata for the package and its variants.
     pub grammars: Vec<AddonGrammarMetadata>,
+    /// Optional SVG file icons included in the archive.
+    pub icons: AddonIcons,
 }
 
 impl LanguageAddon {
@@ -303,9 +324,11 @@ impl LanguageAddon {
             .iter()
             .map(|&key| read_grammar_metadata(&mut zip, key, spec))
             .collect::<Result<_, _>>()?;
+        let icons = read_icons(&mut zip)?;
         Ok(Some(LanguageAddonMetadata {
             version: manifest.version,
             grammars,
+            icons,
         }))
     }
 
@@ -366,10 +389,12 @@ impl LanguageAddon {
             .iter()
             .map(|&key| read_grammar(&mut zip, key, spec))
             .collect::<Result<_, _>>()?;
+        let icons = read_icons(&mut zip)?;
         Ok(Self {
             archive,
             version: manifest.version,
             grammars,
+            icons,
         })
     }
 }
@@ -487,6 +512,31 @@ fn read_symbols<R: io::Read + io::Seek>(
     )?)?))
 }
 
+fn read_icons<R: io::Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<AddonIcons, AddonError> {
+    Ok(AddonIcons {
+        default: read_optional_icon(zip, "icon.svg")?,
+        light: read_optional_icon(zip, "icon-light.svg")?,
+    })
+}
+
+fn read_optional_icon<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+) -> Result<Option<Vec<u8>>, AddonError> {
+    match zip.by_name(name) {
+        Ok(file) => {
+            let bytes = read_limited(file, MAX_ICON_BYTES)?;
+            let valid = std::str::from_utf8(&bytes).is_ok_and(|text| text.contains("<svg"));
+            if !valid {
+                return Err(AddonError::Invalid("icon is not valid SVG"));
+            }
+            Ok(Some(bytes))
+        }
+        Err(zip::result::ZipError::FileNotFound) => Ok(None),
+        Err(err) => Err(AddonError::from(err)),
+    }
+}
+
 fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError> {
     let mut bytes = Vec::new();
     reader.take((max + 1) as u64).read_to_end(&mut bytes)?;
@@ -497,81 +547,4 @@ fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::{Cursor, Write as _};
-
-    use super::{AddonError, AddonSpec, LanguageAddon};
-    use crate::{ALL_LANGUAGES, LanguageId};
-    use zip::{ZipWriter, write::SimpleFileOptions};
-
-    #[test]
-    fn local_install_round_trips_and_rejects_the_wrong_language() -> Result<(), AddonError> {
-        let fixture = |id| -> Result<Vec<u8>, AddonError> {
-            let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-            let options = SimpleFileOptions::default();
-            archive.start_file("manifest.json", options)?;
-            write!(
-                archive,
-                r#"{{"schema":1,"id":"{id}","version":"1.0.0","extensions":["go"]}}"#
-            )?;
-            archive.start_file("grammar.wasm", options)?;
-            archive.write_all(b"\0asm\x01\0\0\0")?;
-            archive.start_file("highlights.scm", options)?;
-            archive.write_all(b"(identifier) @variable")?;
-            Ok(archive.finish()?.into_inner())
-        };
-        let directory = tempfile::tempdir()?;
-        let spec = AddonSpec::for_language(LanguageId::Go)
-            .ok_or(AddonError::Invalid("missing Go entry"))?;
-        assert!(LanguageAddon::load(spec, directory.path())?.is_none());
-        let addon = LanguageAddon::from_release(spec, fixture("go")?, "1.0.0")?;
-        assert!(LanguageAddon::from_release(spec, fixture("go")?, "2.0.0").is_err());
-        addon.save(spec, directory.path())?;
-        assert_eq!(
-            LanguageAddon::load(spec, directory.path())?
-                .map(|addon| addon.version)
-                .as_deref(),
-            Some("1.0.0")
-        );
-        let metadata = LanguageAddon::load_metadata(spec, directory.path())?
-            .ok_or(AddonError::Invalid("missing metadata"))?;
-        assert_eq!(metadata.version, "1.0.0");
-        assert_eq!(metadata.grammars.len(), 1);
-        assert_eq!(
-            metadata.grammars.first().map(|g| g.highlights.as_str()),
-            Some("(identifier) @variable")
-        );
-        assert_eq!(
-            LanguageAddon::load_grammar_wasm(spec, "go", directory.path())?,
-            b"\0asm\x01\0\0\0"
-        );
-        assert!(LanguageAddon::load_grammar_wasm(spec, "rust", directory.path()).is_err());
-        assert!(matches!(
-            LanguageAddon::parse(spec, fixture("rust")?),
-            Err(AddonError::Invalid(_))
-        ));
-        LanguageAddon::remove(spec, directory.path())?;
-        assert!(LanguageAddon::load(spec, directory.path())?.is_none());
-        assert!(LanguageAddon::load_metadata(spec, directory.path())?.is_none());
-        LanguageAddon::remove(spec, directory.path())?;
-        Ok(())
-    }
-
-    #[test]
-    fn stylesheet_dialects_use_their_own_packages() {
-        let id = |language| AddonSpec::for_language(language).map(|spec| spec.id);
-        assert_eq!(id(LanguageId::Css), Some("css"));
-        assert_eq!(id(LanguageId::Less), Some("less"));
-        assert_eq!(id(LanguageId::Scss), Some("scss"));
-    }
-
-    #[test]
-    fn all_code_languages_have_a_package() {
-        for &language in ALL_LANGUAGES {
-            assert_eq!(
-                AddonSpec::for_language(language).is_some(),
-                language != LanguageId::PlainText
-            );
-        }
-    }
-}
+mod tests;

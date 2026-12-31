@@ -14,6 +14,7 @@ impl ResolvedIcon {
         match self {
             Self::Embedded(path) => img(path).size(size).flex_shrink_0().into_any_element(),
             Self::FilePath(path) => img(path).size(size).flex_shrink_0().into_any_element(),
+            Self::Image(image) => img(image).size(size).flex_shrink_0().into_any_element(),
             Self::MinimalLucide(icon) => Icon::new(icon).size(size).into_any_element(),
         }
     }
@@ -89,7 +90,7 @@ impl FileIcons {
     }
 }
 
-/// Draws a file icon using the selected icon pack and active theme.
+/// Draws a file icon using the selected icon pack, language-pack fallback, and active theme.
 pub fn file_icon(
     packs: &IconPackRegistry,
     pack: &str,
@@ -102,15 +103,8 @@ pub fn file_icon(
         .and_then(Path::file_name)
         .and_then(|s| s.to_str())
         .unwrap_or_default();
-    let key = match language {
-        LanguageId::Jsx => "jsx",
-        LanguageId::Xliff => "xliff",
-        _ => language.syntax_key(),
-    };
     packs
-        .resolve(pack, IconName::File, |p| {
-            p.resolve_file(name, key, !cx.theme().is_dark())
-        })
+        .resolve_file(pack, name, language, !cx.theme().is_dark())
         .render(size)
 }
 

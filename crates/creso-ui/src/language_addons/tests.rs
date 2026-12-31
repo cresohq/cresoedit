@@ -104,7 +104,7 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         ("ruby", "def greet(name)\n  puts name\nend\n"),
         ("lua", "local function twice(x) return x * 2 end\n"),
         ("zig", "pub fn square(n: u32) u32 { return n * n; }\n"),
-        ("blood", "fn square(n: u32) -> u32 { n * n }\n"),
+        ("blood", "fn greet() { html\"hello\" }\n"),
         ("gleam", "pub fn square(n: Int) -> Int { n * n }\n"),
         ("dockerfile", "FROM alpine:3\nRUN echo hello\n"),
         (
@@ -131,6 +131,10 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         let mut highlighter = SyntaxHighlighter::new(key);
         assert_eq!(highlighter.language().as_ref(), key);
         assert!(highlighter.update(None, &source.into(), None), "{key}");
+        if key == "blood" {
+            let tree = highlighter.tree().ok_or("missing Blood tree")?;
+            assert!(tree.root_node().to_sexp().contains("(tagged_string"));
+        }
         assert!(
             highlighter
                 .tree()
@@ -163,6 +167,35 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         assert_eq!(highlighter.language().as_ref(), key);
         assert!(highlighter.update(None, &"\n".into(), None), "{key}");
         assert!(highlighter.tree().is_some(), "{key}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
+fn release_archives_blood_icon_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = PathBuf::from(env::var_os("CRESO_ADDON_DIR").ok_or("missing archive directory")?);
+    let spec = super::AddonSpec::for_language(creso_core::LanguageId::Blood)
+        .ok_or("missing Blood spec")?;
+    let Some(metadata) = super::LanguageAddon::load_metadata(spec, &dir)? else {
+        return Ok(());
+    };
+    let mut icons = super::LanguageIcons::default();
+    assert!(icons.set(spec.id, &metadata.icons));
+    for light in [false, true] {
+        let icon = icons.resolve(spec.id, light).ok_or("missing Blood icon")?;
+        let renderer = creso_kit::SvgRenderer::new(std::sync::Arc::new(()));
+        let image = icon.to_image_data(renderer)?;
+        let bytes = image.as_bytes(0).ok_or("empty Blood icon")?;
+        // The renderer returns BGRA. An opaque background alone must not pass.
+        assert!(
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| matches!(pixel, [_, green, red, 255] if red > green))
+        );
+        assert!(image.size(0).width.0 <= 128);
     }
     Ok(())
 }

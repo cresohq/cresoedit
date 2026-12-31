@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
+
 ## 5.1.0
 
 ### Highlights

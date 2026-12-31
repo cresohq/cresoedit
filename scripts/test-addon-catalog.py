@@ -2,11 +2,13 @@
 """Tests for packaging, catalog merging and publishing of extensions. Run with python3 -I."""
 
 import copy
+import io
 import json
 import runpy
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -164,6 +166,35 @@ def color_picker(version):
 
 def empty():
     return {"schema": 1, "releases": []}
+
+
+class BloodTests(unittest.TestCase):
+    def test_fetch_pins_the_grammar_and_icon_and_only_caches_a_generated_parser(self):
+        module = runpy.run_path(str(SCRIPTS / "package-language-addons.py"))
+        fetch = module["fetch_sources"]
+        base = f"https://raw.githubusercontent.com/anomalyco/blood/{module['BLOOD_REVISION']}/"
+
+        def download(url, timeout):
+            self.assertTrue(url.startswith(base), url)
+            return io.BytesIO(url.removeprefix(base).encode())
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(
+            fetch.__globals__, urlopen=download
+        ), patch("subprocess.run") as generate:
+            root = Path(folder)
+            generate.side_effect = OSError("no generator")
+            with self.assertRaises(OSError):
+                fetch("blood", root)
+            self.assertFalse(list(root.iterdir()))
+            generate.side_effect = None
+            fetch("blood", root)
+            fetch("blood", root)
+            self.assertEqual(generate.call_count, 2)
+            [source] = root.iterdir()
+            for name in ("grammar.js", "tree-sitter.json", "src/scanner.c", "queries/highlights.scm"):
+                self.assertEqual((source / name).read_text(), f"editors/tree-sitter/{name}")
+            self.assertEqual((source / "favicon.svg").read_text(), "site/public/favicon.svg")
+            self.assertEqual((source / "LICENSE").read_text(), "LICENSE")
 
 
 class MergeTests(unittest.TestCase):

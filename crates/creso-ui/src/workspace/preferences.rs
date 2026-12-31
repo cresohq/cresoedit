@@ -34,7 +34,9 @@ impl CresoWorkspace {
             match loaded {
                 Ok(packs) => {
                     let _ = this.update(cx, |ws, cx| {
-                        ws.icon_packs = std::sync::Arc::new(packs);
+                        ws.icon_packs = std::sync::Arc::new(
+                            packs.with_language_icons(ws.icon_packs.language_icons()),
+                        );
                         cx.notify();
                     });
                 }

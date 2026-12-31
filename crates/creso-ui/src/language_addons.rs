@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use creso_core::language_addons::{
-    ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonSpec, LanguageAddon, Pack, aliases,
+    ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonIcons, AddonSpec, LanguageAddon,
+    Pack, aliases,
 };
 use creso_extensions::addons::{Release, StoreCatalog};
 use creso_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
 use creso_kit::{App, BorrowAppContext, Global, SharedString};
+use creso_ui_shared::icon_pack_registry::LanguageIcons;
 use thiserror::Error;
 use tree_sitter::{Parser, Query, WasmStore, wasmtime::Engine};
 
@@ -35,6 +37,7 @@ pub(crate) enum AddonState {
 pub(crate) struct LanguageAddons {
     states: BTreeMap<&'static str, AddonState>,
     extra: BTreeMap<&'static str, &'static Pack>,
+    icons: Arc<LanguageIcons>,
     ready: bool,
 }
 
@@ -47,6 +50,10 @@ pub(crate) struct InstalledLanguage {
 }
 
 impl LanguageAddons {
+    pub(crate) fn icons(&self) -> Arc<LanguageIcons> {
+        Arc::clone(&self.icons)
+    }
+
     pub(crate) fn status(&self, id: &str) -> &AddonState {
         self.states.get(id).unwrap_or(if self.ready {
             &AddonState::Available
@@ -120,7 +127,7 @@ impl LanguageAddons {
     pub(crate) fn init(cx: &mut App) {
         cx.set_global(Self::default());
         cx.spawn(async move |cx| {
-            let (states, local) = cx
+            let (states, icons, local) = cx
                 .background_executor()
                 .spawn(async {
                     // GPUI includes a JSON parser internally even without optional grammar features.
@@ -130,12 +137,14 @@ impl LanguageAddons {
                         tracing::warn!(%error, "could not list installed languages");
                         Vec::new()
                     });
-                    let states = ADDONS
-                        .iter()
-                        .chain(local.iter().map(|pack| pack.spec()))
-                        .map(|spec| (spec.id, load(spec, &directory)))
-                        .collect();
-                    (states, local)
+                    let mut states = BTreeMap::new();
+                    let mut icons = LanguageIcons::default();
+                    for spec in ADDONS.iter().chain(local.iter().map(|pack| pack.spec())) {
+                        let (state, addon_icons) = load(spec, &directory);
+                        icons.set(spec.id, &addon_icons);
+                        states.insert(spec.id, state);
+                    }
+                    (states, icons, local)
                 })
                 .await;
             cx.update(|cx| {
@@ -144,6 +153,7 @@ impl LanguageAddons {
                         addons.extra.entry(pack.spec().id).or_insert(pack);
                     }
                     addons.states = states;
+                    addons.icons = Arc::new(icons);
                     addons.ready = true;
                 });
             });
@@ -203,8 +213,18 @@ impl LanguageAddons {
                     }
                     Err(error) => Err(error.clone()),
                 };
-                let state = result.map_or_else(AddonState::Failed, AddonState::installed);
-                cx.update(|cx| Self::set_status(spec.id, state, cx));
+                let (state, icons) = match result {
+                    Ok((version, icons)) => (AddonState::installed(version), Some(icons)),
+                    Err(error) => (AddonState::Failed(error), None),
+                };
+                cx.update(|cx| {
+                    cx.update_global::<Self, _>(|addons, _| {
+                        addons.states.insert(spec.id, state);
+                        if let Some(icons) = icons {
+                            addons.set_icons(spec.id, &icons);
+                        }
+                    });
+                });
             }
         })
         .detach();
@@ -231,14 +251,24 @@ impl LanguageAddons {
                         .map_err(|error| error.to_string())
                 })
                 .await;
-            let state = match result {
-                Ok(version) => AddonState::installed(version),
-                Err(error) => AddonState::Installed {
-                    version,
-                    operation_error: Some(error),
-                },
+            let (state, icons) = match result {
+                Ok((version, icons)) => (AddonState::installed(version), Some(icons)),
+                Err(error) => (
+                    AddonState::Installed {
+                        version,
+                        operation_error: Some(error),
+                    },
+                    None,
+                ),
             };
-            cx.update(|cx| Self::set_status(spec.id, state, cx));
+            cx.update(|cx| {
+                cx.update_global::<Self, _>(|addons, _| {
+                    addons.states.insert(spec.id, state);
+                    if let Some(icons) = icons {
+                        addons.set_icons(spec.id, &icons);
+                    }
+                });
+            });
         })
         .detach();
     }
@@ -264,16 +294,40 @@ impl LanguageAddons {
                     Ok::<(), AddonError>(())
                 })
                 .await;
-            let state = match result {
-                Ok(()) => AddonState::Available,
-                Err(err) => AddonState::Installed {
-                    version,
-                    operation_error: Some(err.to_string()),
-                },
+            let (state, removed) = match result {
+                Ok(()) => (AddonState::Available, true),
+                Err(err) => (
+                    AddonState::Installed {
+                        version,
+                        operation_error: Some(err.to_string()),
+                    },
+                    false,
+                ),
             };
-            cx.update(|cx| Self::set_status(spec.id, state, cx));
+            cx.update(|cx| {
+                cx.update_global::<Self, _>(|addons, _| {
+                    addons.states.insert(spec.id, state);
+                    if removed {
+                        addons.remove_icons(spec.id);
+                    }
+                });
+            });
         })
         .detach();
+    }
+
+    fn set_icons(&mut self, id: &str, icons: &AddonIcons) {
+        let mut next = (*self.icons).clone();
+        if next.set(id, icons) {
+            self.icons = Arc::new(next);
+        }
+    }
+
+    fn remove_icons(&mut self, id: &str) {
+        let mut next = (*self.icons).clone();
+        if next.remove(id) {
+            self.icons = Arc::new(next);
+        }
     }
 
     fn set_status(id: &'static str, state: AddonState, cx: &mut App) {
@@ -308,11 +362,11 @@ enum GrammarError {
     Query(#[from] tree_sitter::QueryError),
 }
 
-fn load(spec: &'static AddonSpec, directory: &Path) -> AddonState {
+fn load(spec: &'static AddonSpec, directory: &Path) -> (AddonState, AddonIcons) {
     match load_package_lazy(spec, directory) {
-        Ok(Some(version)) => AddonState::installed(version),
-        Ok(None) => AddonState::Available,
-        Err(err) => AddonState::Failed(err.to_string()),
+        Ok(Some((version, icons))) => (AddonState::installed(version), icons),
+        Ok(None) => (AddonState::Available, AddonIcons::default()),
+        Err(err) => (AddonState::Failed(err.to_string()), AddonIcons::default()),
     }
 }
 
@@ -323,7 +377,7 @@ fn load(spec: &'static AddonSpec, directory: &Path) -> AddonState {
 fn load_package_lazy(
     spec: &'static AddonSpec,
     directory: &Path,
-) -> Result<Option<String>, GrammarError> {
+) -> Result<Option<(String, AddonIcons)>, GrammarError> {
     let Some(metadata) = LanguageAddon::load_metadata(spec, directory)? else {
         return Ok(None);
     };
@@ -334,7 +388,7 @@ fn load_package_lazy(
     if let Some(definition) = spec.definition {
         Pack::describe(spec.id, Some(definition))?.activate();
     }
-    Ok(Some(metadata.version))
+    Ok(Some((metadata.version, metadata.icons)))
 }
 
 fn register_lazy_grammar(
@@ -411,7 +465,7 @@ fn download_extension(
 fn activate_package(
     addon: LanguageAddon,
     installation: Option<(&AddonSpec, &Path)>,
-) -> Result<String, GrammarError> {
+) -> Result<(String, AddonIcons), GrammarError> {
     let configs = addon
         .grammars
         .iter()
@@ -443,7 +497,7 @@ fn activate_package(
     {
         Pack::describe(spec.id, Some(definition))?.activate();
     }
-    Ok(addon.version)
+    Ok((addon.version, addon.icons))
 }
 
 fn disable_grammar(key: &str) {

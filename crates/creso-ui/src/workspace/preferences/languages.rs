@@ -13,6 +13,10 @@ pub(in crate::workspace) fn sync_language_addons(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     let installed = cx.global::<LanguageAddons>().installed();
+    let icons = cx.global::<LanguageAddons>().icons();
+    if !ws.icon_packs.has_language_icons(&icons) {
+        ws.icon_packs = std::sync::Arc::new(ws.icon_packs.with_language_icons(icons));
+    }
     cx.notify();
     if ws.installed_languages == installed {
         return;

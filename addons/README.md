@@ -14,6 +14,8 @@ python3 scripts/package-language-addons.py /path/to/cargo-registry-sources targe
 
 Add `--fetch-sources` to download the pinned grammar sources into the input directory. Blood and Fish use pinned upstream commits, so both need this option on the first build. The output contains the ZIP and its release metadata for the shared signed catalog.
 
+Blood uses `editors/tree-sitter/` and `site/public/favicon.svg` from the same commit of `anomalyco/blood`. The fetch step generates the parser with Tree-sitter's native JavaScript runtime. When updating `BLOOD_REVISION`, check the grammar, scanner, highlighting queries and icon together.
+
 ## Add a language without rebuilding the editor
 
 For a single Tree-sitter grammar, add a recipe in `addons/languages/<id>.toml`. Its ID must start with a lowercase ASCII letter and contain only lowercase ASCII letters, digits and hyphens, up to 48 characters. Use a new ID and avoid built-in syntax keys and aliases. The existing editor code still handles the built-in languages and multi-grammar packages.
@@ -32,7 +34,7 @@ brackets = "simple"
 symbols = true
 ```
 
-Pin a full commit in a GitHub repository named `tree-sitter-<id>` with the generated parser, a root `LICENSE` and `queries/highlights.scm`. Put any query overrides in `addons/queries/<id>/`. The grammar exports the same language ID. List one to sixteen lower-case extensions without dots. Built-in file types take precedence, then the first installed ID in alphabetical order.
+Pin a full commit in a GitHub repository named `tree-sitter-<id>` with the generated parser, a root `LICENSE` and `queries/highlights.scm`. Put any query overrides in `addons/queries/<id>/` and optional SVG file icons in `addons/icons/<id>.svg` (and `addons/icons/<id>-light.svg` for light themes; packed as `icon.svg` / `icon-light.svg` and used unless the active icon pack overrides them). The grammar exports the same language ID. List one to sixteen lower-case extensions without dots. Built-in file types take precedence, then the first installed ID in alphabetical order.
 
 The last three fields are optional. A line comment uses one to eight ASCII punctuation characters. Choose `simple`, `c`, `javascript`, `python` or `rust` for quote and block comment rules. With `symbols = true`, provide a Tree-sitter `tags.scm` that pairs `@name` with `@definition.function`, `@definition.type` or another supported definition in [the tags reader](../crates/creso-ui/src/language_addons/symbols.rs). The editor uses those captures for navigation.
 

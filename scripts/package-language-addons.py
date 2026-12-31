@@ -19,11 +19,11 @@ import zipfile
 # After 3.7.0: fish 4 `{ … }` blocks, `^` in words, and `NAME=value command`. crates.io only has
 # 3.6.0, which reads the lines after them wrong.
 FISH_REVISION = "b7f1d682941e0c62dfcd6bf9ef481638351bab16"
-BLOOD_REVISION = "53868306130cb4039580b2d12bf9d57684f93ab8"
+BLOOD_REVISION = "3acea56cbbdad58cfe9e2448a6cac6c38a67c2a9"
 
 # Grammars built from a pinned upstream commit instead of a crate: repository and commit.
 GIT_SOURCES = {
-    "blood": ("https://github.com/anomalyco/tree-sitter-blood", BLOOD_REVISION),
+    "blood": ("https://github.com/anomalyco/blood", BLOOD_REVISION),
     "fish": ("https://github.com/ram02z/tree-sitter-fish", FISH_REVISION),
 }
 
@@ -69,6 +69,7 @@ PACKAGES = {
 }
 
 LOCAL_QUERIES = Path(__file__).resolve().parents[1] / "addons" / "queries"
+LOCAL_ICONS = LOCAL_QUERIES.parent / "icons"
 RECIPES = LOCAL_QUERIES.parent / "languages"
 
 
@@ -125,6 +126,11 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version, language
         "LICENSE": source_license(source, repository, license_revision, license_name),
         "NOTICE": f"Tree-sitter grammar and queries: {repository} at {revision}\n".encode(),
     }
+    if ident == "blood":
+        # The favicon has a 1024-unit viewBox. Bound its intrinsic raster size in file lists.
+        icon = (source / "favicon.svg").read_bytes()
+        files["icon.svg"] = icon.replace(b"<svg ", b'<svg width="32" height="32" ', 1)
+        files["NOTICE"] += b"Blood file icon from site/public/favicon.svg in the same revision (MIT)\n"
     if ident == "go":
         manifest["extensions"] = ["go"]
     if any(query_dir for _, _, query_dir in grammars):
@@ -181,6 +187,13 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version, language
                 if key == "cpp" and kind == "highlights":
                     content = (c_source / "queries" / filename).read_bytes() + b"\n" + content
                 files[filename if ident == "go" else f"{key}.{filename}"] = content
+    for source_name, archive_name in (
+        (f"{ident}.svg", "icon.svg"),
+        (f"{ident}-light.svg", "icon-light.svg"),
+    ):
+        icon = LOCAL_ICONS / source_name
+        if icon.is_file():
+            files[archive_name] = icon.read_bytes()
     files["manifest.json"] = json.dumps(manifest).encode()
     return files
 
@@ -200,10 +213,34 @@ def fetch_archive(url, folder, directory):
         members.extractall(directory, filter="data")
 
 
+def fetch_blood(directory, crate):
+    """The mirror lags upstream. Generate the missing parser from Blood's own editor sources."""
+    destination = directory / f"tree-sitter-{crate}"
+    if destination.is_dir():
+        return
+    _, revision = GIT_SOURCES["blood"]
+    base = f"https://raw.githubusercontent.com/anomalyco/blood/{revision}"
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        source = Path(tmp) / "blood"
+        for name in ("grammar.js", "tree-sitter.json", "src/scanner.c", "queries/highlights.scm",
+                     "LICENSE", "favicon.svg"):
+            remote = {"LICENSE": "LICENSE", "favicon.svg": "site/public/favicon.svg"}.get(
+                name, f"editors/tree-sitter/{name}"
+            )
+            target = source / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with urlopen(f"{base}/{remote}", timeout=30) as response:
+                target.write_bytes(response.read())
+        subprocess.run(["tree-sitter", "generate", "--js-runtime", "native"], cwd=source, check=True)
+        source.rename(destination)
+
+
 def fetch_sources(ident, directory):
     directory.mkdir(parents=True, exist_ok=True)
     crate, grammars = PACKAGES[ident]
-    if ident in GIT_SOURCES:
+    if ident == "blood":
+        fetch_blood(directory, crate)
+    elif ident in GIT_SOURCES:
         repository, revision = GIT_SOURCES[ident]
         fetch_archive(f"{repository}/archive/{revision}.tar.gz", f"tree-sitter-{crate}", directory)
     else:

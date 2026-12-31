@@ -26,7 +26,9 @@ New languages appear when **Extensions** refreshes its catalog, even if they wer
 
 Installing a pack applies it to matching open files and keeps it available offline. Packs can supply line comments, bracket coloring rules and definitions for the Outline and Go to Definition. A manual language choice takes precedence. Built-in file associations keep priority over additional packs.
 
-Open a `.blood` file and install **Blood** for syntax highlighting. Line comments (`//`) and Go to Definition for functions and types work without the pack or a language server.
+Open a `.blood` file and install **Blood** for syntax highlighting. Version 1.0.1 adds support for tagged strings and supplies the red drop icon. Line comments (`//`) and Go to Definition for functions and types work without the pack or a language server.
+
+Language packs can provide file icons for the Explorer and tabs. A specific match in your selected icon pack takes priority. **Minimal** always uses its own icons. Removing a language pack also removes its icon.
 
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.
 
