@@ -10,16 +10,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use creso_agents::chat_files::{ChatFiles, ChatFilesError, SavedChat};
-use creso_agents::{ArchivedChat, StoredChat};
-use creso_chats_client::store::{StoreError, StoreProblem};
+use creso_agents::StoredChat;
+use creso_agents::chat_files::{ChatFiles, ChatFilesError};
+use creso_chats_client::store::StoreError;
 use creso_core::FolderMove;
 use tracing::warn;
 
 use crate::context::{ReadCx, Task};
 
 use super::AgentRegistry;
-pub(super) use loading::workspace_dir_exists;
+pub use loading::ChatFolders;
+pub(super) use loading::{LoadedChats, workspace_dir_exists};
 
 /// Minimum gap between crash-recovery checkpoints of a chat while its agent writes.
 ///
@@ -35,54 +36,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(30);
 const FOLDER_LIMIT: Duration = Duration::from_secs(10);
 const FOLDER_PAUSE: Duration = Duration::from_millis(10);
 
-/// Where the chats are.
-#[derive(Debug, Clone)]
-pub struct ChatFolders {
-    /// The folder they are saved in.
-    pub chats: PathBuf,
-    /// The folder of earlier versions, which is only read.
-    pub earlier: PathBuf,
-}
-
-impl ChatFolders {
-    /// The chats of the user.
-    #[must_use]
-    pub fn of_user() -> Self {
-        Self {
-            chats: ChatFiles::default_dir(),
-            earlier: creso_agents::WorkspaceChatStore::default_store_dir(),
-        }
-    }
-
-    /// Both folders inside `folder`, for tests.
-    #[must_use]
-    pub fn inside(folder: &Path) -> Self {
-        Self {
-            chats: folder.join("chats"),
-            earlier: folder.join("agent-chats"),
-        }
-    }
-}
-
-/// The chats of a project as they were saved.
-#[derive(Debug, Default)]
-pub(super) struct LoadedChats {
-    /// The active chats, last changed first.
-    pub chats: Vec<SavedChat>,
-    /// When each of them changed is in the chat itself. Last changed first.
-    pub archive: Vec<ArchivedChat>,
-    /// The last number used in a title.
-    pub last_number: u64,
-    pub problems: Vec<StoreProblem>,
-    /// The chats among them that are newer than on the disk, and why they are not saved.
-    pub unsaved: Vec<(String, StoreError)>,
-    /// Why nothing could be loaded.
-    pub error: Option<StoreError>,
-    /// Whether the project folder is there.
-    pub folder_exists: bool,
-}
-
 type Answer<T> = async_channel::Sender<T>;
+type FilesOp = Box<dyn FnOnce(Result<&mut ChatFiles, StoreError>) + Send>;
 
 /// A chat to save.
 struct Save {
@@ -134,6 +89,8 @@ enum Job {
     /// They were renamed, or stay as they are.
     FinishMove(Answer<Result<(), StoreError>>),
     Load(PathBuf, Answer<LoadedChats>),
+    /// Runs a short read/write closure against the open [`ChatFiles`] lock.
+    WithFiles(FilesOp),
     /// Everything before it is done.
     Settle(PathBuf, Answer<Result<(), StoreError>>),
 }
@@ -294,6 +251,22 @@ impl ChatWriter {
             },
             cx,
         );
+    }
+
+    /// Runs `op` on the persistence worker thread with exclusive access to [`ChatFiles`].
+    pub(super) fn with_files<T: Send + 'static>(
+        &self,
+        cx: &ReadCx<'_>,
+        op: impl FnOnce(Result<&mut ChatFiles, StoreError>) -> T + Send + 'static,
+    ) -> async_channel::Receiver<T> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.add(
+            Job::WithFiles(Box::new(move |files| {
+                let _ = tx.try_send(op(files));
+            })),
+            cx,
+        );
+        rx
     }
 
     /// Loads the chats of a project after everything before is saved.
@@ -463,7 +436,7 @@ impl Queue {
                 (*project == save.project).then_some(None)
             }
             // The files of the chats change their places.
-            Job::BeginMove { .. } | Job::FinishMove(_) => Some(None),
+            Job::BeginMove { .. } | Job::FinishMove(_) | Job::WithFiles(_) => Some(None),
             Job::Number { .. } => None,
         });
         if let Some(Some(waiting)) = last
@@ -621,6 +594,10 @@ impl Shared {
                 if answer.try_send(loaded).is_err() {
                     tracing::debug!("Nobody waits for the loaded chats any more");
                 }
+            }
+            Job::WithFiles(op) => {
+                let opened = self.open(files).map_err(|err| StoreError::from(&err));
+                op(opened);
             }
             Job::Settle(project, answer) => {
                 let queue = self.queue();

@@ -52,6 +52,7 @@ mod git_blame;
 mod git_panel;
 mod home_path;
 mod icon_pack_registry;
+mod import_chats;
 mod inline_edit;
 mod install_prompt;
 mod interface_language;

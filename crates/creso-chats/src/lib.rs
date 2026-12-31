@@ -20,6 +20,7 @@ pub mod agent_registry;
 pub mod clients;
 pub mod context;
 pub mod editors;
+pub mod external_import;
 pub mod history;
 pub mod manager;
 pub mod model_catalog;

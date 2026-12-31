@@ -128,6 +128,44 @@
   "finish_move": [
     "finish_move"
   ],
+  "import": [
+    {
+      "import": "discover_projects"
+    },
+    {
+      "import": {
+        "scan_chats": {
+          "project": "/work/example"
+        }
+      }
+    },
+    {
+      "import": {
+        "import_chats": {
+          "project": "/work/example",
+          "selection": [
+            {
+              "external_id": "session-1",
+              "tool": "claude_code"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "import": {
+        "undo_import": {
+          "chats": [
+            {
+              "chat_id": "claude-1700000000-1",
+              "message_count": 4
+            }
+          ],
+          "project": "/work/example"
+        }
+      }
+    }
+  ],
   "install_cli": [
     {
       "install_cli": {

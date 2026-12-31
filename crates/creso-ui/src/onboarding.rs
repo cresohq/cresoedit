@@ -17,6 +17,7 @@ mod footer;
 mod git_identity;
 mod good_to_know;
 mod prefill;
+mod project;
 mod read_aloud;
 mod shortcut_style;
 mod steps;
@@ -70,6 +71,7 @@ pub(crate) struct OnboardingState {
     pub(crate) open_project_name: Option<String>,
     pub(crate) git_identity: git_identity::GitIdentityStepState,
     pub(crate) extensions: extensions::ExtensionsStepState,
+    pub(crate) project: project::ProjectStepState,
 }
 
 impl OnboardingState {
@@ -97,6 +99,7 @@ impl OnboardingState {
             open_project_name,
             git_identity: git_identity::GitIdentityStepState::new(window, cx),
             extensions: extensions::ExtensionsStepState::default(),
+            project: project::ProjectStepState::default(),
         }
     }
 }
@@ -237,10 +240,8 @@ impl CresoWorkspace {
                     cx,
                 ));
             }
-            OnboardingStep::Welcome
-            | OnboardingStep::Shortcuts
-            | OnboardingStep::Project
-            | OnboardingStep::GoodToKnow => {}
+            OnboardingStep::Project => project::enter_step(self, window, cx),
+            OnboardingStep::Welcome | OnboardingStep::Shortcuts | OnboardingStep::GoodToKnow => {}
         }
     }
 
@@ -260,18 +261,21 @@ impl CresoWorkspace {
             install_command,
             (enable_cresoedit_mcp, enable_agent_setup),
             selected_extensions,
+            selected_projects,
         ) = match &self.modal.active {
             Some(ActiveModal::Onboarding(state)) => (
                 true,
                 state.install_command,
                 (state.enable_cresoedit_mcp, state.enable_agent_setup),
                 state.extensions.selected.clone(),
+                state.project.selected_in_order(),
             ),
             _ => (
                 false,
                 false,
                 (false, false),
                 std::collections::BTreeSet::new(),
+                Vec::new(),
             ),
         };
         if exit::installs_command(request, install_command) {
@@ -310,6 +314,27 @@ impl CresoWorkspace {
                 window,
                 cx,
             );
+        }
+        if exit::imports_projects(request, !selected_projects.is_empty()) {
+            let mut added_projects = Vec::new();
+            for path in selected_projects {
+                if let Ok(entry) = app_state::add_saved_project(&path, cx) {
+                    added_projects.push(entry.root_path);
+                }
+            }
+            if !added_projects.is_empty() {
+                if self.explorer.root_path().is_none()
+                    && let Some(most_recent) = added_projects.first().cloned()
+                {
+                    self.open_project_async(&most_recent, window, cx);
+                }
+                crate::import_chats::import_projects_from_onboarding(
+                    self,
+                    added_projects,
+                    window,
+                    cx,
+                );
+            }
         }
         cx.notify();
     }
@@ -401,9 +426,10 @@ impl CresoWorkspace {
                 dictation::render_step(&self.config.speech_model, cx).into_any_element()
             }
             OnboardingStep::ReadAloud => read_aloud::render_step(self, cx).into_any_element(),
-            OnboardingStep::Project => self
-                .render_onboarding_project(state.open_project_name.as_deref(), cx)
-                .into_any_element(),
+            OnboardingStep::Project => {
+                project::render_step(self, &state.project, state.open_project_name.as_deref(), cx)
+                    .into_any_element()
+            }
             OnboardingStep::GoodToKnow => {
                 good_to_know::render_step(state.install_command, state.enable_cresoedit_mcp, cx)
                     .into_any_element()
@@ -604,72 +630,6 @@ impl CresoWorkspace {
                     .bg(theme.secondary)
                     .text_color(theme.secondary_foreground)
                     .child(creso_i18n::library_text(entry.category.label())),
-            )
-    }
-
-    fn render_onboarding_project(
-        &self,
-        prefilled_name: Option<&str>,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let current_project = self
-            .explorer
-            .root_path()
-            .and_then(|path| path.file_name().and_then(|name| name.to_str()))
-            .or(prefilled_name);
-        let button_label = if current_project.is_some() {
-            tr!("onboarding.onboarding.open_another_folder")
-        } else {
-            tr!("onboarding.onboarding.open_project_folder")
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .py_2()
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child(tr!("onboarding.onboarding.open_a_project")),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(shortcut_text(tr_template!(
-                        "onboarding.onboarding.choose_a_folder_to_start_editing"
-                    ))),
-            )
-            .children(current_project.map(|name| {
-                div()
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.secondary.opacity(0.45))
-                    .text_xs()
-                    .text_color(theme.foreground)
-                    .child(tr!("onboarding.onboarding.current_project", name))
-            }))
-            .child(
-                div()
-                    .id("onboarding-open-folder")
-                    .px_4()
-                    .py_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.primary)
-                    .text_sm()
-                    .text_color(theme.primary_foreground)
-                    .on_click(cx.listener(|_this, _, window, cx| {
-                        Self::open_folder_dialog(window, cx);
-                    }))
-                    .child(button_label),
             )
     }
 }

@@ -203,11 +203,13 @@ impl AgentRegistry {
         if !cx
             .try_global::<Self>()
             .is_some_and(|reg| reg.is_current_archive(cwd, entry))
-            || !profiles.is_provider_enabled(saved.chat.provider)
+            || (saved.chat.imported_from.is_none()
+                && !profiles.is_provider_enabled(saved.chat.provider))
         {
             return Err(ChatError::ArchivedChatGone);
         }
         profiles.leave_vanished_server_profile(&mut saved.chat);
+        prepare_imported_chat_for_restore(&mut saved.chat, &profiles, cx)?;
         let stored = &saved.chat;
         if stored.target.is_some() {
             let id = cx.update_global::<Self, _>(|reg, _| {
@@ -529,4 +531,40 @@ impl AgentRegistry {
             deleted
         })
     }
+}
+
+fn prepare_imported_chat_for_restore(
+    chat: &mut creso_agents::StoredChat,
+    profiles: &creso_agents::AgentProfilesConfig,
+    cx: &Cx<'_>,
+) -> Result<(), ChatError> {
+    if chat.imported_from.is_none() {
+        return Ok(());
+    }
+    let current_usable = profiles.is_provider_enabled(chat.provider)
+        && SharedCliState::resolve_binary(chat.provider, profiles, cx).is_some();
+    if !current_usable {
+        let enabled: Vec<_> = profiles.enabled_providers().collect();
+        let fallback = enabled
+            .iter()
+            .copied()
+            .find(|&p| SharedCliState::resolve_binary(p, profiles, cx).is_some())
+            .or_else(|| enabled.first().copied());
+        match fallback {
+            Some(provider) => {
+                chat.provider = provider;
+                chat.profile_id = None;
+                chat.model_id = None;
+                chat.remote_session_id = None;
+                chat.needs_history_handoff = true;
+            }
+            None => return Err(ChatError::ProviderDisabled(chat.provider)),
+        }
+    }
+    // Freshly imported chats never resume an external tool's session; once continued in
+    // CresoEdit they have their own `remote_session_id`.
+    if chat.remote_session_id.is_none() {
+        chat.needs_history_handoff = true;
+    }
+    Ok(())
 }

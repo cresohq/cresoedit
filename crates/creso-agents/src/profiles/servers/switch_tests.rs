@@ -204,6 +204,7 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
         opened_at_ms: 0,
         delegation: crate::ChatDelegation::Off,
         approval: None,
+        imported_from: None,
     }
 }
 

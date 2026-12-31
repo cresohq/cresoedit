@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
-    ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
+    ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ExternalTool, ProviderId,
     RewindConflict, RewindPreview, RewindResult,
 };
 
@@ -10,9 +10,11 @@ use super::changes::message;
 use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
-    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, OwnStart, PhoneCommand,
-    RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic,
-    Transcript, TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, ExternalChatCandidate,
+    ExternalChatKey, ExternalChatScan, ExternalProject, ImportChatsReport, ImportCommand,
+    ImportedChatRecord, OwnStart, PhoneCommand, RewindTurns, RewoundPrompt, SendMode, SignInCode,
+    StartChat, StartTarget, Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat, UndoImportChat,
+    UndoImportReport,
 };
 use crate::store::StoreError;
 use crate::target::TargetInfo;
@@ -71,7 +73,7 @@ fn commands() -> TestResult {
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits StopWork DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
         CodexNetwork ApprovalMode ParkIdle Unload Load
-        BeginMove FinishMove Remote RemoteState Phone Pilot Routine);
+        BeginMove FinishMove Remote RemoteState Phone Pilot Routine Import);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
     let examples = vec![
         Command::OpenProject {
@@ -284,6 +286,22 @@ fn commands() -> TestResult {
         Command::ParkIdle {
             except: Some((project(), chat_id())),
         },
+        Command::Import(ImportCommand::DiscoverProjects),
+        Command::Import(ImportCommand::ScanChats { project: project() }),
+        Command::Import(ImportCommand::ImportChats {
+            project: project(),
+            selection: Some(vec![ExternalChatKey {
+                tool: ExternalTool::ClaudeCode,
+                external_id: "session-1".into(),
+            }]),
+        }),
+        Command::Import(ImportCommand::UndoImport {
+            project: project(),
+            chats: vec![UndoImportChat {
+                chat_id: chat_id(),
+                message_count: 4,
+            }],
+        }),
     ];
     check("commands.json", &examples, &names(&kinds))
 }
@@ -459,7 +477,7 @@ fn chat_actions() -> TestResult {
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
         Nothing Chat Titles Used Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Unloaded Remote RemoteState
-        Routine RewindPreview Rewound);
+        Routine RewindPreview Rewound ExternalProjects ExternalChats ImportedChats UndoneImport);
     let examples = vec![
         Answer::RewindPreview(rewind_preview()),
         Answer::Rewound {
@@ -510,6 +528,35 @@ fn answers() -> TestResult {
             id: "routine-1".into(),
         })),
         Answer::Routine(Err(RoutineError::NeedsConfirmation)),
+        Answer::ExternalProjects(vec![ExternalProject {
+            path: project(),
+            name: "example".into(),
+            tools: vec![ExternalTool::ClaudeCode, ExternalTool::Antigravity],
+            chat_count: 3,
+            last_used_secs: 1_700_000_000,
+        }]),
+        Answer::ExternalChats(ExternalChatScan {
+            chats: vec![ExternalChatCandidate {
+                tool: ExternalTool::Codex,
+                external_id: "thread-1".into(),
+                title: "Refactor parser".into(),
+                updated_at_secs: 1_700_000_000,
+            }],
+            unreadable: 1,
+        }),
+        Answer::ImportedChats(ImportChatsReport {
+            project: project(),
+            imported: vec![ImportedChatRecord {
+                chat_id: chat(),
+                tool: ExternalTool::ClaudeCode,
+                message_count: 4,
+            }],
+            unreadable: 0,
+        }),
+        Answer::UndoneImport(UndoImportReport {
+            removed: 1,
+            kept: 0,
+        }),
     ];
     check("answers.json", &examples, &names(&kinds))
 }

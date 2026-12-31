@@ -247,15 +247,14 @@ impl WorkspaceAgentRuntime {
         })
     }
 
-    /// Archived chats for currently enabled providers.
+    /// Archived chats for currently enabled providers, plus chats imported from external tools.
     pub fn visible_archived_chats<'a>(
         &'a self,
         profiles: &'a AgentProfilesConfig,
     ) -> impl Iterator<Item = &'a ArchivedChat> {
-        self.saved
-            .archived_chats()
-            .iter()
-            .filter(move |chat| profiles.is_provider_enabled(chat.provider))
+        self.saved.archived_chats().iter().filter(move |chat| {
+            chat.imported_from.is_some() || profiles.is_provider_enabled(chat.provider)
+        })
     }
 
     #[must_use]

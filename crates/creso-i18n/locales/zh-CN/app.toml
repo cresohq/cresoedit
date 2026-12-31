@@ -162,6 +162,22 @@ image_path_unavailable = "图像路径不可用。"
 preview = "预览"
 reset_zoom_to_fit = "将缩放重置为适合窗口"
 
+[import_chats]
+could_not_import = "无法导入对话。"
+could_not_search = "无法搜索对话。"
+import_button = { other = "导入 {count} 个对话" }
+imported_summary = { other = "已导入 {count} 个对话：{breakdown}" }
+imported_title = { other = "已导入 {count} 个对话" }
+none_found = "未找到此项目尚未导入的对话。"
+searching = "正在搜索对话…"
+show = "查看"
+title = "导入对话"
+undoing = "正在撤销…"
+undone_all_kept = { other = "保留了 {count} 个已继续进行的导入对话。" }
+undone_removed = { other = "已移除 {count} 个导入的对话。" }
+undone_with_kept = { other = "已移除 {count} 个导入的对话，保留了 {kept} 个已继续进行的对话。" }
+unreadable_note = { other = "找到了 {count} 个无法读取的对话（例如没有可读记录的 Antigravity 对话）。" }
+
 [inline_edit]
 accept = "接受（{accept_key}）"
 cancel = "取消  {escape}"
@@ -273,6 +289,7 @@ renames_the_folder_on_disk = "同时重命名磁盘上的文件夹 {path}。打�
 [projects_panel]
 always_available_via_remote_companion = "始终可通过 Remote Companion 访问（单击以取消）"
 click_new_window_pin_remove = "{click}单击 / ↗ 新窗口 · ★ 固定 · × 移除"
+import_chats = "导入对话"
 keep_available_via_remote_companion = "保持可通过 Remote Companion 访问"
 missing = "（缺失）{root_path}"
 no_matching_projects = "没有匹配的项目。"

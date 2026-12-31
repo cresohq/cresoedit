@@ -19,6 +19,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::PhoneCommand;
+use super::import::{
+    ExternalChatScan, ExternalProject, ImportChatsReport, ImportCommand, UndoImportReport,
+};
 use crate::ephemeral::{EphemeralRequest, EphemeralResult};
 use crate::remote::RemoteChanges;
 use crate::store::StoreError;
@@ -264,6 +267,8 @@ pub enum Command {
     ParkIdle {
         except: Option<(PathBuf, String)>,
     },
+    /// Discover, scan, import, or undo chats from external coding tools.
+    Import(ImportCommand),
 }
 
 /// Something to do with a chat.
@@ -651,6 +656,14 @@ pub enum Answer {
     Routine(Result<RoutineAnswer, RoutineError>),
     /// What the Remote Companion shows. `None`: nothing changed.
     RemoteState(Option<Box<RemoteChanges>>),
+    /// Local projects found across Claude Code, Codex, and Antigravity.
+    ExternalProjects(Vec<ExternalProject>),
+    /// Unimported external chats found for one project.
+    ExternalChats(ExternalChatScan),
+    /// Summary of an external chat import batch.
+    ImportedChats(ImportChatsReport),
+    /// Summary of undoing an external chat import batch.
+    UndoneImport(UndoImportReport),
 }
 
 /// What was written in a chat.

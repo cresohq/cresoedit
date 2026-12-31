@@ -288,6 +288,10 @@ pub(crate) struct ModalWorkspaceState {
     pub(crate) tasks: Entity<crate::tasks::ProjectTasks>,
     /// TODO Explorer scan, only while a `!` query is open in Quick Open.
     pub(crate) todo_explorer: crate::todo_explorer::TodoExplorerState,
+    /// Active corner notice summarizing imported chats with Show & Undo.
+    pub(crate) import_notice: Option<crate::import_chats::ImportToastState>,
+    /// Project whose archive should open once `finish_open_project` completes.
+    pub(crate) open_archive_for_project: Option<PathBuf>,
 }
 
 impl ModalWorkspaceState {

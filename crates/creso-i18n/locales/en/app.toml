@@ -162,6 +162,22 @@ image_path_unavailable = "Image path unavailable."
 preview = "Preview"
 reset_zoom_to_fit = "Reset zoom to fit"
 
+[import_chats]
+could_not_import = "Could not import chats."
+could_not_search = "Could not search for chats."
+import_button = { one = "Import {count} chat", other = "Import {count} chats" }
+imported_summary = { one = "Imported {count} chat: {breakdown}", other = "Imported {count} chats: {breakdown}" }
+imported_title = { one = "Imported {count} chat", other = "Imported {count} chats" }
+none_found = "No unimported chats found for this project."
+searching = "Searching for chats…"
+show = "Show"
+title = "Import chats"
+undoing = "Undoing…"
+undone_all_kept = { one = "Kept {count} imported chat because it was continued.", other = "Kept {count} imported chats because they were continued." }
+undone_removed = { one = "Removed {count} imported chat.", other = "Removed {count} imported chats." }
+undone_with_kept = { one = "Removed {count} imported chat; kept {kept} continued.", other = "Removed {count} imported chats; kept {kept} continued." }
+unreadable_note = { one = "{count} chat was found but cannot be read (for example an Antigravity chat without a transcript).", other = "{count} chats were found but cannot be read (for example Antigravity chats without a transcript)." }
+
 [inline_edit]
 accept = "Accept ({accept_key})"
 cancel = "Cancel  {escape}"
@@ -273,6 +289,7 @@ renames_the_folder_on_disk = "Renames the folder {path} on disk, too. Open tabs,
 [projects_panel]
 always_available_via_remote_companion = "Always available via Remote Companion (click to remove)"
 click_new_window_pin_remove = "{click}Click / ↗ New window · ★ Pin · × Remove"
+import_chats = "Import chats"
 keep_available_via_remote_companion = "Keep available via Remote Companion"
 missing = "(Missing) {root_path}"
 no_matching_projects = "No matching projects."

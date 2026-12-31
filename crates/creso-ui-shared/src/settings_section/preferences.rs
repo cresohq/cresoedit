@@ -120,6 +120,7 @@ preferences! {
     planned_messages_enabled => tr_key!("settings.shared.planned_messages"),
     continue_after_usage_limit => tr_key!("settings.shared.continue_after_usage_limit"),
     handoff_changed_files => tr_key!("settings.shared.tell_the_new_agent_which_files"),
+    import_chats_on_add => tr_key!("settings.shared.import_chats_when_adding_a_project"),
     agent_lower_priority => tr_key!("settings.shared.run_agents_with_lower_priority"),
     notify_agent_questions => tr_key!("settings.shared.notify_when_an_agent_asks"),
     confirm_quit_with_agents => tr_key!("settings.shared.ask_before_quitting_with_agents"),

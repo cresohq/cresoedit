@@ -165,6 +165,15 @@ impl SavedChats {
         self.archive_revision = Revision::next();
     }
 
+    /// Puts an imported chat into the archive while preserving its original timestamp.
+    pub(super) fn note_imported(&mut self, chat: &StoredChat, file: PathBuf) {
+        self.archive.retain(|other| other.id != chat.id);
+        self.archive.push(ArchivedChat::new(chat, None, file));
+        self.archive
+            .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
+        self.archive_revision = Revision::next();
+    }
+
     /// Takes `chat_id` out of the archive. Returns whether it was there.
     pub fn leave_archive(&mut self, chat_id: &str) -> bool {
         let before = self.archive.len();

@@ -14,6 +14,7 @@ announcement start with these bullets.
 
 - Selected projects, tabs, bookmarks and working indicators are easier to see on the phone in Creso One Dark and other themes with faint accents.
 - **Blood** files (`.blood`) now support syntax highlighting with the Blood language pack, line comments and Go to Definition.
+- **Bring projects and chats along from Claude Code, Codex, and Antigravity:** first-run setup discovers your existing local projects from those tools and adds and imports the ones you keep selected when you finish. Adding any new local project automatically imports its earlier chats into the project's archive in the background (`import_chats_on_add`, on by default) with a notice offering **Show** and **Undo** (keeping any chat you have continued). Existing local projects also get an **Import chats** button in the Projects sidebar to pick unimported chats by tool, and imported chats can be searched, previewed, and restored to continue with any provider through history handoff.
 
 - **The Remote Companion web app will go away in a future release.** You can keep using it for now. Links on the pairing screen and in the web app take you to the phone app or CresoEdit for your computer.
 

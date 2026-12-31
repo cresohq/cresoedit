@@ -157,6 +157,16 @@ impl CresoWorkspace {
         self.layout = SplitTree::new();
     }
 
+    /// Opens the Agent Dock (if hidden) and shows the chat archive list.
+    pub(crate) fn open_chat_archive(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.config.agent_dock_visible {
+            self.config.agent_dock_visible = true;
+            self.persist_config_async(cx);
+        }
+        self.with_chat(cx, |chat, cx| chat.open_archive(cx));
+        cx.notify();
+    }
+
     /// Opens or switches to a project folder, indexing it off the UI thread and discovering Git.
     pub(crate) fn open_project_async(
         &mut self,
@@ -201,8 +211,8 @@ impl CresoWorkspace {
         let previous_root = self.explorer.root_path().map(Path::to_path_buf);
         self.save_active_project_session(cx);
 
-        let entry = match app_state::add_or_open_project(dir, cx) {
-            Ok(entry) => entry,
+        let (entry, is_new) = match app_state::add_or_open_project_with_status(dir, cx) {
+            Ok(added) => added,
             Err(err) => {
                 self.set_error(tr!("workspace.project.could_not_open_project", err));
                 self.finish_session_restore(window, cx);
@@ -210,6 +220,14 @@ impl CresoWorkspace {
                 return;
             }
         };
+        if is_new {
+            crate::import_chats::maybe_auto_import_new_project(
+                self,
+                entry.root_path.clone(),
+                window,
+                cx,
+            );
+        }
 
         let root_path = entry.root_path.clone();
         let replace_editor_tabs =
@@ -333,6 +351,11 @@ impl CresoWorkspace {
         super::remote_project::sync_remote_project(self, root_path, cx);
         self.discover_and_refresh_git(root_path, window, cx);
         self.with_chat(cx, creso_ui_chat::Chat::sync_workspace_chat_store);
+        if let Some(target) = self.modal.open_archive_for_project.take()
+            && crate::import_chats::same_project_path(root_path, &target)
+        {
+            self.open_chat_archive(cx);
+        }
         if replace_editor_tabs {
             self.restore_workspace_editor_tabs(root_path, existing_tabs, window, cx);
         } else {

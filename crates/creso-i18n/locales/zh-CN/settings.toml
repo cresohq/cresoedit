@@ -376,6 +376,12 @@ open_icon_packs_folder = "打开图标包文件夹"
 uniform = "统一"
 use_a_single_folder_icon_or = "使用统一的文件夹图标，或按文件夹名称匹配图标"
 
+[import_chats]
+controls_automatic_import_only = "仅控制添加新本地项目时的自动导入。项目侧边栏中的按钮和首次设置始终可用。"
+import_on_add_off = "添加项目时导入对话：关"
+import_on_add_on = "添加项目时导入对话：开"
+search_and_import_earlier_chats_when = "添加新的本地项目时，自动从 Claude Code、Codex 和 Antigravity 导入之前的对话（默认开启）"
+
 [keybindings]
 click_a_key_to_record_it = "单击快捷键可重新录制，单击 × 可将其移除，单击 + 可再添加一个。"
 conflicts_with = "{shortcut_display} 与“{with}”冲突"
@@ -605,6 +611,7 @@ format_on_save = "保存时格式化"
 general = "常规"
 git_inline_blame = "Git 行内追溯"
 icon_pack = "图标包"
+import_chats_when_adding_a_project = "添加项目时导入对话"
 indent_guides = "缩进参考线"
 indentation = "缩进"
 install = "安装…"

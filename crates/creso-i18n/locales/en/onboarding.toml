@@ -89,6 +89,12 @@ step_of = "Step {number} of {step_count}"
 to_preview_click_to_select_change = "↑ ↓ to preview · click to select · change anytime later with {open_theme_picker}."
 welcome_to = "Welcome to {metadata}"
 
+[project]
+chats_count = { one = "{count} chat", other = "{count} chats" }
+deselect_all = "Deselect all"
+found_heading = "Projects found in Claude Code, Codex, and Antigravity"
+select_all = "Select all"
+
 [read_aloud]
 listen_to_replies = "Listen to replies"
 optional_finished_replies_get_a_speaker = "To hear finished replies, turn on reading aloud and download the voice. It runs on this computer. The download continues while you finish setup. You can also set this up later with the speaker button on any reply."

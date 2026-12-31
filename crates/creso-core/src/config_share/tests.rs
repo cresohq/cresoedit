@@ -57,6 +57,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert!(share.contains("creso-abyssal"));
     assert!(share.contains("routines_enabled = true"));
     assert!(share.contains("handoff_changed_files = true"));
+    assert!(share.contains("import_chats_on_add = true"));
     assert!(share.contains("extension_editor_recovery = true"));
     assert!(share.contains("indent_with_tabs = true"));
     assert!(share.contains("git = {") || share.contains("git={"));
@@ -89,6 +90,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert_eq!(loaded.status_bar, cfg.status_bar);
     assert!(loaded.routines_enabled);
     assert!(loaded.handoff_changed_files);
+    assert!(loaded.import_chats_on_add);
     assert!(loaded.onboarding_completed);
     Ok(())
 }

@@ -42,6 +42,12 @@ pub(crate) const fn installs_extensions(request: CloseRequest, has_selected: boo
     has_selected && matches!(request, CloseRequest::Finish)
 }
 
+/// Whether closing the wizard with `request` adds and imports the checked discovered projects:
+/// only **Finish** when at least one project is selected. **Skip** and Escape add/import nothing.
+pub(crate) const fn imports_projects(request: CloseRequest, has_selected: bool) -> bool {
+    has_selected && matches!(request, CloseRequest::Finish)
+}
+
 /// Whether closing the wizard with `request` applies the CresoEdit MCP server choice: only
 /// **Finish**. **Skip** and Escape leave the existing setting untouched.
 pub(crate) const fn applies_cresoedit_mcp(request: CloseRequest) -> bool {
@@ -57,7 +63,8 @@ pub(crate) const fn shows_on_start(completed: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        CloseRequest, applies_cresoedit_mcp, installs_command, installs_extensions, shows_on_start,
+        CloseRequest, applies_cresoedit_mcp, imports_projects, installs_command,
+        installs_extensions, shows_on_start,
     };
 
     #[test]
@@ -76,6 +83,15 @@ mod tests {
         assert!(!installs_extensions(CloseRequest::Skip, true));
         assert!(!installs_extensions(CloseRequest::Escape, true));
         assert!(!installs_extensions(CloseRequest::Dismiss, true));
+    }
+
+    #[test]
+    fn only_finishing_imports_checked_projects() {
+        assert!(imports_projects(CloseRequest::Finish, true));
+        assert!(!imports_projects(CloseRequest::Finish, false));
+        assert!(!imports_projects(CloseRequest::Skip, true));
+        assert!(!imports_projects(CloseRequest::Escape, true));
+        assert!(!imports_projects(CloseRequest::Dismiss, true));
     }
 
     #[test]

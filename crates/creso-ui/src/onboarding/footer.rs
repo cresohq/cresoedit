@@ -29,7 +29,9 @@ pub(super) fn render(
 ) -> Div {
     let theme = cx.theme();
     let step = state.step;
-    let has_project = ws.explorer.root_path().is_some() || state.open_project_name.is_some();
+    let has_project = ws.explorer.root_path().is_some()
+        || state.open_project_name.is_some()
+        || !state.project.selected.is_empty();
     let primary_label = primary_label(step, state.is_rerun, has_project);
     let has_back = step.previous().is_some();
 

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AccountLogin, LocalSessionId};
-use creso_chats_client::protocol::{Answer, Command, Env, StartChat, Transcript};
+use creso_chats_client::protocol::{Answer, Command, Env, ImportCommand, StartChat, Transcript};
 use creso_chats_client::remote::RemoteChanges;
 use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
@@ -395,6 +395,30 @@ fn start_for_accounts(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
         Command::ParkIdle { except } => {
             let except = except.and_then(|(project, chat)| find(&project, &chat, cx).ok());
             AgentRegistry::park_idle_subprocesses(except, cx);
+        }
+        Command::Import(ImportCommand::DiscoverProjects) => {
+            AgentRegistry::discover_external_projects(cx, move |result, cx| {
+                asker.answer(result.map(Answer::ExternalProjects), cx);
+            });
+            return None;
+        }
+        Command::Import(ImportCommand::ScanChats { project }) => {
+            AgentRegistry::scan_external_chats(&project, cx, move |result, cx| {
+                asker.answer(result.map(Answer::ExternalChats), cx);
+            });
+            return None;
+        }
+        Command::Import(ImportCommand::ImportChats { project, selection }) => {
+            AgentRegistry::import_external_chats(&project, selection, cx, move |result, cx| {
+                asker.answer(result.map(Answer::ImportedChats), cx);
+            });
+            return None;
+        }
+        Command::Import(ImportCommand::UndoImport { project, chats }) => {
+            AgentRegistry::undo_import_chats(&project, chats, cx, move |result, cx| {
+                asker.answer(result.map(Answer::UndoneImport), cx);
+            });
+            return None;
         }
         command @ (Command::Pilot { .. } | Command::Routine { .. }) => {
             return computers::ask_editor(asker, command, cx);

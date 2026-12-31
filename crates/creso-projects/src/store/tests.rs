@@ -483,3 +483,20 @@ fn root_exists_checks_local_folders_and_trusts_remote_roots() -> Result<(), Box<
     )));
     Ok(())
 }
+
+#[test]
+fn add_or_open_with_status_reports_new_only_on_first_add() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let proj = dir.path().join("alpha");
+    std::fs::create_dir(&proj)?;
+    let mut store = ProjectStore::load_or_empty(dir.path().join("projects.toml"));
+
+    let (first, is_new_first) = store.add_or_open_with_status(&proj)?;
+    assert!(is_new_first);
+    assert_eq!(first.name, "alpha");
+
+    let (second, is_new_second) = store.add_or_open_with_status(&proj)?;
+    assert!(!is_new_second);
+    assert_eq!(second.root_path, first.root_path);
+    Ok(())
+}

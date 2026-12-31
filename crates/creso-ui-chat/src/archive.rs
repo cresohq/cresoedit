@@ -114,6 +114,24 @@ impl AgentPanelView {
             .child(list)
     }
 
+    fn archive_row_details(item: &ArchivedChat, restoring: bool) -> String {
+        if restoring {
+            String::from(tr!("agents.archive.restoring_chat"))
+        } else if let Some(tool) = item.imported_from {
+            tr!(
+                "agents.archive.imported_msg",
+                tool = tool.display_name(),
+                message_count = item.message_count
+            )
+        } else {
+            tr!(
+                "agents.archive.msg",
+                provider = item.provider.display_name(),
+                message_count = item.message_count
+            )
+        }
+    }
+
     fn render_archive_row(
         &self,
         scope: &'static str,
@@ -129,15 +147,17 @@ impl AgentPanelView {
         let chat_id_delete = item.id.clone();
         // Before its agent starts, a restore can be neither stopped nor deleted.
         let stoppable = self.is_restore_connecting(&item.id, cx);
-        let details = if restoring {
-            String::from(tr!("agents.archive.restoring_chat"))
-        } else {
-            tr!(
-                "agents.archive.msg",
-                provider = item.provider.display_name(),
-                message_count = item.message_count
-            )
-        };
+        let details = Self::archive_row_details(item, restoring);
+        let imported_badge = item.imported_from.map(|tool| {
+            div()
+                .flex_shrink_0()
+                .px_1()
+                .rounded_sm()
+                .bg(theme.secondary)
+                .text_color(theme.muted_foreground)
+                .whitespace_nowrap()
+                .child(tool.display_name())
+        });
         let title = one_line_capped(&item.title, self.state.config.tooltip_title_chars);
         let tooltip = format!("{title}\n{details}\n{archived_at}");
         // The time gives way to the delete button while the pointer is over the row, so the
@@ -197,6 +217,7 @@ impl AgentPanelView {
                             .text_color(theme.foreground)
                             .child(item.title.clone()),
                     )
+                    .children(imported_badge)
                     .child(
                         div()
                             .flex_shrink_0()

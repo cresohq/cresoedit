@@ -23,6 +23,7 @@ mod file_edit;
 mod file_sync;
 mod folder_move;
 mod keybindings;
+mod layout;
 mod persistence;
 mod prompts;
 mod recovery;
@@ -247,6 +248,9 @@ pub struct AppConfig {
     pub continue_after_usage_limit: bool,
     /// Whether a chat handed to a new agent session lists the files it already changed.
     pub handoff_changed_files: bool,
+    /// Whether adding a new local project automatically imports its earlier chats from
+    /// Claude Code, Codex, and Antigravity.
+    pub import_chats_on_add: bool,
     /// Whether local agents start with a slightly lower CPU priority than CresoEdit.
     pub agent_lower_priority: bool,
     /// Whether the system shows a notification when an agent waits for an answer and no `CresoEdit`
@@ -467,6 +471,7 @@ impl Default for AppConfig {
             planned_messages_enabled: true,
             continue_after_usage_limit: true,
             handoff_changed_files: true,
+            import_chats_on_add: true,
             agent_lower_priority: true,
             notify_agent_questions: true,
             confirm_quit_with_agents: true,
@@ -620,78 +625,6 @@ impl AppConfig {
     pub const fn reset_ui_scale(&mut self) -> f32 {
         self.ui_scale = DEFAULT_UI_SCALE;
         self.ui_scale
-    }
-
-    /// Sets `minimap_width`, clamping to `MIN_MINIMAP_WIDTH..=MAX_MINIMAP_WIDTH`.
-    pub const fn set_minimap_width(&mut self, width: f32) -> f32 {
-        self.minimap_width = if width.is_finite() {
-            width.clamp(MIN_MINIMAP_WIDTH, MAX_MINIMAP_WIDTH)
-        } else {
-            DEFAULT_MINIMAP_WIDTH
-        };
-        self.minimap_width
-    }
-
-    /// Sets `sidebar_width`, clamping to `MIN_SIDEBAR_WIDTH..=MAX_SIDEBAR_WIDTH`.
-    pub const fn set_sidebar_width(&mut self, width: f32) -> f32 {
-        self.sidebar_width = if width.is_finite() {
-            width.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
-        } else {
-            DEFAULT_SIDEBAR_WIDTH
-        };
-        self.sidebar_width
-    }
-
-    /// Returns the workspace side where the AI Agent Dock is mounted (always opposite the sidebar).
-    pub const fn agent_dock_position(&self) -> SidebarPosition {
-        self.sidebar_position.opposite()
-    }
-
-    /// Sets `agent_dock_width`, clamping to `MIN_AGENT_DOCK_WIDTH..=MAX_AGENT_DOCK_WIDTH`.
-    pub const fn set_agent_dock_width(&mut self, width: f32) -> f32 {
-        self.agent_dock_width = if width.is_finite() {
-            width.clamp(MIN_AGENT_DOCK_WIDTH, MAX_AGENT_DOCK_WIDTH)
-        } else {
-            DEFAULT_AGENT_DOCK_WIDTH
-        };
-        self.agent_dock_width
-    }
-
-    /// Sets `terminal_height`, clamping to `MIN_TERMINAL_HEIGHT..=MAX_TERMINAL_HEIGHT`.
-    pub const fn set_terminal_height(&mut self, height: f32) -> f32 {
-        self.terminal_height = if height.is_finite() {
-            height.clamp(MIN_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT)
-        } else {
-            DEFAULT_TERMINAL_HEIGHT
-        };
-        self.terminal_height
-    }
-
-    /// Toggles `sidebar_position` between [`SidebarPosition::Left`] and
-    /// [`SidebarPosition::Right`], returning the updated position.
-    pub const fn toggle_sidebar_position(&mut self) -> SidebarPosition {
-        self.sidebar_position = match self.sidebar_position {
-            SidebarPosition::Left => SidebarPosition::Right,
-            SidebarPosition::Right => SidebarPosition::Left,
-        };
-        self.sidebar_position
-    }
-
-    /// Restores per-window layout fields from `local` onto `self`.
-    ///
-    /// Shared preferences (theme, fonts, keybindings, …) still come from the incoming
-    /// config, but visibility, dock side, panel sizes, and UI zoom stay local so
-    /// changing layout or zoom in one window does not force the same state onto
-    /// sibling windows.
-    pub const fn preserve_window_layout(&mut self, local: &Self) {
-        self.sidebar_position = local.sidebar_position;
-        self.sidebar_width = local.sidebar_width;
-        self.sidebar_visible = local.sidebar_visible;
-        self.agent_dock_visible = local.agent_dock_visible;
-        self.agent_dock_width = local.agent_dock_width;
-        self.agent_rail_collapsed = local.agent_rail_collapsed;
-        self.terminal_height = local.terminal_height;
-        self.ui_scale = local.ui_scale;
     }
 }
 

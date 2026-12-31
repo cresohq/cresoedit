@@ -3,6 +3,7 @@
 mod background;
 mod command;
 mod edited_files;
+mod imported;
 mod mention;
 mod message;
 mod plan;
@@ -22,6 +23,7 @@ pub use background::{
 };
 pub use command::AgentCommand;
 pub use edited_files::collect_chat_edited_files;
+pub use imported::{ExternalTool, ImportedFrom};
 pub use mention::place_mentions;
 pub use message::{
     ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt,

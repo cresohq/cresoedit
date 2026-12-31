@@ -13,6 +13,7 @@ impl CresoWorkspace {
         let cli_toast = self.chat().render_cli_update_toast(&chat_cx);
         let updates_toast = super::extensions::render_extension_update_toast(self, cx);
         let language_toast = super::language_prompt::render_toast(self, cx);
+        let import_toast = crate::import_chats::render_import_toast(self, cx);
         let extension_toast = self
             .extensions
             .dialogs
@@ -23,6 +24,7 @@ impl CresoWorkspace {
             && cli_toast.is_none()
             && updates_toast.is_none()
             && language_toast.is_none()
+            && import_toast.is_none()
             && extension_toast.is_none()
         {
             return None;
@@ -52,6 +54,9 @@ impl CresoWorkspace {
             stack = stack.child(toast);
         }
         if let Some(toast) = language_toast {
+            stack = stack.child(toast);
+        }
+        if let Some(toast) = import_toast {
             stack = stack.child(toast);
         }
         if let Some(toast) = extension_toast {

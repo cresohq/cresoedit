@@ -72,14 +72,14 @@ impl ProjectCopy {
             .filter(move |chat| profiles.is_provider_enabled(chat.provider))
     }
 
-    /// The archived chats of the enabled providers.
+    /// The archived chats of the enabled providers, plus chats imported from external tools.
     pub fn visible_archived_chats<'a>(
         &'a self,
         profiles: &'a AgentProfilesConfig,
     ) -> impl Iterator<Item = &'a ArchivedChat> {
-        self.archive
-            .iter()
-            .filter(move |chat| profiles.is_provider_enabled(chat.provider))
+        self.archive.iter().filter(move |chat| {
+            chat.imported_from.is_some() || profiles.is_provider_enabled(chat.provider)
+        })
     }
 
     /// The newest open chat whose agent runs in `cwd`, else the newest archived one titled
