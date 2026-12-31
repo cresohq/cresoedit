@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 - **[Editor](https://edit.creso.dev/features/):** Quick Open, multi-cursor, go to definition without a language server, Git with inline blame and conflict resolution, pull requests and GitHub Actions, a terminal, and [remote SSH projects](https://edit.creso.dev/docs/ssh/).
 - **[Phone app](https://edit.creso.dev/phone/):** follow your agents, approve what they do, and control the Pilot from an iPhone, iPad, or Android device.
 - **[`cresocli`](https://edit.creso.dev/cli/):** the same agent chats in a terminal, also over SSH and without the editor.
-- **[Extensions](https://edit.creso.dev/extensions/):** language packs, tables and Excel files, PDFs, images, hex, and Joplin, or [your own in Rust](https://edit.creso.dev/docs/rust-extensions/).
+- **[Extensions](https://edit.creso.dev/extensions/):** language packs, tables and Excel files, PDFs, images, hex, and Joplin, or [your own in Rust](https://edit.creso.dev/docs/rust-extensions/), which your agent can build with our [skill](skills/cresoedit-extension/SKILL.md).
 - **[Themes](https://edit.creso.dev/themes/):** 19 built in, from Obsidian to Paper, or [create your own](https://edit.creso.dev/docs/themes/).
 
 ![The Creso Pilot view while it runs: Claude Code works on one issue, three more wait in the queue, two have an open pull request, and one manual test is left.](docs/media/creso-pilot.webp)
@@ -60,6 +60,12 @@ https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 | **Windows** | x64 | [Setup program or portable ZIP](https://edit.creso.dev/download/#windows) |
 
 All files and checksums are also on the [release page](https://github.com/cresohq/cresoedit/releases/latest). The Windows packages have no publisher certificate, so Windows may warn about them or block them: [what to do](https://edit.creso.dev/windows/). Shortcuts and Mac keyboards on Linux: [CresoEdit on Linux](https://edit.creso.dev/linux/).
+
+Or let your coding agent do it. Paste this prompt:
+
+```text
+Install CresoEdit on this computer. Follow https://edit.creso.dev/install.md
+```
 
 New here? Start with [Getting started](https://edit.creso.dev/docs/getting-started/) or [run Claude Code and Codex side by side](https://edit.creso.dev/guides/claude-code-and-codex/).
 

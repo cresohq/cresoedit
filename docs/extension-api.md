@@ -4,6 +4,12 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 **Trust only software you would run yourself.** CresoEdit runs native extensions as your OS user. Selection permissions control what the editor sends and accepts over the protocol. A native executable can independently access files and the network. The separate [WebAssembly command API](extension-catalog.md) remains available for sandboxed commands.
 
+**With a coding agent:** paste this prompt and say what the extension should do. The [skill](../skills/cresoedit-extension/SKILL.md) tells the agent how to pick the right kind of extension, build it, and test it.
+
+```text
+Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
+```
+
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
