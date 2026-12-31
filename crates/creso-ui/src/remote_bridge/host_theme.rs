@@ -21,7 +21,7 @@ pub(crate) fn host_theme_from_colors(
     colors: &ThemeColor,
     accent: Option<Hsla>,
 ) -> HostThemeDto {
-    let accent = accent.unwrap_or(colors.ring);
+    let accent = phone_accent(colors, accent.unwrap_or(colors.ring));
     HostThemeDto {
         id: id.to_owned(),
         name: name.to_owned(),
@@ -58,22 +58,87 @@ fn host_theme_from_config(
     )
 }
 
-/// Black or white, whichever reads better on `background`.
-fn text_on(background: Hsla) -> &'static str {
-    let rgb = background.to_rgb();
-    let channel = |c: f32| {
-        if c <= 0.039_28 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
+fn phone_accent(colors: &ThemeColor, preferred: Hsla) -> Hsla {
+    let background = luminance(colors.sidebar);
+    let surface = luminance(colors.background);
+    let score = |color| {
+        let value = luminance(color);
+        contrast(value, background).min(contrast(value, surface))
     };
-    let luminance = 0.0722f32.mul_add(
+    for mut color in [preferred, colors.caret, colors.foreground] {
+        color.a = 1.0;
+        if score(color) >= 3.0 {
+            return color;
+        }
+    }
+
+    // Opposite light and dark surfaces can need a middle gray. Some pairs
+    // admit no 3:1 solution, so maximize the weaker of the two contrasts.
+    let mut best = creso_kit::rgb(0).into();
+    let mut highest = score(best);
+    for byte in 1..=255 {
+        let gray = creso_kit::rgb(byte * 0x01_0101).into();
+        let ratio = score(gray);
+        if ratio > highest {
+            best = gray;
+            highest = ratio;
+        }
+    }
+    let low = background.min(surface);
+    let high = background.max(surface);
+    if highest < 3.0 && contrast(low, high) >= 9.0 {
+        // The interval between the two 3:1 thresholds can land between
+        // adjacent grays. For each green, increasing red only lowers the
+        // blue needed to reach the lower threshold.
+        let channels = (0..=255)
+            .map(|byte| (byte, linear(f32::from(byte) / 255.0)))
+            .collect::<Vec<(u8, f32)>>();
+        for &(g, green) in &channels {
+            let mut blues = channels.iter().rev().peekable();
+            for &(r, red) in &channels {
+                let base = 0.2126f32.mul_add(red, 0.7152 * green);
+                while let Some(&&(b, blue)) = blues.peek() {
+                    let value = 0.0722f32.mul_add(blue, base);
+                    if value < low || contrast(value, low) < 3.0 {
+                        break;
+                    }
+                    if value <= high && contrast(value, high) >= 3.0 {
+                        return creso_kit::rgb(u32::from_be_bytes([0, r, g, b])).into();
+                    }
+                    blues.next();
+                }
+            }
+        }
+    }
+    best
+}
+
+fn contrast(a: f32, b: f32) -> f32 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn luminance(color: Hsla) -> f32 {
+    let rgb = color.to_rgb();
+    // Match the eight-bit channels sent by to_hex.
+    let channel = |c: f32| linear((c * 255.0).round() / 255.0);
+    0.0722f32.mul_add(
         channel(rgb.b),
         0.2126f32.mul_add(channel(rgb.r), 0.7152 * channel(rgb.g)),
-    );
+    )
+}
+
+/// Black or white, whichever reads better on `background`.
+fn text_on(background: Hsla) -> &'static str {
     // Contrast against white equals contrast against black at luminance ≈ 0.179.
-    if luminance > 0.179 {
+    if luminance(background) > 0.179 {
         "#000000"
     } else {
         "#FFFFFF"
@@ -104,6 +169,15 @@ impl RemoteService {
 
     /// Takes over the theme that was just applied.
     pub(crate) fn sync_host_theme(theme_id: &str, cx: &mut App) {
+        let Some(service) = cx.try_global::<Self>() else {
+            return;
+        };
+        if !service.config.enabled {
+            if service.pending_theme.as_deref() != Some(theme_id) {
+                cx.global_mut::<Self>().pending_theme = Some(theme_id.to_owned());
+            }
+            return;
+        }
         let accent = crate::app_state::themes(cx).accent(theme_id);
         let theme = cx.theme();
         let theme = host_theme_from_colors(
@@ -143,57 +217,4 @@ impl RemoteService {
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_kit::component::ThemeSet;
-    use creso_kit::rgb;
-    use creso_remote::is_hex_color;
-
-    use super::*;
-
-    #[test]
-    fn maps_theme_colors_to_hex() {
-        let mut colors = ThemeColor::default();
-        colors.sidebar = rgb(0x21_252b).into();
-        colors.background = rgb(0x28_2c34).into();
-        colors.ring = rgb(0x61_afef).into();
-        let theme = host_theme_from_colors("one-dark", "One Dark", true, &colors, None);
-        assert_eq!(theme.id, "one-dark");
-        assert_eq!(theme.background, "#21252B");
-        assert_eq!(theme.surface, "#282C34");
-        assert_eq!(theme.accent, "#61AFEF");
-        assert!(theme.dark);
-        assert!(theme.has_valid_colors());
-        assert!(is_hex_color(&theme.accent_text));
-
-        let accented = host_theme_from_colors(
-            "one-dark",
-            "One Dark",
-            true,
-            &colors,
-            Some(rgb(0x4f_46e5).into()),
-        );
-        assert_eq!(accented.accent, "#4F46E5");
-    }
-
-    #[test]
-    fn resolves_a_built_in_theme_file() -> Result<(), serde_json::Error> {
-        let set: ThemeSet = serde_json::from_str(include_str!("../../themes/creso-daylight.json"))?;
-        let config = set.themes.into_iter().next().map(Rc::new);
-        let theme = config.map(|config| host_theme_from_config("creso-daylight", &config, None));
-        assert!(
-            theme
-                .as_ref()
-                .is_some_and(|t| !t.dark && t.has_valid_colors())
-        );
-        assert_eq!(theme.map(|t| t.surface), Some("#FFFFFF".to_owned()));
-        Ok(())
-    }
-
-    #[test]
-    fn accent_text_contrasts_with_accent() {
-        assert_eq!(text_on(rgb(0x4f_46e5).into()), "#FFFFFF");
-        assert_eq!(text_on(rgb(0x1e_3a5f).into()), "#FFFFFF");
-        assert_eq!(text_on(rgb(0x38_bdf8).into()), "#000000");
-        assert_eq!(text_on(rgb(0xff_ffff).into()), "#000000");
-    }
-}
+mod tests;

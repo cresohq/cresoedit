@@ -43,6 +43,8 @@ pub(crate) struct RemoteService {
     shown: (RemoteServerStatus, Vec<String>, bool),
     config: RemoteAccessConfig,
     look: PhoneLook,
+    /// Last theme applied while the Companion was off.
+    pending_theme: Option<String>,
     pilots: BTreeMap<PathBuf, Arc<PilotStatusDto>>,
     /// What the Creso Pilot overview last shown per project was built from.
     pilot_sent: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
@@ -88,6 +90,9 @@ impl RemoteService {
         }
         service.config = config;
         if turned_on {
+            if let Some(id) = service.pending_theme.take() {
+                Self::sync_host_theme(&id, cx);
+            }
             Self::sync_themes(cx);
         }
         notify_open_windows(cx);
