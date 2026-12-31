@@ -117,7 +117,7 @@ fun Timeline(
 private fun FloatingReadButton(modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(44.dp),
+        modifier = modifier.size(48.dp),
         shape = CircleShape,
         color = Creso.colors.elevated,
         contentColor = Creso.colors.text,
@@ -125,7 +125,7 @@ private fun FloatingReadButton(modifier: Modifier, onClick: () -> Unit) {
         shadowElevation = 3.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Speaker, "Read aloud", Modifier.size(20.dp))
+            Icon(Icons.Speaker, "Read aloud", Modifier.size(22.dp))
         }
     }
 }
