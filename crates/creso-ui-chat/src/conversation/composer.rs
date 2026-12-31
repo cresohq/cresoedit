@@ -143,7 +143,10 @@ impl AgentPanelView {
         for (opt_idx, opt) in config_options.iter().enumerate() {
             // Claude's own mode follows the approval dropdown, which also offers plan mode.
             // Effort stands next to that dropdown in the row above the prompt.
-            if !is_claude_mode_option(provider, opt) && !opt.is_thought_option() {
+            if !is_claude_mode_option(provider, opt)
+                && !opt.is_thought_option()
+                && !super::approval_control::provider_mode(provider, session.state.full_auto, opt)
+            {
                 controls =
                     controls.child(self.render_config_option_control(chat_key, opt_idx, opt));
             }
@@ -505,7 +508,6 @@ impl AgentPanelView {
         opt_idx: usize,
         opt: &ConfigOption,
     ) -> impl IntoElement {
-        let current_value = opt.current_value.clone();
         let button_label = format!("{} ▾", compact_choice_label(option_button_label(opt)));
         let icon = option_icon(opt).map(|icon| Icon::new(icon).xsmall());
         let option_id = opt.id.clone();
@@ -537,11 +539,7 @@ impl AgentPanelView {
                 .into_any_element();
         }
 
-        let choices: Vec<(String, String)> = opt
-            .choices
-            .iter()
-            .map(|c| (c.value.clone(), c.label.clone()))
-            .collect();
+        let option = opt.clone();
         let workspace = self.workspace.clone();
 
         let mut button = Button::new((
@@ -556,27 +554,8 @@ impl AgentPanelView {
         button
             .label(button_label)
             .tooltip(opt.label.clone())
-            .dropdown_menu(move |mut menu, _, _| {
-                for (val, label) in &choices {
-                    let val_clone = val.clone();
-                    let opt_id = option_id.clone();
-                    let ws = workspace.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label.clone())
-                            .checked(*val == current_value)
-                            .on_click(move |_, _, cx| {
-                                let _ = ws.update(cx, |_, cx| {
-                                    Chat::set_agent_config_option(
-                                        chat_key,
-                                        opt_id.clone(),
-                                        val_clone.clone(),
-                                        cx,
-                                    );
-                                });
-                            }),
-                    );
-                }
-                menu
+            .dropdown_menu(move |menu, _, _| {
+                super::approval_control::option_items(menu, &workspace, chat_key, &option)
             })
             .into_any_element()
     }

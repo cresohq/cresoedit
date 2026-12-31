@@ -2,14 +2,15 @@
 //! permission control: Claude's own mode dropdown is hidden, its mode follows the approval mode
 //! (see [`creso_agents::claude_mode`]), and plan mode is a separate item in this menu.
 
+use super::dormant_options::option_button_label;
 use crate::Chat;
 use creso_agents::claude_mode::{claude_mode_option, is_plan_active, offers_plan};
-use creso_agents::{ApprovalMode, ProviderId};
+use creso_agents::{ApprovalMode, ConfigOption, ProviderId};
 use creso_chats_client::copy::ChatKey;
 use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
+    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
 };
 use creso_kit::{AnyElement, App, IntoElement};
 
@@ -71,6 +72,38 @@ fn approval_item(
         })
 }
 
+/// Keep workflow selectors like Build/Plan in `OpenCode` by the model. Claude
+/// already has its own mapping and unattended chats have no approval menu.
+pub(super) fn provider_mode(provider: ProviderId, full_auto: bool, opt: &ConfigOption) -> bool {
+    !full_auto
+        && provider != ProviderId::Claude
+        && opt.id == "mode"
+        && opt.choices.iter().any(|choice| choice.value == "default")
+}
+
+pub(super) fn option_items(
+    mut menu: PopupMenu,
+    workspace: &ChatHandle,
+    chat_key: ChatKey,
+    opt: &ConfigOption,
+) -> PopupMenu {
+    for choice in &opt.choices {
+        let value = choice.value.clone();
+        let id = opt.id.clone();
+        let ws = workspace.clone();
+        menu = menu.item(
+            PopupMenuItem::new(choice.label.clone())
+                .checked(choice.value == opt.current_value)
+                .on_click(move |_, _, cx| {
+                    let _ = ws.update(cx, |_, cx| {
+                        Chat::set_agent_config_option(chat_key, id.clone(), value.clone(), cx);
+                    });
+                }),
+        );
+    }
+    menu
+}
+
 impl AgentPanelView {
     pub(super) fn render_approval_control(
         &self,
@@ -97,7 +130,16 @@ impl AgentPanelView {
                     active: is_plan_active(mode),
                 },
             );
-        let (label, mut tooltip) = approval_button_text(current, plan.active);
+        let mode = state
+            .config_options
+            .iter()
+            .find(|opt| provider_mode(state.provider, state.full_auto, opt))
+            .cloned();
+        let provider = state.provider;
+        let (mut label, mut tooltip) = approval_button_text(current, plan.active);
+        if let Some(opt) = mode.as_ref().filter(|opt| opt.current_value != "default") {
+            label = format!("{} · {label}", option_button_label(opt));
+        }
         if state.approval.is_some() && !plan.active {
             tooltip = tr!("agents.approval_control.only_this_chat");
         }
@@ -131,6 +173,13 @@ impl AgentPanelView {
                         plan.active,
                         target,
                     ));
+                if let Some(opt) = &mode {
+                    let title = format!("{} · {}", provider.display_name(), opt.label);
+                    let menu = menu
+                        .separator()
+                        .item(PopupMenuItem::new(title).disabled(true));
+                    return option_items(menu, &workspace, chat_key, opt);
+                }
                 if !plan.offered {
                     return menu;
                 }
@@ -153,6 +202,34 @@ impl AgentPanelView {
 
 #[cfg(test)]
 mod tests {
+    use creso_agents::{ConfigOption, ConfigOptionChoice, ProviderId};
+
+    #[test]
+    fn only_modes_with_a_default_move_into_an_available_approval_menu() {
+        let mut opt = ConfigOption {
+            id: "mode".into(),
+            category: Some("mode".into()),
+            label: "Mode".into(),
+            current_value: "plan".into(),
+            choices: ["build", "plan"]
+                .map(|v| ConfigOptionChoice {
+                    value: v.into(),
+                    label: v.into(),
+                })
+                .to_vec(),
+        };
+        assert!(!super::provider_mode(ProviderId::OpenCode, false, &opt));
+        opt.choices.push(ConfigOptionChoice {
+            value: "default".into(),
+            label: "Default".into(),
+        });
+        assert!(super::provider_mode(ProviderId::Antigravity, false, &opt));
+        assert!(!super::provider_mode(ProviderId::Antigravity, true, &opt));
+        assert!(!super::provider_mode(ProviderId::Claude, false, &opt));
+        opt.id = "model".into();
+        assert!(!super::provider_mode(ProviderId::Antigravity, false, &opt));
+    }
+
     use super::{PLAN_TOOLTIP, approval_button_text};
     use creso_agents::ApprovalMode;
 
