@@ -225,7 +225,7 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("types: [closed]", closed)
         self.assertIn("job: [lint, test]", closed)
         self.assertIn("group: ci-${{ matrix.job }}-${{ github.event.pull_request.number }}\n", closed)
-        for job, otherwise in (("lint", "github.run_id"), ("test", "'main'")):
+        for job, otherwise in (("lint", "github.run_id"), ("test", "(github.event_name == 'push' && 'main') || github.run_id")):
             self.assertIn(
                 f"group: ci-{job}-${{{{ github.event.pull_request.number || {otherwise} }}}}\n",
                 job_block(workflow, job),

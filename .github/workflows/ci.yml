@@ -53,8 +53,9 @@ jobs:
   test:
     # pull-request-closed.yml joins this group to stop the job. On `main` one run at a time tests on the
     # Mac, and of those that wait only the newest: it has the changes of the others.
+    # A push does not stop the check at night or before a release.
     concurrency:
-      group: ci-test-${{ github.event.pull_request.number || 'main' }}
+      group: ci-test-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
     steps:
