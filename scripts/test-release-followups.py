@@ -7,6 +7,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -155,6 +156,8 @@ class FormulaTests(unittest.TestCase):
 
 
 class ReleaseNotesTests(unittest.TestCase):
+    # Python starts the `bash` of WSL there, and releases are published on Linux.
+    @unittest.skipIf(sys.platform == "win32", "needs a real bash")
     def test_getting_started_matches_the_changelog(self):
         with tempfile.TemporaryDirectory() as folder:
             for path, download, guide in [
