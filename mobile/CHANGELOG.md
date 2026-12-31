@@ -6,6 +6,17 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+## 1.2.2
+
+### Highlights
+
+- **More room on tablets:** hide the chat sidebar on iPad and Android tablets and bring it back with a tap.
+- **Pause and resume:** pick up where you left off when listening to a reply. By default, you hear just the final answer.
+
+### Features
+
+- Pause a reply while it plays and resume from the current sentence. When the agent wrote progress updates, you can choose to hear them too.
+
 - On iPad and Android tablets, tap the button beside the chat title to hide or show the sidebar. Wide chats have more space on both sides, and the full Routines label fits in the sidebar.
 
 ## 1.2.1

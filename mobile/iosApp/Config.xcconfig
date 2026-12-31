@@ -1,7 +1,7 @@
 // Settings of the iPhone app. MARKETING_VERSION and CURRENT_PROJECT_VERSION match versionName and
 // versionCode of the Android app.
-MARKETING_VERSION = 1.2.1
-CURRENT_PROJECT_VERSION = 5
+MARKETING_VERSION = 1.2.2
+CURRENT_PROJECT_VERSION = 6
 
 // The debug app installs next to the release app, so testing never touches its data.
 CRESO_BUNDLE_ID = dev.creso.edit
