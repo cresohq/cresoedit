@@ -336,7 +336,19 @@ impl Chat {
         cx.notify();
     }
 
-    /// Toggles the Fullscreen AI Workspace view (`⌘I` or Tab-Bar AI button).
+    /// Only explicit view switches change the default. Tasks and tools can still
+    /// temporarily reveal the other view.
+    pub fn switch_workspace_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        let was_fullscreen = self.is_chat_fullscreen();
+        self.toggle_agent_fullscreen(window, cx);
+        let fullscreen = self.is_chat_fullscreen();
+        if fullscreen != was_fullscreen && self.config().agent_fullscreen_start != fullscreen {
+            self.config_mut().agent_fullscreen_start = fullscreen;
+            self.save_config(cx);
+        }
+    }
+
+    /// Toggles fullscreen without changing the saved view.
     pub fn toggle_agent_fullscreen(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.set_chat_fullscreen(!self.is_chat_fullscreen());
         if self.is_chat_fullscreen() {

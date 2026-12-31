@@ -304,7 +304,12 @@ impl CresoWorkspace {
         self.config.onboarding_completed = true;
         if was_open {
             self.modal.active = None;
-            self.focus_active_editor(window, cx);
+            if self.agent_fullscreen_open {
+                self.focus_handle.focus(window, cx);
+                self.focus_chat_prompt_if_visible(window, cx);
+            } else {
+                self.focus_active_editor(window, cx);
+            }
         }
         self.persist_config_async(cx);
         if !releases_to_install.is_empty() {
@@ -532,6 +537,28 @@ impl CresoWorkspace {
                     .child(WELCOME_TAGLINE.text()),
             )
             .child(Self::render_language_choices(cx).justify_center().pt_2())
+            .child(
+                div()
+                    .text_sm()
+                    .child(tr!("onboarding.onboarding.start_view")),
+            )
+            .child(Self::render_choices(
+                self.config.agent_fullscreen_start,
+                [
+                    (true, "start-chat", tr!("workspace.status_bar.chat_view")),
+                    (
+                        false,
+                        "start-editor",
+                        tr!("workspace.status_bar.editor_view"),
+                    ),
+                ],
+                cx,
+                |ws, chat, cx| {
+                    ws.config.agent_fullscreen_start = chat;
+                    ws.agent_fullscreen_open = chat || ws.is_away();
+                    cx.notify();
+                },
+            ))
     }
 
     fn render_onboarding_theme(&self, scroll: &ScrollHandle, cx: &Context<'_, Self>) -> Div {

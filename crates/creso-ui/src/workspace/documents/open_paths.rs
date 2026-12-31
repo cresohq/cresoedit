@@ -147,6 +147,7 @@ pub(in crate::workspace) fn open_paths(
 
         let adopted_slots = slots.clone();
         let opened = this.update_in(cx, |ws, window, cx| {
+            let mut opened_tab = false;
             let mut active_doc_id = None;
             let (mut restored, mut changed_on_disk) = (0, 0);
             for item in items {
@@ -170,6 +171,7 @@ pub(in crate::workspace) fn open_paths(
                             }
                             None => place_launch_file(ws, doc, window, cx),
                         };
+                        opened_tab |= id.is_some();
                         if is_target_active {
                             active_doc_id = id;
                         }
@@ -193,18 +195,7 @@ pub(in crate::workspace) fn open_paths(
                 ws.set_routine_info(message);
             }
             new_files::forget(&new, cx);
-            editor_state::apply_file_views(ws, &editor, cx);
-            if !editor_state::restore_split_layout(ws, &editor, window, cx)
-                && let Some(doc_id) = active_doc_id
-            {
-                ws.activate_open_tab(doc_id, window, cx);
-            }
-            ws.pending_restore.tabs.clear();
-            ws.modal.pending_close = None;
-            if !editor.is_empty() {
-                // The tabs above were saved one by one before their panes and positions came back.
-                ws.save_active_project_session(cx);
-            }
+            restore_layout(ws, &editor, active_doc_id, kind, opened_tab, window, cx);
             if restore_agent_focus {
                 ws.focus_chat_prompt_if_visible(window, cx);
             }
@@ -222,6 +213,39 @@ pub(in crate::workspace) fn open_paths(
         }
     })
     .detach();
+}
+
+/// Restoring a saved tab should not pull the user out of Chat. Opening a file should.
+fn restore_layout(
+    ws: &mut CresoWorkspace,
+    editor: &creso_core::EditorSession,
+    active_doc_id: Option<DocumentId>,
+    kind: OpenKind,
+    opened_tab: bool,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let keep_chat = ws.agent_fullscreen_open;
+    editor_state::apply_file_views(ws, editor, cx);
+    if !editor_state::restore_split_layout(ws, editor, window, cx)
+        && let Some(doc_id) = active_doc_id
+    {
+        ws.activate_open_tab(doc_id, window, cx);
+    }
+    ws.pending_restore.tabs.clear();
+    ws.modal.pending_close = None;
+    if !editor.is_empty() {
+        // The tabs above were saved one by one before their panes and positions came back.
+        ws.save_active_project_session(cx);
+    }
+    if kind == OpenKind::Session && keep_chat {
+        ws.agent_fullscreen_open = true;
+        if ws.modal.active.is_none() {
+            ws.focus_handle.focus(window, cx);
+        }
+    } else if kind == OpenKind::Tabs && opened_tab {
+        ws.agent_fullscreen_open = false;
+    }
 }
 
 /// Opens a launch file as a tab of the focused pane and returns it. A file with a default

@@ -5,6 +5,7 @@ mod model;
 mod progress;
 mod remote_badge;
 mod render;
+mod toggles;
 
 use crate::workspace::workspace_listener;
 use creso_core::DocumentId;

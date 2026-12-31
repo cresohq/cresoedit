@@ -341,7 +341,7 @@ matches = { other = "{count} 个匹配项" }
 matches_limit_reached = "{count}+ 个匹配项（已达上限）"
 no_matches = "没有匹配项"
 open_a_project_with_or_drag = "使用 {open_folder} 打开项目，或拖入文件夹以搜索其中的文件。"
-project_search = "项目搜索（{focus_project_search}）"
+project_search = "项目搜索"
 replace_all_matches_for_this_search = "替换此搜索的所有匹配项？（已显示 {files}+ 个文件中的 {matches}+ 个匹配项）"
 replace_matches_across_files = "替换 {files} 个文件中的 {matches} 个匹配项？"
 searching = "正在搜索…"

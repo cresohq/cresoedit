@@ -8,7 +8,7 @@ use crate::{
     workspace::{StatusLevel, StatusNotice},
 };
 use creso_kit::component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    ActiveTheme, Disableable, Sizable,
     button::{Button, ButtonVariants},
     tooltip::Tooltip,
 };
@@ -27,104 +27,6 @@ impl Render for StatusBarView {
     }
 }
 impl StatusBarView {
-    fn render_status_right_toggles(&self, model: &StatusBarModel, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let active_text = theme.foreground;
-        let hover_surface = theme.secondary_hover;
-        let items = model.items;
-
-        let mut row = div().flex().flex_row().items_center().gap_2();
-
-        if items.autosave {
-            row = row.child(
-                div()
-                    .id("status-autosave-toggle")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, window, cx| {
-                        this.toggle_autosave(window, cx);
-                    }))
-                    .child(if model.autosave {
-                        tr!("workspace.status_bar.auto_on")
-                    } else {
-                        tr!("workspace.status_bar.auto_off")
-                    }),
-            );
-        }
-
-        if items.soft_wrap {
-            let wrap_label = model.wrap_label;
-            row = row.child(
-                div()
-                    .id("status-wrap-toggle")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, window, cx| {
-                        this.toggle_soft_wrap(window, cx);
-                    }))
-                    .child(wrap_label),
-            );
-        }
-
-        if items.file_display {
-            let labels = tr!(
-                "workspace.status_bar.labels",
-                file_display = creso_i18n::library_text(model.file_display.display_name())
-            );
-            row = row.child(
-                div()
-                    .id("status-file-display-toggle")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, _, cx| {
-                        this.toggle_file_display(cx);
-                    }))
-                    .child(labels),
-            );
-        }
-
-        if let Some(theme_name) = &model.theme_name {
-            row = row.child(
-                div()
-                    .id("status-theme-picker")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, window, cx| {
-                        this.open_theme_picker(window, cx);
-                    }))
-                    .child(theme_name.clone()),
-            );
-        }
-
-        if items.settings {
-            row = row.child(
-                div()
-                    .id("status-settings-btn")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p_0p5()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, window, cx| {
-                        this.open_settings_modal(window, cx);
-                    }))
-                    .child(Icon::new(IconName::Settings).small()),
-            );
-        }
-
-        row
-    }
-
     fn render_status_right_controls(&self, model: &StatusBarModel, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;

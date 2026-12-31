@@ -476,6 +476,7 @@ fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
         sidebar_position: SidebarPosition::Right,
         sidebar_width: 280.0,
         agent_dock_width: 360.0,
+        agent_fullscreen_start: true,
         agent_rail_collapsed: true,
         terminal_height: 220.0,
         ui_scale: 1.3,
@@ -504,6 +505,7 @@ fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
     assert_eq!(incoming.sidebar_position, SidebarPosition::Right);
     assert!((incoming.sidebar_width - 280.0).abs() < f32::EPSILON);
     assert!((incoming.agent_dock_width - 360.0).abs() < f32::EPSILON);
+    assert!(incoming.agent_fullscreen_start);
     assert!(incoming.agent_rail_collapsed);
     assert!((incoming.terminal_height - 220.0).abs() < f32::EPSILON);
     assert!((incoming.ui_scale - 1.3).abs() < f32::EPSILON);

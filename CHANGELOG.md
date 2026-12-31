@@ -10,6 +10,8 @@ announcement start with these bullets.
 
 - Language packs now appear in extension update notifications and **Update all**. The Extensions icon shows how many updates are available, and each row shows the installed and new versions.
 
+- Choose Chat or Editor in setup and switch from the status bar or with the existing fullscreen chat shortcut. In Chat, closing the last editor tab brings you back to the conversation.
+- Project Search keeps its option buttons visible in a narrow sidebar by shortening the heading.
 - Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
 
 ## 5.1.0

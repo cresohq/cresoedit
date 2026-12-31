@@ -15,6 +15,8 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), 
 
 ## First start
 
+Choose **Editor** (the default) or **Chat** on the welcome page. Click the current view at the bottom right or press `⌘I` (`Ctrl+I` with Linux or Windows shortcuts) to switch and remember your choice. In Chat, opening a file shows the editor temporarily. Closing the last editor tab brings back the full-window chat. Saved tabs are still available when you restart in Chat.
+
 The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. It asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, an optional Whisper model for dictation, whether replies get a button that reads them aloud (with the optional download of its voice), and on Linux the shortcut style. On the Project step it also lists existing local project folders found in Claude Code, Codex, and Antigravity (most recently used first, excluding your home folder, temporary folders, and linked Git worktrees); finishing the setup adds the selected projects, imports their earlier chats in the background, and opens the most recently used one if you did not open a folder by hand. Skipping the setup adds and imports nothing. Run it again any time with **Help → Run Setup Again**.
 
 ## Opening projects and files
@@ -27,6 +29,8 @@ The first-run setup opens in the language of your system when CresoEdit has it (
 - **Remote folders:** **File → Connect to SSH Host…** (see the `ssh-projects` topic).
 
 ## The window
+
+Hover over the search icon in the sidebar to see the project search shortcut. In a narrow sidebar, the heading shortens to leave room for the search options.
 
 - **Editor** in the middle, with tabs and an optional split view (`⌘\`).
 - **App menu:** in the menu bar on macOS. On Linux and Windows, the menu button in the top-left corner of the window opens it (**File**, **Edit**, **View**, **Window**, **Help**, and **Settings…**). There is no separate title bar: drag the window by the empty space next to the tabs or above a side panel, and double-click there to maximize or restore it. The buttons to minimize, maximize, and close are in the top-right corner. Tiling window managers and desktops that draw their own title bar get none.

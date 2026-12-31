@@ -254,6 +254,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `ai_workspace.pilot` | `true` | **Creso Pilot**. Off removes it from the AI workspace, the dock, and Quick Open, and stops a running Pilot. |
 | `ai_workspace.chat_width` | `"normal"` | **Chat width**: how wide a chat gets in the AI workspace: `"narrow"`, `"normal"`, `"wide"`, or `"full"`. |
 | `ai_workspace.chat_tabs` | `true` | **Chats as tabs**: while the AI workspace's chat list is collapsed, the open chats show as a row of tabs above the chat. |
+| `agent_fullscreen_start` | `false` | Start in Chat and return to it after closing the last editor tab. Choose Chat or Editor in setup or switch with the status bar or `⌘I`. Kept per window. |
 | `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
 | `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
 

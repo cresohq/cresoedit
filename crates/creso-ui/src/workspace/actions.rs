@@ -79,7 +79,7 @@ impl CresoWorkspace {
                 this.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentFullscreen, window, cx| {
-                this.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
+                this.with_chat(cx, |chat, cx| chat.switch_workspace_view(window, cx));
             }))
             .on_action(cx.listener(|this, _: &OpenCresoPilot, window, cx| {
                 this.with_chat(cx, |chat, cx| chat.toggle_pilot_view(window, cx));

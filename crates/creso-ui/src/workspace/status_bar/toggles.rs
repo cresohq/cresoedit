@@ -1,0 +1,142 @@
+//! Switches at the right edge of the status bar.
+
+use super::{StatusBarView, model::StatusBarModel};
+use creso_kit::component::{ActiveTheme, Icon, IconName, Sizable, tooltip::Tooltip};
+use creso_kit::{
+    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div,
+};
+
+impl StatusBarView {
+    pub(super) fn render_status_right_toggles(
+        &self,
+        model: &StatusBarModel,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        let hover_surface = theme.secondary_hover;
+        let items = model.items;
+
+        let mut row = div().flex().flex_row().items_center().gap_2();
+
+        if items.autosave {
+            row = row.child(
+                div()
+                    .id("status-autosave-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.toggle_autosave(window, cx);
+                    }))
+                    .child(if model.autosave {
+                        tr!("workspace.status_bar.auto_on")
+                    } else {
+                        tr!("workspace.status_bar.auto_off")
+                    }),
+            );
+        }
+
+        if items.soft_wrap {
+            let wrap_label = model.wrap_label;
+            row = row.child(
+                div()
+                    .id("status-wrap-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.toggle_soft_wrap(window, cx);
+                    }))
+                    .child(wrap_label),
+            );
+        }
+
+        if items.file_display {
+            let labels = tr!(
+                "workspace.status_bar.labels",
+                file_display = creso_i18n::library_text(model.file_display.display_name())
+            );
+            row = row.child(
+                div()
+                    .id("status-file-display-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, _, cx| {
+                        this.toggle_file_display(cx);
+                    }))
+                    .child(labels),
+            );
+        }
+
+        if let Some(theme_name) = &model.theme_name {
+            row = row.child(
+                div()
+                    .id("status-theme-picker")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.open_theme_picker(window, cx);
+                    }))
+                    .child(theme_name.clone()),
+            );
+        }
+
+        if let Some(chat) = model.chat_fullscreen {
+            row = row.child(self.workspace_view_switch(chat, cx));
+        }
+
+        if items.settings {
+            row = row.child(
+                div()
+                    .id("status-settings-btn")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p_0p5()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.open_settings_modal(window, cx);
+                    }))
+                    .child(Icon::new(IconName::Settings).small()),
+            );
+        }
+
+        row
+    }
+
+    fn workspace_view_switch(&self, chat: bool, cx: &Context<'_, Self>) -> impl IntoElement {
+        let active_text = cx.theme().foreground;
+        let hover_surface = cx.theme().secondary_hover;
+        div()
+            .id("status-workspace-view")
+            .debug_selector(|| "status-workspace-view".into())
+            .px_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_surface).text_color(active_text))
+            .tooltip(|window, cx| {
+                Tooltip::new(crate::actions::shortcut_text(tr_template!(
+                    "workspace.status_bar.switch_view"
+                )))
+                .build(window, cx)
+            })
+            .on_click(self.listener(|ws, _, window, cx| {
+                ws.with_chat(cx, |chat, cx| chat.switch_workspace_view(window, cx));
+            }))
+            .child(if chat {
+                tr!("workspace.status_bar.chat_view")
+            } else {
+                tr!("workspace.status_bar.editor_view")
+            })
+    }
+}

@@ -496,6 +496,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.agent_fullscreen_open = false;
         let doc_id = self.tabs.new_untitled(language);
         self.modal.pending_close = None;
         self.git.clear_active_diff();
@@ -637,7 +638,13 @@ impl CresoWorkspace {
             self.tabs.select_by_id(active);
         }
         self.save_active_project_session(cx);
-        self.focus_active_editor(window, cx);
+        if self.config.agent_fullscreen_start && self.tabs.documents().is_empty() {
+            if !self.agent_fullscreen_open {
+                self.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
+            }
+        } else {
+            self.focus_active_editor(window, cx);
+        }
         self.update_window_title(window, cx);
         cx.notify();
         if self.modal.pending_close.is_none() {

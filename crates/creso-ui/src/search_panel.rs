@@ -89,7 +89,9 @@ impl CresoWorkspace {
                         div()
                             .text_xs()
                             .text_color(muted_color)
-                            .child(crate::actions::shortcut_text(tr_template!("app.search_panel.project_search"))),
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(tr!("app.search_panel.project_search")),
                     )
                     .child(self.render_search_options(cx)),
             )
@@ -158,6 +160,7 @@ impl CresoWorkspace {
     fn render_search_options(&self, cx: &Context<'_, Self>) -> Div {
         div()
             .flex()
+            .flex_shrink_0()
             .items_center()
             .gap_1()
             .child(

@@ -94,6 +94,7 @@ pub(super) struct StatusBarModel {
     pub encoding: TextEncoding,
     pub agent_badge: AgentStatusBadge,
     pub agent_visible: bool,
+    pub chat_fullscreen: Option<bool>,
 }
 
 impl StatusBarModel {
@@ -166,6 +167,7 @@ impl StatusBarModel {
             encoding: doc.map_or_else(TextEncoding::default, creso_core::Document::encoding),
             agent_badge: ws.status.badge,
             agent_visible: config.agent_dock_visible || ws.agent_fullscreen_open,
+            chat_fullscreen: (!ws.is_away()).then_some(ws.agent_fullscreen_open),
         }
     }
 }

@@ -341,7 +341,7 @@ matches = { one = "{count} match", other = "{count} matches" }
 matches_limit_reached = "{count}+ matches (limit reached)"
 no_matches = "No matches"
 open_a_project_with_or_drag = "Open a project with {open_folder} or drag in a folder to search its files."
-project_search = "PROJECT SEARCH ({focus_project_search})"
+project_search = "PROJECT SEARCH"
 replace_all_matches_for_this_search = "Replace all matches for this search? ({matches}+ shown across {files}+ files)"
 replace_matches_across_files = "Replace {matches} matches across {files} files?"
 searching = "Searching…"

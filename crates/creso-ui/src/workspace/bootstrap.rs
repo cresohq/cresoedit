@@ -152,7 +152,7 @@ impl CresoWorkspace {
                     .with_language_icons(cx.global::<LanguageAddons>().icons()),
             ),
             _window_subscriptions: window_subscriptions,
-            agent_fullscreen_open: is_away,
+            agent_fullscreen_open: is_away || config.agent_fullscreen_start,
             chat_wiring,
             agent_panel,
             config,

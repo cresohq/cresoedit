@@ -591,7 +591,7 @@ impl Chat {
                 AgentPanelEvent::SendPrompt(session) => {
                     this.send_agent_prompt(*session, false, window, cx);
                 }
-                AgentPanelEvent::ToggleFullscreen => this.toggle_agent_fullscreen(window, cx),
+                AgentPanelEvent::ToggleFullscreen => this.switch_workspace_view(window, cx),
             },
         ));
         panel

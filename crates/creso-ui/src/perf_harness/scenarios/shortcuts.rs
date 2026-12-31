@@ -10,6 +10,48 @@ use creso_kit::TestAppContext;
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::ActiveModal;
 
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn chat_start_survives_restoring_and_browsing_tabs(cx: &mut TestAppContext) {
+    let harness = Harness::boot_with(
+        "chat_start",
+        OpenFile::MainAndLong,
+        |config| config.agent_fullscreen_start = true,
+        cx,
+    );
+    let state = |cx: &TestAppContext| {
+        harness.read_workspace(cx, |ws, _| {
+            (
+                ws.agent_fullscreen_open,
+                ws.config.agent_fullscreen_start,
+                ws.tabs.documents().len(),
+            )
+        })
+    };
+    assert_eq!(state(cx), (true, true, 2));
+    harness.update_workspace(cx, |ws, window, cx| {
+        if let Some(id) = ws.active_focused_doc_id() {
+            ws.activate_open_tab(id, window, cx);
+        }
+    });
+    let close = |cx: &TestAppContext| {
+        harness.update_workspace(cx, |ws, window, cx| {
+            if let Some(id) = ws.active_focused_doc_id() {
+                ws.request_close_tab_in_pane(ws.layout.focused_pane(), id, window, cx);
+            }
+        });
+    };
+    close(cx);
+    assert_eq!(state(cx), (false, true, 1));
+    close(cx);
+    assert_eq!(state(cx), (true, true, 0));
+    harness.click(cx, "status-workspace-view");
+    assert_eq!(state(cx), (false, false, 0));
+    cx.simulate_keystrokes(harness.window, "secondary-i");
+    cx.run_until_parked();
+    assert_eq!(state(cx), (true, true, 0));
+}
+
 /// Whether the fullscreen AI workspace is open, and whether it shows Creso Pilot.
 fn pilot_state(harness: &Harness, cx: &TestAppContext) -> (bool, bool) {
     harness.read_workspace(cx, |workspace, cx| {

@@ -294,6 +294,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 
 | Feature | How to check | Sources |
 |---|---|---|
+| Chat or Editor at startup | Choose Chat in setup, restart with saved tabs, open a file and close the last tab. Check the return to Chat and switch back to Editor from the status bar or Ctrl+I. | [First start](../user/getting-started.md#first-start) `setting:agent_fullscreen_start` |
 | Dock and AI workspace | Ctrl+L and Ctrl+I; the top row of the dock on both sides, narrow and wide; new chat, switch, two side by side, chat list collapsed and opened by hovering. | [Dock and AI workspace](../user/agents.md#dock-and-ai-workspace) [Layout](../user/settings.md#agent-layout) `shortcut:toggle_agent_dock` `shortcut:toggle_agent_fullscreen` `menu:toggle_ai_agent_dock` `menu:toggle_fullscreen_ai_workspace` `setting:agent_dock_visible` `setting:agent_fullscreen_split` `setting:agent_rail_collapsed` `setting:ai_workspace.chat_width` `setting:ai_workspace.chat_tabs` `setting:agent_chat_tabs_compact` `setting:agent_tooltip_title_chars` |
 | A long chat | 500 messages scroll smoothly. Text streams in without a jump; the view follows only at the end. A change of the width keeps the place. | |
 | Replies | Markdown, code with its copy button, wide tables, thinking, tool calls that open and close, images, links to files. | |

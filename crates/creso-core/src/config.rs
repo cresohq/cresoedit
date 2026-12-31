@@ -289,6 +289,8 @@ pub struct AppConfig {
     pub ai_workspace: crate::ai_workspace::AiWorkspaceSettings,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
+    /// Open the full-window chat on startup and after closing the last editor tab.
+    pub agent_fullscreen_start: bool,
     /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
     pub agent_rail_collapsed: bool,
     /// Whether the AI Agent Dock shows its chat tabs in one row that scrolls sideways
@@ -484,6 +486,7 @@ impl Default for AppConfig {
             clock_format: ClockFormat::System,
             ai_workspace: crate::ai_workspace::AiWorkspaceSettings::default(),
             agent_fullscreen_split: false,
+            agent_fullscreen_start: false,
             agent_rail_collapsed: false,
             agent_chat_tabs_compact: false,
             ui_scale: DEFAULT_UI_SCALE,

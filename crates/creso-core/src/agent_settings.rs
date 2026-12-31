@@ -193,6 +193,7 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "sidebar_visible",
     "agent_dock_visible",
     "agent_dock_width",
+    "agent_fullscreen_start",
     "agent_rail_collapsed",
     "ui_scale",
     "terminal_height",

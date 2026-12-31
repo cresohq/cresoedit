@@ -288,6 +288,9 @@ saved = "Saved: {name}"
 wait_for_the_current_save_to = "Wait for the current save to finish."
 
 [status_bar]
+chat_view = "Chat"
+editor_view = "Editor"
+switch_view = "Switch between Chat and Editor ({toggle_agent_fullscreen})"
 ai = "✦ AI"
 ai_2 = "✦ AI ({count})"
 ai_3 = "✦ AI ({count}!)"

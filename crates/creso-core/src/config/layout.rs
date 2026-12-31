@@ -75,6 +75,7 @@ impl AppConfig {
         self.sidebar_visible = local.sidebar_visible;
         self.agent_dock_visible = local.agent_dock_visible;
         self.agent_dock_width = local.agent_dock_width;
+        self.agent_fullscreen_start = local.agent_fullscreen_start;
         self.agent_rail_collapsed = local.agent_rail_collapsed;
         self.terminal_height = local.terminal_height;
         self.ui_scale = local.ui_scale;
