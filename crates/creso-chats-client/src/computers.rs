@@ -11,4 +11,4 @@ mod store;
 pub use address::{Address, AddressError, PairingLink};
 pub use line::{ComputerEvent, ComputerLine, ComputerState, connect, unique_name};
 pub use pairing::{PairError, Token, pair, sign_out};
-pub use store::{ComputerStore, SavedComputer, StoreFailure};
+pub use store::{ComputerStore, Folds, SavedComputer, StoreFailure};

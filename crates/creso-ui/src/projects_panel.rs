@@ -66,11 +66,7 @@ impl CresoWorkspace {
             .read(cx)
             .value()
             .to_string();
-        let entries: Vec<ProjectEntry> = app_state::project_store(cx)
-            .filter_projects(&query)
-            .into_iter()
-            .cloned()
-            .collect();
+        let entries = app_state::project_store(cx).filter_projects(&query);
         let active_root = self.explorer.tree.as_ref().map(|idx| idx.root_path.clone());
 
         let mut list = div()
@@ -81,7 +77,16 @@ impl CresoWorkspace {
             .overflow_y_scroll()
             .gap_1();
 
-        if entries.is_empty() {
+        let mut folded = false;
+        if let Some((heading, closed)) =
+            crate::computers_panel::local_heading(entries.len(), &query, cx)
+        {
+            folded = closed;
+            list = list.child(heading);
+        }
+        let (remote, found) =
+            crate::computers_panel::render_computers(&query, self.explorer.away.as_deref(), cx);
+        if entries.is_empty() && !folded && !found {
             list = list.child(div().px_1().py_2().text_xs().text_color(muted_color).child(
                 if query.trim().is_empty() {
                     tr!("app.projects_panel.no_saved_projects_yet_add_a")
@@ -89,19 +94,15 @@ impl CresoWorkspace {
                     tr!("app.projects_panel.no_matching_projects")
                 },
             ));
-        } else {
-            for (idx, entry) in entries.iter().enumerate() {
+        } else if !folded {
+            for (idx, entry) in entries.into_iter().enumerate() {
                 let is_active = active_root
                     .as_deref()
                     .is_some_and(|root| root == entry.root_path);
                 list = list.child(self.render_sidebar_project_row(idx, entry, is_active, cx));
             }
         }
-        list = list.child(crate::computers_panel::render_computers(
-            &query,
-            self.explorer.away.as_deref(),
-            cx,
-        ));
+        list = list.child(remote);
 
         div()
             .flex()

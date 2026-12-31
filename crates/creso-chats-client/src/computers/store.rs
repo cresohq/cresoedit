@@ -1,6 +1,7 @@
 //! The computers the user added. The list is a file of the program; the tokens are private files
 //! next to the other secrets.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -22,10 +23,19 @@ pub struct SavedComputer {
     pub address: Address,
 }
 
+/// Folded sections in the Projects sidebar, shared by all windows.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folds {
+    pub local: bool,
+    pub remote: BTreeSet<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct File {
     format: u32,
     computers: Vec<SavedComputer>,
+    #[serde(default)]
+    folds: Folds,
 }
 
 /// Why the list or a token could not be read or saved.
@@ -74,29 +84,33 @@ impl ComputerStore {
     ///
     /// # Errors
     /// When it cannot be read. It must not be saved over then.
-    pub fn load(&self) -> Result<Vec<SavedComputer>, StoreFailure> {
+    pub fn load(&self) -> Result<(Vec<SavedComputer>, Folds), StoreFailure> {
         #[derive(Deserialize)]
         struct Format {
             format: u32,
         }
         let Some(text) = private_file::read(&self.list)? else {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         };
         if serde_json::from_str::<Format>(&text)?.format > FORMAT {
             return Err(StoreFailure::Newer);
         }
         let file: File = serde_json::from_str(&text)?;
-        Ok(file.computers.into_iter().filter(is_named).collect())
+        Ok((
+            file.computers.into_iter().filter(is_named).collect(),
+            file.folds,
+        ))
     }
 
     /// Saves the list.
     ///
     /// # Errors
     /// When it cannot be written; the old one stays then.
-    pub fn save(&self, computers: &[SavedComputer]) -> Result<(), StoreFailure> {
+    pub fn save(&self, computers: &[SavedComputer], folds: &Folds) -> Result<(), StoreFailure> {
         let file = File {
             format: FORMAT,
             computers: computers.to_vec(),
+            folds: folds.clone(),
         };
         let text = serde_json::to_vec_pretty(&file)?;
         if let Some(folder) = self.list.parent() {
@@ -199,15 +213,20 @@ mod tests {
     #[test]
     fn the_list_comes_back_and_never_has_the_token() -> TestResult {
         let (store, _folder) = store()?;
-        assert_eq!(store.load()?, []);
+        assert_eq!(store.load()?.0, []);
         let address = PairingLink::read("desk:1")?.address;
         let first = SavedComputer::new("Desk".into(), address.clone(), &[]);
         let second = SavedComputer::new("Desk".into(), address, std::slice::from_ref(&first));
         assert_ne!(first.id, second.id);
         let token = Token::new("secret-token").ok_or("no token")?;
         store.keep_token(&first.id, &token)?;
-        store.save(&[first.clone(), second.clone()])?;
-        assert_eq!(store.load()?, [first.clone(), second.clone()]);
+        let folds = Folds {
+            local: true,
+            remote: BTreeSet::from([second.id.clone()]),
+        };
+        let list = vec![first.clone(), second.clone()];
+        store.save(&list, &folds)?;
+        assert_eq!(store.load()?, (list, folds));
         assert!(!std::fs::read_to_string(&store.list)?.contains("secret-token"));
 
         assert_eq!(store.token(&first.id)?, Some(token));
@@ -221,7 +240,7 @@ mod tests {
     #[test]
     fn a_list_that_is_not_understood_is_an_error() -> TestResult {
         let (store, _folder) = store()?;
-        store.save(&[])?;
+        store.save(&[], &Folds::default())?;
         std::fs::write(&store.list, r#"{"format": 2, "machines": {}}"#)?;
         assert!(matches!(store.load(), Err(StoreFailure::Newer)));
         std::fs::write(&store.list, "{")?;
@@ -230,7 +249,7 @@ mod tests {
         let stranger = r#"{"id": "../x", "name": "x", "address": "http://desk"}"#;
         let list = format!(r#"{{"format": 1, "computers": [{stranger}]}}"#);
         std::fs::write(&store.list, list)?;
-        assert_eq!(store.load()?, []);
+        assert_eq!(store.load()?, (vec![], Folds::default()));
         Ok(())
     }
 }

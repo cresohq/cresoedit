@@ -64,20 +64,132 @@ fn matching<'a>(
         .filter(move |project| project.name.to_lowercase().contains(&query))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Folded(Option<usize>),
+    Open,
+    Search,
+}
+
+fn section(folded: bool, searches: bool, count: Option<usize>) -> Option<Section> {
+    if searches {
+        (count? > 0).then_some(Section::Search)
+    } else if folded {
+        Some(Section::Folded(count))
+    } else {
+        Some(Section::Open)
+    }
+}
+
+fn project_rows<'a>(
+    known: Option<&'a [AwayProject]>,
+    query: &str,
+    folded: bool,
+) -> Option<(Section, Vec<&'a AwayProject>)> {
+    let searches = !query.trim().is_empty();
+    let projects = known.unwrap_or_default();
+    let rows = if searches {
+        matching(projects, query).collect()
+    } else if folded {
+        Vec::new()
+    } else {
+        projects.iter().collect()
+    };
+    let count = if searches {
+        Some(rows.len())
+    } else {
+        known.map(<[_]>::len)
+    };
+    Some((section(folded, searches, count)?, rows))
+}
+
+fn show_empty(mode: Section, state: &ComputerState, empty: bool) -> bool {
+    mode == Section::Open && *state == ComputerState::Connected && empty
+}
+
+fn heading(
+    id: Option<&str>,
+    name: String,
+    section: Section,
+    cx: &App,
+) -> impl creso_kit::IntoElement {
+    let hover = cx.theme().sidebar_accent;
+    let key = SharedString::from(format!("projects-fold-{}", id.unwrap_or_default()));
+    let id = id.map(str::to_owned);
+    div()
+        .id(key)
+        .flex()
+        .items_center()
+        .gap_1()
+        .flex_1()
+        .min_w_0()
+        .text_xs()
+        .when(section != Section::Search, |row| {
+            let arrow = if matches!(section, Section::Folded(_)) {
+                LucideIcon::ChevronRight
+            } else {
+                LucideIcon::ChevronDown
+            };
+            row.cursor_pointer()
+                .hover(move |row| row.bg(hover))
+                .on_click(move |_, _, cx| away::toggle_projects(id.as_deref(), cx))
+                .child(Icon::new(arrow).xsmall())
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
+                .child(name),
+        )
+        .when_some(
+            if let Section::Folded(count) = section {
+                count
+            } else {
+                None
+            },
+            |row, count| row.child(count.to_string()),
+        )
+}
+
+/// Without a live connection the local list always stays accessible.
+pub(crate) fn local_heading(count: usize, query: &str, cx: &App) -> Option<(Div, bool)> {
+    if !away::computers(cx)
+        .iter()
+        .any(|computer| computer.state == ComputerState::Connected)
+    {
+        return None;
+    }
+    let mode = section(
+        away::folded(None, cx),
+        !query.trim().is_empty(),
+        Some(count),
+    )?;
+    let row = div().flex().px_1().child(heading(
+        None,
+        tr!("computers.sidebar.local").into(),
+        mode,
+        cx,
+    ));
+    Some((row, matches!(mode, Section::Folded(_))))
+}
+
 /// A section for every other computer, and how to add one. `current` is the project the window
 /// shows. Reads only what is already known.
-pub(crate) fn render_computers(query: &str, current: Option<&Path>, cx: &App) -> Div {
+pub(crate) fn render_computers(query: &str, current: Option<&Path>, cx: &App) -> (Div, bool) {
     let searches = !query.trim().is_empty();
     let muted = cx.theme().muted_foreground;
     let sections = away::computers(cx).iter().enumerate();
     let sections = sections.filter_map(|(index, computer)| {
         let about = computer.about.as_deref();
-        let projects = about.map_or(&[][..], |about| &about.projects);
-        let shown: Vec<_> = matching(projects, query).collect();
-        (!searches || !shown.is_empty())
-            .then(|| render_section(index, computer, &shown, current, cx))
+        let projects = about.map(|about| about.projects.as_slice());
+        let (mode, rows) = project_rows(projects, query, away::folded(Some(&computer.id), cx))?;
+        Some(render_section(index, computer, mode, &rows, current, cx))
     });
-    div()
+    let mut sections = sections.peekable();
+    let found = searches && sections.peek().is_some();
+    let panel = div()
         .flex()
         .flex_col()
         .gap_2()
@@ -102,19 +214,20 @@ pub(crate) fn render_computers(query: &str, current: Option<&Path>, cx: &App) ->
                         .on_click(|_, window, cx| dialogs::connect(window, cx)),
                 ),
             )
-        })
+        });
+    (panel, found)
 }
 
 fn render_section(
     index: usize,
     computer: &Computer,
+    mode: Section,
     projects: &[&AwayProject],
     current: Option<&Path>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
     let trouble = trouble(computer);
-    let has_projects = !projects.is_empty();
     let color = match &computer.state {
         ComputerState::Connected => theme.success,
         ComputerState::Connecting => theme.muted_foreground,
@@ -122,7 +235,6 @@ fn render_section(
         | ComputerState::NeedsUpdate { .. }
         | ComputerState::Revoked => theme.warning,
     };
-    let waits = trouble.is_some() || has_projects;
     let state = trouble.unwrap_or_else(|| tr!("computers.sidebar.connected").into());
     div()
         .flex()
@@ -134,15 +246,7 @@ fn render_section(
                 .items_center()
                 .gap_1()
                 .px_1()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_xs()
-                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                        .child(computer.name.clone()),
-                )
+                .child(heading(Some(&computer.id), computer.name.clone(), mode, cx))
                 .child(render_actions(index, computer)),
         )
         .child(div().px_1().text_xs().text_color(color).child(state))
@@ -150,15 +254,18 @@ fn render_section(
             let id = SharedString::from(format!("computer-project-{index}-{row}"));
             render_project(id, project, current == Some(&*project.path), cx)
         }))
-        .when(!waits, |section| {
-            section.child(
-                div()
-                    .px_1()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(tr!("computers.sidebar.no_projects", name = computer.name)),
-            )
-        })
+        .when(
+            show_empty(mode, &computer.state, projects.is_empty()),
+            |section| {
+                section.child(
+                    div()
+                        .px_1()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(tr!("computers.sidebar.no_projects", name = computer.name)),
+                )
+            },
+        )
 }
 
 fn render_project(
