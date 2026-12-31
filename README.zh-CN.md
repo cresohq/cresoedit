@@ -23,7 +23,7 @@
 
 > **4.5.0 之后的版本提供简体中文界面（Beta）。** 在 **Settings → Application → Language** 中选择 **简体中文 (Beta)** 即可切换；文档目前只有英文。发现翻译不准确？欢迎在 [#676](https://github.com/cresohq/cresoedit/issues/676) 留言指正。
 >
-> 本页是[英文 README](README.md) 的精简版。如果内容有出入，以英文版为准。
+> 如果本页与[英文 README](README.md) 有出入，以英文版为准。
 
 ![CresoEdit 主窗口：左侧是智能体对话，中间是 TypeScript 代码，右侧是项目文件列表。](docs/media/workspace.webp)
 
@@ -100,7 +100,7 @@ brew install --cask cresohq/tap/cresoedit
 
 支持 Windows x64。可以使用安装程序（`setup.exe`），也可以使用免安装的 ZIP，两者都不需要管理员权限。
 
-安装包目前没有发布者证书，因此 SmartScreen 可能会显示警告。Windows 11 的智能应用控制（Smart App Control）可能会完全阻止 CresoEdit 运行。关闭它会降低整台电脑的保护，如果不确定，请保持开启。更多说明见[英文 README](README.md#windows)。
+安装包目前没有发布者证书，因此 SmartScreen 可能会显示警告。Windows 11 的智能应用控制（Smart App Control）可能会完全阻止 CresoEdit 运行。关闭它会降低整台电脑的保护，如果不确定，请保持开启。更多说明见[官网](https://edit.creso.dev/windows/)（英文）。
 
 使用 Git 面板需要安装 [Git for Windows](https://git-scm.com/downloads/win)。
 
@@ -110,7 +110,7 @@ brew install --cask cresohq/tap/cresoedit
 
 ## 隐私
 
-CresoEdit **没有遥测或数据分析**，崩溃报告只保存在你的电脑上。检查更新、下载扩展、使用智能体等功能需要联网；发送给智能体的消息会由对应的 CLI 发送到你选择的服务商。所有网络连接都列在[英文 README](README.md#privacy) 中。
+CresoEdit **没有遥测或数据分析**，崩溃报告只保存在你的电脑上。检查更新、下载扩展、使用智能体等功能需要联网；发送给智能体的消息会由对应的 CLI 发送到你选择的服务商。所有网络连接都列在[官网](https://edit.creso.dev/privacy-first/)（英文）上。
 
 ## 反馈与参与
 

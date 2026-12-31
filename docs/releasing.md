@@ -1,7 +1,7 @@
 # Releasing CresoEdit
 
 Maintainer notes for local app bundles, signed releases, Sparkle updates, the Linux packages, the `cresocli` packages, and the phone app.
-End users only need the [install steps in the README](../README.md#install).
+End users only need the [download page](https://edit.creso.dev/download/).
 
 ## Release checklist
 
@@ -18,7 +18,7 @@ A stable app release follows this order:
 8. [Full check](#release): push the release commit, run **CI** on it (`gh workflow run ci.yml --ref main`), and wait until every job is green, with Windows and the speed measurement. No issue labeled `main-red` is open. Then tag the commit.
 9. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `cresocli` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program and `cresocli` for Windows). Wait until it is green.
 10. Check that the draft has every file, then publish it.
-11. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `cresocli` formula, and posts the announcement. Check that it is green; do failed steps by hand.
+11. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the Homebrew cask and the `cresocli` formula, and posts the announcement. Check that it is green; do failed steps by hand.
 12. [Website](#update-the-website): end the report with the blog post and copy recommendation.
 
 ## Local app bundle
@@ -186,7 +186,7 @@ The pacman package is built without `makepkg`, so it also builds on Ubuntu. Cres
 
 Each AppImage also gets a `CresoEdit-X.Y.Z-<arch>.AppImage.zsync` file (no `.sha256`) and carries the update information `gh-releases-zsync|cresohq|cresoedit|latest|CresoEdit-*-<arch>.AppImage.zsync`, plus `X-AppImage-Name`, `-Version`, `-Arch`, `-Homepage`, and `-UpdateURL` in its desktop entry. AppImageUpdate and AppImage managers (AppManager, Gear Lever) use them to find and download only the changed blocks of the latest release. The Linux Packages workflow checks all of this for every build, and the App Release workflow uploads both `.zsync` files.
 
-Releases carry only these versioned names. Releases up to 3.5.0 also had copies without the version (`CresoEdit-x86_64.AppImage`, `CresoEdit-macOS-arm64.zip`, …); from 3.6.0 on, `…/releases/latest/download/<name>` links do not work, so link to a version (see [Update the README download links](#update-the-readme-download-links)) or to the release page.
+Releases carry only these versioned names. Releases up to 3.5.0 also had copies without the version (`CresoEdit-x86_64.AppImage`, `CresoEdit-macOS-arm64.zip`, …); from 3.6.0 on, `…/releases/latest/download/<name>` links do not work, so link to the [download page](https://edit.creso.dev/download/) or to the release page.
 
 They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39) and publishes nothing itself. The **App Release** workflow calls it for a release tag and uploads the packages to the draft (see [Release](#release)). To test a build by hand, run it from `main`; it checks out the tag given as `release_tag` (or builds `main` without one) and keeps the packages as workflow artifacts:
 
@@ -198,7 +198,7 @@ Every package carries the license under `share/doc/cresoedit/`: `copyright`, the
 
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 
-To build locally instead, install `cargo-about` (see above), ImageMagick, `bsdtar` (`libarchive-tools` on Ubuntu) and `zstd` for the pacman package, CMake, `glslc` and `libvulkan-dev` (Arch: `shaderc`, `vulkan-icd-loader`) for the voice of Live calls, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, `pacman`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
+To build locally instead, install `cargo-about` (see above), ImageMagick, `bsdtar` (`libarchive-tools` on Ubuntu) and `zstd` for the pacman package, CMake, `glslc` and `libvulkan-dev` (Arch: `shaderc`, `vulkan-icd-loader`) for the voice of Live calls, and the [Linux build packages](../CONTRIBUTING.md#set-up), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, `pacman`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
 ## Windows package
 
@@ -267,7 +267,7 @@ The `cresocli` command ([agent chat in the terminal](user/cli.md), `crates/creso
 | `cresocli-X.Y.Z-macos-arm64.tar.gz` | `creso-mac`, signed and notarized |
 | `cresocli-X.Y.Z-windows-x86_64.zip` | `windows-2025`, static C runtime; `creso-mac` signs it for `cresocli update` (`.minisig`) |
 
-Each holds one folder `cresocli/` with the program, `README.txt` (how to install it on that system, from `packaging/cli/`), `LICENSE.txt`, and `Third-Party-Notices/` (only the dependencies of `cresocli`, and on Linux the license of musl). The names must not start with `cresoedit` or `CresoEdit`: the in-app updater, the cask, and the README links look for those. Do not rename the packages or move the program inside them: every installed `cresocli update` looks for exactly these names and for `cresocli/cresocli` (`cresocli/cresocli.exe` on Windows), and starts the new program with `--version` before it replaces the old one (`crates/creso-update/src/cli.rs`).
+Each holds one folder `cresocli/` with the program, `README.txt` (how to install it on that system, from `packaging/cli/`), `LICENSE.txt`, and `Third-Party-Notices/` (only the dependencies of `cresocli`, and on Linux the license of musl). The names must not start with `cresoedit` or `CresoEdit`: the in-app updater, the cask, and the website look for those. Do not rename the packages or move the program inside them: every installed `cresocli update` looks for exactly these names and for `cresocli/cresocli` (`cresocli/cresocli.exe` on Windows), and starts the new program with `--version` before it replaces the old one (`crates/creso-update/src/cli.rs`).
 
 - **Linux.** The program is linked statically, so it runs whatever glibc the system has, and without graphics libraries. The script fails when the program needs any library.
 - **macOS.** The program gets the same Developer ID signature and hardened runtime as the app (see [macOS signing](macos-signing.md)). Apple cannot staple a notarization ticket to a plain program, so macOS looks it up online at the first start. The script does the same lookup (`codesign --check-notarization`) and fails when macOS does not find the ticket.
@@ -401,17 +401,12 @@ Publishing a stable release starts the **Published Release** workflow (`.github/
 | --- | --- |
 | `publish-feed` | Copies the signed appcast to the `sparkle-feed` branch, so installed copies find the update. |
 | `rebuild-website` | Starts the website build (see [Update the website](#update-the-website)). |
-| `readme-links` | Points the README download links at the new version and commits to `main` ([Update the README download links](#update-the-readme-download-links)). |
 | `homebrew-cask` | Sets `version` and `sha256` of the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb) and pushes to the tap ([Update the Homebrew cask](#update-the-homebrew-cask)). |
 | `homebrew-formula` | Writes the `cresocli` formula for the new version and pushes to the tap ([Update the Homebrew formula](#update-the-homebrew-formula)). |
 | `sdk-version`, `publish-sdk` | Publishes the extension SDK on crates.io when its version is new, after your approval ([Publish the extension SDK](#publish-the-extension-sdk)). |
 | `announce` | Posts `CresoEdit vX.Y.Z` in [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) ([Announce the release](#announce-the-release)). |
 
 Check that the run is green. A failed job can be rerun from the Actions tab, or its step done by hand as described below. The text these jobs write comes from `scripts/release-followups.py`, tested by `scripts/test-release-followups.py`.
-
-## Update the README download links
-
-The `readme-links` job points the download links in the README's [macOS](../README.md#macos), [Linux](../README.md#linux), and [Windows](../README.md#windows) install sections at the new version: the macOS ZIP, the six Linux packages, and the two Windows packages, each named with its version, because releases carry no unversioned copies. It never moves the links back to an older version and fails when a link is missing or the links name different versions. By hand: `python3 -I scripts/release-followups.py readme X.Y.Z`, then commit.
 
 ## Update the Homebrew cask
 

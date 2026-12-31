@@ -362,7 +362,6 @@ class ReleaseGateTests(unittest.TestCase):
             writers,
             {
                 "publish-feed": {"contents": "write"},
-                "readme-links": {"contents": "write"},
                 "announce": {"discussions": "write"},
                 "publish-sdk": {"contents": "read", "id-token": "write"},
             },

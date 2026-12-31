@@ -19,16 +19,6 @@ SPEC.loader.exec_module(followups)
 URL = "https://github.com/cresohq/cresoedit/releases/download"
 
 
-def link(version, name):
-    name = name.format(v=version)
-    return f"[`{name}`]({URL}/v{version}/{name})"
-
-
-def readme(version):
-    links = " ".join(link(version, name) for name in followups.README_FILES)
-    return f"# CresoEdit\n\nNeeds macOS 13.0.0 or later.\n\n{links}\n\nSee the [latest release]({URL}/../latest).\n"
-
-
 CASK = """cask "cresoedit" do
   version "3.5.0"
   sha256 "{sha}"
@@ -53,46 +43,11 @@ Thanks for testing.
 """
 
 
-class ReadmeTests(unittest.TestCase):
-    def test_moves_every_link_to_the_new_version(self):
-        text, current = followups.update_readme(readme("3.5.0"), "3.6.0")
-        self.assertEqual(current, "3.5.0")
-        self.assertEqual(text, readme("3.6.0"))
-        self.assertIn("macOS 13.0.0 or later", text)
-
-    def test_the_real_readme_has_every_link(self):
-        links = followups.readme_links((ROOT / "README.md").read_text(encoding="utf-8"))
-        self.assertEqual(set(followups.README_FILES), set(links))
-        self.assertEqual(len(set(links.values())), 1)
-
-    def test_never_moves_back(self):
-        for version in ("3.5.0", "3.4.9", "2.9.0"):
-            with self.subTest(version=version):
-                self.assertEqual(followups.update_readme(readme("3.5.0"), version), (readme("3.5.0"), "3.5.0"))
-
-    def test_compares_versions_as_numbers(self):
-        text, _ = followups.update_readme(readme("3.9.0"), "3.10.0")
-        self.assertEqual(text, readme("3.10.0"))
-
-    def test_refuses_a_missing_link(self):
-        text = readme("3.5.0").replace(link("3.5.0", "cresoedit_{v}_arm64.deb"), "")
-        with self.assertRaisesRegex(followups.FollowupError, "cresoedit_{v}_arm64.deb"):
-            followups.update_readme(text, "3.6.0")
-
-    def test_refuses_mixed_versions(self):
-        text = readme("3.5.0").replace(link("3.5.0", "cresoedit_{v}_arm64.deb"), link("3.4.0", "cresoedit_{v}_arm64.deb"))
-        with self.assertRaisesRegex(followups.FollowupError, "different versions"):
-            followups.update_readme(text, "3.6.0")
-
-    def test_refuses_a_link_to_another_file(self):
-        text = readme("3.5.0").replace(f"{URL}/v3.5.0/cresoedit_3.5.0_arm64.deb", f"{URL}/v3.5.0/other.deb")
-        with self.assertRaisesRegex(followups.FollowupError, "another file"):
-            followups.update_readme(text, "3.6.0")
-
+class VersionTests(unittest.TestCase):
     def test_refuses_a_bad_version(self):
         for version in ("v3.6.0", "3.6", "3.6.0-beta"):
             with self.subTest(version=version), self.assertRaises(followups.FollowupError):
-                followups.update_readme(readme("3.5.0"), version)
+                followups.parse_version(version)
 
 
 class CaskTests(unittest.TestCase):
