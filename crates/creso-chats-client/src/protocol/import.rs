@@ -88,4 +88,10 @@ pub struct UndoImportReport {
     pub removed: usize,
     /// Chats kept because the user continued them after the import.
     pub kept: usize,
+    /// Chats whose deletion failed and can be retried.
+    #[serde(default)]
+    pub failed: usize,
+    /// Only these entries remain in the retry notice.
+    #[serde(default)]
+    pub failed_chat_ids: Vec<String>,
 }

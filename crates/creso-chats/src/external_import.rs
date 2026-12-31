@@ -27,10 +27,6 @@ use creso_agents::{
     UsageSnapshot, clamp_chat_title,
 };
 use creso_chats_client::protocol::{ExternalChatCandidate, ExternalChatScan, ExternalProject};
-#[cfg(test)]
-use creso_chats_client::protocol::{ExternalChatKey, ImportedChatRecord};
-#[cfg(test)]
-use tracing::warn;
 
 use self::paths::{default_temp_dirs, is_eligible_project_dir, normalize_project_path};
 
@@ -130,11 +126,24 @@ fn reader_for(tool: ExternalTool) -> &'static dyn ExternalReader {
     }
 }
 
+/// Collect candidates before taking the snapshot of CresoEdit sessions. A protocol
+/// thread can receive a new session while a large directory is being scanned.
+pub(crate) fn candidates(locations: &ExternalLocations, target: Option<&Path>) -> ReaderScan {
+    let mut result = ReaderScan::default();
+    for reader in all_readers() {
+        let scan = reader.scan(locations, target);
+        result.unreadable += scan.unreadable;
+        result.chats.extend(scan.chats);
+    }
+    result
+}
+
 /// Discovers existing, eligible local project folders across all supported external tools,
 /// ordered most recently used first.
 #[must_use]
 pub(crate) fn discover_projects(
     locations: &ExternalLocations,
+    candidates: ReaderScan,
     creso_session_ids: &HashSet<String>,
 ) -> Vec<ExternalProject> {
     struct Accum {
@@ -146,31 +155,28 @@ pub(crate) fn discover_projects(
     let mut by_path: BTreeMap<PathBuf, Accum> = BTreeMap::new();
     let mut eligibility_cache: HashMap<PathBuf, bool> = HashMap::new();
 
-    for reader in all_readers() {
-        let scan = reader.scan(locations, None);
-        for chat in scan.chats {
-            if creso_session_ids.contains(&chat.external_id) {
-                continue;
-            }
-            let norm = normalize_project_path(&chat.project_path);
-            let eligible = *eligibility_cache.entry(norm.clone()).or_insert_with(|| {
-                is_eligible_project_dir(&norm, locations.home_dir.as_deref(), &locations.temp_dirs)
-            });
-            if !eligible {
-                continue;
-            }
-            let entry = by_path.entry(norm).or_insert_with(|| Accum {
-                tools: BTreeSet::new(),
-                seen_chats: HashSet::new(),
-                last_used_secs: 0,
-            });
-            if entry
-                .seen_chats
-                .insert((chat.tool, chat.external_id.clone()))
-            {
-                entry.tools.insert(chat.tool);
-                entry.last_used_secs = entry.last_used_secs.max(chat.updated_at_secs);
-            }
+    for chat in candidates.chats {
+        if creso_session_ids.contains(&chat.external_id) {
+            continue;
+        }
+        let norm = normalize_project_path(&chat.project_path);
+        let eligible = *eligibility_cache.entry(norm.clone()).or_insert_with(|| {
+            is_eligible_project_dir(&norm, locations.home_dir.as_deref(), &locations.temp_dirs)
+        });
+        if !eligible {
+            continue;
+        }
+        let entry = by_path.entry(norm).or_insert_with(|| Accum {
+            tools: BTreeSet::new(),
+            seen_chats: HashSet::new(),
+            last_used_secs: 0,
+        });
+        if entry
+            .seen_chats
+            .insert((chat.tool, chat.external_id.clone()))
+        {
+            entry.tools.insert(chat.tool);
+            entry.last_used_secs = entry.last_used_secs.max(chat.updated_at_secs);
         }
     }
 
@@ -211,11 +217,10 @@ use std::collections::HashMap;
 /// Scans unimported external chats for one local `project`, reading metadata only.
 #[must_use]
 pub(crate) fn scan_project_chats(
-    locations: &ExternalLocations,
-    project: &Path,
+    candidates: ReaderScan,
     known: &KnownImportIds,
 ) -> ExternalChatScan {
-    let (chats, unreadable) = scan_project_raw(locations, project, known);
+    let (chats, unreadable) = scan_project_raw(candidates, known);
     let candidates = chats
         .into_iter()
         .map(|chat| ExternalChatCandidate {
@@ -232,27 +237,21 @@ pub(crate) fn scan_project_chats(
 }
 
 pub(crate) fn scan_project_raw(
-    locations: &ExternalLocations,
-    project: &Path,
+    candidates: ReaderScan,
     known: &KnownImportIds,
 ) -> (Vec<ScannedChat>, usize) {
     let mut seen: HashSet<(ExternalTool, String)> = HashSet::new();
     let mut chats = Vec::new();
-    let mut unreadable = 0usize;
-
-    for reader in all_readers() {
-        let scan = reader.scan(locations, Some(project));
-        unreadable = unreadable.saturating_add(scan.unreadable);
-        for chat in scan.chats {
-            if known.creso_session_ids.contains(&chat.external_id) {
-                continue;
-            }
-            let key = (chat.tool, chat.external_id.clone());
-            if known.imported.contains(&key) || !seen.insert(key) {
-                continue;
-            }
-            chats.push(chat);
+    let unreadable = candidates.unreadable;
+    for chat in candidates.chats {
+        if known.creso_session_ids.contains(&chat.external_id) {
+            continue;
         }
+        let key = (chat.tool, chat.external_id.clone());
+        if known.imported.contains(&key) || !seen.insert(key) {
+            continue;
+        }
+        chats.push(chat);
     }
 
     chats.sort_by(|a, b| {
@@ -278,77 +277,6 @@ pub(crate) fn read_scanned_chat(project: &Path, item: ScannedChat) -> Result<Sto
         item.external_id,
         transcript,
     ))
-}
-
-/// Sequentially imports external chats for `project`, invoking `save_one` for each parsed chat.
-///
-/// Reads full transcripts one after another so large files never accumulate in memory. Any
-/// damaged or unreadable transcript is logged, counted as unreadable, and skipped.
-#[cfg(test)]
-pub(crate) fn import_project_chats(
-    locations: &ExternalLocations,
-    project: &Path,
-    selection: Option<&[ExternalChatKey]>,
-    known: &KnownImportIds,
-    mut save_one: impl FnMut(&StoredChat) -> Result<(), String>,
-) -> (Vec<ImportedChatRecord>, Vec<StoredChat>, usize) {
-    let (scanned, mut unreadable) = scan_project_raw(locations, project, known);
-    let selected: Option<HashSet<(ExternalTool, &str)>> = selection.map(|keys| {
-        keys.iter()
-            .map(|k| (k.tool, k.external_id.as_str()))
-            .collect()
-    });
-    let canonical_project = normalize_project_path(project);
-
-    let mut records = Vec::new();
-    let mut saved_chats = Vec::new();
-
-    for item in scanned {
-        if let Some(ref selected) = selected
-            && !selected.contains(&(item.tool, item.external_id.as_str()))
-        {
-            continue;
-        }
-        let reader = reader_for(item.tool);
-        let transcript = match reader.read_chat(&item.source) {
-            Ok(transcript) => transcript,
-            Err(err) => {
-                warn!(
-                    tool = item.tool.display_name(),
-                    external_id = %item.external_id,
-                    path = %item.source.path.display(),
-                    %err,
-                    "Skipping unreadable external chat during import"
-                );
-                unreadable = unreadable.saturating_add(1);
-                continue;
-            }
-        };
-
-        let stored =
-            build_imported_stored_chat(&canonical_project, item.tool, item.external_id, transcript);
-        match save_one(&stored) {
-            Ok(()) => {
-                records.push(ImportedChatRecord {
-                    chat_id: stored.id.clone(),
-                    tool: item.tool,
-                    message_count: stored.messages.len(),
-                });
-                saved_chats.push(stored);
-            }
-            Err(err) => {
-                warn!(
-                    tool = item.tool.display_name(),
-                    chat_id = %stored.id,
-                    %err,
-                    "Could not save imported chat"
-                );
-                unreadable = unreadable.saturating_add(1);
-            }
-        }
-    }
-
-    (records, saved_chats, unreadable)
 }
 
 fn build_imported_stored_chat(

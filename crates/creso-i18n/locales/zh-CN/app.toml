@@ -172,6 +172,9 @@ none_found = "未找到此项目尚未导入的对话。"
 searching = "正在搜索对话…"
 show = "查看"
 title = "导入对话"
+undo_failed = "部分对话无法移除。请选择撤销以重试。"
+discovery_failed = "无法搜索项目。"
+background_failed = "无法导入对话。请在项目中重试导入对话。"
 undoing = "正在撤销…"
 undone_all_kept = { other = "保留了 {count} 个已继续进行的导入对话。" }
 undone_removed = { other = "已移除 {count} 个导入的对话。" }

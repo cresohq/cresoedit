@@ -96,6 +96,7 @@ pub(super) fn initialize_acp_session(
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .or(loaded_id)
+        .inspect(|id| crate::chat_files::ChatFiles::record_session(id))
         .unwrap_or_else(|| String::from("default"));
 
     let (mut models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);

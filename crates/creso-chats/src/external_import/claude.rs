@@ -149,16 +149,30 @@ impl ClaudeScanState {
     }
 }
 
+fn damaged_file(path: &Path, target: Option<&Path>) -> ScanOutcome {
+    if let Some(target) = target
+        && let Some(dir) = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|d| d.to_str())
+        && (dir.starts_with('-') || dir.get(1..).is_some_and(|s| s.starts_with("--")))
+    {
+        let encoded = target
+            .to_string_lossy()
+            .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        if dir != encoded {
+            return ScanOutcome::Skipped;
+        }
+    }
+    ScanOutcome::Unreadable
+}
+
 fn scan_claude_file(path: &Path, target_project: Option<&Path>) -> ScanOutcome {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(err) => {
             warn!(path = %path.display(), %err, "Could not open Claude Code chat file");
-            return if target_project.is_none() {
-                ScanOutcome::Unreadable
-            } else {
-                ScanOutcome::Skipped
-            };
+            return damaged_file(path, target_project);
         }
     };
     let mut reader = BufReader::new(file);
@@ -177,11 +191,7 @@ fn scan_claude_file(path: &Path, target_project: Option<&Path>) -> ScanOutcome {
             Ok(BoundedLine::Line) => {}
             Err(err) => {
                 warn!(path = %path.display(), %err, "Failed reading Claude Code chat file");
-                return if target_project.is_none() || state.cwd.is_some() {
-                    ScanOutcome::Unreadable
-                } else {
-                    ScanOutcome::Skipped
-                };
+                return damaged_file(path, target_project);
             }
         }
         let trimmed = line.trim();
@@ -209,15 +219,17 @@ fn scan_claude_file(path: &Path, target_project: Option<&Path>) -> ScanOutcome {
         if !state.apply(&entry, target_project) {
             return ScanOutcome::Skipped;
         }
+        if target_project.is_none() && state.first_user_text.is_some() && state.cwd.is_some() {
+            state.last_ts = state
+                .last_ts
+                .max(super::paths::latest_timestamp(path).unwrap_or_default());
+            break;
+        }
     }
 
     if saw_any_line && !saw_valid_json {
         warn!(path = %path.display(), "Skipping damaged Claude Code chat file");
-        return if target_project.is_none() {
-            ScanOutcome::Unreadable
-        } else {
-            ScanOutcome::Skipped
-        };
+        return damaged_file(path, target_project);
     }
     finish_claude_scan(path, state, target_project)
 }
@@ -442,6 +454,31 @@ fn extract_claude_user_text(entry: &Value) -> Option<String> {
         _ => return None,
     };
     let trimmed = raw.trim();
+    if let Some(command) = trimmed.strip_prefix("<command-name>") {
+        let (name, rest) = command.split_once("</command-name>")?;
+        let name = name.trim().trim_start_matches('/');
+        if matches!(
+            name,
+            "" | "clear"
+                | "exit"
+                | "help"
+                | "login"
+                | "logout"
+                | "config"
+                | "model"
+                | "cost"
+                | "status"
+                | "theme"
+                | "resume"
+        ) {
+            return None;
+        }
+        let args = rest
+            .split_once("<command-args>")
+            .and_then(|(_, s)| s.split_once("</command-args>"))
+            .map_or("", |(s, _)| s.trim());
+        return Some(format!("/{name} {args}").trim_end().to_owned());
+    }
     if trimmed.is_empty() || is_claude_local_command_noise(trimmed) {
         return None;
     }
@@ -451,7 +488,7 @@ fn extract_claude_user_text(entry: &Value) -> Option<String> {
 fn is_claude_local_command_noise(text: &str) -> bool {
     text.starts_with("<local-command-caveat>")
         || text.starts_with("<local-command-stdout>")
-        || text.starts_with("<command-name>")
+        || text.starts_with("<local-command-stderr>")
 }
 
 fn apply_claude_tool_results(

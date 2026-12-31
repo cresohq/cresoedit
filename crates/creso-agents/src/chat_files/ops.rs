@@ -187,6 +187,13 @@ impl ChatFiles {
             }
             Err(other) => return Err(self.unread(&path, &chat.id, other)),
         };
+        if let Some(old) = &saved
+            && ["remote_session_id", "previous_remote_session_id"]
+                .iter()
+                .any(|key| old.chat.get(*key) != details.get(*key))
+        {
+            self.remember_header(&old.chat)?;
+        }
         if saved.as_ref().is_some_and(|saved| saved.deleted) {
             return Err(ChatFilesError::Missing(chat.id.clone()));
         }
@@ -368,6 +375,7 @@ impl ChatFiles {
         if header.deleted {
             return Ok(false);
         }
+        self.remember_header(&header.chat)?;
         if header.origin.is_some() {
             self.write_chat(&path, &header.tombstone(), "")?;
         } else {

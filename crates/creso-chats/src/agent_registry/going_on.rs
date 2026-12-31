@@ -142,6 +142,12 @@ impl AgentRegistry {
                 let key = (path.clone(), chat.chat_id.clone());
                 Some((key, (kind, chat.title.clone())))
             })
+            .chain(self.imports.keys().map(|path| {
+                (
+                    (path.clone(), String::from("external-import")),
+                    (WorkKind::Background, String::new()),
+                )
+            }))
             .collect()
     }
 

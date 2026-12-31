@@ -174,6 +174,9 @@ fn request_title(
         }),
         RPC_TIMEOUT,
     )?;
+    if let Some(id) = started.pointer("/thread/id").and_then(Value::as_str) {
+        crate::chat_files::ChatFiles::record_session(id);
+    }
     if started
         .pointer("/thread/ephemeral")
         .and_then(Value::as_bool)

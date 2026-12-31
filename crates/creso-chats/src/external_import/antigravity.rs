@@ -24,6 +24,13 @@ use super::{
     ExternalLocations, ExternalReader, ImportedTranscript, ReaderScan, ScannedChat, SourceLocation,
 };
 
+fn user_request(text: &str) -> &str {
+    text.trim()
+        .strip_prefix("<USER_REQUEST>")
+        .and_then(|s| s.split_once("</USER_REQUEST>"))
+        .map_or_else(|| text.trim(), |(request, _)| request.trim())
+}
+
 pub(super) struct AntigravityReader;
 
 struct SummaryRow {
@@ -61,6 +68,7 @@ impl ExternalReader for AntigravityReader {
                     }
                 }
                 Err(err) => {
+                    out.unreadable += 1;
                     warn!(path = %db_path.display(), %err, "Could not read Antigravity summary database");
                 }
             }
@@ -97,7 +105,7 @@ impl ExternalReader for AntigravityReader {
                     let title = if !row.title.trim().is_empty() {
                         row.title.trim().to_owned()
                     } else if !row.preview.trim().is_empty() {
-                        title_from_first_message(&row.preview)
+                        title_from_first_message(user_request(&row.preview))
                     } else {
                         title_from_first_message(&first_user)
                     };
@@ -142,8 +150,11 @@ impl ExternalReader for AntigravityReader {
 /// If the copy or query fails (for example due to a torn WAL page mid-write), falls back to
 /// opening the original database with `mode=ro&immutable=1` (zero locks, ignores WAL).
 fn read_summary_rows(root: &Path, db_path: &Path) -> Result<Vec<SummaryRow>, String> {
-    if let Ok(rows) = read_summary_rows_via_temp_copy(root, db_path) {
-        return Ok(rows);
+    match read_summary_rows_via_temp_copy(root, db_path) {
+        Ok(rows) => return Ok(rows),
+        Err(err) => {
+            warn!(%err,path=%db_path.display(),"Reading immutable database without WAL after copy failed");
+        }
     }
     read_summary_rows_immutable(root, db_path)
 }
@@ -384,7 +395,7 @@ fn scan_transcript_first_user(path: &Path) -> TranscriptScan {
             && let Some(content) = entry.get("content").and_then(Value::as_str)
             && !content.trim().is_empty()
         {
-            return TranscriptScan::HasUser(content.trim().to_owned(), first_ts);
+            return TranscriptScan::HasUser(user_request(content).to_owned(), first_ts);
         }
     }
 
@@ -434,8 +445,11 @@ impl AntigravityTranscriptState {
 
     fn apply_user_input(&mut self, entry: &Value, ts: Option<u64>) {
         self.pending_tool_indices.clear();
-        if let Some(content) = entry.get("content").and_then(Value::as_str)
-            && !content.trim().is_empty()
+        if let Some(content) = entry
+            .get("content")
+            .and_then(Value::as_str)
+            .map(user_request)
+            && !content.is_empty()
         {
             self.messages.push(ChatMessage {
                 id: self.next_id,

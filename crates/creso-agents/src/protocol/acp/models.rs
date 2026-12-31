@@ -69,6 +69,15 @@ fn open_probe(
         &json!({ "cwd": crate::remote::protocol_cwd(cwd), "mcpServers": [] }),
         timeout,
     )
+    .inspect(|session| {
+        if let Some(id) = session
+            .get("sessionId")
+            .or_else(|| session.get("session_id"))
+            .and_then(serde_json::Value::as_str)
+        {
+            crate::chat_files::ChatFiles::record_session(id);
+        }
+    })
 }
 
 /// Asks a running ACP process for its models and thinking options.

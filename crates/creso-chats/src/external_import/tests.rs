@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::chat_files::{ChatFiles, KnownImportIds, UndoImportOutcome};
 use creso_agents::{ChatMessageRole, ExternalTool, ToolCallStatus};
-use creso_chats_client::protocol::ExternalChatKey;
+
 use rusqlite::Connection;
 
 use super::paths::{is_eligible_project_dir, parse_file_uri, parse_timestamp_secs};
-use super::{ExternalLocations, discover_projects, import_project_chats, scan_project_chats};
+use super::{
+    ExternalLocations, discover_projects, read_scanned_chat, scan_project_chats, scan_project_raw,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -140,7 +142,10 @@ fn claude_reader_parses_titles_tools_damaged_lines_and_skips_subagents() -> Test
     fs::create_dir_all(&project)?;
     write_claude_fixtures(&locations, &project)?;
 
-    let scan = scan_project_chats(&locations, &project, &KnownImportIds::default());
+    let scan = scan_project_chats(
+        super::candidates(&locations, Some(&project)),
+        &KnownImportIds::default(),
+    );
     let scanned: Vec<(&str, &str)> = scan
         .chats
         .iter()
@@ -151,18 +156,16 @@ fn claude_reader_parses_titles_tools_damaged_lines_and_skips_subagents() -> Test
         vec![("cc-1", "Fix parser bug"), ("cc-2", "Add dark mode toggle")]
     );
 
-    let mut stored = Vec::new();
-    let (records, _, unreadable) = import_project_chats(
-        &locations,
-        &project,
-        None,
+    let (items, unreadable) = scan_project_raw(
+        super::candidates(&locations, Some(&project)),
         &KnownImportIds::default(),
-        |chat| {
-            stored.push(chat.clone());
-            Ok(())
-        },
     );
-    assert_eq!(records.len(), 2);
+    assert_eq!(unreadable, scan.unreadable);
+    let stored = items
+        .into_iter()
+        .map(|item| read_scanned_chat(&project, item))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(stored.len(), 2);
     assert_eq!(unreadable, 0);
 
     let first = stored
@@ -222,13 +225,14 @@ fn codex_reader_parses_index_tools_strips_injected_context_and_skips_subagents()
     let session1 = format!(
         concat!(
             "{{\"type\":\"session_meta\",\"timestamp\":\"2026-12-21T11:00:00Z\",\"payload\":{{\"id\":\"cx-1\",\"cwd\":{cwd:?},\"source\":\"cli\"}}}}\n",
+            "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"parent\",\"cwd\":\"/parent\"}}}}\n",
             "corrupt line\n",
             "{{\"type\":\"unknown_type\",\"payload\":{{}}}}\n",
             "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:01Z\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"# AGENTS.md instructions for repo\"}},{{\"type\":\"input_text\",\"text\":\"<environment_context>ctx</environment_context>\"}}]}}}}\n",
             "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:02Z\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"Split the HTTP router\"}}]}}}}\n",
             "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:03Z\",\"payload\":{{\"type\":\"function_call\",\"call_id\":\"fc-1\",\"name\":\"shell\",\"arguments\":\"{{\\\"command\\\":\\\"cargo test\\\"}}\"}}}}\n",
-            "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:04Z\",\"payload\":{{\"type\":\"function_call_output\",\"call_id\":\"fc-1\",\"output\":\"ok\"}}}}\n",
-            "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:05Z\",\"payload\":{{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{{\"type\":\"output_text\",\"text\":\"Done splitting.\"}}]}}}}\n"
+            "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T11:00:04Z\",\"payload\":{{\"type\":\"function_call_output\",\"call_id\":\"fc-1\",\"output\":\"Exit code: 1\"}}}}\n",
+            "{{\"type\":\"response_item\",\"timestamp\":\"2026-12-21T13:00:05Z\",\"payload\":{{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{{\"type\":\"output_text\",\"text\":\"Done splitting.\"}}]}}}}\n"
         ),
         cwd = cwd.as_ref()
     );
@@ -253,25 +257,32 @@ fn codex_reader_parses_index_tools_strips_injected_context_and_skips_subagents()
         &subagent,
     )?;
 
-    let scan = scan_project_chats(&locations, &project, &KnownImportIds::default());
+    let scan = scan_project_chats(
+        super::candidates(&locations, Some(&project)),
+        &KnownImportIds::default(),
+    );
     assert_eq!(scan.chats.len(), 1);
     assert_eq!(
         scan.chats.first().map(|c| c.title.as_str()),
         Some("Refactor router")
     );
 
-    let mut stored = Vec::new();
-    let (records, _, _) = import_project_chats(
-        &locations,
-        &project,
-        None,
+    let (items, unreadable) = scan_project_raw(
+        super::candidates(&locations, Some(&project)),
         &KnownImportIds::default(),
-        |chat| {
-            stored.push(chat.clone());
-            Ok(())
-        },
     );
-    assert_eq!(records.len(), 1);
+    assert_eq!(unreadable, scan.unreadable);
+    let stored = items
+        .into_iter()
+        .map(|item| read_scanned_chat(&project, item))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(stored.len(), 1);
+    let item = scan.chats.first().ok_or("missing fork")?;
+    assert_eq!(item.external_id, "cx-1");
+    assert_eq!(
+        Some(item.updated_at_secs),
+        parse_timestamp_secs("2026-12-21T13:00:05Z")
+    );
     let chat = stored.first().ok_or("missing codex chat")?;
     let user_msg = chat.messages.first().ok_or("missing user")?;
     let asst_msg = chat.messages.get(1).ok_or("missing assistant")?;
@@ -279,7 +290,8 @@ fn codex_reader_parses_index_tools_strips_injected_context_and_skips_subagents()
     assert_eq!(user_msg.text, "Split the HTTP router");
     assert_eq!(asst_msg.text, "Done splitting.");
     assert_eq!(tool.summary, "cargo test");
-    assert_eq!(tool.output.as_deref(), Some("ok"));
+    assert_eq!(tool.output.as_deref(), Some("Exit code: 1"));
+    assert_eq!(tool.status, ToolCallStatus::Failed);
     Ok(())
 }
 
@@ -341,7 +353,7 @@ fn antigravity_reader_deduplicates_counts_unreadable_and_parses_transcript() -> 
 
     let transcript = concat!(
         "{\"source\":\"SYSTEM\",\"type\":\"SYSTEM_MESSAGE\",\"status\":\"DONE\",\"content\":\"sys\",\"created_at\":\"2026-12-22T14:30:00Z\"}\n",
-        "{\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"status\":\"DONE\",\"content\":\"Build a fast search index\",\"created_at\":\"2026-12-22T14:30:01Z\"}\n",
+        "{\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"status\":\"DONE\",\"content\":\"<USER_REQUEST>Build a fast search index</USER_REQUEST>\",\"created_at\":\"2026-12-22T14:30:01Z\"}\n",
         "{broken json}\n",
         "{\"source\":\"MODEL\",\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"content\":\"\",\"thinking\":\"Inspect files\",\"tool_calls\":[{\"name\":\"read_file\",\"args\":{\"Path\":\"src/lib.rs\"}}],\"created_at\":\"2026-12-22T14:30:02Z\"}\n",
         "{\"source\":\"MODEL\",\"type\":\"GENERIC\",\"status\":\"ERROR\",\"content\":\"\",\"error\":\"permission denied\",\"created_at\":\"2026-12-22T14:30:03Z\"}\n",
@@ -352,7 +364,10 @@ fn antigravity_reader_deduplicates_counts_unreadable_and_parses_transcript() -> 
         transcript,
     )?;
 
-    let scan = scan_project_chats(&locations, &project, &KnownImportIds::default());
+    let scan = scan_project_chats(
+        super::candidates(&locations, Some(&project)),
+        &KnownImportIds::default(),
+    );
     assert_eq!(scan.chats.len(), 1);
     assert_eq!(scan.unreadable, 1);
     let cand = scan.chats.first().ok_or("missing ag candidate")?;
@@ -361,18 +376,16 @@ fn antigravity_reader_deduplicates_counts_unreadable_and_parses_transcript() -> 
         ("ag-1", "Build search index title")
     );
 
-    let mut stored = Vec::new();
-    let (records, _, unreadable) = import_project_chats(
-        &locations,
-        &project,
-        None,
+    let (items, unreadable) = scan_project_raw(
+        super::candidates(&locations, Some(&project)),
         &KnownImportIds::default(),
-        |chat| {
-            stored.push(chat.clone());
-            Ok(())
-        },
     );
-    assert_eq!(records.len(), 1);
+    assert_eq!(unreadable, scan.unreadable);
+    let stored = items
+        .into_iter()
+        .map(|item| read_scanned_chat(&project, item))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(stored.len(), 1);
     assert_eq!(unreadable, 1);
     let chat = stored.first().ok_or("missing ag chat")?;
     let user_msg = chat.messages.first().ok_or("missing user")?;
@@ -451,7 +464,11 @@ fn discovery_filters_missing_home_temp_and_git_worktrees_and_sorts_by_recency() 
         )?;
     }
 
-    let discovered = discover_projects(&locations, &HashSet::new());
+    let discovered = discover_projects(
+        &locations,
+        super::candidates(&locations, None),
+        &HashSet::new(),
+    );
     let names: Vec<&str> = discovered.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, vec!["beta", "alpha"]);
     let top = discovered.first().ok_or("missing top project")?;
@@ -496,49 +513,55 @@ fn duplicate_detection_creso_exclusion_selection_and_undo_work_with_chat_files()
     let mut known = files.known_import_ids(&project)?;
     known.creso_session_ids.insert(String::from("cc-own"));
 
-    let scan = scan_project_chats(&locations, &project, &known);
+    let scan = scan_project_chats(super::candidates(&locations, Some(&project)), &known);
     let ids: Vec<&str> = scan.chats.iter().map(|c| c.external_id.as_str()).collect();
     assert_eq!(ids.len(), 2);
     assert!(!ids.contains(&"cc-own"));
 
-    let sel = [ExternalChatKey {
-        tool: ExternalTool::ClaudeCode,
-        external_id: String::from("cc-keep"),
-    }];
-    let (records1, saved1, _) =
-        import_project_chats(&locations, &project, Some(&sel), &known, |chat| {
-            files.save(&project, chat).map_err(|e| e.to_string())
-        });
-    let rec1 = records1.first().ok_or("missing rec1")?;
-
+    let (items, _) = scan_project_raw(super::candidates(&locations, Some(&project)), &known);
+    let mut continued = read_scanned_chat(
+        &project,
+        items
+            .into_iter()
+            .find(|c| c.external_id == "cc-keep")
+            .ok_or("missing selected")?,
+    )?;
+    files.save(&project, &continued)?;
     let mut known2 = files.known_import_ids(&project)?;
     known2.creso_session_ids.insert(String::from("cc-own"));
-    let scan2 = scan_project_chats(&locations, &project, &known2);
+    let scan2 = scan_project_chats(super::candidates(&locations, Some(&project)), &known2);
     assert_eq!(
         scan2.chats.first().map(|c| c.external_id.as_str()),
         Some("cc-del")
     );
 
-    let (records2, _, _) = import_project_chats(&locations, &project, None, &known2, |chat| {
-        files.save(&project, chat).map_err(|e| e.to_string())
-    });
-    let rec2 = records2.first().ok_or("missing rec2")?;
-
-    let mut continued = saved1.first().ok_or("missing saved1")?.clone();
+    let (items, _) = scan_project_raw(super::candidates(&locations, Some(&project)), &known2);
+    let other = read_scanned_chat(&project, items.into_iter().next().ok_or("missing second")?)?;
+    files.save(&project, &other)?;
     // Even if a continued chat is archived again before Undo, Undo must keep it.
     continued.archived = true;
     continued.needs_history_handoff = false;
     files.save(&project, &continued)?;
 
     assert_eq!(
-        files.delete_imported_if_uncontinued(&project, &rec1.chat_id, rec1.message_count)?,
+        files.delete_imported_if_uncontinued(&project, &continued.id, continued.messages.len())?,
         UndoImportOutcome::KeptContinued
     );
     assert_eq!(
-        files.delete_imported_if_uncontinued(&project, &rec2.chat_id, rec2.message_count)?,
+        files.delete_imported_if_uncontinued(&project, &other.id, other.messages.len())?,
         UndoImportOutcome::Deleted
     );
     assert_eq!(files.list(&project)?.chats.len(), 1);
+    continued.remote_session_id = Some("own-id".into());
+    files.save(&project, &continued)?;
+    files.delete(&project, &continued.id)?;
+    drop(files);
+    let mut files = ChatFiles::open(&store_dir)?;
+    assert!(
+        files
+            .import_exclusions(&root.path().join("old"))?
+            .contains("own-id")
+    );
     Ok(())
 }
 
@@ -570,4 +593,44 @@ fn parses_unix_and_windows_file_uris_and_timestamps() {
         ),
         parse_timestamp_secs("2026-12-27T16:19:14.207Z")
     );
+}
+
+#[test]
+fn slash_commands_and_damaged_sources() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let locations = make_locations(root.path());
+    let project = root.path();
+    for name in ["work-issue", "clear"] {
+        let line = serde_json::json!({"type":"user","cwd":project,"sessionId":name,"message":{"content":format!("<command-name>/{name}</command-name><command-args>12</command-args>")}});
+        write_file(
+            &locations
+                .claude_dir
+                .join(format!("projects/unknown/{name}.jsonl")),
+            &line.to_string(),
+        )?;
+    }
+    write_file(&locations.codex_dir.join("sessions/bad.jsonl"), "broken")?;
+    write_file(
+        &locations.claude_dir.join("projects/-other/unrelated.jsonl"),
+        "broken",
+    )?;
+    write_file(
+        &locations.claude_dir.join("projects/unknown/bad.jsonl"),
+        "broken",
+    )?;
+    write_file(
+        &root.path().join("ag-app/conversation_summaries.db"),
+        "broken",
+    )?;
+    let scan = scan_project_chats(
+        super::candidates(&locations, Some(project)),
+        &KnownImportIds::default(),
+    );
+    assert_eq!(scan.unreadable, 3);
+    assert_eq!(scan.chats.len(), 1);
+    assert_eq!(
+        scan.chats.first().map(|c| c.title.as_str()),
+        Some("/work-issue 12")
+    );
+    Ok(())
 }

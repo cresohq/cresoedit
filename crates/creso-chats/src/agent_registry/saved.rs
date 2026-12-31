@@ -166,9 +166,10 @@ impl SavedChats {
     }
 
     /// Puts an imported chat into the archive while preserving its original timestamp.
-    pub(super) fn note_imported(&mut self, chat: &StoredChat, file: PathBuf) {
-        self.archive.retain(|other| other.id != chat.id);
-        self.archive.push(ArchivedChat::new(chat, None, file));
+    pub(super) fn note_imported(&mut self, chats: Vec<ArchivedChat>) {
+        let ids: std::collections::HashSet<_> = chats.iter().map(|c| &c.id).collect();
+        self.archive.retain(|other| !ids.contains(&other.id));
+        self.archive.extend(chats);
         self.archive
             .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
         self.archive_revision = Revision::next();

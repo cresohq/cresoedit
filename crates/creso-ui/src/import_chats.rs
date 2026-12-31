@@ -16,10 +16,8 @@ pub(crate) use toast::{ImportToastState, render_import_toast};
 
 use crate::workspace::CresoWorkspace;
 
-/// Compares two project paths using canonicalized local paths (case-insensitive on Windows).
+/// Compares two project paths using already canonicalized local paths (case-insensitive on Windows).
 pub(crate) fn same_project_path(a: &Path, b: &Path) -> bool {
-    let a = creso_core::canonicalize_project_path(a);
-    let b = creso_core::canonicalize_project_path(b);
     if cfg!(windows) {
         a.to_string_lossy()
             .eq_ignore_ascii_case(&b.to_string_lossy())
@@ -42,15 +40,14 @@ pub(crate) fn maybe_auto_import_new_project(
     {
         return;
     }
-    start_background_import(project, false, window, cx);
+    import_projects(vec![project], window, cx);
 }
 
-/// Triggers background chat imports for every local project selected in the first-run setup.
+/// Triggers background chat imports for local projects added manually or through setup.
 ///
 /// Setup imports run regardless of `import_chats_on_add` (which controls automatic import only)
 /// and run sequentially so multi-project reports merge into a single corner notice without racing.
-pub(crate) fn import_projects_from_onboarding(
-    ws: &mut CresoWorkspace,
+pub(crate) fn import_projects(
     projects: Vec<PathBuf>,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
@@ -62,9 +59,13 @@ pub(crate) fn import_projects_from_onboarding(
     if local.is_empty() {
         return;
     }
-    ws.modal.import_notice = None;
+    let (finished, run) = ImportRun::new();
     cx.spawn_in(window, async move |this, cx| {
+        let _finished = finished;
         for project in local {
+            if run.cancelled.get() {
+                break;
+            }
             let Ok(rx) = cx.update(|_, cx| {
                 chats::answer(
                     Command::Import(ImportCommand::ImportChats {
@@ -76,64 +77,59 @@ pub(crate) fn import_projects_from_onboarding(
             }) else {
                 return;
             };
-            let Ok(Ok(Answer::ImportedChats(report))) = rx.recv().await else {
+            let response = rx.recv().await;
+            let Ok(Ok(Answer::ImportedChats(report))) = response else {
+                tracing::warn!(?response, "Background chat import failed");
+                let _ = this.update(cx, |ws, cx| {
+                    ws.set_info(tr!("app.import_chats.background_failed"));
+                    cx.notify();
+                });
                 continue;
             };
             if report.imported.is_empty() {
                 continue;
             }
             let _ = this.update(cx, |ws, cx| {
-                record_import_report(ws, report, true, cx);
+                record_import_report(ws, report, run.clone(), cx);
             });
         }
     })
     .detach();
 }
 
-fn start_background_import(
-    project: PathBuf,
-    merge_toast: bool,
-    window: &Window,
-    cx: &Context<'_, CresoWorkspace>,
-) {
-    cx.spawn_in(window, async move |this, cx| {
-        let Ok(rx) = cx.update(|_, cx| {
-            chats::answer(
-                Command::Import(ImportCommand::ImportChats {
-                    project,
-                    selection: None,
-                }),
-                cx,
-            )
-        }) else {
-            return;
-        };
-        let Ok(Ok(Answer::ImportedChats(report))) = rx.recv().await else {
-            return;
-        };
-        if report.imported.is_empty() {
-            return;
-        }
-        let _ = this.update(cx, |ws, cx| {
-            record_import_report(ws, report, merge_toast, cx);
-        });
-    })
-    .detach();
+/// Clones share a cancellation flag whose address identifies the run.
+/// Closing the sender signals that its last in-flight report has been recorded.
+#[derive(Clone, Debug)]
+pub(crate) struct ImportRun {
+    cancelled: std::rc::Rc<std::cell::Cell<bool>>,
+    finished: async_channel::Receiver<()>,
+}
+impl ImportRun {
+    fn new() -> (async_channel::Sender<()>, Self) {
+        let (sender, finished) = async_channel::bounded(1);
+        (
+            sender,
+            Self {
+                cancelled: std::rc::Rc::default(),
+                finished,
+            },
+        )
+    }
 }
 
 pub(crate) fn record_import_report(
     ws: &mut CresoWorkspace,
     report: ImportChatsReport,
-    merge: bool,
+    run: ImportRun,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     if report.imported.is_empty() {
         return;
     }
-    if merge && let Some(existing) = &mut ws.modal.import_notice {
-        existing.add_report(report);
+    if let Some(existing) = &mut ws.modal.import_notice {
+        existing.add_report(report, run);
     } else {
-        ws.modal.import_notice = Some(ImportToastState::from_report(report));
+        ws.modal.import_notice = Some(ImportToastState::from_report(report, run));
     }
     cx.notify();
 }

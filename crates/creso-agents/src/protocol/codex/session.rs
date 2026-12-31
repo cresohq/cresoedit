@@ -331,6 +331,7 @@ fn initialize_codex_session(
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .or(resumed_id)
+        .inspect(|id| crate::chat_files::ChatFiles::record_session(id))
         .unwrap_or_else(|| String::from("default-thread"));
 
     if rpc.was_aborted() {

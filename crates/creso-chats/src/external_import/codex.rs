@@ -6,19 +6,20 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use creso_agents::{
-    ChatMessage, ChatMessageRole, ExternalTool, ProviderId, ToolCallInfo, ToolCallStatus,
-};
+use creso_agents::{ChatMessage, ChatMessageRole, ExternalTool, ProviderId};
 use serde_json::Value;
 use tracing::warn;
 
 use super::paths::{
     BoundedLine, file_mtime_secs, normalize_project_path, parse_timestamp_secs, paths_match,
-    read_bounded_line, summarize_tool_args, title_from_first_message, truncate_tool_output,
+    read_bounded_line, title_from_first_message,
 };
 use super::{
     ExternalLocations, ExternalReader, ImportedTranscript, ReaderScan, ScannedChat, SourceLocation,
 };
+
+mod tools;
+use tools::{append_codex_tool_call, apply_codex_tool_output};
 
 pub(super) struct CodexReader;
 
@@ -148,6 +149,9 @@ impl CodexScanState {
                 let Some(payload) = entry.get("payload") else {
                     return true;
                 };
+                if self.session_id.is_some() {
+                    return true;
+                }
                 if is_codex_subagent_meta(payload) {
                     return false;
                 }
@@ -201,11 +205,7 @@ fn scan_codex_file(
         Ok(file) => file,
         Err(err) => {
             warn!(path = %path.display(), %err, "Could not open Codex session file");
-            return if target_project.is_none() {
-                ScanOutcome::Unreadable
-            } else {
-                ScanOutcome::Skipped
-            };
+            return ScanOutcome::Unreadable;
         }
     };
     let mut reader = BufReader::new(file);
@@ -224,11 +224,7 @@ fn scan_codex_file(
             Ok(BoundedLine::Line) => {}
             Err(err) => {
                 warn!(path = %path.display(), %err, "Failed reading Codex session file");
-                return if target_project.is_none() || state.cwd.is_some() {
-                    ScanOutcome::Unreadable
-                } else {
-                    ScanOutcome::Skipped
-                };
+                return ScanOutcome::Unreadable;
             }
         }
         let trimmed = line.trim();
@@ -259,11 +255,7 @@ fn scan_codex_file(
 
     if saw_any_line && !saw_valid_json {
         warn!(path = %path.display(), "Skipping damaged Codex session file");
-        return if target_project.is_none() {
-            ScanOutcome::Unreadable
-        } else {
-            ScanOutcome::Skipped
-        };
+        return ScanOutcome::Unreadable;
     }
 
     finish_codex_scan(path, state, index, target_project)
@@ -304,11 +296,8 @@ fn finish_codex_scan(
     let known_ts = indexed
         .map_or(0, |entry| entry.updated_at_secs)
         .max(state.meta_ts);
-    let updated_at_secs = if known_ts > 0 {
-        known_ts
-    } else {
-        file_mtime_secs(path)
-    };
+    let updated_at_secs =
+        known_ts.max(super::paths::latest_timestamp(path).unwrap_or_else(|| file_mtime_secs(path)));
 
     ScanOutcome::Matched(ScannedChat {
         tool: ExternalTool::Codex,
@@ -490,84 +479,21 @@ fn process_codex_response_item(
                 msg.thinking.push_str(&summary);
             }
         }
-        Some("function_call" | "custom_tool_call") => {
+        Some(
+            "function_call"
+            | "custom_tool_call"
+            | "web_search_call"
+            | "local_shell_call"
+            | "mcp_call"
+            | "image_generation_call"
+            | "tool_search_call",
+        ) => {
             append_codex_tool_call(payload, ts, next_id, messages, call_positions);
         }
-        Some("function_call_output" | "custom_tool_call_output") => {
+        Some("function_call_output" | "custom_tool_call_output" | "tool_search_output") => {
             apply_codex_tool_output(payload, messages, call_positions);
         }
         _ => {}
-    }
-}
-
-fn append_codex_tool_call(
-    payload: &Value,
-    ts: Option<u64>,
-    next_id: &mut u64,
-    messages: &mut Vec<ChatMessage>,
-    call_positions: &mut HashMap<String, (usize, usize)>,
-) {
-    let call_id = payload
-        .get("call_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let name = payload
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or("tool")
-        .to_owned();
-    let raw_args = payload
-        .get("arguments")
-        .or_else(|| payload.get("input"))
-        .cloned()
-        .unwrap_or(Value::Null);
-    let parsed_args = match &raw_args {
-        Value::String(s) => serde_json::from_str::<Value>(s).unwrap_or(raw_args),
-        other => other.clone(),
-    };
-    let (summary, touched_files) = summarize_tool_args(&parsed_args);
-    let _ = ensure_codex_assistant_message(messages, next_id, ts);
-    let msg_idx = messages.len().saturating_sub(1);
-    let Some(msg) = messages.get_mut(msg_idx) else {
-        return;
-    };
-    let call_idx = msg.tool_calls.len();
-    if !call_id.is_empty() {
-        call_positions.insert(call_id.clone(), (msg_idx, call_idx));
-    }
-    msg.tool_calls.push(ToolCallInfo {
-        call_id,
-        name,
-        summary,
-        output: None,
-        status: ToolCallStatus::Completed,
-        touched_files,
-        subagent: None,
-        parent_call_id: None,
-        mcp: None,
-    });
-}
-
-fn apply_codex_tool_output(
-    payload: &Value,
-    messages: &mut [ChatMessage],
-    call_positions: &HashMap<String, (usize, usize)>,
-) {
-    let Some(call_id) = payload.get("call_id").and_then(Value::as_str) else {
-        return;
-    };
-    let Some(&(msg_idx, call_idx)) = call_positions.get(call_id) else {
-        return;
-    };
-    let Some(call) = messages
-        .get_mut(msg_idx)
-        .and_then(|m| m.tool_calls.get_mut(call_idx))
-    else {
-        return;
-    };
-    if let Some(output) = extract_codex_output_text(payload.get("output")) {
-        call.output = Some(truncate_tool_output(&output));
     }
 }
 
@@ -669,22 +595,4 @@ fn extract_codex_reasoning(payload: &Value) -> String {
         .filter(|t| !t.is_empty())
         .collect();
     parts.join("\n")
-}
-
-fn extract_codex_output_text(output: Option<&Value>) -> Option<String> {
-    match output? {
-        Value::String(s) if !s.is_empty() => Some(s.clone()),
-        Value::Array(items) => {
-            let parts: Vec<&str> = items
-                .iter()
-                .filter_map(|i| i.get("text").and_then(Value::as_str))
-                .filter(|t| !t.is_empty())
-                .collect();
-            (!parts.is_empty()).then(|| parts.join("\n"))
-        }
-        Value::Object(_) => serde_json::to_string(output?)
-            .inspect_err(|err| warn!(%err, "Could not serialize Codex tool output"))
-            .ok(),
-        _ => None,
-    }
 }

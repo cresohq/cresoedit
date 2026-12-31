@@ -18,28 +18,23 @@ use crate::words::ChatError;
 impl AgentRegistry {
     /// Discovers eligible local project folders in Claude Code, Codex, and Antigravity.
     pub(crate) fn discover_external_projects(
-        cx: &mut Cx<'_>,
+        cx: &Cx<'_>,
         done: impl FnOnce(Result<Vec<ExternalProject>, ChatError>, &mut Cx<'_>) + 'static,
     ) {
-        let Some(reg) = cx.try_global::<Self>() else {
-            done(Err(ChatError::RegistryUnavailable), cx);
-            return;
-        };
-        let mut live_ids = HashSet::new();
-        for runtime in reg.workspaces.values() {
-            collect_live_session_ids(runtime, &mut live_ids);
-        }
-        let disk_rx = reg.persistence.with_files(cx, |files| {
-            files.map_or_default(ChatFiles::all_creso_session_ids)
-        });
         cx.spawn(async move |cx| {
-            let mut creso_ids = disk_rx.recv().await.unwrap_or_default();
-            creso_ids.extend(live_ids);
+            let (locations, candidates) = read_candidates(None, cx).await;
+            let known = match known_sessions(None, cx).await {
+                Ok(known) => known,
+                Err(err) => return cx.update(|cx| done(Err(err), cx)),
+            };
             let projects = cx
                 .background_executor()
                 .spawn(async move {
-                    let locations = ExternalLocations::default_user();
-                    external_import::discover_projects(&locations, &creso_ids)
+                    external_import::discover_projects(
+                        &locations,
+                        candidates,
+                        &known.creso_session_ids,
+                    )
                 })
                 .await;
             cx.update(|cx| done(Ok(projects), cx));
@@ -58,39 +53,16 @@ impl AgentRegistry {
             return;
         }
         let project = normalize_workspace_path(project);
-        let Some(reg) = cx.try_global::<Self>() else {
-            done(Err(ChatError::RegistryUnavailable), cx);
-            return;
-        };
-        let live_known = live_known_import_ids(reg, &project);
-        let proj_for_disk = project.clone();
-        let disk_rx = reg.persistence.with_files(cx, move |files| {
-            let files = files.map_err(ChatError::NotSaved)?;
-            files
-                .known_import_ids(&proj_for_disk)
-                .map_err(|err| ChatError::ArchiveUnreadable(err.to_string()))
-        });
-
         cx.spawn(async move |cx| {
-            let mut known = match disk_rx.recv().await {
-                Ok(Ok(known)) => known,
-                Ok(Err(err)) => {
-                    cx.update(|cx| done(Err(err), cx));
-                    return;
-                }
-                Err(_) => {
-                    cx.update(|cx| done(Err(ChatError::RegistryUnavailable), cx));
-                    return;
-                }
+            let target = project.clone();
+            let (_, candidates) = read_candidates(Some(target), cx).await;
+            let known = match known_sessions(Some(&project), cx).await {
+                Ok(known) => known,
+                Err(err) => return cx.update(|cx| done(Err(err), cx)),
             };
-            known.creso_session_ids.extend(live_known.creso_session_ids);
-            known.imported.extend(live_known.imported);
             let scan = cx
                 .background_executor()
-                .spawn(async move {
-                    let locations = ExternalLocations::default_user();
-                    external_import::scan_project_chats(&locations, &project, &known)
-                })
+                .spawn(async move { external_import::scan_project_chats(candidates, &known) })
                 .await;
             cx.update(|cx| done(Ok(scan), cx));
         })
@@ -115,46 +87,57 @@ impl AgentRegistry {
             return;
         }
         let project = normalize_workspace_path(project);
-        let Some(reg) = cx.try_global::<Self>() else {
-            done(Err(ChatError::RegistryUnavailable), cx);
-            return;
-        };
-        let live_known = live_known_import_ids(reg, &project);
-        let proj_for_disk = project.clone();
-        let disk_rx = reg.persistence.with_files(cx, move |files| {
-            let files = files.map_err(ChatError::NotSaved)?;
-            files
-                .known_import_ids(&proj_for_disk)
-                .map_err(|err| ChatError::ArchiveUnreadable(err.to_string()))
+        if !cx.has_global::<Self>() {
+            return done(Err(ChatError::RegistryUnavailable), cx);
+        }
+        let gate = cx.update_global::<Self, _>(|reg, _| {
+            reg.imports.entry(project.clone()).or_default().clone()
         });
-
         cx.spawn(async move |cx| {
-            let mut known = match disk_rx.recv().await {
-                Ok(Ok(known)) => known,
-                Ok(Err(err)) => {
-                    cx.update(|cx| done(Err(err), cx));
-                    return;
-                }
-                Err(_) => {
-                    cx.update(|cx| done(Err(ChatError::RegistryUnavailable), cx));
-                    return;
-                }
-            };
-            known.creso_session_ids.extend(live_known.creso_session_ids);
-            known.imported.extend(live_known.imported);
+            let guard = gate.lock_owned().await;
+            cx.update(|cx| {
+                let key = project.clone();
+                Self::import_locked(project, selection, cx, move |result, cx| {
+                    drop(guard);
+                    if cx.has_global::<Self>() {
+                        cx.update_global::<Self, _>(|reg, _| {
+                            if reg
+                                .imports
+                                .get(&key)
+                                .is_some_and(|gate| std::sync::Arc::strong_count(gate) == 1)
+                            {
+                                reg.imports.remove(&key);
+                            }
+                        });
+                    }
+                    done(result, cx);
+                });
+            });
+        })
+        .detach();
+    }
 
-            let proj_for_scan = project.clone();
+    fn import_locked(
+        project: PathBuf,
+        selection: Option<Vec<ExternalChatKey>>,
+        cx: &Cx<'_>,
+        done: impl FnOnce(Result<ImportChatsReport, ChatError>, &mut Cx<'_>) + 'static,
+    ) {
+        cx.spawn(async move |cx| {
+            let target = project.clone();
+            let (_, candidates) = read_candidates(Some(target), cx).await;
+            let known = match known_sessions(Some(&project), cx).await {
+                Ok(known) => known,
+                Err(err) => return cx.update(|cx| done(Err(err), cx)),
+            };
             let (selected_chats, unreadable) = cx
                 .background_executor()
                 .spawn(async move {
-                    let locations = ExternalLocations::default_user();
                     let (scanned, unreadable) =
-                        external_import::scan_project_raw(&locations, &proj_for_scan, &known);
-                    let filtered = filter_selected_chats(scanned, selection);
-                    (filtered, unreadable)
+                        external_import::scan_project_raw(candidates, &known);
+                    (filter_selected_chats(scanned, selection), unreadable)
                 })
                 .await;
-
             let report =
                 save_scanned_chats_sequentially(project, selected_chats, unreadable, cx).await;
             cx.update(|cx| done(Ok(report), cx));
@@ -180,16 +163,17 @@ impl AgentRegistry {
         }
 
         // Handle chats that are loaded in memory first; delegate unloaded/disk checks to ChatFiles.
-        let mut removed = 0usize;
+        // Hold uncontinued open chats out of the command path while deletion is pending.
+        let mut pending = Vec::new();
         let mut kept = 0usize;
         let mut disk_checks: Vec<UndoImportChat> = Vec::new();
 
-        cx.update_global::<Self, _>(|reg, cx| {
+        cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(&project) else {
                 disk_checks = chats;
                 return;
             };
-            let mut close_local_ids = Vec::new();
+
             for item in chats {
                 if rt.restoring_chats.contains(&item.chat_id) {
                     kept = kept.saturating_add(1);
@@ -212,7 +196,12 @@ impl AgentRegistry {
                     if continued {
                         kept = kept.saturating_add(1);
                     } else {
-                        close_local_ids.push((session.local_id, item.chat_id));
+                        let local_id = session.local_id;
+                        if let Some(index) = rt.sessions.iter().position(|s| s.local_id == local_id)
+                        {
+                            pending.push(rt.sessions.remove(index));
+                        }
+                        disk_checks.push(item);
                     }
                     continue;
                 }
@@ -230,30 +219,85 @@ impl AgentRegistry {
                     disk_checks.push(item);
                 }
             }
-            for (local_id, chat_id) in close_local_ids {
-                reg.close_hub_session(local_id);
-                reg.session_index.remove(&local_id);
-                if let Some(rt) = reg.workspaces.get_mut(&project) {
-                    rt.sessions.retain(|s| s.local_id != local_id);
-                }
-                reg.persistence.delete(&project, &chat_id, cx);
-                removed = removed.saturating_add(1);
-            }
         });
 
         if disk_checks.is_empty() {
-            done(Ok(UndoImportReport { removed, kept }), cx);
+            done(
+                Ok(UndoImportReport {
+                    kept,
+                    ..UndoImportReport::default()
+                }),
+                cx,
+            );
             return;
         }
 
-        undo_import_chats_on_disk(project, disk_checks, removed, kept, cx, done);
+        undo_import_chats_on_disk(project, disk_checks, pending, kept, cx, done);
     }
+}
+
+#[expect(clippy::future_not_send, reason = "manager foreground executor")]
+async fn read_candidates(
+    project: Option<PathBuf>,
+    cx: &crate::context::AsyncCx,
+) -> (ExternalLocations, external_import::ReaderScan) {
+    #[cfg(test)]
+    let locations = cx.update(|cx| {
+        cx.try_global::<AgentRegistry>()
+            .and_then(|reg| reg.import_locations.clone())
+    });
+    cx.background_executor()
+        .spawn(async move {
+            #[cfg(not(test))]
+            let locations = ExternalLocations::default_user();
+            #[cfg(test)]
+            let locations = locations.unwrap_or_else(ExternalLocations::default_user);
+            let candidates = external_import::candidates(&locations, project.as_deref());
+            (locations, candidates)
+        })
+        .await
+}
+
+#[expect(clippy::future_not_send, reason = "manager foreground executor")]
+async fn known_sessions(
+    project: Option<&Path>,
+    cx: &crate::context::AsyncCx,
+) -> Result<KnownImportIds, ChatError> {
+    let rx = cx
+        .update(|cx| {
+            let reg = cx.try_global::<AgentRegistry>()?;
+            let earlier = reg.persistence.earlier();
+            let mut known = live_known_import_ids(reg, project);
+            let project = project.map(Path::to_owned);
+            Some(reg.persistence.with_files(cx, move |files| {
+                let files = files.map_err(ChatError::NotSaved)?;
+                let unreadable = |err: creso_agents::chat_files::ChatFilesError| {
+                    ChatError::ArchiveUnreadable(err.to_string())
+                };
+                known
+                    .creso_session_ids
+                    .extend(files.import_exclusions(&earlier).map_err(unreadable)?);
+                if let Some(project) = project {
+                    known.imported.extend(
+                        files
+                            .known_import_ids(&project)
+                            .map_err(unreadable)?
+                            .imported,
+                    );
+                }
+                Ok(known)
+            }))
+        })
+        .ok_or(ChatError::RegistryUnavailable)?;
+    rx.recv()
+        .await
+        .unwrap_or(Err(ChatError::RegistryUnavailable))
 }
 
 fn undo_import_chats_on_disk(
     project: PathBuf,
     disk_checks: Vec<UndoImportChat>,
-    removed: usize,
+    pending: Vec<crate::agent_panel::state::AgentSessionState>,
     kept: usize,
     cx: &Cx<'_>,
     done: impl FnOnce(Result<UndoImportReport, ChatError>, &mut Cx<'_>) + 'static,
@@ -263,9 +307,8 @@ fn undo_import_chats_on_disk(
         .global::<AgentRegistry>()
         .persistence
         .with_files(cx, move |files| {
-            let Ok(files) = files else {
-                return (Vec::new(), 0usize);
-            };
+            let files = files.map_err(ChatError::NotSaved)?;
+            let mut failed = Vec::new();
             let mut deleted_ids: Vec<String> = Vec::new();
             let mut disk_kept = 0usize;
             for item in disk_checks {
@@ -282,17 +325,31 @@ fn undo_import_chats_on_disk(
                     }
                     Ok(UndoImportOutcome::Missing) => {}
                     Err(err) => {
+                        failed.push(item.chat_id.clone());
                         warn!(chat_id = %item.chat_id, %err, "Could not undo imported chat");
                     }
                 }
             }
-            (deleted_ids, disk_kept)
+            Ok((deleted_ids, disk_kept, failed))
         });
 
     cx.spawn(async move |cx| {
-        let (deleted_ids, disk_kept) = disk_rx.recv().await.unwrap_or_default();
+        let (deleted_ids, disk_kept, failed) = match disk_rx
+            .recv()
+            .await
+            .unwrap_or(Err(ChatError::RegistryUnavailable))
+        {
+            Ok(result) => result,
+            Err(error) => {
+                return cx.update(|cx| {
+                    finish_pending(cx, &project, pending, &[]);
+                    done(Err(error), cx);
+                });
+            }
+        };
         let disk_removed = deleted_ids.len();
         cx.update(|cx| {
+            finish_pending(cx, &project, pending, &deleted_ids);
             if !deleted_ids.is_empty() && cx.has_global::<AgentRegistry>() {
                 cx.update_global::<AgentRegistry, _>(|reg, _| {
                     if let Some(rt) = reg.workspaces.get_mut(&project) {
@@ -303,13 +360,38 @@ fn undo_import_chats_on_disk(
                 });
             }
             let report = UndoImportReport {
-                removed: removed.saturating_add(disk_removed),
+                failed: failed.len(),
+                failed_chat_ids: failed,
+                removed: disk_removed,
                 kept: kept.saturating_add(disk_kept),
             };
             done(Ok(report), cx);
         });
     })
     .detach();
+}
+
+fn finish_pending(
+    cx: &mut Cx<'_>,
+    project: &Path,
+    pending: Vec<crate::agent_panel::state::AgentSessionState>,
+    deleted: &[String],
+) {
+    if pending.is_empty() || !cx.has_global::<AgentRegistry>() {
+        return;
+    }
+    cx.update_global::<AgentRegistry, _>(|reg, _| {
+        for session in pending {
+            if !deleted.contains(&session.chat_id)
+                && let Some(rt) = reg.workspaces.get_mut(project)
+            {
+                rt.sessions.push(session);
+            } else {
+                reg.close_hub_session(session.local_id);
+                reg.session_index.remove(&session.local_id);
+            }
+        }
+    });
 }
 
 fn filter_selected_chats(
@@ -342,6 +424,7 @@ async fn save_scanned_chats_sequentially(
     cx: &crate::context::AsyncCx,
 ) -> ImportChatsReport {
     let mut imported: Vec<ImportedChatRecord> = Vec::new();
+    let mut archive = Vec::new();
     for item in selected_chats {
         let tool = item.tool;
         let external_id = item.external_id.clone();
@@ -367,32 +450,22 @@ async fn save_scanned_chats_sequentially(
 
         let chat_id = stored.id.clone();
         let message_count = stored.messages.len();
-        let stored_for_disk = stored.clone();
+        let stored_for_disk = stored;
         let proj_save = project.clone();
-        let ext_id_check = external_id.clone();
+
         let save_rx = cx.update(|cx| {
             cx.try_global::<AgentRegistry>().map(|reg| {
                 let dir = reg.persistence.dir().to_path_buf();
                 reg.persistence.with_files(cx, move |files| {
                     let files = files.map_err(|e| e.to_string())?;
-                    // Re-check inside the serialized persistence worker so concurrent imports for
-                    // the same project can never write duplicate copies.
-                    let latest = files
-                        .known_import_ids(&proj_save)
-                        .map_err(|e| e.to_string())?;
-                    if latest.imported.contains(&(tool, ext_id_check.clone()))
-                        || latest.creso_session_ids.contains(&ext_id_check)
-                    {
-                        return Ok::<Option<PathBuf>, String>(None);
-                    }
                     files
                         .save(&proj_save, &stored_for_disk)
                         .map_err(|e| e.to_string())?;
-                    Ok(Some(ChatFiles::file_of(
-                        &dir,
-                        &proj_save,
-                        &stored_for_disk.id,
-                    )))
+                    Ok::<_, String>(creso_agents::ArchivedChat::new(
+                        &stored_for_disk,
+                        None,
+                        ChatFiles::file_of(&dir, &proj_save, &stored_for_disk.id),
+                    ))
                 })
             })
         });
@@ -400,24 +473,15 @@ async fn save_scanned_chats_sequentially(
             break;
         };
         match save_rx.recv().await {
-            Ok(Ok(Some(file))) => {
-                let proj_note = project.clone();
-                cx.update(|cx| {
-                    if cx.has_global::<AgentRegistry>() {
-                        cx.update_global::<AgentRegistry, _>(|reg, _| {
-                            if let Some(rt) = reg.workspaces.get_mut(&proj_note) {
-                                rt.saved.note_imported(&stored, file);
-                            }
-                        });
-                    }
-                });
+            Ok(Ok(entry)) => {
+                archive.push(entry);
                 imported.push(ImportedChatRecord {
                     chat_id,
                     tool,
                     message_count,
                 });
             }
-            Ok(Ok(None)) => {}
+
             Ok(Err(err)) => {
                 warn!(%chat_id, %err, "Failed saving imported chat");
                 unreadable = unreadable.saturating_add(1);
@@ -426,6 +490,17 @@ async fn save_scanned_chats_sequentially(
         }
     }
 
+    if !archive.is_empty() {
+        cx.update(|cx| {
+            if cx.has_global::<AgentRegistry>() {
+                cx.update_global::<AgentRegistry, _>(|reg, _| {
+                    if let Some(rt) = reg.workspaces.get_mut(&project) {
+                        rt.saved.note_imported(archive);
+                    }
+                });
+            }
+        });
+    }
     ImportChatsReport {
         project,
         imported,
@@ -448,10 +523,12 @@ fn collect_live_session_ids(runtime: &super::WorkspaceAgentRuntime, out: &mut Ha
     }
 }
 
-fn live_known_import_ids(reg: &AgentRegistry, project: &Path) -> KnownImportIds {
+fn live_known_import_ids(reg: &AgentRegistry, project: Option<&Path>) -> KnownImportIds {
     let mut known = KnownImportIds::default();
-    if let Some(runtime) = reg.workspaces.get(project) {
+    for runtime in reg.workspaces.values() {
         collect_live_session_ids(runtime, &mut known.creso_session_ids);
+    }
+    if let Some(runtime) = project.and_then(|path| reg.workspaces.get(path)) {
         for session in &runtime.sessions {
             if let Some(origin) = &session.imported_from {
                 known

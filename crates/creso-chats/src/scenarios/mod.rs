@@ -268,7 +268,7 @@ impl Stage {
     }
 }
 
-fn connected(local_id: LocalSessionId) -> AgentEvent {
+pub(crate) fn connected(local_id: LocalSessionId) -> AgentEvent {
     connected_with(local_id, Vec::new())
 }
 
