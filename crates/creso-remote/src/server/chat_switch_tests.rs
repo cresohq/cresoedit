@@ -25,7 +25,7 @@ fn switches_reach_the_host_and_report_a_refusal() -> Result<(), Box<dyn Error>> 
             let receiver = bridge.command_receiver();
             let host = async {
                 let command =
-                    tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await??;
+                    tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??;
                 let reply = match command {
                     RemoteCommand::SwitchChatAccount { switch, reply, .. } => {
                         assert!(matches!(

@@ -49,7 +49,7 @@ fn image_prompts_reach_the_host_and_report_its_result() -> Result<(), Box<dyn Er
                     images,
                     reply: Some(reply),
                     ..
-                } = tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await??
+                } = tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??
                 else {
                     return Err("Expected a prompt with a reply".into());
                 };
@@ -158,7 +158,7 @@ fn a_prompt_the_host_rejected_can_be_retried() -> Result<(), Box<dyn Error>> {
             let host = async {
                 let RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
-                } = tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await??
+                } = tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??
                 else {
                     return Err("Expected a prompt with a reply".into());
                 };

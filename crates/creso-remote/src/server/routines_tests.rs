@@ -66,12 +66,12 @@ fn changed_routines_are_broadcast_once() -> Result<(), Box<dyn std::error::Error
         .enable_all()
         .build()?;
     rt.block_on(async {
-        let first = tokio::time::timeout(Duration::from_secs(1), events.recv()).await??;
+        let first = tokio::time::timeout(Duration::from_secs(60), events.recv()).await??;
         assert!(matches!(
             first,
             ServerEvent::RoutinesUpdated { routines: Some(ref list), .. } if list.len() == 1
         ));
-        let second = tokio::time::timeout(Duration::from_secs(1), events.recv()).await??;
+        let second = tokio::time::timeout(Duration::from_secs(60), events.recv()).await??;
         assert!(matches!(
             second,
             ServerEvent::RoutinesUpdated { routines: None, .. }

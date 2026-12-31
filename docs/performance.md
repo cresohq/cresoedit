@@ -92,7 +92,7 @@ script puts in front of the `PATH` is called. The harness lives in
 
 ## Extension protocol budgets
 
-The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/protocol_perf.rs`. It talks to the real processes of the SDK examples `csv_table` and `byte_editor` through `ExtensionEditors` (the code path of the app, without the UI) and measures:
+`./scripts/perf-check.sh --speed` runs `crates/creso-extensions/tests/protocol_perf.rs`. It measures time, which only means something on a quiet machine, so `check.sh` leaves it out: CI runs it every night and before a release, alone on its machine. It talks to the real processes of the SDK examples `csv_table` and `byte_editor` through `ExtensionEditors` (the code path of the app, without the UI) and measures:
 
 | Measurement | What it does |
 | --- | --- |
@@ -103,7 +103,7 @@ The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/
 
 Absolute times differ between machines, so `crates/creso-ui/perf-budgets.json` stores ratios. Latencies are divided by the median round trip to an extension that does no work (the protocol floor), throughput times by the time of a fixed in-process JSON workload (4 MiB serialized and parsed). Both references are measured in the same run. A budget is the ratio of the run that recorded it times three, which leaves room for CI noise; a measurement above its budget, a measurement without a budget, and a budget that was not measured fail the check. A run that fails is measured again, up to three times, because load from other programs can start between a reference and its measurement; a real regression fails every run. The report lists the times and ratios of every run (`--nocapture`).
 
-When a change makes something faster or slower on purpose, run `./scripts/perf-check.sh --update` on a quiet machine and review the diff of `perf-budgets.json`. Do not raise a budget to hide a regression: find the extra copy, parse, or round trip. Anything that looks too slow in the report goes into its own `performance` issue.
+When a change makes something faster or slower on purpose, run `./scripts/perf-check.sh --speed --update` on a quiet machine and review the diff of `perf-budgets.json`. Do not raise a budget to hide a regression: find the extra copy, parse, or round trip. Anything that looks too slow in the report goes into its own `performance` issue.
 
 The check runs against debug builds of the extensions, like the render-count scenarios.
 

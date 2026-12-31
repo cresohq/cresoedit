@@ -99,7 +99,7 @@ fn refresh_requests_reach_the_sink_and_wrong_kinds_are_rejected() -> TestResult 
     views.set_visible("saved", true);
     let activation = views.activate("saved", Some("refresh"))?;
     assert_eq!(activation.message.as_deref(), Some("Activated"));
-    assert_eq!(refreshes.recv_timeout(Duration::from_secs(5))?, "count");
+    assert_eq!(refreshes.recv_timeout(Duration::from_secs(60))?, "count");
     views.set_visible("wrong", true);
     assert!(matches!(
         views.render("wrong"),

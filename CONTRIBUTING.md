@@ -90,10 +90,10 @@ The complete rules are in [AGENTS.md](AGENTS.md). In short:
 ## Before you open a pull request
 
 ```bash
-./scripts/check.sh
+./scripts/check.sh --changed
 ```
 
-It runs `rustfmt`, Clippy with `-D warnings`, the test suite, rustdoc, `cargo deny`, the Remote Companion JavaScript tests (`node --test`, skipped with a warning when Node is not installed), and the file-size, asset, and anti-shortcut guards. Only a final `CHECKS PASSED.` line means everything is green.
+It runs `rustfmt`, Clippy with `-D warnings`, rustdoc, and the tests for the packages you changed and those that depend on them, and the file-size, asset, and anti-shortcut guards for the whole repository. Only a final `QUICK CHECKS PASSED.` line means that everything is green. CI runs the full check (`./scripts/check.sh`) on your pull request.
 
 Keep pull requests focused on one change and describe what a user notices.
 

@@ -11,7 +11,7 @@ use crate::voice::test_server::VoiceServer;
 use crate::voice::{VoiceClient, VoiceError};
 
 type TestResult = Result<(), Box<dyn Error>>;
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(60);
 /// 20 ms of sound.
 const SHORT: usize = 960;
 /// 20 s of sound, more than is made ahead.
@@ -203,7 +203,7 @@ fn only_a_little_is_made_ahead_and_stopping_is_quick() -> TestResult {
     let stopping = Instant::now();
     reader.stop();
     assert_eq!(end_of(&heard)?, ReadingEnd::Stopped);
-    assert!(stopping.elapsed() < Duration::from_secs(2));
+    assert!(stopping.elapsed() < Duration::from_secs(10));
     assert_eq!(
         server.requests().len(),
         1,

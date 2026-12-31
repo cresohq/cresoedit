@@ -74,7 +74,7 @@ fn every_part_of_a_package_shares_one_process_and_its_state() -> TestResult {
     let shout = || -> Result<Effect, Box<dyn Error>> {
         let session = registry.package(&key, &program, EVENT_CAPABILITY)?;
         let event = serde_json::to_value(Event::command("shout"))?;
-        let options = CallOptions::within(Duration::from_secs(10));
+        let options = CallOptions::within(Duration::from_secs(60));
         Ok(session.call(EVENT_CAPABILITY, event, options)?.wait_as()?)
     };
     assert_eq!(shout()?, Effect::Message { text: "HEY".into() });

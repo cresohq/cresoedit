@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
-const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 6 });
 
 /// Resolves a provider binary path from custom overrides, environment variable, or enriched PATH.
 pub fn resolve_binary(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {

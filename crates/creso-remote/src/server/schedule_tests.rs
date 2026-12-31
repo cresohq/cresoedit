@@ -38,7 +38,7 @@ fn planning_a_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error
                     chat_id,
                     request,
                     reply,
-                } = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await??
+                } = tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??
                 else {
                     return Err("Expected a schedule command".into());
                 };

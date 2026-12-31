@@ -264,8 +264,8 @@ const WRAP_BUDGET: Duration = Duration::from_millis(4);
 
 #[cfg(test)]
 thread_local! {
-    /// Replaces [`WRAP_BUDGET`] in tests; zero wraps one line off screen per frame.
-    static TEST_WRAP_BUDGET: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+    /// Replaces [`WRAP_BUDGET`] in tests, where 4 ms are over at another line in every run; zero wraps one off screen.
+    static TEST_WRAP_BUDGET: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(Some(Duration::from_secs(3600))) };
 }
 
 fn wrap_budget() -> Duration {

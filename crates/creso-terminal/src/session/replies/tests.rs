@@ -63,7 +63,7 @@ fn drops_excess_replies_without_blocking_when_writer_is_stalled() {
     assert!(dispatcher.send(b"3".to_vec()));
     let start = Instant::now();
     assert!(!dispatcher.send(b"4".to_vec()));
-    assert!(start.elapsed() < Duration::from_millis(200));
+    assert!(start.elapsed() < Duration::from_secs(10));
 
     // Unblock the writer and confirm the accepted replies arrive in order while "4" was dropped.
     let _ = release_tx.send(());

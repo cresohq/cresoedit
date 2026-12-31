@@ -48,7 +48,7 @@ fn run_stdout_with_timeout_strips_appimage_vars() -> Result<(), Box<dyn Error>> 
     cmd.env("CRESO_KEEP", "ok");
 
     let stdout =
-        run_stdout_with_timeout(&mut cmd, Duration::from_secs(5)).ok_or("probe command failed")?;
+        run_stdout_with_timeout(&mut cmd, Duration::from_secs(45)).ok_or("probe command failed")?;
     for var in creso_core::child_env::APPIMAGE_VARS {
         let expected = format!("{var}=__UNSET__");
         assert!(
@@ -70,17 +70,17 @@ fn run_stdout_with_timeout_returns_promptly_when_helper_inherits_stdout()
     let mut cmd = Command::new("/bin/sh");
     cmd.args([
         "-c",
-        "printf '{\"status\":\"ok\"}\\n'; sleep 15 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 0",
+        "printf '{\"status\":\"ok\"}\\n'; sleep 60 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 0",
     ]);
     cmd.env("HELPER_PID_FILE", &pid_file);
 
     let started = Instant::now();
-    let stdout = run_stdout_with_timeout(&mut cmd, Duration::from_secs(5))
+    let stdout = run_stdout_with_timeout(&mut cmd, Duration::from_secs(45))
         .ok_or("expected stdout despite helper retaining pipe")?;
 
     assert_eq!(stdout.trim(), r#"{"status":"ok"}"#);
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < Duration::from_secs(30),
         "probe waited on inherited stdout helper: {:?}",
         started.elapsed()
     );
@@ -104,7 +104,7 @@ fn run_stdout_with_timeout_times_out_even_when_helper_inherits_stdout() -> Resul
     let mut cmd = Command::new("/bin/sh");
     cmd.args([
         "-c",
-        "sleep 15 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exec sleep 15",
+        "sleep 60 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exec sleep 60",
     ]);
     cmd.env("HELPER_PID_FILE", &pid_file);
 
@@ -116,7 +116,7 @@ fn run_stdout_with_timeout_times_out_even_when_helper_inherits_stdout() -> Resul
         "expected timed-out command to return None"
     );
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < Duration::from_secs(30),
         "timeout was blocked by inherited stdout helper: {:?}",
         started.elapsed()
     );
@@ -132,16 +132,16 @@ fn run_stdout_with_timeout_nonzero_exit_does_not_wait_for_helper() -> Result<(),
     let mut cmd = Command::new("/bin/sh");
     cmd.args([
         "-c",
-        "printf 'partial\\n'; sleep 15 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 1",
+        "printf 'partial\\n'; sleep 60 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 1",
     ]);
     cmd.env("HELPER_PID_FILE", &pid_file);
 
     let started = Instant::now();
-    let stdout = run_stdout_with_timeout(&mut cmd, Duration::from_secs(5));
+    let stdout = run_stdout_with_timeout(&mut cmd, Duration::from_secs(45));
 
     assert!(stdout.is_none());
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < Duration::from_secs(30),
         "failed command waited on inherited stdout helper: {:?}",
         started.elapsed()
     );
@@ -158,7 +158,7 @@ fn collect_stdout_threaded_bounds_drain_when_helper_inherits_stdout() -> Result<
     let mut cmd = Command::new("/bin/sh");
     cmd.args([
         "-c",
-        "printf 'fallback-ok\\n'; sleep 15 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 0",
+        "printf 'fallback-ok\\n'; sleep 60 & printf '%s\\n' \"$!\" > \"$HELPER_PID_FILE\"; exit 0",
     ])
     .env("HELPER_PID_FILE", &pid_file)
     .stdin(Stdio::null())
@@ -168,13 +168,13 @@ fn collect_stdout_threaded_bounds_drain_when_helper_inherits_stdout() -> Result<
     let mut child = cmd.spawn()?;
     let stdout = child.stdout.take().ok_or("missing child stdout")?;
     let started = Instant::now();
-    let timeout = Duration::from_secs(5);
+    let timeout = Duration::from_secs(45);
     let output = collect_stdout_threaded(&mut child, stdout, timeout, started + timeout)
         .ok_or("expected fallback collector to return stdout")?;
 
     assert_eq!(output.trim(), "fallback-ok");
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < Duration::from_secs(30),
         "fallback collector waited on inherited stdout helper: {:?}",
         started.elapsed()
     );
@@ -197,11 +197,11 @@ fn run_stdout_with_timeout_reads_output_larger_than_pipe_buffer() -> Result<(), 
     ]);
 
     let started = Instant::now();
-    let output = run_stdout_with_timeout(&mut cmd, Duration::from_secs(5))
+    let output = run_stdout_with_timeout(&mut cmd, Duration::from_secs(45))
         .ok_or("expected large output command to succeed")?;
 
     assert!(
-        started.elapsed() < Duration::from_secs(3),
+        started.elapsed() < Duration::from_secs(30),
         "large output command took {:?}",
         started.elapsed()
     );

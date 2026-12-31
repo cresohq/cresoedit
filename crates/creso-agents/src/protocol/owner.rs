@@ -124,12 +124,12 @@ mod tests {
         let groups = owner.stop(StopScope::Agent);
         assert_eq!(groups, vec![first_pid], "the agent leads its own group");
         assert!(first.was_aborted());
-        assert!(wait_until_gone(first_pid, Duration::from_secs(2)));
+        assert!(wait_until_gone(first_pid, Duration::from_secs(10)));
 
         let (late, late_pid) = spawn_sleeper()?;
         assert!(!owner.adopt(&late), "a closed session adopts nothing");
         assert!(late.was_aborted());
-        assert!(wait_until_gone(late_pid, Duration::from_secs(2)));
+        assert!(wait_until_gone(late_pid, Duration::from_secs(10)));
         Ok(())
     }
 

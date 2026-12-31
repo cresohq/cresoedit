@@ -124,11 +124,12 @@ The last releases were spent on performance. A new feature must not give any of 
 - **No coverage percentage mandate.** The bar is: new/changed logic is covered by targeted tests, not a global quota.
 - **Worth a test:** behavior that can break and that somebody would notice, above all error paths, saving and undo, security, protocols, saved formats, and every fixed bug. Break the code once on purpose: if the test still passes, it checks nothing.
 - **Not worth a test:** a repeated constant, what the compiler already guarantees, a second test of behavior another test covers, and assertions that cannot fail. Put many near-equal cases into one table whose failure message names the case, and repeated setup into a shared helper. Remove a test only for one of these reasons, never because it is in the way.
+- **Time in tests:** a test must pass on a busy machine. Use a clock of its own where the code takes one (`cx.executor().advance_clock`, the scenarios of `creso-chats`). Where a test starts real programs or threads, wait for the event itself, never for a fixed time, and give up after 60 seconds: macOS may hold up the start of a program for many seconds, and a long limit costs nothing while the test passes. Do not assert that something was fast. Prove it by what happened: a result only the quick way gives, or an alternative that would take far longer (a helper that sleeps 60 seconds, a limit of 30). Speed is measured in `./scripts/perf-check.sh --speed` and the benchmarks, not in tests.
 - In `#[cfg(test)]` modules, `#[expect(clippy::unwrap_used, reason = "...")]` is allowed as an exception; prefer `?`-style tests (`fn test() -> Result<(), Box<dyn Error>>`).
 
 ## 5. Definition of done
 A task is complete only when:
-1. **Checks:** `./scripts/check.sh` (or `--small`, see below) passes with 0 warnings for your own changes (§5.1).
+1. **Checks:** `./scripts/check.sh --changed` (or `--small`, see below) passes with 0 warnings for your own changes (§5.1).
 2. **Tests:** §4 is met for the changed logic.
 3. **Changelog:** user-visible changes get a short English bullet under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) (phone app: [mobile/CHANGELOG.md](mobile/CHANGELOG.md)) in the same session: what the user notices, not implementation detail. Skip refactors, internal cleanups, and agent-only docs. Do not invent a version heading.
    **Credit outside reporters:** when the change comes from an issue or PR by someone other than the maintainer (`bwfront`) or a bot (`gh issue view <n> --json author`), end the bullet with `Thanks @<login> for reporting (#<issue>).` or, for a PR, `Thanks @<login> for the contribution (#<pr>).`
@@ -136,13 +137,14 @@ A task is complete only when:
 5. **Feature list:** a new setting, shortcut, command, menu item, or `docs/user/` section gets a row in [docs/kit/features.md](docs/kit/features.md) with how to check it. `scripts/check-features.py` (part of `check.sh`) names what is missing; `--update` rewrites the table of kit parts after a change of what the UI imports.
 
 **Which check:**
-- **While working:** `./scripts/check.sh --changed` covers the changed packages and everything that depends on them. It is not a merge gate.
-- **Final state:** the full `./scripts/check.sh` once.
+- **Before a merge or a push to `main`:** `./scripts/check.sh --changed` once, on the final state. It covers the changed packages and everything that depends on them. While working, run only the tests of what you are changing (`cargo nextest run -p <package> <name>`).
+- **The full check** (`./scripts/check.sh`) is not yours to run or wait for: CI runs it on `main` after every push (Linux and macOS; Windows and the speed measurement at night) and before a release. Run it yourself only when the user asks, or when you change the check itself.
+- **`main` is red:** CI opens an issue labeled `main-red` with the failed tests and closes it when they pass again. If your change caused it, fix it first, before other work. Do not start a run again and hope: a test that fails only sometimes has a cause too.
 - **After a failure:** one run reports every failed step, so fix all of them before you run anything again. While fixing, repeat only what failed: the printed command for the failed tests, or that one step. Then run the check once more. Never start it to see whether a single fix worked.
-- **Small changes:** `./scripts/check.sh --small` replaces both, also as the merge gate, when all of this holds: the change stays inside one package and does not touch manifests, `kit/`, `vendor/`, or the extension SDK; no public item that other crates use changes its signature or meaning; and it is easy to oversee (a text, an icon, a color, a list entry, a fix in one function with its tests). Never for concurrency, file writes and other data-loss risks, security, protocols, or saved formats.
+- **Small changes:** `./scripts/check.sh --small` is enough when all of this holds: the change stays inside one package and does not touch manifests, `kit/`, `vendor/`, or the extension SDK; no public item that other crates use changes its signature or meaning; and it is easy to oversee (a text, an icon, a color, a list entry, a fix in one function with its tests). Never for concurrency, file writes and other data-loss risks, security, protocols, or saved formats.
 - **No code, no checks:** Markdown and the changelog need no `check.sh` run. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
 
-Read the end of the output: only a final `CHECKS PASSED.` (or `SMALL CHANGE CHECKS PASSED.`) means green. Output-filtering command wrappers can swallow compiler errors, so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`). Missing tools: `cargo install --locked cargo-deny --version 0.22.2` and `cargo install --locked cargo-nextest`.
+Read the end of the output: only a final line that ends with `CHECKS PASSED.` means green. Output-filtering command wrappers can swallow compiler errors, so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`). Missing tools: `cargo install --locked cargo-deny --version 0.22.2` and `cargo install --locked cargo-nextest`.
 
 ### 5.1 Own failures only (multi-agent)
 Before editing files in a shared checkout, or when `check.sh` / Clippy reports failures outside your changes, call `list_active_agents` on the built-in `cresoedit` MCP server to see which other agents are working in this repository and on which files.

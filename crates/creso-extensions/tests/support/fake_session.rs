@@ -5,7 +5,8 @@
 //!   `settings` answers with the current setting values;
 //! - `wait` runs until cancelled; `stubborn` ignores cancellation and answers after `params` ms;
 //! - `stuck` stops reading host messages for a minute; `crash` ends the process by
-//!   unwinding out of `main` (exit status 101; unlike `abort()`, no core dump is written);
+//!   unwinding out of `main` (exit status 101; unlike `abort()`, no core dump is written), with
+//!   a path in `params` only once that file exists;
 //! - `garbage`, `unknown-id` and `huge-error` write protocol violations;
 //! - `ui.events`, `ui.render` and `ui.activate` implement views `count` (a status item listing
 //!   how many events arrived), `saved` (a tree of saved paths) and `wrong` (a status view that
@@ -21,6 +22,7 @@
 //!   protocol maximum.
 
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use creso_extension_api::dialog::{Dialog, Pick, PickItem};
@@ -201,7 +203,16 @@ impl Service for Fake {
                 hang();
                 return Reply::Value(Value::Null);
             }
-            "crash" => std::panic::resume_unwind(Box::new("crash requested")),
+            "crash" => {
+                if let Some(signal) = request.params.as_str() {
+                    let started = Instant::now();
+                    while !Path::new(signal).exists() && started.elapsed() < Duration::from_secs(60)
+                    {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                std::panic::resume_unwind(Box::new("crash requested"))
+            }
             "garbage" => io::stdout().write_all(b"not json\n"),
             "unknown-id" => raw(&ExtensionMessage::Result {
                 id: id + 1000,

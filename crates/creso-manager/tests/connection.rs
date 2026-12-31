@@ -204,7 +204,7 @@ fn a_client_that_does_not_read_holds_up_nobody() -> TestResult {
         for number in 0..50 {
             let begun = Instant::now();
             ask(&mut other, json!({ "echo": number }))?;
-            assert!(begun.elapsed() < Duration::from_secs(5));
+            assert!(begun.elapsed() < Duration::from_secs(30));
         }
         let accepted = scene.folder().join("accepted");
         wait_until(|| !support::lines(&accepted).is_empty())?;

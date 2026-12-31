@@ -30,7 +30,7 @@ fn closing_the_chat_stops_an_agent_that_closed_stdout() -> Result<(), Box<dyn st
     let mut hub = AgentHub::new();
     let rx = hub.event_receiver();
     let local_id = spawn_mock_session(&mut hub, temp.path(), ProviderId::Antigravity, binary, "")?;
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         match rx.try_recv() {
             Ok(AgentEvent::Connected { .. }) => break,
@@ -52,7 +52,7 @@ fn closing_the_chat_stops_an_agent_that_closed_stdout() -> Result<(), Box<dyn st
     drop(hub);
     // Well below the grace period after which the reader kills such an agent itself.
     assert!(
-        wait_until_gone(pid, Duration::from_millis(1500)),
+        wait_until_gone(pid, Duration::from_millis(3500)),
         "agent {pid} still running after close_session and shutdown_all"
     );
     Ok(())

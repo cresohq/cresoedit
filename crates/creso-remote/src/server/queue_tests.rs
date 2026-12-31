@@ -207,7 +207,7 @@ fn a_queued_edit_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Er
                     prompt_id,
                     edit,
                     reply,
-                } = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await??
+                } = tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??
                 else {
                     return Err("Expected a queued edit command".into());
                 };
@@ -331,7 +331,7 @@ fn removing_a_queued_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std
                     chat_id,
                     prompt_id,
                     reply,
-                } = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await??
+                } = tokio::time::timeout(Duration::from_secs(60), receiver.recv()).await??
                 else {
                     return Err("Expected a queued removal command".into());
                 };

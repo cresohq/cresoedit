@@ -15,7 +15,7 @@ A stable app release follows this order:
 5. [Signing rehearsal](#rehearse-the-signed-cresocli-build): run **CLI Packages** with `macos=signed` on `main` and wait until it is green, before anything is tagged.
 6. [Changelog](#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
 7. [Phone app](#phone-app-releases): when `python3 -I scripts/mobile-release.py state` says that it changed, release it under its own version before publishing the desktop draft. Its GitHub release stays a draft while the Android app is only for testers on Google Play. Sending the Android app to Google (uploading or submitting anything in the Play Console) and the iPhone app to Apple (`scripts/ios-release.sh upload`, reviews) is not part of a release: the user allows each separately.
-8. Tag and push the release commit.
+8. [Full check](#release): push the release commit, run **CI** on it (`gh workflow run ci.yml --ref main`), and wait until every job is green, with Windows and the speed measurement. No issue labeled `main-red` is open. Then tag the commit.
 9. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `cresocli` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program and `cresocli` for Windows). Wait until it is green.
 10. Check that the draft has every file, then publish it.
 11. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `cresocli` formula, and posts the announcement. Check that it is green; do failed steps by hand.
@@ -139,13 +139,20 @@ Read every entry under **Unreleased** in the changelog and check that `docs/user
 
 `scripts/release-notes.sh` appends **Getting started** links to each GitHub release. It selects the phone guides for `mobile/CHANGELOG.md` and the desktop guides otherwise. Keep this footer out of both changelogs. For major new features, link directly to the relevant guide in the changelog entry using an absolute URL.
 
-Before tagging, do the [signing rehearsal](#rehearse-the-signed-cresocli-build). Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the CresoEdit tag of the extension template to the new version (`CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. When the extension SDK changed since its last version on crates.io, raise its version as described in [Publish the extension SDK](#publish-the-extension-sdk). Run the checks, then tag and push the release commit:
+Before tagging, do the [signing rehearsal](#rehearse-the-signed-cresocli-build). Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the CresoEdit tag of the extension template to the new version (`CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. When the extension SDK changed since its last version on crates.io, raise its version as described in [Publish the extension SDK](#publish-the-extension-sdk). Push the commit and run the full check on it, on macOS, Linux, and Windows, together with the speed measurement (about an hour):
+
+```bash
+git push origin main
+gh workflow run ci.yml --ref main
+gh run list --workflow ci.yml --event workflow_dispatch --limit 1   # then: gh run watch <id> --exit-status
+```
+
+When it is green and `main` still ends with the release commit, tag it. If something else was pushed meanwhile, tag the commit that was checked, not the newer one:
 
 ```bash
 tag=v1.2.0
-./scripts/check.sh &&
 git tag -a "$tag" -m "CresoEdit $tag" &&
-git push --atomic origin main "refs/tags/$tag"
+git push origin "refs/tags/$tag"
 ```
 
 The tag push starts the **App Release** workflow (`.github/workflows/app-release.yml`):

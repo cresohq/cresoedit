@@ -198,7 +198,7 @@ print(json.dumps({
     );
 
     let mut received = None;
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline && received.is_none() {
         match rx.try_recv() {
             Ok(AgentEvent::UsageUpdated { local_id, usage }) if local_id == parked_id => {

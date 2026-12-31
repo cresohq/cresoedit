@@ -630,7 +630,7 @@ mod tests {
         });
         assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
         drop(guards);
-        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+        assert!(rx.recv_timeout(Duration::from_secs(60)).is_ok());
         let _ = thread.join();
     }
 

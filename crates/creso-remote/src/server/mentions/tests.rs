@@ -37,7 +37,7 @@ async fn ask(
 ) -> TestResult<String> {
     let commands = bridge.command_receiver();
     let host =
-        async { host(tokio::time::timeout(Duration::from_secs(5), commands.recv()).await??) };
+        async { host(tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??) };
     let (response, handled) = tokio::join!(http_request(addr, request), host);
     handled?;
     response

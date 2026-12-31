@@ -15,7 +15,7 @@ use std::time::Duration;
 use crate::tool_install::read_output;
 
 /// Longest a shell may take to start with the user's settings.
-const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+const SHELL_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 5 });
 /// Around the value, to find it between whatever the user's settings print.
 const START: &[u8] = b"<creso-path>";
 const END: &[u8] = b"</creso-path>";

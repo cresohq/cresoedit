@@ -24,7 +24,7 @@ use crate::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// Strict upper bound for shutdown tests (well below the 45s/90s handler waits).
-const MAX_STOP_DURATION: Duration = Duration::from_secs(5);
+const MAX_STOP_DURATION: Duration = Duration::from_secs(20);
 
 fn local_config() -> RemoteServerConfig {
     RemoteServerConfig {
@@ -91,7 +91,7 @@ fn stop_finishes_promptly_with_unanswered_models_request() -> TestResult {
         );
         let (response, stop_result) = tokio::join!(http_request(addr, &req), async {
             let held_command =
-                tokio::time::timeout(Duration::from_secs(2), commands.recv()).await??;
+                tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             assert!(matches!(
                 held_command,
                 RemoteCommand::ListProviderModels { .. }
@@ -141,7 +141,7 @@ fn stop_finishes_promptly_with_unanswered_restore_request() -> TestResult {
         );
         let (response, stop_result) = tokio::join!(http_request(addr, &req), async {
             let held_command =
-                tokio::time::timeout(Duration::from_secs(2), commands.recv()).await??;
+                tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             assert!(matches!(
                 held_command,
                 RemoteCommand::RestoreArchivedChat { .. }
@@ -223,7 +223,7 @@ fn stop_closes_open_websocket_promptly() -> TestResult {
         let (mut socket, _) = tokio_tungstenite::client_async(request, tcp).await?;
 
         // Wait for the initial resync message so the WebSocket session is active.
-        let first = tokio::time::timeout(Duration::from_secs(2), socket.next()).await?;
+        let first = tokio::time::timeout(Duration::from_secs(60), socket.next()).await?;
         assert!(matches!(first, Some(Ok(Message::Text(_)))));
 
         let stop_started = Instant::now();

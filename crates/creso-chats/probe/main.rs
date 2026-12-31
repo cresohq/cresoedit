@@ -101,6 +101,11 @@ fn edit(session: &Value, file: &str) -> Result<(), Box<dyn Error>> {
 /// waits for a permission first, and one with `wait` is never answered.
 fn agent() -> Result<(), Box<dyn Error>> {
     note(&format!("agent {}", std::process::id()))?;
+    #[cfg(unix)]
+    note(&format!(
+        "started by {}",
+        std::os::unix::process::parent_id()
+    ))?;
     if let Ok(key) = std::env::var("PROBE_KEY") {
         note(&format!("key {key}"))?;
     }

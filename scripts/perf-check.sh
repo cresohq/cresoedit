@@ -5,8 +5,10 @@
 # scenarios, and compares the renders per view with crates/creso-ui/perf-baseline.json
 # (perf-baseline-linux.json on Linux and perf-baseline-windows.json on Windows).
 #
-#   ./scripts/perf-check.sh            compare with the baseline
-#   ./scripts/perf-check.sh --update   record the current counts as the new baseline
+#   ./scripts/perf-check.sh                    compare with the baseline
+#   ./scripts/perf-check.sh --update           record the current counts as the new baseline
+#   ./scripts/perf-check.sh --speed            measure the extension protocol instead
+#   ./scripts/perf-check.sh --speed --update   record its ratios with headroom as the new budgets
 #
 # The scenarios read and write CresoEdit config files, so they run with a throwaway HOME.
 # `--workspace` keeps the feature set of `cargo test --workspace`, so nothing is rebuilt.
@@ -15,8 +17,9 @@
 # keychain dialogs on macOS. CRESO_DISABLE_CLI_SEARCH=1 hides the installed ones from the app, and
 # stubs in front of the PATH record every start that happens anyway, which fails the check.
 #
-# The extension protocol budgets (crates/creso-ui/perf-budgets.json) are checked at the end;
-# `--update` records the measured ratios with headroom there too.
+# Render counts are the same on a busy machine, so `check.sh` compares them. `--speed` measures time
+# (crates/creso-ui/perf-budgets.json) and needs a quiet machine: `check.sh` leaves it out, and
+# .github/workflows/ci.yml runs it every night and before a release.
 #
 # The scenarios run one at a time inside a process (they share the sandbox config), but in
 # several processes at once, each with its own sandbox: CRESO_PERF_JOBS (default: half the CPU
@@ -32,14 +35,17 @@ cd "$(dirname "$0")/.."
 . ./scripts/windows-python.sh
 
 update=0
-case "${1:-}" in
-    "") ;;
-    --update) update=1 ;;
-    *)
-        echo "Usage: $0 [--update]" >&2
-        exit 2
-        ;;
-esac
+speed=0
+for argument in "$@"; do
+    case "${argument}" in
+        --update) update=1 ;;
+        --speed) speed=1 ;;
+        *)
+            echo "Usage: $0 [--speed] [--update]" >&2
+            exit 2
+            ;;
+    esac
+done
 
 # Keep cargo and rustup on the real profile while HOME points at the sandbox.
 export CARGO_HOME="${CARGO_HOME:-${HOME}/.cargo}"
@@ -55,10 +61,21 @@ case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) baseline="perf-baseline-windows.json" ;;
 esac
 
-echo "==> Checking render counts (${baseline})"
 export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["target_directory"]+"/debug")')"
 cargo build --locked -p creso-extension-api --example perf_status --example todo_lint --example data_browser \
     --example text_tools --example csv_table --example byte_editor --example env_editor
+
+if [ "${speed}" -eq 1 ]; then
+    # Budgets are ratios to a reference of the same run, so they hold on every machine, but not on a busy one.
+    echo "==> Measuring the extension protocol (perf-budgets.json)"
+    cargo test --locked -p creso-extensions --test protocol_perf -- --ignored --test-threads=1 --nocapture
+    if [ "${update}" -eq 1 ]; then
+        echo "Updated crates/creso-ui/perf-budgets.json. Review the diff before committing."
+    fi
+    exit 0
+fi
+
+echo "==> Checking render counts (${baseline})"
 # Build the test binaries with the workspace feature set and find creso-ui's library tests.
 binary="$(cargo test --locked --workspace --lib --no-run --message-format=json \
     | python3 -c '
@@ -152,11 +169,6 @@ if [ -s "${agent_calls}" ]; then
 fi
 echo "${passed} scenarios passed in ${jobs} processes."
 
-# Protocol latency and throughput of real extension processes. Run alone, after the
-# render scenarios, so that they do not compete for the CPU. Budgets are ratios (perf-budgets.json).
-echo "==> Checking extension protocol budgets (perf-budgets.json)"
-cargo test --locked -p creso-extensions --test protocol_perf -- --ignored --test-threads=1 --nocapture
-
 if [ "${update}" -eq 1 ]; then
-    echo "Updated crates/creso-ui/${baseline} and crates/creso-ui/perf-budgets.json. Review the diff before committing."
+    echo "Updated crates/creso-ui/${baseline}. Review the diff before committing."
 fi

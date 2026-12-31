@@ -46,7 +46,7 @@ fn new_chat_lists_models_and_starts_with_thinking() -> Result<(), Box<dyn std::e
         let commands = bridge.command_receiver();
         let list = request("GET", path, auth, None);
         let (response, handled) = tokio::join!(http_request(addr, &list), async {
-            let command = tokio::time::timeout(Duration::from_secs(2), commands.recv()).await??;
+            let command = tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             let RemoteCommand::ListProviderModels {
                 workspace_id,
                 provider,
@@ -66,7 +66,7 @@ fn new_chat_lists_models_and_starts_with_thinking() -> Result<(), Box<dyn std::e
         assert_eq!(serde_json::from_str::<ProviderModelsDto>(body)?, models());
 
         let (response, handled) = tokio::join!(http_request(addr, &list), async {
-            let command = tokio::time::timeout(Duration::from_secs(2), commands.recv()).await??;
+            let command = tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             drop(command);
             Ok::<(), Box<dyn std::error::Error>>(())
         });

@@ -211,7 +211,7 @@ class RunnerTests(unittest.TestCase):
         for job in ("lint", "test"):
             self.assertIn(
                 """runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && """
-                """(github.event_name == 'push' || """
+                """(github.event_name != 'pull_request' || """
                 """github.event.pull_request.head.repo.full_name == github.repository) && """
                 """'["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}""",
                 job_block(workflow, job),
@@ -225,9 +225,9 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("types: [closed]", closed)
         self.assertIn("job: [lint, test]", closed)
         self.assertIn("group: ci-${{ matrix.job }}-${{ github.event.pull_request.number }}\n", closed)
-        for job in ("lint", "test"):
+        for job, otherwise in (("lint", "github.run_id"), ("test", "'main'")):
             self.assertIn(
-                f"group: ci-{job}-${{{{ github.event.pull_request.number || github.run_id }}}}\n",
+                f"group: ci-{job}-${{{{ github.event.pull_request.number || {otherwise} }}}}\n",
                 job_block(workflow, job),
             )
         self.assertNotIn("concurrency:", job_block(workflow, "windows"))
@@ -311,6 +311,20 @@ def job_block(text, name):
     start = lines.index(f"  {name}:")
     end = next((i for i in range(start + 1, len(lines)) if re.match(r"^ {0,2}\S", lines[i])), len(lines))
     return "\n".join(lines[start:end])
+
+
+class MainTests(unittest.TestCase):
+    """`main` is checked after the merge, so a failure there must reach somebody."""
+
+    def test_the_report_waits_for_every_job_and_alone_may_write(self):
+        text = CI.read_text()
+        jobs = re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n", 1)[1], re.MULTILINE)
+        needs = re.search(r"needs: \[(.*)\]", job_block(text, "report")).group(1).split(", ")
+        self.assertEqual(sorted(needs), sorted(set(jobs) - {"report", "own-extensions-changed"}))
+        _, allowed = permissions(text)
+        writers = {job: perms for job, perms in allowed.items() if grants_write(perms)}
+        self.assertEqual(writers, {"report": {"actions": "read", "contents": "read", "issues": "write"}})
+        self.assertIn("github.event_name != 'pull_request'", job_block(text, "report"))
 
 
 class ReleaseGateTests(unittest.TestCase):

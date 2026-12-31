@@ -68,6 +68,34 @@ fn a_long_queue_lets_a_new_version_take_over_between_two_messages() -> TestResul
     Ok(())
 }
 
+/// The new version may take long to start. The project was dropped from memory meanwhile, so the
+/// manager ended without another one, and nobody sent the message.
+#[test]
+fn a_planned_message_due_during_the_change_is_sent_by_the_new_version() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Claude)?;
+    let due = stage.wall_time() + Duration::from_secs(5);
+    stage.edit(id, |chat| {
+        let planned = &mut chat.scheduled_prompts;
+        planned.enqueue("planned".into(), Vec::new(), due);
+    })?;
+    stage.run(Registry::ensure_timer_running);
+    stage.close_window();
+    stage.change_waits(true);
+    stage.pass(Duration::from_secs(20));
+    assert_eq!(prompts(&stage.agents.commands(id)), [] as [&str; 0]);
+    let waiting = stage.registry(Registry::waiting);
+    assert!(!waiting.is_empty(), "a reason to go on");
+
+    let stage = stage.restart();
+    stage.run(|cx| Registry::resume_waiting(waiting, cx));
+    stage.settle();
+    let id = stage.only_chat()?;
+    stage.say(super::connected(id))?;
+    assert_eq!(prompts(&stage.agents.commands(id)), ["planned"]);
+    Ok(())
+}
+
 #[test]
 fn the_queue_goes_on_when_the_new_version_does_not_come() -> TestResult {
     let stage = Stage::new()?;

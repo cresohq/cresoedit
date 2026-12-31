@@ -162,6 +162,7 @@ impl Harness {
             OpenFile::MainWithoutProject => vec![main],
         };
         let editor = editor(&project);
+        forget_projects();
         let project_path = (!matches!(open, OpenFile::MainWithoutProject)).then_some(&*project);
         write_user_files(project_path, &files, editor, configure);
         if !extra.is_empty() {
@@ -550,6 +551,20 @@ fn write_user_files(
     session
         .save_default()
         .unwrap_or_else(|err| panic!("session: {err}"));
+}
+
+/// Removes the project list. Scenarios of one process share the sandbox, and which ones do depends on
+/// the number of cores, so a list with the projects of the ones before would differ per machine.
+fn forget_projects() {
+    let path = creso_projects::ProjectStore::default_store_path();
+    if let Err(err) = std::fs::remove_file(&path) {
+        assert_eq!(
+            err.kind(),
+            std::io::ErrorKind::NotFound,
+            "{}: {err}",
+            path.display()
+        );
+    }
 }
 
 fn prepend_to_config(extra: &str) {

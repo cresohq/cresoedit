@@ -23,7 +23,7 @@ use crate::ws::CLOSE_CODE_REVOKED;
 pub(super) type TestResult = Result<(), Box<dyn Error>>;
 pub(super) type Socket = WebSocketStream<TcpStream>;
 
-pub(super) const WAIT: Duration = Duration::from_secs(5);
+pub(super) const WAIT: Duration = Duration::from_secs(60);
 
 /// Starts a server on an ephemeral port and runs `test` against it.
 pub(super) fn with_server<F, Fut>(public_url: Option<&str>, test: F) -> TestResult

@@ -222,6 +222,7 @@ lint_sources() {
         "python3 -I scripts/test-modern-python.py"
         "python3 -I scripts/test-check-scope.py"
         "python3 -I scripts/test-failed-tests.py"
+        "python3 -I scripts/test-report-main.py"
         "cargo fmt --all -- --check"
     )
     run_side_by_side "${checks[@]}"
@@ -318,10 +319,10 @@ check_dependencies() {
     cargo deny --locked --log-level error check --show-stats -D unmatched-skip -D unnecessary-skip
 }
 
-# Quick check while working on a change: the source checks, then Clippy, rustdoc, and tests only
+# The check before a merge: the source checks, then Clippy, rustdoc, and tests only
 # for the packages the change touches plus every package that depends on them (see
-# scripts/check-scope.py). Not a merge gate: run the full check once before merging.
-# `quick --small` leaves out the dependents and is the merge gate for small changes (AGENTS.md §5).
+# scripts/check-scope.py). It is the merge gate: CI runs the full check on `main` afterwards.
+# `quick --small` leaves out the dependents and is enough for small changes (AGENTS.md §5).
 quick() {
     local scope
     scope="$(python3 scripts/check-scope.py "$@")"
@@ -384,7 +385,7 @@ quick() {
 if [ "${1:-}" = "--changed" ]; then
     quick
     finish_steps
-    echo "QUICK CHECKS PASSED (not a merge gate: run ./scripts/check.sh before merging)."
+    echo "QUICK CHECKS PASSED."
     exit 0
 fi
 

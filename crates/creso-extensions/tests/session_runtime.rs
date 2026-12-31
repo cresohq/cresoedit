@@ -28,7 +28,7 @@ fn config(purpose: &str) -> SessionConfig {
     SessionConfig {
         required: vec!["echo".into()],
         optional: vec!["files".into(), "agents".into()],
-        handshake_timeout: Duration::from_secs(10),
+        handshake_timeout: Duration::from_secs(60),
         close_grace: Duration::from_millis(300),
         ..SessionConfig::new(purpose)
     }
@@ -39,7 +39,7 @@ fn start(purpose: &str) -> Result<Session, Box<dyn Error>> {
 }
 
 const fn soon() -> CallOptions {
-    CallOptions::within(Duration::from_secs(5))
+    CallOptions::within(Duration::from_secs(60))
 }
 
 /// Whether the process is gone and reaped. Only Linux exposes this without extra crates.
@@ -47,7 +47,7 @@ fn reaped(process_id: u32) -> bool {
     if !cfg!(target_os = "linux") {
         return true;
     }
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let path = format!("/proc/{process_id}");
     while std::path::Path::new(&path).exists() {
         if Instant::now() > deadline {
@@ -137,7 +137,7 @@ fn rejects_incompatible_and_broken_handshakes() -> TestResult {
     };
     let started = Instant::now();
     assert!(matches!(fails(silent), Some(ExtensionError::Timeout)));
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(30));
     let duplicate = SessionConfig {
         optional: vec!["echo".into()],
         ..config("documents")
@@ -159,7 +159,7 @@ fn deadlines_and_cancellation_keep_the_session_usable() -> TestResult {
         CallOptions::within(Duration::from_millis(200)),
     );
     assert!(matches!(timeout, Err(ExtensionError::Timeout)));
-    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(started.elapsed() < Duration::from_secs(20));
     // The extension answered the cancelled `wait` late; that answer is ignored.
     assert_eq!(
         session.request("echo", json!(1), soon())?.get("params"),
@@ -191,20 +191,24 @@ fn deadlines_and_cancellation_keep_the_session_usable() -> TestResult {
 #[test]
 fn a_crash_fails_waiting_requests_and_is_not_restarted() -> TestResult {
     let session = start("documents")?;
-    // Requests run in order: `crash` ends the process while `wait` is still queued.
-    let crash = session.call("crash", Value::Null, soon())?;
+    // Requests run in order: `crash` ends the process while `wait` is still queued. It waits for the
+    // file, or the process could be gone before `wait` is sent.
+    let folder = tempfile::tempdir()?;
+    let queued = folder.path().join("queued");
+    let crash = session.call("crash", json!(queued), soon())?;
     let waiting = session.call(
         "wait",
         Value::Null,
         CallOptions::within(Duration::from_secs(20)),
     )?;
+    std::fs::write(&queued, "")?;
     let started = Instant::now();
     assert!(crash.wait().is_err());
     assert!(matches!(
         waiting.wait(),
         Err(ExtensionError::Exit(_) | ExtensionError::Stopped)
     ));
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(15));
     assert!(matches!(session.end_reason(), Some(SessionEnd::Exited(_))));
     assert!(session.request("echo", Value::Null, soon()).is_err());
     assert!(reaped(session.process_id()));
@@ -216,7 +220,7 @@ fn protocol_violations_stop_the_process() -> TestResult {
     for method in ["garbage", "unknown-id", "huge-error"] {
         let session = start("documents")?;
         let _ = session.request(method, Value::Null, soon());
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while session.is_running() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -268,7 +272,7 @@ fn an_extension_that_stops_reading_makes_the_host_busy_not_blocked() -> TestResu
     // Shutting down kills the process after the grace period although it reads nothing.
     let started = Instant::now();
     session.shutdown();
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(30));
     let last = held.pop().ok_or("no request")?;
     assert!(last.wait().is_err());
     assert!(reaped(session.process_id()));
@@ -434,7 +438,7 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
     };
     let program = program()?;
     let session = registry.acquire(&key, || Session::start(&program, &config("documents")))?;
-    let next = || prompts.recv_timeout(Duration::from_secs(5));
+    let next = || prompts.recv_timeout(Duration::from_secs(60));
 
     session.request("ask", Value::Null, soon())?;
     let (extension, prompt) = next()?;

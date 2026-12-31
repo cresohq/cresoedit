@@ -23,7 +23,7 @@ fn install_log_keeps_streaming_after_invalid_utf8() -> Result<(), Box<dyn Error>
         tx,
     )?;
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut lines = Vec::new();
     loop {
         match events.try_recv() {

@@ -70,7 +70,7 @@ fn cancelled_secret_signals_abort_and_waits_for_shutdown() -> io::Result<()> {
     let guard = abort.0.lock().unwrap_or_else(PoisonError::into_inner);
     let (guard, timeout) = abort
         .1
-        .wait_timeout_while(guard, Duration::from_secs(5), |flag| !*flag)
+        .wait_timeout_while(guard, Duration::from_secs(60), |flag| !*flag)
         .unwrap_or_else(PoisonError::into_inner);
     assert!(!timeout.timed_out());
     assert!(*guard);

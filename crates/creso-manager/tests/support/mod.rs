@@ -17,7 +17,7 @@ pub(crate) type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 pub(crate) const PROBE: &str = env!("CARGO_BIN_EXE_creso-manager-probe");
 /// For everything that should take moments. Generous, because many tests run at once.
-pub(crate) const SOON: Duration = Duration::from_secs(20);
+pub(crate) const SOON: Duration = Duration::from_secs(60);
 
 /// Runs `test` in a fresh folder, at most `limit` long, and makes sure that no process of it is
 /// left, however it ended.
@@ -33,7 +33,7 @@ pub(crate) fn scene(test: impl FnOnce(&Scene) -> TestResult + Send + 'static) ->
         // Dropped before the result is there: the folder must outlive the check below.
         let _ = sender.send((test(&scene), scene));
     });
-    let result = result.recv_timeout(Duration::from_secs(90));
+    let result = result.recv_timeout(Duration::from_secs(150));
     let left = end_all(&folder);
     let (result, scene) = result.map_err(|err| format!("the test hangs or panicked: {err}"))?;
     result?;

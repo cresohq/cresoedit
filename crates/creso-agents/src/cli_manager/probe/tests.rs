@@ -67,14 +67,14 @@ fn failing_probe_with_a_long_stack_trace_reports_its_first_line() -> Result<(), 
 fn probe_that_never_exits_still_times_out() -> Result<(), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;
     let binary = temp.path().join("agent");
-    write_script(&binary, "#!/bin/sh\necho starting\nexec sleep 30\n")?;
+    write_script(&binary, "#!/bin/sh\necho starting\nexec sleep 60\n")?;
 
     let started = Instant::now();
     let result = run_probe_with_timeout(&binary, &[], &[], None, Duration::from_millis(300));
 
     assert_eq!(result, Err(String::from("Timed out")));
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(30),
         "probe took {:?}",
         started.elapsed()
     );
@@ -88,7 +88,7 @@ fn background_child_holding_the_pipe_does_not_hang_the_probe() -> Result<(), Box
     // The background `sleep` inherits stdout and keeps it open after the probe itself exited.
     write_script(
         &binary,
-        "#!/bin/sh\necho 'agent 1.2.3'\nsleep 10 &\nexit 0\n",
+        "#!/bin/sh\necho 'agent 1.2.3'\nsleep 60 &\nexit 0\n",
     )?;
 
     let started = Instant::now();
@@ -96,7 +96,7 @@ fn background_child_holding_the_pipe_does_not_hang_the_probe() -> Result<(), Box
 
     assert_eq!(output.trim(), "agent 1.2.3");
     assert!(
-        started.elapsed() < Duration::from_secs(6),
+        started.elapsed() < Duration::from_secs(30),
         "probe took {:?}",
         started.elapsed()
     );

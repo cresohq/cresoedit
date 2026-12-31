@@ -393,11 +393,11 @@ cd cresoedit
 cargo run --locked -p creso-app
 ```
 
-Run the full check suite before you open a pull request:
+Run the checks for what you changed before you open a pull request:
 
 ```bash
 cargo install --locked cargo-deny --version 0.22.2
-./scripts/check.sh
+./scripts/check.sh --changed
 ```
 
 ## Contributing

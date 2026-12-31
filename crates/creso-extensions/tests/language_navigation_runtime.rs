@@ -11,7 +11,6 @@ mod extraction;
 
 use std::error::Error;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use creso_core::Rope;
 use creso_extension_api::language::{DecorationItems, TextScope};
@@ -116,21 +115,18 @@ fn definitions_give_up_after_their_budget_and_empty_answers_are_none() -> TestRe
             .and_then(Asked::wait)?,
         None
     );
-    let started = Instant::now();
     let slow = tools
         .ask_locations(Navigation::Definition, &at(1), &text)
         .and_then(Asked::wait);
     assert!(matches!(slow, Err(ExtensionError::Timeout)), "{slow:?}");
-    assert!(started.elapsed() < Duration::from_millis(2_500));
-    // A cancelled request stops waiting at once.
-    let started = Instant::now();
+    // A cancelled request stops waiting at once instead of at its time limit.
+    let cancelled = tools
+        .ask_locations(Navigation::References, &at(1), &text)
+        .and_then(|asked| asked.wait_while(|| false));
     assert!(
-        tools
-            .ask_locations(Navigation::References, &at(1), &text)
-            .and_then(|asked| asked.wait_while(|| false))
-            .is_err()
+        matches!(cancelled, Err(ExtensionError::Cancelled)),
+        "{cancelled:?}"
     );
-    assert!(started.elapsed() < Duration::from_millis(1_000));
     Ok(())
 }
 

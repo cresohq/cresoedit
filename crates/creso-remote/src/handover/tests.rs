@@ -10,7 +10,7 @@ use super::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const WAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const WAKE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Environment variable that turns [`child_process_holds_the_port`] into a lock holder.
 const CHILD_DIR_ENV: &str = "CRESO_REMOTE_HANDOVER_TEST_DIR";

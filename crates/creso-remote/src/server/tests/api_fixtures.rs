@@ -381,7 +381,7 @@ impl Received {
             .filter(|kind| !self.events.contains_key(*kind))
             .collect();
         while !missing.is_empty() {
-            let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
+            let message = tokio::time::timeout(Duration::from_secs(60), socket.next())
                 .await
                 .map_err(|_| format!("still waiting for {missing:?}"))?;
             let text = match message {

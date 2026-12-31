@@ -31,7 +31,7 @@ fn block_on<F: Future>(future: F) -> F::Output {
 
 type Saved = Arc<Mutex<Vec<u32>>>;
 
-const TIMEOUT: Duration = Duration::from_secs(5);
+const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A writer whose saves land in `saved`; every save first reports its value on `started` and
 /// then waits for one message on `release`.

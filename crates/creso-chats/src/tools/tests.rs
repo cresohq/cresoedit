@@ -119,7 +119,7 @@ impl Manager {
         let agent = agent.clone();
         let call = thread::spawn(move || agent.call(tool));
         let started = Instant::now();
-        while !call.is_finished() && started.elapsed() < Duration::from_secs(10) {
+        while !call.is_finished() && started.elapsed() < Duration::from_secs(60) {
             self.host.run_until_parked();
             also();
             thread::sleep(Duration::from_millis(1));

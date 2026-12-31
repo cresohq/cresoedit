@@ -28,7 +28,7 @@ use tempfile::TempDir;
 pub(crate) type TestResult = Result<(), Box<dyn Error>>;
 pub(crate) type Answered = Result<Answer, ChatError>;
 
-pub(crate) const LIMIT: Duration = Duration::from_secs(20);
+pub(crate) const LIMIT: Duration = Duration::from_secs(60);
 pub(crate) const PROBE: &str = env!("CARGO_BIN_EXE_creso-chats-probe");
 
 /// The folders of one user.
@@ -72,7 +72,9 @@ impl User {
             .env("PROBE_PLACE", self.path("m"))
             .env("PROBE_LOG", self.path("log"))
             .env("PROBE_PROTOCOL", protocol.to_string())
-            .env("HOME", self.0.path());
+            .env("HOME", self.0.path())
+            // The CLIs of the person at this computer.
+            .env("CRESO_DISABLE_CLI_SEARCH", "1");
         for (name, folder) in [
             ("XDG_CONFIG_HOME", "config"),
             ("XDG_DATA_HOME", "data"),

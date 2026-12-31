@@ -306,7 +306,7 @@ for raw in sys.stdin:
     })?;
 
     let mut initial_quota = None;
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline && initial_quota.is_none() {
         match rx.try_recv() {
             Ok(AgentEvent::UsageUpdated {

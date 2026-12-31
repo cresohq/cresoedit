@@ -282,7 +282,7 @@ fn mock_acp_and_codex_sessions_run_in_parallel() -> Result<(), Box<dyn std::erro
     let (acp_id, codex_id) = spawn_mock_sessions(&mut hub, temp.path())?;
     let screenshot = mock_clipboard_image()?;
 
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let (mut acp_text, mut codex_text) = (String::new(), String::new());
     let (mut acp_done, mut codex_done) = (false, false);
     let mut acp_cancelled = false;
@@ -401,7 +401,7 @@ fn codex_rewind_restores_ignored_patch_edits_and_reports_unrecorded_tools()
         write_mock_codex(temp.path())?,
         "gpt-5.4",
     )?;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut checkpoint = None;
     while Instant::now() < deadline {
         match rx.try_recv() {
@@ -466,7 +466,7 @@ fn new_providers_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> 
         })?;
 
         let (mut streamed, mut completed) = (false, false);
-        let deadline = Instant::now() + Duration::from_secs(8);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline && !(streamed && completed) {
             match rx.try_recv() {
                 Ok(AgentEvent::Connected { config_options, .. }) => {
@@ -525,7 +525,7 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         extra_env: no_quota_probe(),
         ..launch_spec(provider, binary, cwd)
     })?;
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut plan_seen = false;
     let mut turn_completed = false;
     while Instant::now() < deadline && !(plan_seen && turn_completed) {
@@ -577,7 +577,7 @@ fn codex_offers_skills_and_runs_slash_commands() -> Result<(), Box<dyn std::erro
     )?;
     let mut prompts = ["/review", "/deploy now", "/compact"].into_iter();
     let (mut commands, mut text, mut tools) = (Vec::new(), String::new(), Vec::new());
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut finished = false;
     while Instant::now() < deadline && !finished {
         match rx.try_recv() {

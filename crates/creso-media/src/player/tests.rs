@@ -116,7 +116,7 @@ fn plays_files_with_unusual_names_and_sound() -> Result<(), Box<dyn std::error::
         muted: true,
     };
     let mut player = Player::start(&path, &info, options)?;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut frames = 0;
     while !player.finished() {
         frames += usize::from(player.take_due_frame().is_some());
@@ -151,7 +151,7 @@ fn plays_a_sound_file_to_its_end() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut player = Player::start(&path, &info, options)?;
     assert_eq!(player.fps(), None);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while !player.finished() {
         assert!(player.take_due_frame().is_none());
         assert!(Instant::now() < deadline, "playback did not end");
@@ -183,7 +183,7 @@ fn decodes_a_real_file_when_ffmpeg_is_installed() -> Result<(), Box<dyn std::err
         muted: true,
     };
     let mut player = Player::start(&path, &info, options)?;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let first = loop {
         if let Some(frame) = player.take_due_frame() {
             break frame;

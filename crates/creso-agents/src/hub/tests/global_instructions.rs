@@ -67,7 +67,7 @@ fn received(
     let mut waiting = prompts.iter();
     let mut answers = Vec::new();
     let mut answer = String::new();
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         match rx.try_recv() {
             Ok(AgentEvent::TextDelta { delta, .. }) => {

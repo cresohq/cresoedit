@@ -7,7 +7,7 @@ use crate::voice::test_server::VoiceServer;
 use crate::voice::{VoiceClient, VoiceError};
 
 type Failure = Box<dyn std::error::Error>;
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(60);
 
 #[test]
 fn a_repeating_number_is_stopped_and_the_next_sentence_plays() -> Result<(), Failure> {

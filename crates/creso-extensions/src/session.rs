@@ -109,7 +109,8 @@ pub struct SessionConfig {
     /// the newest version the extension was built for. The extension answers with that version
     /// or an older supported one.
     pub api_version: u32,
-    /// Time allowed for the start and handshake.
+    /// Time allowed for the start and handshake. macOS checks a new program before it runs it,
+    /// which takes many seconds on a busy computer.
     pub handshake_timeout: Duration,
     /// Time between the shutdown request and killing the process.
     pub close_grace: Duration,
@@ -128,7 +129,7 @@ impl SessionConfig {
             required: Vec::new(),
             optional: Vec::new(),
             api_version: creso_extension_api::session::VERSION,
-            handshake_timeout: Duration::from_secs(10),
+            handshake_timeout: Duration::from_secs(30),
             close_grace: Duration::from_secs(1),
             max_pending: 64,
             queue: 128,

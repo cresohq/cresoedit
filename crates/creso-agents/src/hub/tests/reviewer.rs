@@ -36,7 +36,7 @@ fn next_event(
     wanted: impl Fn(&AgentEvent) -> bool,
 ) -> Result<AgentEvent, Box<dyn std::error::Error>> {
     let rx = hub.event_receiver();
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         match rx.try_recv() {
             Ok(event) if wanted(&event) => return Ok(event),

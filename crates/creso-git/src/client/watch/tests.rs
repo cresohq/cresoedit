@@ -163,7 +163,7 @@ mod processes {
     }
 
     fn wait_for_pid(pid_file: &Path) -> Result<String, Box<dyn Error>> {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline {
             if let Ok(pid) = fs::read_to_string(pid_file) {
                 return Ok(pid.trim().to_owned());
@@ -182,7 +182,7 @@ mod processes {
     }
 
     fn assert_process_gone(pid: &str) -> Result<(), Box<dyn Error>> {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline {
             if !process_alive(pid)? {
                 return Ok(());

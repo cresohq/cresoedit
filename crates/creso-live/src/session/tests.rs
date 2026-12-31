@@ -17,7 +17,7 @@ use crate::test_desk::{Desk, Failure, PROJECT, asks, chat, uses};
 use crate::voice::test_server::VoiceServer;
 use crate::voice::{VoiceClient, VoiceEvent};
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(60);
 
 /// A voice that needs no time.
 struct FakeVoice(Mutex<Sender<Input>>);

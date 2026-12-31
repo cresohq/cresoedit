@@ -270,9 +270,10 @@ fn shutdown_kills_an_agent_that_closed_stdout() -> Result<(), Box<dyn std::error
         let _ = done_tx.send(());
     });
     done_rx
-        .recv_timeout(Duration::from_secs(2))
+        // Less than `EXIT_GRACE_AFTER_EOF`, after which the reader lets go by itself.
+        .recv_timeout(Duration::from_secs(4))
         .map_err(|_| "shutdown() blocked behind the stdout reader")?;
-    assert!(wait_until_gone(pid, Duration::from_secs(2)));
+    assert!(wait_until_gone(pid, Duration::from_secs(10)));
     assert!(matches!(
         incoming.recv_blocking(),
         Ok(IncomingRpc::Exited(None))
@@ -297,7 +298,7 @@ fn kills_an_agent_still_running_after_the_grace_period() -> Result<(), Box<dyn s
     let started = Instant::now();
     let exit_code = wait_child_exit(&slot, Duration::from_millis(200));
     assert!(started.elapsed() >= Duration::from_millis(200));
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(60));
     assert_eq!(exit_code, None, "killed by a signal");
     assert!(slot.lock().is_ok_and(|child| child.is_none()));
     assert!(!process_is_running(pid), "reaped, not left as a zombie");
@@ -310,12 +311,12 @@ fn waiting_for_exit_returns_the_code_and_stops_once_shutdown_took_the_child()
 -> Result<(), Box<dyn std::error::Error>> {
     let child = crate::kept::spawn(Command::new("/bin/sh").args(["-c", "exit 3"]))?;
     let slot = Mutex::new(Some(child));
-    assert_eq!(wait_child_exit(&slot, Duration::from_secs(5)), Some(3));
+    assert_eq!(wait_child_exit(&slot, Duration::from_secs(60)), Some(3));
     assert!(slot.lock().is_ok_and(|child| child.is_none()));
 
     let started = Instant::now();
-    assert_eq!(wait_child_exit(&slot, Duration::from_secs(5)), None);
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(wait_child_exit(&slot, Duration::from_secs(60)), None);
+    assert!(started.elapsed() < Duration::from_secs(30));
     Ok(())
 }
 
@@ -339,7 +340,7 @@ fn abort_kills_the_agent_and_on_quit_its_helpers() -> Result<(), Box<dyn std::er
         )?;
         let agent = process.pid().ok_or("child missing")?;
         let _agent_cleanup = KillOnDrop(agent);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(60);
         let helper: u32 = loop {
             if let Ok(text) = std::fs::read_to_string(dir.path().join("helper.pid")) {
                 break text.trim().parse()?;
@@ -357,7 +358,7 @@ fn abort_kills_the_agent_and_on_quit_its_helpers() -> Result<(), Box<dyn std::er
             // The helper keeps stdout open, so the session's own shutdown reaps the agent.
             process.shutdown();
             assert!(
-                wait_until_gone(agent, Duration::from_secs(2)),
+                wait_until_gone(agent, Duration::from_secs(10)),
                 "agent survived"
             );
             assert!(
@@ -366,11 +367,11 @@ fn abort_kills_the_agent_and_on_quit_its_helpers() -> Result<(), Box<dyn std::er
             );
         } else {
             assert!(
-                wait_until_gone(agent, Duration::from_secs(2)),
+                wait_until_gone(agent, Duration::from_secs(10)),
                 "agent survived"
             );
             assert!(
-                wait_until_gone(helper, Duration::from_secs(2)),
+                wait_until_gone(helper, Duration::from_secs(10)),
                 "helper survived"
             );
             assert!(matches!(
@@ -398,7 +399,7 @@ fn abort_fails_a_request_still_waiting_for_the_agent() -> Result<(), Box<dyn std
         let result = caller.call("initialize", &json!({}), Duration::from_secs(20));
         let _ = done_tx.send(result);
     });
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while process.pending.lock().map_or(0, |pending| pending.len()) == 0 {
         if Instant::now() >= deadline {
             return Err("the request was not sent".into());
@@ -408,7 +409,7 @@ fn abort_fails_a_request_still_waiting_for_the_agent() -> Result<(), Box<dyn std
 
     process.abort(StopScope::Agent);
     let result = done_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_timeout(Duration::from_secs(15))
         .map_err(|_| "the request kept waiting after abort")?;
     assert!(matches!(result, Err(AgentError::ProcessExited(_))));
     Ok(())

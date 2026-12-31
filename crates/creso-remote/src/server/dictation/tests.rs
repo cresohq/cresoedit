@@ -15,7 +15,7 @@ use crate::{DictationReply, RemoteBridge};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(60);
 
 /// Sends `sound` as a recording and returns the answer.
 async fn dictate(addr: SocketAddr, token: &str, sound: &[u8]) -> TestResult<String> {

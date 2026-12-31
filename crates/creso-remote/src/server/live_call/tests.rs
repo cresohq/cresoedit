@@ -113,7 +113,7 @@ fn a_call_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
         let (mut socket, caller) = call(addr, &bridge).await?;
         bridge.revoke_device(&caller.device_id)?;
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
-        let gone = tokio::time::timeout(Duration::from_secs(5), caller.incoming.recv()).await?;
+        let gone = tokio::time::timeout(Duration::from_secs(60), caller.incoming.recv()).await?;
         assert!(gone.is_err());
         Ok(())
     })

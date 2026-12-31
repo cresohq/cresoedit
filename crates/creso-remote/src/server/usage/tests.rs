@@ -49,7 +49,7 @@ fn usage_needs_a_paired_device_and_refresh_the_same_origin()
         for (request, forced) in [(get, false), (refresh, true)] {
             let request = format!("{request}\r\n{auth}\r\n\r\n");
             let (response, handled) = tokio::join!(http_request(addr, &request), async {
-                let command = tokio::time::timeout(Duration::from_secs(2), commands.recv());
+                let command = tokio::time::timeout(Duration::from_secs(60), commands.recv());
                 let RemoteCommand::ReadAccountUsage { force, reply } = command.await?? else {
                     return Err("Missing usage command".into());
                 };

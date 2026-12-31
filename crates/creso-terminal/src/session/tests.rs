@@ -100,14 +100,19 @@ fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn dropping_a_live_session_does_not_wait_for_the_shell() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(session) = started(TerminalSession::spawn(None, 24, 80))? else {
-        return Ok(());
-    };
-    let started = Instant::now();
-    drop(session);
-    // An inline `portable-pty` kill sleeps at least 50 ms before re-checking the child.
-    assert!(started.elapsed() < Duration::from_millis(40));
-    Ok(())
+    // An inline `portable-pty` kill sleeps at least 50 ms before re-checking the child, every time.
+    // A busy machine holds up only some of the attempts.
+    for _ in 0..20 {
+        let Some(session) = started(TerminalSession::spawn(None, 24, 80))? else {
+            return Ok(());
+        };
+        let begun = Instant::now();
+        drop(session);
+        if begun.elapsed() < Duration::from_millis(40) {
+            return Ok(());
+        }
+    }
+    Err("dropping a session always took 40 ms or longer".into())
 }
 
 #[test]

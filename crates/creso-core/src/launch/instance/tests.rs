@@ -58,7 +58,7 @@ fn the_first_process_is_the_instance_and_later_ones_hand_over() -> TestResult {
         let mut later = request(&paths);
         later.activation = tokens;
         assert!(matches!(claim(&run, &later)?, Claim::Forwarded));
-        assert_eq!(received.recv_timeout(Duration::from_secs(5))?, later);
+        assert_eq!(received.recv_timeout(Duration::from_secs(60))?, later);
     }
     Ok(())
 }

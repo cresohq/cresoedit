@@ -89,7 +89,7 @@ fn remote_lists_archive_metadata_and_reads_a_single_detail()
         let restore = request("POST", "/api/v1/workspaces/ws/chats/archived-1/restore");
         let commands = bridge.command_receiver();
         let (response, handled) = tokio::join!(http_request(addr, &restore), async {
-            let command = tokio::time::timeout(Duration::from_secs(2), commands.recv()).await??;
+            let command = tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             let RemoteCommand::RestoreArchivedChat {
                 chat_id,
                 reply: Some(reply),

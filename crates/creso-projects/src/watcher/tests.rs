@@ -287,7 +287,7 @@ fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>>
     let mut observed = ObservedEdit::default();
     let mut dirty = false;
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(5) {
+    while start.elapsed() < Duration::from_secs(60) {
         dirty |= watcher.take_dirty();
         let changed = watcher.take_changed_paths();
         if changed.needs_rescan() {

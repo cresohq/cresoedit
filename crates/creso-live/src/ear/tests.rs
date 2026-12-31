@@ -28,7 +28,7 @@ fn ear() -> Result<(Ear, Receiver<Input>), Failure> {
 }
 
 fn understood(received: &Receiver<Input>) -> Result<(u32, Option<String>), Failure> {
-    match received.recv_timeout(Duration::from_secs(10))? {
+    match received.recv_timeout(Duration::from_secs(60))? {
         Input::Understood { line, text } => Ok((line, text)),
         _ => Err("something else happened".into()),
     }

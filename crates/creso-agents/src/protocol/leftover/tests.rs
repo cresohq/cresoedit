@@ -48,7 +48,7 @@ mod processes {
         assert_eq!(leftovers.len(), 1);
         leftovers.kill_all();
         assert!(
-            wait_until_gone(helper, Duration::from_secs(2)),
+            wait_until_gone(helper, Duration::from_secs(10)),
             "the helper survived quitting"
         );
         assert_eq!(leftovers.len(), 0);

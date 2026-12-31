@@ -92,7 +92,7 @@ fn a_plan_is_answered_only_with_remote_approvals() -> TestResult {
             let commands = bridge.command_receiver();
             let desktop = async {
                 let command =
-                    tokio::time::timeout(Duration::from_secs(5), commands.recv()).await??;
+                    tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
                 let RemoteCommand::RespondPlan {
                     workspace_id,
                     chat_id,
@@ -145,7 +145,7 @@ fn setup_changes_are_answered_only_with_remote_approvals() -> TestResult {
         bridge.set_allow_approvals(true);
         let commands = bridge.command_receiver();
         let desktop = async {
-            let command = tokio::time::timeout(Duration::from_secs(5), commands.recv()).await??;
+            let command = tokio::time::timeout(Duration::from_secs(60), commands.recv()).await??;
             let RemoteCommand::RespondSetup {
                 answer,
                 reply: Some(reply),

@@ -124,10 +124,15 @@ fn an_update_without_an_editor_keeps_what_was_planned() -> TestResult {
         user.manager().is_some_and(|manager| manager != old)
             && !processes("--chat-manager").contains(&old)
     })?;
-    assert_eq!(count(&user, "prompt planned"), 0, "it changed first");
     wait_until("the planned message", || {
         count(&user, "prompt planned") == 1
     })?;
+    // A new version that starts slowly sends the message at once: its agent tells who it was.
+    let log = user.log();
+    let by_old = format!("started by {old}");
+    let agents = log.iter().filter(|line| line.starts_with("started by "));
+    let by_old: Vec<bool> = agents.map(|line| *line == by_old).collect();
+    assert_eq!(by_old, [true, false], "it changed first");
     wait_until("the end of the manager", || user.manager().is_none())?;
     assert_eq!(count(&user, "prompt planned"), 1);
     // The new one had the environment of the editor that was gone, and not from a file.

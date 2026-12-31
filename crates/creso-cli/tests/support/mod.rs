@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 pub(crate) type TestResult = Result<(), Box<dyn Error>>;
 
-pub(crate) const LIMIT: Duration = Duration::from_secs(20);
+pub(crate) const LIMIT: Duration = Duration::from_secs(60);
 pub(crate) const AGENT: &str = include_str!("../agent.sh");
 
 /// The folders of one user.
@@ -80,6 +80,8 @@ impl User {
             .current_dir(self.path(folder))
             .env("HOME", self.0.path())
             .env("PROBE_LOG", self.path("log"))
+            // The CLIs of the person at this computer.
+            .env("CRESO_DISABLE_CLI_SEARCH", "1")
             .env_remove("DBUS_SESSION_BUS_ADDRESS");
         for (name, folder) in [
             ("XDG_CONFIG_HOME", "config"),

@@ -1,9 +1,15 @@
 name: CI
 
+# The full check. Nobody waits for it before a merge (AGENTS.md §5): it runs on `main` afterwards, and the
+# `report` job opens an issue while something fails there. Windows and the speed measurement take long or
+# need a quiet machine, so on `main` they run at night, and before a release: gh workflow run ci.yml
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,7 +31,7 @@ jobs:
     concurrency:
       group: ci-lint-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
+    runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,12 +51,12 @@ jobs:
         run: ./scripts/check.sh lint
 
   test:
-    if: github.event_name == 'pull_request'
-    # pull-request-closed.yml joins this group to stop the job.
+    # pull-request-closed.yml joins this group to stop the job. On `main` one run at a time tests on the
+    # Mac, and of those that wait only the newest: it has the changes of the others.
     concurrency:
-      group: ci-test-${{ github.event.pull_request.number || github.run_id }}
-      cancel-in-progress: true
-    runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
+      group: ci-test-${{ github.event.pull_request.number || 'main' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,7 +88,8 @@ jobs:
           ZDOTDIR: ${{ runner.temp }}/zsh
         run: |
           mkdir -p "$ZDOTDIR"
-          ./scripts/check.sh test
+          # People and agents work on this Mac meanwhile.
+          nice -n 10 ./scripts/check.sh test
 
   linux:
     runs-on: ubuntu-latest
@@ -106,9 +113,6 @@ jobs:
         env:
           CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: ./scripts/check.sh lint
-      # Linux tests also run on pushes to main: direct pushes are checked locally on one OS only,
-      # so Linux-only tests and perf-baseline-linux.json would otherwise go unchecked until the
-      # next pull request. The macOS tests stay pull-request only.
       - name: Install cargo-nextest
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
@@ -122,10 +126,9 @@ jobs:
           CRESO_REQUIRE_NODE: '1'
         run: ./scripts/check.sh test
 
-  # Windows has no package yet, so its checks run on pull requests only, like the macOS tests.
-  # Git Bash runs check.sh as on a developer's Windows machine.
+  # Takes an hour, so `main` is checked at night. Git Bash runs check.sh as on a developer's Windows machine.
   windows:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'push'
     runs-on: windows-latest
     defaults:
       run:
@@ -237,3 +240,44 @@ jobs:
         with:
           arguments: --locked
           command-arguments: --hide-inclusion-graph -D unmatched-skip -D unnecessary-skip
+
+  # Measures time, so it runs alone on its machine and not in `check.sh`.
+  speed:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-build-deps
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-all-crates: true
+      - name: Measure the extension protocol
+        run: ./scripts/perf-check.sh --speed
+
+  # Opens an issue while a job fails on `main`, and closes it when all of them pass again.
+  report:
+    needs: [lint, test, linux, windows, sdk-semver, own-extensions, deny, speed]
+    if: ${{ always() && github.repository == 'cresohq/cresoedit' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    # Two runs that end together would open two issues.
+    concurrency:
+      group: ci-report
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Update the issue about main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -I scripts/report-main.py

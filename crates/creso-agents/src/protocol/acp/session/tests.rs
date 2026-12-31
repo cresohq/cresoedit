@@ -114,7 +114,7 @@ fn collect_until(
     events: &Receiver<AgentEvent>,
     done: impl Fn(&AgentEvent) -> bool,
 ) -> Result<Vec<AgentEvent>, Box<dyn std::error::Error>> {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut seen = Vec::new();
     while Instant::now() < deadline {
         match events.try_recv() {
