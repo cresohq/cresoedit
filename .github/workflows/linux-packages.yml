@@ -64,21 +64,17 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends imagemagick desktop-file-utils appstream libarchive-tools zstd glslc libvulkan-dev
       - name: Install Rust tooling
         run: rustup toolchain install --no-self-update
-      - name: Cache Cargo build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-targets: true
-          cache-all-crates: true
+      - uses: ./.github/actions/release-cache
+        if: hashFiles('.github/actions/release-cache/action.yml') != ''
       # Older release tags include their own cache action for Piper's ONNX Runtime.
       - uses: ./.github/actions/ort-cache
         if: hashFiles('.github/actions/ort-cache/action.yml') != ''
       - name: Install cargo-about
-        run: cargo install --locked --features cli cargo-about --version 0.9.3
-      # On its own, so only the voice of Live calls gets these settings; the next step reuses the
-      # finished build. Without a limit, its compilers run out of memory. For processors with SME it
-      # needs GCC 14, whose libstdc++ Ubuntu 24.04 ships. Older tags have no voice.
-      - name: Build the voice of Live calls
-        if: hashFiles('scripts/build-voice.sh') != ''
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
+      - name: Build the voice of Live calls for older tags
+        if: hashFiles('.github/actions/release-cache/action.yml') == '' && hashFiles('scripts/build-voice.sh') != ''
         env:
           CRESO_VOICE_JOBS: '4'
         run: |

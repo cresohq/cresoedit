@@ -242,9 +242,35 @@ jobs:
       - name: Measure the extension protocol
         run: ./scripts/perf-check.sh --speed
 
+  # Only the manual pre-release check populates caches for subsequent tags. Run
+  # C++ and Rust independently so neither waits for the other on a cold runner.
+  release-cache:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2025, ubuntu-24.04, ubuntu-24.04-arm]
+        component: [rust, voice]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - name: Keep line endings
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust tooling
+        if: matrix.component == 'rust'
+        shell: bash
+        run: rustup toolchain install --no-self-update
+      - uses: ./.github/actions/release-cache
+        with:
+          prepare: ${{ matrix.component }}
+
   # Opens an issue while a job fails on `main`, and closes it when all of them pass again.
   report:
-    needs: [lint, test, linux, windows, sdk-semver, own-extensions, deny, speed]
+    needs: [lint, test, linux, windows, sdk-semver, own-extensions, deny, speed, release-cache]
     if: ${{ always() && github.repository == 'cresohq/cresoedit' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:

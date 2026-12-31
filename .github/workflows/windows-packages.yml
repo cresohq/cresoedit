@@ -60,16 +60,15 @@ jobs:
           persist-credentials: false
       - name: Install Rust tooling
         run: rustup toolchain install --no-self-update
-      - name: Cache Cargo build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-targets: true
-          cache-all-crates: true
-      # The C++ library of Visual Studio on the runner refuses the older Clang next to it.
-      - name: Install LLVM
+      - uses: ./.github/actions/release-cache
+        if: hashFiles('.github/actions/release-cache/action.yml') != ''
+      - name: Install LLVM for older tags
+        if: hashFiles('.github/actions/release-cache/action.yml') == ''
         run: choco upgrade llvm --version=22.1.8 --yes --no-progress
       - name: Install cargo-about
-        run: cargo install --locked --features cli cargo-about --version 0.9.3
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
       - name: Build the packages
         env:
           CRESO_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name || '') }}

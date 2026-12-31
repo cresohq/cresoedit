@@ -152,6 +152,8 @@ gh workflow run ci.yml --ref main
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1   # then: gh run watch <id> --exit-status
 ```
 
+The manual CI run on `main` also prepares the Rust release dependencies and the voice and GPU transcription programs in parallel for Windows x64 and both Linux architectures. Each new tag can read these caches from `main`. On a miss, packaging builds what it needs. The tag still builds and links the editor and runs the package checks.
+
 When it is green and `main` still ends with the release commit, tag it. If something else was pushed meanwhile, tag the commit that was checked, not the newer one:
 
 ```bash

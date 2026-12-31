@@ -327,6 +327,59 @@ class MainTests(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", job_block(text, "report"))
 
 
+class ReleaseCacheTests(unittest.TestCase):
+    action = (WORKFLOWS.parent / "actions/release-cache/action.yml").read_text()
+
+    def test_pre_release_ci_populates_the_same_caches_the_tags_read(self):
+        prepare = job_block(CI.read_text(), "release-cache")
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", prepare)
+        self.assertIn("prepare: ${{ matrix.component }}", prepare)
+        images = re.search(r"image: \[(.*)\]", prepare).group(1).split(", ")
+        self.assertEqual(set(images), linux_package_runners(LINUX_PACKAGES.read_text()) | {windows_package_runner()})
+        for path in (LINUX_PACKAGES, WINDOWS_PACKAGES):
+            package = job_block(path.read_text(), "package")
+            self.assertLess(package.index("uses: ./.github/actions/release-cache"), package.index("run: ./scripts/package-"))
+            self.assertNotIn("prepare:", package)
+        rust = step_block(self.action, "Cache release dependencies")
+        self.assertIn("shared-key:", rust)
+        self.assertIn("inputs.prepare == 'rust' && github.ref == 'refs/heads/main'", rust)
+
+    def test_voice_cache_is_for_the_exact_build_only(self):
+        restore = step_block(self.action, "Restore voice and GPU transcription")
+        save = step_block(self.action, "Save voice and GPU transcription")
+        self.assertNotIn("restore-keys:", restore)
+        key = restore.split("key: ", 1)[1]
+        for part in ("runner.os", "runner.arch", "steps.image.outputs.version", "scripts/build-voice.sh",
+                     "scripts/cmake/voice-windows-threads.patch", "scripts/whisper/**", "release-cache/action.yml"):
+            self.assertIn(part, key)
+        self.assertIn("inputs.prepare == 'voice' && github.ref == 'refs/heads/main'", save)
+        self.assertIn("key: ${{ steps.voice.outputs.cache-primary-key }}", save)
+        for block in (save, restore):
+            self.assertIn("path: target/voice", block)
+
+    def test_release_dependencies_match_the_package_target_and_runtime(self):
+        block = step_block(self.action, "Build release dependencies")
+        script = dedent(block.split("run: |\n", 1)[1])
+        for system in ("Windows", "Linux"):
+            with self.subTest(system=system):
+                done = subprocess.run(
+                    [BASH, "-eo", "pipefail"],
+                    input='cargo() { echo "$RUSTFLAGS"; echo "$@"; }\n' + script,
+                    env={**os.environ, "RUNNER_OS": system, "RUSTFLAGS": "-C debuginfo=0"},
+                    text=True, capture_output=True, check=True,
+                )
+                flags, command = done.stdout.splitlines()
+                self.assertIn("--release", command)
+                if system == "Windows":
+                    package = (WORKFLOWS.parents[1] / "scripts/package-windows.sh").read_text()
+                    triple = re.search(r'^TRIPLE="([^"]+)"', package, re.MULTILINE).group(1)
+                    self.assertIn(f"--target {triple}", command)
+                    self.assertEqual(flags, "-C debuginfo=0 -C target-feature=+crt-static")
+                else:
+                    self.assertNotIn("--target", command)
+                    self.assertEqual(flags, "-C debuginfo=0")
+
+
 class ReleaseGateTests(unittest.TestCase):
     """A release tag builds no packages while extensions are unpublished."""
 

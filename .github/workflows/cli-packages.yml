@@ -62,7 +62,9 @@ jobs:
       - name: Cache Cargo build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install cargo-about
-        run: cargo install --locked --features cli cargo-about --version 0.9.3
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
       - name: Build the package
         run: ./scripts/package-cli.sh --out "$RUNNER_TEMP/cli-packages"
       # Systems older than the app supports, without a network, a display server, or an agent.
@@ -103,7 +105,9 @@ jobs:
       - name: Cache Cargo build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install cargo-about
-        run: cargo install --locked --features cli cargo-about --version 0.9.3
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-about@0.9.3
       - name: Build the package
         run: ./scripts/package-cli.sh --out target/cli-packages
       - name: Check the package

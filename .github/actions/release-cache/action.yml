@@ -1,0 +1,76 @@
+name: Release dependencies
+description: Prepare one cache on main before tagging, or use both while packaging.
+inputs:
+  prepare:
+    description: Set to rust or voice only in the pre-release CI jobs.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # Tags can read main's caches but cannot share their own with the next tag.
+    # Keep these optimized dependencies separate from tests and the musl CLI.
+    - name: Cache release dependencies
+      if: inputs.prepare != 'voice'
+      id: rust
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: desktop-release
+        save-if: ${{ inputs.prepare == 'rust' && github.ref == 'refs/heads/main' }}
+    - uses: ./.github/actions/linux-build-deps
+      if: inputs.prepare == 'rust' && steps.rust.outputs.cache-hit != 'true' && runner.os == 'Linux'
+    - name: Build release dependencies
+      if: inputs.prepare == 'rust' && steps.rust.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # Compile the dependencies without doing the final ThinLTO link twice.
+        # Match the explicit target and static runtime in package-windows.sh.
+        args=()
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-C target-feature=+crt-static"
+          args+=(--target x86_64-pc-windows-msvc)
+        fi
+        cargo build --locked --release --package creso-ui --lib "${args[@]}"
+
+    # build-voice.sh keeps the finished programs and their libraries in target/voice.
+    # Its sources and SDK revisions are pinned in the script. Never use a prefix fallback.
+    - name: Identify the compiler image
+      if: inputs.prepare != 'rust'
+      id: image
+      shell: bash
+      run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+    - name: Restore voice and GPU transcription
+      if: inputs.prepare != 'rust'
+      id: voice
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/voice
+        key: voice-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ hashFiles('scripts/build-voice.sh', 'scripts/cmake/voice-windows-threads.patch', 'scripts/whisper/**', 'scripts/windows-python.sh', 'scripts/check-windows-binary.py', '.github/actions/release-cache/action.yml') }}
+    - name: Build voice and GPU transcription
+      if: inputs.prepare != 'rust' && steps.voice.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CRESO_VOICE_JOBS: '4'
+        PREPARE: ${{ inputs.prepare }}
+      run: |
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          # The C++ library of Visual Studio refuses the older Clang on this image.
+          choco upgrade llvm --version=22.1.8 --yes --no-progress
+        else
+          if [[ "$PREPARE" == voice ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends glslc libvulkan-dev
+          fi
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            # SME needs GCC 14. Only this step uses it.
+            sudo apt-get install -y --no-install-recommends gcc-14 g++-14
+            export CC=gcc-14 CXX=g++-14
+          fi
+        fi
+        ./scripts/build-voice.sh
+    - name: Save voice and GPU transcription
+      if: inputs.prepare == 'voice' && github.ref == 'refs/heads/main' && steps.voice.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/voice
+        key: ${{ steps.voice.outputs.cache-primary-key }}
