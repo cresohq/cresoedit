@@ -33,10 +33,10 @@ impl LanguagePrompts {
     }
 
     /// Keeps quiet about packs that were just removed: the user knows they are missing.
-    pub(super) fn hide_removed(
+    pub(super) fn hide_removed<T>(
         &mut self,
-        previous: &HashMap<&'static str, String>,
-        installed: &HashMap<&'static str, String>,
+        previous: &HashMap<&'static str, T>,
+        installed: &HashMap<&'static str, T>,
     ) {
         for id in previous.keys().filter(|id| !installed.contains_key(*id)) {
             self.hide(id);
@@ -109,11 +109,20 @@ fn prompt_model(name: &str, file: &str, state: &AddonState) -> Option<PromptMode
 }
 
 /// The pack `doc` could use, unless the user turned the offer off.
-fn offered_pack(ws: &CresoWorkspace, doc: &Document) -> Option<&'static AddonSpec> {
+fn offered_pack(
+    ws: &CresoWorkspace,
+    doc: &Document,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Option<&'static AddonSpec> {
     if doc.is_image() || doc.is_media() || doc.is_custom() {
         return None;
     }
-    let spec = AddonSpec::for_language(doc.language())?;
+    let spec = AddonSpec::for_language(doc.language()).or_else(|| {
+        if doc.language_selected() || doc.language() != creso_core::LanguageId::PlainText {
+            return None;
+        }
+        cx.global::<LanguageAddons>().suggested(doc.path()?)
+    })?;
     let quiet = ws.installed_languages.contains_key(spec.id)
         || ws.modal.language_prompts.hidden.contains(spec.id)
         || ws.config.language_prompt_dismissed(spec.id);
@@ -149,7 +158,7 @@ pub(super) fn render_toast(
         return None;
     }
     let doc = ws.tabs.document(ws.active_focused_doc_id()?)?;
-    let spec = offered_pack(ws, doc)?;
+    let spec = offered_pack(ws, doc, cx)?;
     let model = prompt_model(
         spec.name,
         &doc.display_name(),

@@ -31,6 +31,7 @@ use names::SymbolRef;
 use packed::{FileSymbols, SymbolPacker, SymbolView};
 
 pub use completion::{MAX_SYMBOL_COMPLETION_NAMES, MAX_SYMBOL_COMPLETION_SCAN, SymbolCompletion};
+pub use extract::packs::{PackSymbol, PackSymbolQuery, set_pack_symbol_query};
 pub use extract::{active_symbols_at_line, extract_file_symbols};
 pub use incremental::SymbolIndexChanges;
 pub use resolve::CursorToken;
@@ -386,6 +387,9 @@ fn fold_symbol_name(name: &str) -> String {
 /// Returns `true` when `language` supports lightweight symbol extraction and Go-to-Definition.
 #[must_use]
 pub const fn is_symbol_indexable_language(language: LanguageId) -> bool {
+    if let LanguageId::Pack(pack) = language {
+        return pack.has_symbols();
+    }
     matches!(
         language,
         LanguageId::Php

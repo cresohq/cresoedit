@@ -261,7 +261,12 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> Vec<Subscription> {
         let mut window_subscriptions = Self::register_window_lifecycle_hooks(window, cx);
-        window_subscriptions.push(cx.observe_global::<LanguageAddons>(Self::sync_language_addons));
+        window_subscriptions.push(
+            cx.observe_global_in::<LanguageAddons>(
+                window,
+                super::preferences::sync_language_addons,
+            ),
+        );
         window_subscriptions.push(cx.observe_global::<creso_kit::component::Theme>(|ws, cx| {
             crate::language_tools::decorations::theme_changed(ws, cx);
         }));

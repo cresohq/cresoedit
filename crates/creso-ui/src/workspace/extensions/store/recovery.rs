@@ -122,6 +122,7 @@ pub(super) fn fetch_catalog(
             state.checking_catalog = false;
             match result {
                 Ok(catalog) => {
+                    crate::language_addons::LanguageAddons::catalog_loaded(&catalog, cx);
                     state.catalog = Some(catalog);
                     crate::onboarding::on_addon_catalog_loaded(ws, window, cx);
                     check_extension_updates(ws, window, cx);

@@ -167,6 +167,33 @@ def empty():
 
 
 class MergeTests(unittest.TestCase):
+    def test_language_description_survives_packaging_and_is_immutable(self):
+        languages = runpy.run_path(str(SCRIPTS / "package-language-addons.py"))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            recipe = root / "example.toml"
+            recipe.write_text(
+                'repository = "https://github.com/example/tree-sitter-example"\n'
+                f'revision = "{"a" * 40}"\n'
+                '[language]\nname = "Example"\nextensions = ["exm"]\nline_comment = "--"\n',
+                encoding="utf-8",
+            )
+            definition = languages["register_recipe"](recipe)
+            manifest = {"schema": 1, "id": "example", "version": "1.0.0", "language": definition}
+            archive = root / "example.zip"
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("manifest.json", json.dumps(manifest))
+            languages["extension_entry"]("example", "1.0.0", archive, root)
+            entry = publisher["read_entry"](root / "creso.language-example-1.0.0.json").entry
+        catalog = signer["merge"](empty(), [entry])
+        [release] = catalog["releases"]
+        self.assertEqual(release["language"], definition)
+        self.assertNotIn("language", release["manifest"])
+        changed = copy.deepcopy(entry)
+        changed["language"]["extensions"] = ["other"]
+        with self.assertRaisesRegex(ValueError, "language definition"):
+            signer["merge"](catalog, [changed])
+
     def test_one_version_ships_every_platform_with_macos_as_its_own_package(self):
         catalog = signer["merge"](empty(), [
             viewer("linux-x86_64", "b"),

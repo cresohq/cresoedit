@@ -7,7 +7,6 @@ use crate::actions::{
 };
 use crate::app_state;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
-use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, ShortcutLookup, SkillSettings};
 use crate::theme::pack_directory;
@@ -19,6 +18,9 @@ use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{AppContext, Context, Entity, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
 use tracing::warn;
+
+mod languages;
+pub(super) use languages::sync_language_addons;
 
 impl CresoWorkspace {
     pub(super) fn load_icon_packs(window: &Window, cx: &Context<'_, Self>) {
@@ -108,29 +110,6 @@ impl CresoWorkspace {
     pub(crate) fn language_installed(&self, language: LanguageId) -> bool {
         AddonSpec::for_language(language)
             .is_none_or(|spec| self.installed_languages.contains_key(spec.id))
-    }
-
-    pub(super) fn sync_language_addons(&mut self, cx: &mut Context<'_, Self>) {
-        let installed = cx.global::<LanguageAddons>().installed();
-        if self.installed_languages != installed {
-            let previous = std::mem::replace(&mut self.installed_languages, installed);
-            self.modal
-                .language_prompts
-                .hide_removed(&previous, &self.installed_languages);
-            for doc in self.tabs.documents() {
-                let language = doc.language();
-                if let Some(spec) = AddonSpec::for_language(language)
-                    && previous.get(spec.id) != self.installed_languages.get(spec.id)
-                    && let Some(slot) = self.editors.get(&doc.id())
-                {
-                    let syntax = self.editor_syntax_key_for_doc(doc);
-                    slot.state.update(cx, |editor, cx| {
-                        editor.set_highlighter(syntax, cx);
-                    });
-                }
-            }
-        }
-        cx.notify();
     }
 
     pub(super) fn sync_all_editor_soft_wrap(

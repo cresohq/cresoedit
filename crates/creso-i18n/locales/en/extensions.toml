@@ -172,6 +172,7 @@ the_file_is_outside_the_project = "{extension}: the file is outside the project"
 this_action_needs_a_newer_cresoedit = "{extension}: this action needs a newer CresoEdit"
 
 [language_addons]
+invalid_tags = "The tags query must capture @name and a supported @definition kind."
 is_unavailable_in_the_extension = "{spec} is unavailable in the extension catalog"
 
 [languages]

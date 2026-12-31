@@ -60,7 +60,11 @@ The **App Release** workflow refuses to create a draft while something is on the
 
 An extension needs a new version when something in it changed; the checks of its repository ask for it. Additive SDK changes need none. After a breaking change (`extension::VERSION`, `session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up), the published extensions go on working through the adapter for the previous version. They move to the new SDK in this order: app release, SDK on crates.io, extensions. Do not raise a protocol version again before all of them are published with the last one.
 
-A new language pack (an entry in `ADDONS` in `crates/creso-core/src/language_addons.rs`) also has
+New single-grammar packs use [a TOML recipe](../addons/README.md#add-a-language-without-rebuilding-the-editor).
+Publish them independently with **Publish Extension** and the recipe's language ID. Editors with
+dynamic language support discover them on the next catalog refresh.
+
+A new built-in language pack (an entry in `ADDONS` in `crates/creso-core/src/language_addons.rs`) also has
 to be in the catalog before the app release, or users cannot install it. The list above does not
 cover language packs; check them with
 `cargo test --locked -p creso-ui --lib -- --ignored signed_catalog_has_every_language_pack` and

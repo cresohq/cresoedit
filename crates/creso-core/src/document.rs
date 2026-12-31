@@ -17,6 +17,7 @@ use crate::{CoreError, FileKind, LanguageId};
 mod atomic;
 mod copy;
 mod disk_stamp;
+mod language;
 mod persist;
 
 pub use atomic::{
@@ -111,6 +112,7 @@ pub struct Document {
     canonical_path: Option<PathBuf>,
     untitled_name: String,
     language: LanguageId,
+    language_choice: Option<Box<str>>,
     kind: FileKind,
     /// Whether `rope` holds the file's text. Fixed when the file is read: a viewer tab (raster
     /// image, video, custom editor) keeps no text, also after a rename to a text name, so its
@@ -154,6 +156,7 @@ impl Document {
             canonical_path: None,
             untitled_name,
             language,
+            language_choice: None,
             kind,
             line_ending,
             encoding: TextEncoding::Utf8,
@@ -489,7 +492,8 @@ impl Document {
     }
 
     /// Updates the syntax highlighting language manually.
-    pub const fn set_language(&mut self, language: LanguageId) {
+    pub fn set_language(&mut self, language: LanguageId) {
+        self.language_choice = Some(language.syntax_key().into());
         self.language = language;
     }
 
@@ -662,6 +666,7 @@ impl Document {
         // extension while it still opens as text.
         self.kind = self.kind.after_rename(self.has_text, &new_path);
         self.language = LanguageId::from_path(&new_path);
+        self.language_choice = None;
         self.path = Some(new_path);
         self.disk_stamp = None;
         // Resolving the new path would touch the disk on the UI thread; callers that know it

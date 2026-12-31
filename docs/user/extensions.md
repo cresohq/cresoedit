@@ -22,6 +22,10 @@ Native extensions run with your user's permissions. Only install extensions you 
 
 ## Language packs
 
+New languages appear when **Extensions** refreshes its catalog, even if they were published after your editor version. Search for the language name or file extension with `type:language`. If automatic update checks are off, open **Extensions** to load the catalog.
+
+Installing a pack applies it to matching open files and keeps it available offline. Packs can supply line comments, bracket coloring rules and definitions for the Outline and Go to Definition. A manual language choice takes precedence. Built-in file associations keep priority over additional packs.
+
 Open a `.blood` file and install **Blood** for syntax highlighting. Line comments (`//`) and Go to Definition for functions and types work without the pack or a language server.
 
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.

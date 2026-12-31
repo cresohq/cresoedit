@@ -91,8 +91,8 @@ pub struct BufferBackup {
     pub path: Option<PathBuf>,
     /// Tab name of an untitled buffer.
     pub untitled_name: String,
-    /// Language of the buffer.
-    pub language: LanguageId,
+    /// Stable language choice, including a pack still waiting for activation.
+    language: String,
     /// Line endings the buffer saves with.
     pub line_ending: LineEnding,
     /// Encoding the buffer saves in.
@@ -123,7 +123,7 @@ impl BufferBackup {
             key,
             path,
             untitled_name,
-            language: doc.language(),
+            language: doc.backup_language(),
             line_ending: doc.line_ending(),
             encoding: doc.encoding(),
             base: doc.saved_snapshot(),
@@ -146,6 +146,9 @@ pub struct SlotSummary {
 /// A buffer read back from a slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoredBuffer {
+    /// Saved pack key, including when startup has not yet registered the grammar.
+    pack: Option<String>,
+    auto_language: bool,
     /// The file the buffer belongs to, or `None` for an untitled tab.
     pub path: Option<PathBuf>,
     /// Tab name of an untitled buffer.
@@ -181,6 +184,9 @@ impl RestoredBuffer {
     pub fn into_document(self, id: DocumentId) -> RestoredDocument {
         let Some(path) = self.path else {
             let mut document = Document::new_untitled_named(id, self.untitled_name, self.language);
+            if let Some(key) = self.pack {
+                document.restore_pack(key);
+            }
             document.sync_content(&self.text);
             document.set_line_ending(self.line_ending);
             return RestoredDocument {
@@ -211,7 +217,11 @@ impl RestoredBuffer {
         document.sync_content(&self.text);
         document.set_line_ending(self.line_ending);
         // Before Fish was its own language, backups of fish files said Shell.
-        if document.language() != LanguageId::Fish || self.language != LanguageId::Shell {
+        if let Some(key) = self.pack {
+            document.restore_pack(key);
+        } else if !self.auto_language
+            && (document.language() != LanguageId::Fish || self.language != LanguageId::Shell)
+        {
             document.set_language(self.language);
         }
         RestoredDocument {
@@ -259,6 +269,8 @@ impl ManifestEntry {
             .find(|language| language.display_name() == self.language)
             .unwrap_or_default();
         RestoredBuffer {
+            pack: self.language.strip_prefix("pack:").map(str::to_owned),
+            auto_language: self.language == "auto",
             path: self.path,
             untitled_name: self.name,
             language,
@@ -431,7 +443,7 @@ impl UnsavedStore {
                 key: buffer.key.clone(),
                 path: buffer.path.clone(),
                 name: buffer.untitled_name.clone(),
-                language: buffer.language.display_name().to_owned(),
+                language: buffer.language.clone(),
                 crlf: buffer.line_ending == LineEnding::Crlf,
                 encoding: Some(buffer.encoding.label().to_owned()),
                 base,

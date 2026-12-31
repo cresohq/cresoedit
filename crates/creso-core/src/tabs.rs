@@ -112,6 +112,7 @@ impl TabManager {
         }
         let id = self.allocate_id();
         doc.set_id(id);
+        doc.refresh_pack_language();
         self.documents.push(doc);
         self.active_index = Some(self.documents.len().saturating_sub(1));
         self.touch_mru(id);

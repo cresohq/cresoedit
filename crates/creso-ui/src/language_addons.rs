@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use creso_core::language_addons::{
-    ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonSpec, LanguageAddon,
+    ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonSpec, LanguageAddon, Pack, aliases,
 };
 use creso_extensions::addons::{Release, StoreCatalog};
 use creso_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
@@ -14,6 +14,8 @@ use thiserror::Error;
 use tree_sitter::{Parser, Query, WasmStore, wasmtime::Engine};
 
 use crate::theme::pack_directory;
+
+mod symbols;
 
 #[derive(Debug)]
 pub(crate) enum AddonState {
@@ -30,77 +32,144 @@ pub(crate) enum AddonState {
 }
 
 #[derive(Default)]
-pub(crate) struct LanguageAddons(BTreeMap<&'static str, AddonState>);
+pub(crate) struct LanguageAddons {
+    states: BTreeMap<&'static str, AddonState>,
+    extra: BTreeMap<&'static str, &'static Pack>,
+    ready: bool,
+}
 
 impl Global for LanguageAddons {}
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct InstalledLanguage {
+    version: String,
+    pub(crate) pack: Option<&'static Pack>,
+}
+
 impl LanguageAddons {
     pub(crate) fn status(&self, id: &str) -> &AddonState {
-        self.0.get(id).unwrap_or(&AddonState::Loading)
+        self.states.get(id).unwrap_or(if self.ready {
+            &AddonState::Available
+        } else {
+            &AddonState::Loading
+        })
     }
 
-    pub(crate) fn installed(&self) -> HashMap<&'static str, String> {
-        self.0
+    pub(crate) fn specs(&self) -> impl Iterator<Item = &'static AddonSpec> + '_ {
+        ADDONS
+            .iter()
+            .chain(self.extra.values().map(|pack| pack.spec()))
+    }
+
+    pub(crate) fn suggested(&self, path: &Path) -> Option<&'static AddonSpec> {
+        let extension = path.extension()?.to_str()?;
+        self.extra
+            .values()
+            .find(|pack| pack.matches(extension))
+            .map(|pack| pack.spec())
+    }
+
+    fn offers(packs: impl Iterator<Item = &'static Pack>) -> BTreeMap<&'static str, &'static Pack> {
+        let mut extra = BTreeMap::new();
+        // Catalog releases are sorted newest first. Keep local-only packs removable.
+        for pack in packs.chain(Pack::all()) {
+            extra.entry(pack.spec().id).or_insert(pack);
+        }
+        extra
+    }
+
+    pub(crate) fn catalog_loaded(catalog: &StoreCatalog, cx: &mut App) {
+        let extra = Self::offers(
+            catalog
+                .releases()
+                .iter()
+                .filter_map(|release| release.language),
+        );
+        if cx.global::<Self>().extra != extra {
+            cx.update_global::<Self, _>(|addons, _| addons.extra = extra);
+        }
+    }
+
+    pub(crate) fn installed(&self) -> HashMap<&'static str, InstalledLanguage> {
+        self.states
             .iter()
             .filter_map(|(&id, state)| match state {
                 AddonState::Installed { version, .. }
                 | AddonState::Updating(version)
-                | AddonState::Removing(version) => Some((id, version.clone())),
+                | AddonState::Removing(version) => Some((
+                    id,
+                    InstalledLanguage {
+                        version: version.clone(),
+                        pack: Pack::installed(id),
+                    },
+                )),
                 _ => None,
             })
             .collect()
     }
 
     pub(crate) fn can_install_all(&self) -> bool {
-        !self.0.values().any(|status| {
+        !self.states.values().any(|status| {
             matches!(
                 status,
                 AddonState::Installing | AddonState::Removing(_) | AddonState::Updating(_)
             )
-        }) && ADDONS.iter().any(|spec| self.status(spec.id).can_install())
+        }) && self.specs().any(|spec| self.status(spec.id).can_install())
     }
 
     pub(crate) fn init(cx: &mut App) {
         cx.set_global(Self::default());
         cx.spawn(async move |cx| {
-            let states = cx
+            let (states, local) = cx
                 .background_executor()
                 .spawn(async {
                     // GPUI includes a JSON parser internally even without optional grammar features.
                     disable_grammar("json");
                     let directory = pack_directory("languages");
-                    ADDONS
+                    let local = Pack::discover(&directory).unwrap_or_else(|error| {
+                        tracing::warn!(%error, "could not list installed languages");
+                        Vec::new()
+                    });
+                    let states = ADDONS
                         .iter()
+                        .chain(local.iter().map(|pack| pack.spec()))
                         .map(|spec| (spec.id, load(spec, &directory)))
-                        .collect()
+                        .collect();
+                    (states, local)
                 })
                 .await;
-            cx.update(|cx| cx.set_global(Self(states)));
+            cx.update(|cx| {
+                cx.update_global::<Self, _>(|addons, _| {
+                    for pack in local {
+                        addons.extra.entry(pack.spec().id).or_insert(pack);
+                    }
+                    addons.states = states;
+                    addons.ready = true;
+                });
+            });
         })
         .detach();
     }
 
     pub(crate) fn install(spec: &'static AddonSpec, cx: &mut App) {
-        Self::install_packages(std::iter::once(spec), cx);
+        Self::install_packages(vec![spec], cx);
     }
 
     pub(crate) fn install_all(cx: &mut App) {
         if cx.global::<Self>().can_install_all() {
-            Self::install_packages(ADDONS.iter(), cx);
+            Self::install_packages(cx.global::<Self>().specs().collect(), cx);
         }
     }
 
-    fn install_packages(specs: impl Iterator<Item = &'static AddonSpec>, cx: &mut App) {
+    fn install_packages(mut pending: Vec<&'static AddonSpec>, cx: &mut App) {
         let addons = cx.global::<Self>();
-        let pending: Vec<_> = specs
-            .filter(|spec| addons.status(spec.id).can_install())
-            .collect();
+        pending.retain(|spec| addons.status(spec.id).can_install());
         if pending.is_empty() {
             return;
         }
         cx.update_global::<Self, _>(|addons, _| {
             for spec in &pending {
-                addons.0.insert(spec.id, AddonState::Installing);
+                addons.states.insert(spec.id, AddonState::Installing);
             }
         });
         cx.spawn(async move |cx| {
@@ -122,6 +191,7 @@ impl LanguageAddons {
                                     catalog.language_release(spec.id).ok_or_else(|| {
                                         tr!("extensions.language_addons.is_unavailable_in_the_extension", spec = spec.name)
                                     })?;
+                                let spec = release.language.map_or(spec, Pack::spec);
                                 let package = download_extension(&catalog, release, spec)?;
                                 activate_package(
                                     package,
@@ -155,6 +225,7 @@ impl LanguageAddons {
             let result = cx
                 .background_executor()
                 .spawn(async move {
+                    let spec = release.language.map_or(spec, Pack::spec);
                     let package = download_extension(&catalog, &release, spec)?;
                     activate_package(package, Some((spec, &pack_directory("languages"))))
                         .map_err(|error| error.to_string())
@@ -183,6 +254,10 @@ impl LanguageAddons {
                 .background_executor()
                 .spawn(async move {
                     LanguageAddon::remove(spec, &pack_directory("languages"))?;
+                    if spec.definition.is_some() {
+                        Pack::deactivate(spec.id);
+                        creso_projects::set_pack_symbol_query(spec.id, None);
+                    }
                     for key in spec.keys {
                         disable_grammar(key);
                     }
@@ -203,7 +278,7 @@ impl LanguageAddons {
 
     fn set_status(id: &'static str, state: AddonState, cx: &mut App) {
         cx.update_global::<Self, _>(|addons, _| {
-            addons.0.insert(id, state);
+            addons.states.insert(id, state);
         });
     }
 }
@@ -256,6 +331,9 @@ fn load_package_lazy(
     for grammar_meta in metadata.grammars {
         register_lazy_grammar(spec, grammar_meta, Arc::clone(&dir));
     }
+    if let Some(definition) = spec.definition {
+        Pack::describe(spec.id, Some(definition))?.activate();
+    }
     Ok(Some(metadata.version))
 }
 
@@ -273,15 +351,22 @@ fn register_lazy_grammar(
         locals: SharedString::from(meta.locals),
     };
     let compiled: Arc<OnceLock<Result<tree_sitter::Language, String>>> = Arc::new(OnceLock::new());
+    let language = move || {
+        compiled
+            .get_or_init(|| load_and_compile_wasm_language(spec, key, &directory))
+            .clone()
+    };
+    if let Some(tags) = meta.symbols {
+        creso_projects::set_pack_symbol_query(
+            key,
+            Some(symbols::lazy(key, tags, language.clone())),
+        );
+    }
     let registry = LanguageRegistry::singleton();
     registry.register_parser_factory(
         key,
         Arc::new(move || {
-            let language = compiled
-                .get_or_init(|| load_and_compile_wasm_language(spec, key, &directory))
-                .as_ref()
-                .map_err(|err| std::io::Error::other(err.clone()))?
-                .clone();
+            let language = language().map_err(std::io::Error::other)?;
             Ok((new_parser()?, language))
         }),
     );
@@ -289,6 +374,13 @@ fn register_lazy_grammar(
     for alias in aliases(key) {
         registry.register(alias, &config);
     }
+}
+
+fn grammar_entry_point(key: &str) -> String {
+    if key == "csharp" {
+        return "c_sharp".into();
+    }
+    key.replace('-', "_")
 }
 
 fn load_and_compile_wasm_language(
@@ -299,9 +391,8 @@ fn load_and_compile_wasm_language(
     let wasm =
         LanguageAddon::load_grammar_wasm(spec, key, directory).map_err(|err| err.to_string())?;
     let mut store = WasmStore::new(engine()).map_err(|err| err.to_string())?;
-    let entry_point = if key == "csharp" { "c_sharp" } else { key };
     store
-        .load_language(entry_point, &wasm)
+        .load_language(&grammar_entry_point(key), &wasm)
         .map_err(|err| err.to_string())
 }
 
@@ -329,7 +420,16 @@ fn activate_package(
     if let Some((spec, directory)) = installation {
         addon.save(spec, directory)?;
     }
-    for (key, config, grammar) in configs {
+    for CompiledGrammar {
+        key,
+        config,
+        grammar,
+        tags,
+    } in configs
+    {
+        if installation.is_some_and(|(spec, _)| spec.definition.is_some()) {
+            creso_projects::set_pack_symbol_query(key, tags);
+        }
         let registry = LanguageRegistry::singleton();
         registry
             .register_parser_factory(key, Arc::new(move || Ok((new_parser()?, grammar.clone()))));
@@ -337,6 +437,11 @@ fn activate_package(
         for alias in aliases(key) {
             registry.register(alias, &config);
         }
+    }
+    if let Some((spec, _)) = installation
+        && let Some(definition) = spec.definition
+    {
+        Pack::describe(spec.id, Some(definition))?.activate();
     }
     Ok(addon.version)
 }
@@ -361,13 +466,17 @@ fn engine() -> &'static Engine {
     ENGINE.get_or_init(Engine::default)
 }
 
-fn compile_grammar(
-    resource: &AddonGrammar,
-) -> Result<(&'static str, GrammarConfig, tree_sitter::Language), GrammarError> {
+struct CompiledGrammar {
+    key: &'static str,
+    config: GrammarConfig,
+    grammar: tree_sitter::Language,
+    tags: Option<Arc<creso_projects::PackSymbolQuery>>,
+}
+
+fn compile_grammar(resource: &AddonGrammar) -> Result<CompiledGrammar, GrammarError> {
     let key = resource.key;
     let mut store = WasmStore::new(engine())?;
-    let entry_point = if key == "csharp" { "c_sharp" } else { key };
-    let grammar = store.load_language(entry_point, &resource.wasm)?;
+    let grammar = store.load_language(&grammar_entry_point(key), &resource.wasm)?;
     let mut parser = Parser::new();
     parser.set_wasm_store(store)?;
     parser.set_language(&grammar)?;
@@ -388,39 +497,23 @@ fn compile_grammar(
         &resource.injections,
         &resource.locals,
     );
-    Ok((key, config, grammar))
+    let tags = resource
+        .symbols
+        .as_deref()
+        .map(|tags| symbols::compile(&grammar, tags))
+        .transpose()?;
+    Ok(CompiledGrammar {
+        key,
+        config,
+        grammar,
+        tags,
+    })
 }
 
 fn new_parser() -> Result<Parser, GrammarError> {
     let mut parser = Parser::new();
     parser.set_wasm_store(WasmStore::new(engine())?)?;
     Ok(parser)
-}
-
-const fn aliases(key: &str) -> &'static [&'static str] {
-    // Used by embedded languages such as Markdown code fences.
-    match key.as_bytes() {
-        b"bash" => &["sh", "shell", "zsh"],
-        b"cpp" => &["c++", "cc", "cxx"],
-        b"csharp" => &["c#", "cs", "c_sharp"],
-        b"css" => &["pcss", "postcss"],
-        b"dockerfile" => &["docker", "containerfile"],
-        b"hcl" => &["terraform", "tf", "tfvars"],
-        b"html" => &["htm", "svg"],
-        b"xml" => &["xlf", "xliff"],
-        b"javascript" => &["js", "jsx", "mjs", "cjs"],
-        b"json" => &["jsonc"],
-        b"kotlin" => &["kt", "kts"],
-        b"make" => &["makefile"],
-        b"markdown" => &["md", "mdx"],
-        b"python" => &["py"],
-        b"ruby" => &["rb"],
-        b"rust" => &["rs"],
-        b"typescript" => &["ts"],
-        b"yaml" => &["yml"],
-        b"zig" => &["zon"],
-        _ => &[],
-    }
 }
 
 #[cfg(test)]

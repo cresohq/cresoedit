@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::Duration;
 
+use creso_core::language_addons::{ADDONS, LanguageDefinition, Pack};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use serde_json::Value;
@@ -59,6 +60,8 @@ fn release_zip_url(id: &str, version: &str, platform: Option<&str>) -> String {
 /// A versioned package from the authenticated store catalog, resolved for this platform.
 #[derive(Debug, Clone)]
 pub struct Release {
+    /// Extra language slot from the signed catalog, absent for built-in languages.
+    pub language: Option<&'static Pack>,
     /// Metadata signed by the catalog publisher. For a native extension, `platform` names the
     /// package for this machine when the version ships one, or else the entry's own package
     /// (which then fails [`AddonManifest::compatible`]).
@@ -87,6 +90,10 @@ impl Release {
 /// platforms in `packages`; their manifests equal `manifest` except for `platform`.
 #[derive(Debug, Deserialize)]
 struct CatalogEntry {
+    #[serde(default)]
+    language: Option<LanguageDefinition>,
+    #[serde(skip)]
+    pack: Option<&'static Pack>,
     manifest: AddonManifest,
     sha256: String,
     #[serde(default)]
@@ -139,6 +146,7 @@ impl CatalogEntry {
             Some(package) if own.is_some_and(|own| own != platform) => {
                 self.manifest.platform = Some(platform.to_owned());
                 Release {
+                    language: self.pack,
                     manifest: self.manifest,
                     sha256: package.sha256,
                     package_platform: Some(platform.to_owned()),
@@ -147,6 +155,7 @@ impl CatalogEntry {
                 }
             }
             _ => Release {
+                language: self.pack,
                 manifest: self.manifest,
                 sha256: self.sha256,
                 package_platform: None,
@@ -283,7 +292,7 @@ impl StoreCatalog {
         &self.releases
     }
 
-    /// Selects the latest compatible release for a built-in grammar slot.
+    /// Selects the latest compatible release for a language pack.
     pub fn language_release(&self, id: &str) -> Option<&Release> {
         self.releases.iter().find(|release| {
             release.manifest.id.strip_prefix(LANGUAGE_PREFIX) == Some(id)
@@ -532,7 +541,7 @@ fn entry_label(value: &Value) -> String {
 /// Reads one entry of a list that holds only `kind`, or (for `releases`, `None`) any kind but
 /// the ones that have their own list.
 fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, AddonError> {
-    let entry: CatalogEntry = serde_json::from_value(value)?;
+    let mut entry: CatalogEntry = serde_json::from_value(value)?;
     let found = entry.manifest.kind;
     let allowed = kind.map_or(
         !matches!(
@@ -551,6 +560,15 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
         return Err(AddonError::Invalid("invalid release kind in catalog"));
     }
     entry.validate()?;
+    if let Some(id) = entry.manifest.id.strip_prefix(LANGUAGE_PREFIX)
+        && !ADDONS.iter().any(|spec| spec.id == id)
+        && entry.manifest.compatible()
+    {
+        entry.pack = Some(
+            Pack::describe(id, entry.language.as_ref())
+                .map_err(|_| AddonError::Invalid("invalid language definition"))?,
+        );
+    }
     Ok(entry)
 }
 

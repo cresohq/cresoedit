@@ -172,6 +172,7 @@ the_file_is_outside_the_project = "{extension}：文件不在项目内"
 this_action_needs_a_newer_cresoedit = "{extension}：此操作需要更新版本的 CresoEdit"
 
 [language_addons]
+invalid_tags = "标签查询必须捕获 @name 和受支持的 @definition 类型。"
 is_unavailable_in_the_extension = "扩展目录中没有 {spec}"
 
 [languages]

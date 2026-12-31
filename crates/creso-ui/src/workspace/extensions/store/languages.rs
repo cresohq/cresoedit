@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use creso_core::language_addons::{ADDONS, AddonSpec};
+use creso_core::language_addons::AddonSpec;
 use creso_extensions::addons::{Release, StoreCatalog};
 use creso_kit::assets::IconName;
 use creso_kit::component::button::{Button, ButtonVariants};
@@ -24,8 +24,9 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let catalog = self.extensions.addons.catalog.as_ref();
-        let mut matches = ADDONS
-            .iter()
+        let mut matches = cx
+            .global::<LanguageAddons>()
+            .specs()
             .filter(|spec| {
                 let manifest = catalog
                     .and_then(|catalog| catalog.language_release(spec.id))

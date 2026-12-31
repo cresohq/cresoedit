@@ -175,7 +175,7 @@ enum SidebarUndoOp {
 }
 /// Root CresoEdit workspace view managing projects, search, Git, split editors, terminal, and settings.
 pub(crate) struct CresoWorkspace {
-    installed_languages: HashMap<&'static str, String>,
+    installed_languages: HashMap<&'static str, crate::language_addons::InstalledLanguage>,
     pub(crate) window_id: WindowId,
     pub(crate) metadata: AppMetadata,
     pub(crate) config: AppConfig,

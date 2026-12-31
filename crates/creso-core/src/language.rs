@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use crate::language_addons::Pack;
+
 /// Supported source-code and markup languages in CresoEdit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum LanguageId {
@@ -77,6 +79,8 @@ pub enum LanguageId {
     Make,
     /// `CMake` scripts and `CMakeLists.txt`.
     Cmake,
+    /// A language supplied by an installed grammar archive.
+    Pack(&'static Pack),
     /// Unhighlighted plain text fallback.
     #[default]
     PlainText,
@@ -184,7 +188,7 @@ impl LanguageId {
             "tf" | "tfvars" | "hcl" => Self::Hcl,
             "mk" | "mak" => Self::Make,
             "cmake" => Self::Cmake,
-            _ => Self::PlainText,
+            other => Pack::for_extension(other).unwrap_or_default(),
         }
     }
 
@@ -192,7 +196,12 @@ impl LanguageId {
     /// snippet file names) to a [`LanguageId`]. Matching ignores ASCII case and
     /// surrounding whitespace; unknown identifiers return `None`.
     pub fn from_vscode_id(id: &str) -> Option<Self> {
-        let language = match id.trim().to_ascii_lowercase().as_str() {
+        let id = id.trim().to_ascii_lowercase();
+        Self::builtin_vscode_id(&id).or_else(|| Pack::installed(&id).map(Self::Pack))
+    }
+
+    pub(crate) fn builtin_vscode_id(id: &str) -> Option<Self> {
+        let language = match id {
             "rust" => Self::Rust,
             "typescript" => Self::TypeScript,
             "typescriptreact" => Self::Tsx,
@@ -288,6 +297,7 @@ impl LanguageId {
             Self::Lua => "Lua",
             Self::Zig => "Zig",
             Self::Blood => "Blood",
+            Self::Pack(pack) => pack.spec().name,
             Self::Dockerfile => "Dockerfile",
             Self::Hcl => "Terraform / HCL",
             Self::Make => "Makefile",
@@ -328,6 +338,7 @@ impl LanguageId {
             Self::Lua => "lua",
             Self::Zig => "zig",
             Self::Blood => "blood",
+            Self::Pack(pack) => pack.spec().id,
             Self::Dockerfile => "dockerfile",
             Self::Hcl => "hcl",
             Self::Make => "make",
@@ -336,18 +347,26 @@ impl LanguageId {
         }
     }
 
-    /// Returns the next language in [`ALL_LANGUAGES`], wrapping around cleanly.
+    /// Cycles through built-ins and installed packs, with plain text last.
     #[must_use]
     pub fn next(self) -> Self {
-        let current_idx = ALL_LANGUAGES
+        if let Self::Pack(current) = self {
+            return Pack::all()
+                .into_iter()
+                .find(|pack| pack.spec().id > current.spec().id)
+                .map_or(Self::PlainText, Self::Pack);
+        }
+        let mut cycle = ALL_LANGUAGES
             .iter()
-            .position(|lang| *lang == self)
-            .unwrap_or(0);
-        let next_idx = (current_idx + 1) % ALL_LANGUAGES.len();
-        ALL_LANGUAGES
-            .get(next_idx)
             .copied()
-            .unwrap_or(Self::PlainText)
+            .chain(ALL_LANGUAGES.first().copied());
+        let _ = cycle.find(|&language| language == self);
+        match cycle.next() {
+            Some(Self::PlainText) => Pack::all()
+                .first()
+                .map_or(Self::PlainText, |pack| Self::Pack(pack)),
+            other => other.unwrap_or_default(),
+        }
     }
 
     /// Returns a short, idiomatic demo snippet for quick visual verification.

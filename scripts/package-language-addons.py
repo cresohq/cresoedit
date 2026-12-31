@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build language extensions using pinned Cargo grammar sources."""
+"""Build language extensions from pinned Cargo or GitHub grammar sources."""
 
 import argparse
 import hashlib
@@ -69,6 +69,27 @@ PACKAGES = {
 }
 
 LOCAL_QUERIES = Path(__file__).resolve().parents[1] / "addons" / "queries"
+RECIPES = LOCAL_QUERIES.parent / "languages"
+
+
+def register_recipe(path):
+    """A single-grammar pack needs only a recipe. The editor reads its language metadata."""
+    ident = path.stem
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", ident) or ident in PACKAGES:
+        raise ValueError(f"Invalid or duplicate language ID: {ident}")
+    recipe = tomllib.loads(path.read_text(encoding="utf-8"))
+    revision = recipe["revision"]
+    repository = recipe["repository"]
+    if not re.fullmatch(r"[0-9a-f]{40}", revision) or not re.fullmatch(
+        rf"https://github\.com/[a-zA-Z0-9-]+/tree-sitter-{ident}", repository
+    ):
+        raise ValueError(f"Expected a pinned GitHub tree-sitter-{ident} repository")
+    language = recipe["language"]
+    if not language.get("name") or not language.get("extensions"):
+        raise ValueError(f"{ident} needs a name and file extensions")
+    GIT_SOURCES[ident] = (repository, revision)
+    PACKAGES[ident] = (f"{ident}-{revision}", [(ident, ".", None)])
+    return language
 
 # Crates published without a license file: the upstream commit that added it, and its name.
 # Both grammars are MIT in their Cargo.toml at the pinned revision.
@@ -87,7 +108,7 @@ def source_license(source, repository, revision, filename="LICENSE"):
         return response.read()
 
 
-def package_files(ident, crate, grammars, registry, gpui, tmp, version):
+def package_files(ident, crate, grammars, registry, gpui, tmp, version, language=None):
     source = registry / f"tree-sitter-{crate}"
     if ident in GIT_SOURCES:
         repository, revision = GIT_SOURCES[ident]
@@ -95,6 +116,8 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
         repository = tomllib.loads((source / "Cargo.toml").read_text())["package"]["repository"]
         revision = json.loads((source / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
     manifest = {"schema": 1, "id": ident, "version": version}
+    if language:
+        manifest["language"] = language
     license_revision, license_name = LICENSE_SOURCES.get(
         ident, (revision, "LICENSE.md" if ident == "lua" else "LICENSE")
     )
@@ -134,7 +157,10 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
             original_queries = grammar_source / "queries"
         elif ident == "xml":
             original_queries = source / "queries" / key
-        for kind in ("highlights", "injections", "locals"):
+        kinds = ["highlights", "injections", "locals"]
+        if language and language.get("symbols"):
+            kinds.append("tags")
+        for kind in kinds:
             filename = f"{kind}.scm"
             query = original_queries / filename
             gpui_queries = gpui / "src/component/highlighter/languages"
@@ -150,7 +176,7 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
                 query = gpui_queries / "javascript" / filename
             if key in {"markdown_inline", "tsx"} and kind == "injections":
                 continue
-            if query.is_file() or kind == "highlights":
+            if query.is_file() or kind in ("highlights", "tags"):
                 content = query.read_bytes()
                 if key == "cpp" and kind == "highlights":
                     content = (c_source / "queries" / filename).read_bytes() + b"\n" + content
@@ -196,9 +222,10 @@ def extension_entry(ident, version, archive, output):
         manifest = json.loads(package.read("manifest.json"))
     if manifest["schema"] != 1 or manifest["id"] != ident or manifest["version"] != version:
         raise ValueError(f"Archive does not match {ident} {version}")
+    language = manifest.get("language")
     manifest = {
         "id": extension_id,
-        "name": ident.capitalize(),
+        "name": language["name"] if language else ident.capitalize(),
         "description": f"Syntax highlighting for {ident}",
         "kind": "language",
         "version": version,
@@ -207,20 +234,35 @@ def extension_entry(ident, version, archive, output):
     asset = output / f"{extension_id}-{version}.zip"
     if archive != asset:
         shutil.copyfile(archive, asset)
-    asset.with_suffix(".json").write_text(json.dumps({
+    entry = {
         "manifest": manifest,
         "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(),
-    }), encoding="utf-8")
+    }
+    if language:
+        entry["language"] = language
+    asset.with_suffix(".json").write_text(json.dumps(entry), encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("registry", type=Path, help="Cargo registry source directory with the pinned crates")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--language", choices=PACKAGES)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--language")
+    selection.add_argument("--recipe", type=Path, help="Local <language-id>.toml to build")
     parser.add_argument("--version", default="1.0.0")
     parser.add_argument("--fetch-sources", action="store_true")
     args = parser.parse_args()
+    recipes = {}
+    if args.recipe:
+        args.language = args.recipe.stem
+        recipes[args.language] = register_recipe(args.recipe)
+    else:
+        for path in sorted(RECIPES.glob("*.toml")):
+            if not args.language or path.stem == args.language:
+                recipes[path.stem] = register_recipe(path)
+    if args.language and args.language not in PACKAGES:
+        parser.error(f"unknown language: {args.language}")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.fetch_sources:
         if not args.language:
@@ -233,7 +275,8 @@ def main():
             if args.language and ident != args.language:
                 continue
             archive = Path(directory) / f"{ident}.zip" if args.language else args.output / f"{ident}.zip"
-            files = package_files(ident, crate, grammars, args.registry, gpui, Path(directory), args.version)
+            files = package_files(ident, crate, grammars, args.registry, gpui, Path(directory),
+                                  args.version, recipes.get(ident))
             with zipfile.ZipFile(archive, "w") as package:
                 for name, content in files.items():
                     package.writestr(zipfile.ZipInfo(name), content, compress_type=zipfile.ZIP_DEFLATED)

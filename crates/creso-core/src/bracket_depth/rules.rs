@@ -4,6 +4,7 @@
 //! bracket inside a string or a comment must not be counted in.
 
 use crate::LanguageId;
+use crate::language_addons::BracketStyle;
 
 /// How one kind of quoted string behaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +233,22 @@ const LUA: Rules = Rules {
     ..NONE
 };
 
+pub(crate) fn pack_rules(style: Option<BracketStyle>, comment: Option<&'static str>) -> Rules {
+    let mut rules = match style {
+        None => NONE,
+        Some(BracketStyle::Simple) => ZIG,
+        Some(BracketStyle::C) => C_LIKE,
+        Some(BracketStyle::Javascript) => JAVASCRIPT,
+        Some(BracketStyle::Python) => PYTHON,
+        Some(BracketStyle::Rust) => RUST,
+    };
+    rules.line_comments = match comment {
+        Some(token) => Box::leak(Box::new([token.as_bytes()])),
+        None => &[],
+    };
+    rules
+}
+
 /// Rules for `language`, or `None` for prose and markup, where brackets are not code, and for
 /// shell scripts, where `case` patterns end in an unpaired `)` that would skew every depth below.
 pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
@@ -248,6 +265,7 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         LanguageId::Swift => &SWIFT,
         LanguageId::Zig => &ZIG,
         LanguageId::Blood => &BLOOD,
+        LanguageId::Pack(pack) => &pack.rules,
         LanguageId::Json => &JSON,
         LanguageId::Php => &PHP,
         LanguageId::Css | LanguageId::Less | LanguageId::Scss => &CSS,

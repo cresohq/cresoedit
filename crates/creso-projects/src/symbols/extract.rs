@@ -8,6 +8,7 @@ use creso_core::LanguageId;
 use super::{SymbolDef, SymbolKind};
 
 mod js;
+pub(super) mod packs;
 mod php;
 
 use js::extract_js_ts_symbols;
@@ -97,6 +98,7 @@ pub(super) fn extract_symbols(language: LanguageId, source: &str, out: Emit<'_>)
         LanguageId::Python => extract_python_symbols(source, out),
         LanguageId::Go => extract_go_symbols(source, out),
         LanguageId::Blood => extract_blood_symbols(source, out),
+        LanguageId::Pack(pack) if pack.has_symbols() => packs::extract(pack.spec().id, source, out),
         _ if super::is_symbol_indexable_language(language) => extract_generic_symbols(source, out),
         _ => {}
     }

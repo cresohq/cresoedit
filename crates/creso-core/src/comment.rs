@@ -18,7 +18,7 @@ pub enum CommentSyntax {
 }
 
 /// Returns the preferred comment syntax for `language`, or `None` for plain text.
-pub const fn comment_syntax_for_language(language: LanguageId) -> Option<CommentSyntax> {
+pub fn comment_syntax_for_language(language: LanguageId) -> Option<CommentSyntax> {
     match language {
         LanguageId::Rust
         | LanguageId::TypeScript
@@ -60,6 +60,7 @@ pub const fn comment_syntax_for_language(language: LanguageId) -> Option<Comment
             })
         }
         LanguageId::PlainText => None,
+        LanguageId::Pack(pack) => pack.line_comment().map(CommentSyntax::Line),
     }
 }
 

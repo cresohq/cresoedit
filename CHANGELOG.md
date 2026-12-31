@@ -11,6 +11,7 @@ announcement start with these bullets.
 - Chat imports now exclude remembered CresoEdit sessions across projects, preserve slash commands and forked conversations, and let you undo multiple imports together or retry a failed Undo.
 
 - Click a computer’s name in Projects to fold its list. Search still finds projects in folded lists.
+- **New languages can arrive through Extensions** without another editor update. Installing a language pack also updates matching files you already have open.
 
 - The delegation button now sits just left of the account selector on the right side of the chat header.
 

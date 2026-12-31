@@ -7,6 +7,8 @@ use creso_kit::{HighlightStyle, rgb};
 
 use super::{ADDONS, load_package_lazy};
 
+mod dynamic;
+
 struct TestColors;
 
 impl HighlightStyleResolver for TestColors {
@@ -61,7 +63,8 @@ fn load_release_archives() -> Result<Vec<&'static str>, Box<dyn std::error::Erro
         .ok_or_else(|| io::Error::other("Set CRESO_ADDON_DIR to the release output directory"))?;
     let full_build = directory.join("catalog.json").is_file();
     let mut keys = Vec::new();
-    for spec in ADDONS {
+    let extra = creso_core::language_addons::Pack::discover(&directory)?;
+    for spec in ADDONS.iter().chain(extra.iter().map(|pack| pack.spec())) {
         let version = load_package_lazy(spec, &directory)
             .map_err(|err| io::Error::other(format!("{}: {err}", spec.id)))?;
         if version.is_some() {
@@ -102,6 +105,7 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         ("lua", "local function twice(x) return x * 2 end\n"),
         ("zig", "pub fn square(n: u32) u32 { return n * n; }\n"),
         ("blood", "fn square(n: u32) -> u32 { n * n }\n"),
+        ("gleam", "pub fn square(n: Int) -> Int { n * n }\n"),
         ("dockerfile", "FROM alpine:3\nRUN echo hello\n"),
         (
             "hcl",
@@ -140,6 +144,17 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
                 .any(|(_, style)| style.color.is_some()),
             "{key}"
         );
+    }
+
+    // Validate optional tags before signing even when the editor has no sample for a language.
+    let directory =
+        PathBuf::from(env::var_os("CRESO_ADDON_DIR").ok_or("missing archive directory")?);
+    for pack in creso_core::language_addons::Pack::discover(&directory)? {
+        let package =
+            super::LanguageAddon::load(pack.spec(), &directory)?.ok_or("missing package")?;
+        for grammar in package.grammars {
+            super::compile_grammar(&grammar)?;
+        }
     }
 
     // Every loaded grammar compiles and parses, also those without a sample above.

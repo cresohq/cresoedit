@@ -107,6 +107,7 @@ pub const fn snippet_language_id(language: LanguageId) -> &'static str {
         LanguageId::Lua => "lua",
         LanguageId::Zig => "zig",
         LanguageId::Blood => "blood",
+        LanguageId::Pack(pack) => pack.spec().id,
         LanguageId::Dockerfile => "dockerfile",
         LanguageId::Hcl => "terraform",
         LanguageId::Make => "makefile",

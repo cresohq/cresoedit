@@ -1,6 +1,6 @@
 use super::section::{SettingsSection, settings_query_matches};
+use crate::language_addons::LanguageAddons;
 use crate::workspace::CresoWorkspace;
-use creso_core::language_addons::ADDONS;
 use creso_kit::component::ActiveTheme;
 use creso_kit::component::{Sizable, button::Button};
 use creso_kit::{Context, Div, IntoElement};
@@ -11,8 +11,9 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let language_matches = ADDONS
-            .iter()
+        let language_matches = cx
+            .global::<LanguageAddons>()
+            .specs()
             .any(|spec| settings_query_matches(query, &[spec.name, spec.id, spec.file_types]));
         let query = if language_matches { "" } else { query };
         let mut section = SettingsSection::new(

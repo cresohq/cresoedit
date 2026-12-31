@@ -154,6 +154,7 @@ fn language_of(file: &str) -> Option<LanguageId> {
                 .iter()
                 .copied()
                 .find(|language| language.syntax_key() == key)
+                .or_else(|| creso_core::language_addons::Pack::installed(key).map(LanguageId::Pack))
         },
     )
 }

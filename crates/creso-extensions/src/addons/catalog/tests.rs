@@ -14,6 +14,53 @@ mod source;
 mod themes;
 
 #[test]
+fn signed_languages_describe_new_slots_without_claiming_builtin_aliases() -> Result<(), AddonError>
+{
+    let digest = "d".repeat(64);
+    let mut new = release("creso.language-sample", "1.0.0", &digest);
+    new.as_object_mut()
+        .ok_or(AddonError::Invalid("invalid fixture"))?
+        .insert(
+            "language".into(),
+            json!({"name":"Example", "extensions":["exm"], "line_comment":"--"}),
+        );
+    let mut broken = release("creso.language-invalid", "1.0.0", &digest);
+    broken
+        .as_object_mut()
+        .ok_or(AddonError::Invalid("invalid fixture"))?
+        .insert(
+            "language".into(),
+            json!({"name":"Invalid", "extensions":["../x"]}),
+        );
+    let result = check(
+        &json!({"schema":1,"releases":[
+            new, broken, release("creso.language-rs", "1.0.0", &digest),
+            release("creso.language-rust", "1.0.0", &digest),
+            release("creso.language-legacy", "1.0.0", &digest)
+        ]}),
+        "linux-x86_64",
+    )?;
+    assert_eq!(result.rejected.len(), 2);
+    let packs: Vec<_> = result
+        .releases
+        .iter()
+        .filter_map(|r| r.language)
+        .map(|pack| {
+            (
+                pack.spec().name,
+                pack.spec().file_types,
+                pack.line_comment(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        packs,
+        [("Legacy", ".legacy", None), ("Example", ".exm", Some("--"))]
+    );
+    Ok(())
+}
+
+#[test]
 fn multi_purpose_packages_have_their_own_catalog_section() -> Result<(), AddonError> {
     let entry = json!({
         "manifest": {

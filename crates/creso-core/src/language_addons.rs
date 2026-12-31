@@ -10,6 +10,9 @@ use zip::ZipArchive;
 
 use crate::{CoreError, LanguageId, atomic_write};
 
+mod dynamic;
+pub use dynamic::{BracketStyle, LanguageDefinition, Pack};
+
 const SCHEMA: u32 = 1;
 const MAX_ARCHIVE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_GRAMMAR_BYTES: usize = 16 * 1024 * 1024;
@@ -17,7 +20,7 @@ const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const MAX_QUERY_BYTES: usize = 128 * 1024;
 
 /// Metadata for a downloadable language and its editor grammar keys.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddonSpec {
     /// Stable package ID and ZIP basename.
     pub id: &'static str,
@@ -27,6 +30,8 @@ pub struct AddonSpec {
     pub file_types: &'static str,
     /// Grammars activated together, including syntax for language variants.
     pub keys: &'static [&'static str],
+    /// Language metadata, absent for built-in slots.
+    pub definition: Option<&'static LanguageDefinition>,
 }
 
 impl AddonSpec {
@@ -41,17 +46,47 @@ impl AddonSpec {
             name,
             file_types,
             keys,
+            definition: None,
         }
     }
 
     /// Finds the package for an editor language. Plain text needs no package.
     pub fn for_language(language: LanguageId) -> Option<&'static Self> {
+        if let LanguageId::Pack(pack) = language {
+            return Some(pack.spec());
+        }
         let key = language.syntax_key();
         ADDONS.iter().find(|package| package.keys.contains(&key))
     }
 }
 
-/// Supported language packages in settings display order.
+/// Alternate syntax keys used by embedded languages, including Markdown code fences.
+pub const fn aliases(key: &str) -> &'static [&'static str] {
+    match key.as_bytes() {
+        b"bash" => &["sh", "shell", "zsh"],
+        b"cpp" => &["c++", "cc", "cxx"],
+        b"csharp" => &["c#", "cs", "c_sharp"],
+        b"css" => &["pcss", "postcss"],
+        b"dockerfile" => &["docker", "containerfile"],
+        b"hcl" => &["terraform", "tf", "tfvars"],
+        b"html" => &["htm", "svg"],
+        b"xml" => &["xlf", "xliff"],
+        b"javascript" => &["js", "jsx", "mjs", "cjs"],
+        b"json" => &["jsonc"],
+        b"kotlin" => &["kt", "kts"],
+        b"make" => &["makefile"],
+        b"markdown" => &["md", "mdx"],
+        b"python" => &["py"],
+        b"ruby" => &["rb"],
+        b"rust" => &["rs"],
+        b"typescript" => &["ts"],
+        b"yaml" => &["yml"],
+        b"zig" => &["zon"],
+        _ => &[],
+    }
+}
+
+/// Built-in language packages in settings display order.
 pub const ADDONS: &[AddonSpec] = &[
     AddonSpec::new("blood", "Blood", ".blood", &["blood"]),
     AddonSpec::new("c", "C", ".c, .h", &["c"]),
@@ -153,6 +188,8 @@ struct Manifest {
     schema: u32,
     id: String,
     version: String,
+    #[serde(default)]
+    language: Option<LanguageDefinition>,
 }
 
 /// Validated archive contents. The grammar and query must compile before saving the archive.
@@ -178,6 +215,8 @@ pub struct AddonGrammar {
     pub injections: String,
     /// Local variable scopes.
     pub locals: String,
+    /// Optional definition captures for the project index.
+    pub symbols: Option<String>,
 }
 
 /// Lightweight grammar metadata loaded at startup without decompressing or compiling WASM.
@@ -191,6 +230,8 @@ pub struct AddonGrammarMetadata {
     pub injections: String,
     /// Local variable scopes.
     pub locals: String,
+    /// Optional definition captures for the project index.
+    pub symbols: Option<String>,
 }
 
 /// Installed language package metadata used to register lazy on-demand WASM parsers at startup.
@@ -260,7 +301,7 @@ impl LanguageAddon {
         let grammars = spec
             .keys
             .iter()
-            .map(|&key| read_grammar_metadata(&mut zip, key))
+            .map(|&key| read_grammar_metadata(&mut zip, key, spec))
             .collect::<Result<_, _>>()?;
         Ok(Some(LanguageAddonMetadata {
             version: manifest.version,
@@ -323,7 +364,7 @@ impl LanguageAddon {
         let grammars = spec
             .keys
             .iter()
-            .map(|&key| read_grammar(&mut zip, key))
+            .map(|&key| read_grammar(&mut zip, key, spec))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             archive,
@@ -337,9 +378,24 @@ fn read_validated_manifest<R: io::Read + io::Seek>(
     zip: &mut ZipArchive<R>,
     spec: &AddonSpec,
 ) -> Result<Manifest, AddonError> {
+    let manifest = read_manifest(zip, spec.id)?;
+    if spec.definition.is_some()
+        && Pack::describe(spec.id, manifest.language.as_ref())?.spec() != spec
+    {
+        return Err(AddonError::Invalid(
+            "language definition differs from the catalog",
+        ));
+    }
+    Ok(manifest)
+}
+
+fn read_manifest<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    id: &str,
+) -> Result<Manifest, AddonError> {
     let manifest = read_limited(zip.by_name("manifest.json")?, MAX_MANIFEST_BYTES)?;
     let manifest: Manifest = serde_json::from_slice(&manifest)?;
-    if manifest.schema != SCHEMA || manifest.id != spec.id || manifest.version.trim().is_empty() {
+    if manifest.schema != SCHEMA || manifest.id != id || manifest.version.trim().is_empty() {
         return Err(AddonError::Invalid("the manifest is unsupported"));
     }
     Ok(manifest)
@@ -374,6 +430,7 @@ fn read_queries<R: io::Read + io::Seek>(
 fn read_grammar_metadata<R: io::Read + io::Seek>(
     zip: &mut ZipArchive<R>,
     key: &'static str,
+    spec: &AddonSpec,
 ) -> Result<AddonGrammarMetadata, AddonError> {
     let (binary, query_prefix) = grammar_entry_names(key);
     {
@@ -387,6 +444,7 @@ fn read_grammar_metadata<R: io::Read + io::Seek>(
     }
     let (highlights, injections, locals) = read_queries(zip, &query_prefix)?;
     Ok(AddonGrammarMetadata {
+        symbols: read_symbols(zip, spec)?,
         key,
         highlights,
         injections,
@@ -397,6 +455,7 @@ fn read_grammar_metadata<R: io::Read + io::Seek>(
 fn read_grammar<R: io::Read + io::Seek>(
     zip: &mut ZipArchive<R>,
     key: &'static str,
+    spec: &AddonSpec,
 ) -> Result<AddonGrammar, AddonError> {
     let (binary, query_prefix) = grammar_entry_names(key);
     let wasm = read_limited(zip.by_name(&binary)?, MAX_GRAMMAR_BYTES)?;
@@ -405,12 +464,27 @@ fn read_grammar<R: io::Read + io::Seek>(
     }
     let (highlights, injections, locals) = read_queries(zip, &query_prefix)?;
     Ok(AddonGrammar {
+        symbols: read_symbols(zip, spec)?,
         key,
         wasm,
         highlights,
         injections,
         locals,
     })
+}
+
+fn read_symbols<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    spec: &AddonSpec,
+) -> Result<Option<String>, AddonError> {
+    if !spec.definition.is_some_and(|definition| definition.symbols) {
+        return Ok(None);
+    }
+    let file = zip.by_name(&format!("{}.tags.scm", spec.id))?;
+    Ok(Some(String::from_utf8(read_limited(
+        file,
+        MAX_QUERY_BYTES,
+    )?)?))
 }
 
 fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError> {

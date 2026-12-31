@@ -44,8 +44,9 @@ pub use skip::{
 pub use store::{ProjectEntry, ProjectSearchSession, ProjectSession, ProjectStore};
 pub use symbols::{
     CursorToken, DefinitionTarget, MAX_SYMBOL_COMPLETION_NAMES, MAX_SYMBOL_COMPLETION_SCAN,
-    SymbolCompletion, SymbolDef, SymbolIndex, SymbolKind, active_symbols_at_line,
-    extract_file_symbols, is_symbol_indexable_language,
+    PackSymbol, PackSymbolQuery, SymbolCompletion, SymbolDef, SymbolIndex, SymbolKind,
+    active_symbols_at_line, extract_file_symbols, is_symbol_indexable_language,
+    set_pack_symbol_query,
 };
 pub use tasks::{ProjectTask, TaskDraft, TaskError};
 pub use tree::{

@@ -46,7 +46,14 @@ def add_entry(indexed, entry):
         indexed[identity] = {"manifest": manifest, "sha256": entry["sha256"]}
         if "source" in entry:
             indexed[identity]["source"] = entry["source"]
+        # Older clients ignore additional release fields, but reject unknown manifest fields.
+        if "language" in entry:
+            if manifest["kind"] != "language":
+                raise ValueError("Only language packs can supply language metadata")
+            indexed[identity]["language"] = entry["language"]
         return
+    if current.get("language") != entry.get("language"):
+        raise ValueError("The published version has a different language definition")
     if current.get("source") != entry.get("source"):
         raise ValueError("The platform packages of one version must share their source")
     platform = manifest.get("platform")
