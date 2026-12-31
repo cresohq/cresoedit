@@ -75,7 +75,7 @@ fun Timeline(
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(scroll),
             list,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(horizontal = LocalChatInset.current, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(
@@ -105,7 +105,7 @@ fun Timeline(
                 }
             }
             target?.let { replyMessage ->
-                FloatingReadButton(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                FloatingReadButton(Modifier.align(Alignment.BottomEnd).padding(horizontal = LocalChatInset.current, vertical = 12.dp)) {
                     app.reading.read(session.api, Reply(chat.ref, replyMessage.id), onlyAnswer = true, hasEarlierNotes = replyMessage.hasEarlierNotes)
                 }
             }

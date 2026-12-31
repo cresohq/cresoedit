@@ -29,9 +29,13 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,32 +122,52 @@ private fun Screens(app: AppController, navigator: Navigator) {
         return
     }
     // Turning the device or changing the size of the window moves them: they keep where they are scrolled to.
-    val home = remember { movableContentOf<Modifier> { HomeScreen(it) } }
+    val home = remember { movableContentOf<Modifier, Boolean> { modifier, sidebar -> HomeScreen(modifier, sidebar) } }
     val openChat = remember {
-        movableContentOf<ComputerSession, OpenChat, Boolean> { session, chat, showBack ->
-            key(chat) { ChatScreen(session, chat, showBack) }
+        movableContentOf<ComputerSession, OpenChat, Sidebar?> { session, chat, sidebar ->
+            key(chat) {
+                CompositionLocalProvider(LocalChatInset provides if (sidebar == null) 12.dp else 16.dp) {
+                    ChatScreen(session, chat, sidebar)
+                }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPanes = maxWidth >= 840.dp && maxHeight >= 480.dp
         val session = app.session
         val chat = session?.openChat
+        val sidebar = remember(chat) { Sidebar() }
         when {
             twoPanes -> Row(Modifier.fillMaxSize()) {
-                home(Modifier.width(380.dp).fillMaxHeight())
-                VerticalDivider(color = Creso.colors.border)
+                val state = rememberSaveableStateHolder()
+                if (sidebar.visible) {
+                    state.SaveableStateProvider("sidebar") {
+                        home(Modifier.width(380.dp).fillMaxHeight(), true)
+                    }
+                    VerticalDivider(color = Creso.colors.border)
+                }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (session != null && chat != null) {
-                        openChat(session, chat, false)
+                        openChat(session, chat, sidebar)
                     } else {
                         EmptyState("Select a chat, or start a new one.", Modifier.align(Alignment.Center))
                     }
                 }
             }
-            session != null && chat != null -> openChat(session, chat, true)
-            else -> home(Modifier.fillMaxSize())
+            session != null && chat != null -> openChat(session, chat, null)
+            else -> home(Modifier.fillMaxSize(), false)
         }
         BackHandler(enabled = chat != null) { session?.closeChat() }
+    }
+}
+
+/** Only an open chat in a wide window has a sidebar button. */
+internal class Sidebar {
+    var visible by mutableStateOf(true)
+        private set
+
+    fun toggle() {
+        visible = !visible
     }
 }
 

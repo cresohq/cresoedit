@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Badge as CountBadge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.creso.edit.api.Workspace
 import dev.creso.edit.logic.Address
 import dev.creso.edit.session.AppController
@@ -55,7 +57,7 @@ import dev.creso.edit.session.HomeTab
 
 /** Projects of the selected computer with their chats, Git, Pilot, and Routines. */
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(modifier: Modifier, sidebar: Boolean) {
     val app = LocalApp.current
     val computer = app.selected ?: return
     val session = app.session
@@ -70,7 +72,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 if (status != ComputerStatus.Connected) OfflineBanner(app, computer, status)
                 Projects(session)
                 Box(Modifier.weight(1f)) { TabContent(session) }
-                Tabs(session)
+                Tabs(session, sidebar)
             }
         }
     }
@@ -283,7 +285,7 @@ private fun NewChatButton(workspace: String) {
 private class TabEntry(val tab: HomeTab, val label: String, val icon: ImageVector, val count: Int)
 
 @Composable
-private fun Tabs(session: ComputerSession) {
+private fun Tabs(session: ComputerSession, sidebar: Boolean) {
     val workspace = session.selectedWorkspace
     val chats = session.chats[workspace]
     val entries = buildList {
@@ -303,7 +305,12 @@ private fun Tabs(session: ComputerSession) {
                         Icon(entry.icon, null)
                     }
                 },
-                label = { Text(entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = {
+                    Text(
+                        entry.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = if (sidebar) TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp) else null,
+                    )
+                },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Creso.colors.accent,
                     selectedTextColor = Creso.colors.accent,

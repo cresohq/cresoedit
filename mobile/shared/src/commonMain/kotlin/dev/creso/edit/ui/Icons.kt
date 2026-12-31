@@ -35,6 +35,7 @@ object Icons {
     val Routines = icon("M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4M8 2v4M3 10h18", "M12 14v3l2 1")
     val Plus = icon("M12 5v14M5 12h14")
     val Usage = icon("M4.9 19a10 10 0 1 1 14.2 0", "M12 14l4-5")
+    val Sidebar = icon("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M9 4v16")
     val Back = icon("M15 18L9 12L15 6")
     val Down = icon("M6 9L12 15L18 9")
     val Right = icon("M9 6L15 12L9 18")

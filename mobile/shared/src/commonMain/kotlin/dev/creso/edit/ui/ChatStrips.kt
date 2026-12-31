@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 fun ChatStrips(session: ComputerSession, chat: OpenChat, head: ChatHead, actions: ChatActions, follow: FollowState) {
     val active = !head.summary.archived
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(horizontal = LocalChatInset.current),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         head.pendingPermission?.let { PermissionStrip(session, chat, it, actions) }

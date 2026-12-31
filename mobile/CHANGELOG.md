@@ -6,6 +6,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+- On iPad and Android tablets, tap the button beside the chat title to hide or show the sidebar. Wide chats have more space on both sides, and the full Routines label fits in the sidebar.
+
 ## 1.2.1
 
 ### Highlights

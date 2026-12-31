@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +54,12 @@ import dev.creso.edit.session.OpenChat
 import dev.creso.edit.session.Suggestions
 import kotlinx.coroutines.delay
 
+/** Keeps the status, messages, prompts and composer aligned in both layouts. */
+internal val LocalChatInset = staticCompositionLocalOf { 12.dp }
+
 /** The open chat: messages, what waits for an answer, and the message field. */
 @Composable
-fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
+internal fun ChatScreen(session: ComputerSession, chat: OpenChat, sidebar: Sidebar?) {
     val app = LocalApp.current
     val actions = remember(session) { ChatActions(session) }
     val follow = remember(chat) { FollowState(following = chat.jumpTo == null) }
@@ -69,7 +73,7 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
         val picks = suggestions.isOpen
         val crowded = tight || picks && maxHeight < LIST_NEEDS_HEIGHT
         Column(Modifier.fillMaxSize()) {
-            if (!tight || !picks) ChatTopBar(session, chat, actions, showBack)
+            if (!tight || !picks) ChatTopBar(session, chat, actions, sidebar)
             if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
             if (detail == null) {
                 ChatLoading(session, chat, Modifier.weight(1f))
@@ -83,7 +87,7 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
                 ChatStrips(session, chat, detail.head, actions, follow)
             }
             if (detail.summary.archived) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = LocalChatInset.current, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                     ReadingStrip(session, chat.ref)
                     FilledAction(
                         if (chat.restoring) "Restoring…" else "Restore Chat to Active",
@@ -115,14 +119,18 @@ private fun ChatLoading(session: ComputerSession, chat: OpenChat, modifier: Modi
 }
 
 @Composable
-private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatActions, showBack: Boolean) {
+private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatActions, sidebar: Sidebar?) {
     val navigator = LocalNavigator.current
     val summary = chat.summary
     Row(
-        Modifier.fillMaxWidth().padding(start = if (showBack) 4.dp else 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showBack) IconAction(Icons.Back, "Back", session::closeChat)
+        if (sidebar == null) {
+            IconAction(Icons.Back, "Back", session::closeChat)
+        } else {
+            IconAction(Icons.Sidebar, if (sidebar.visible) "Hide sidebar" else "Show sidebar", sidebar::toggle)
+        }
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 summary?.title?.ifEmpty { null } ?: "Chat", Modifier.semantics { heading() },
@@ -191,7 +199,7 @@ private fun MarkButton(chat: OpenChat, summary: ChatSummary, actions: ChatAction
 private fun InfoBar(chat: OpenChat, head: ChatHead) {
     val navigator = LocalNavigator.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 36.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).horizontalScroll(rememberScrollState()).padding(horizontal = LocalChatInset.current),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {

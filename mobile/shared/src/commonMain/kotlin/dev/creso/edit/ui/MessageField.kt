@@ -121,7 +121,7 @@ fun MessageField(
         composer.speech?.stage != Take.Stage.Recording
     app.platform.enterKey?.Handle(takesEnter, ::enter)
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = LocalChatInset.current, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
         ReadingStrip(session, chat.ref)
         val speech = composer.speech
