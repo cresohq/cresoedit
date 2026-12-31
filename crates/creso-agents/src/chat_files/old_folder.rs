@@ -1,7 +1,7 @@
 //! Reads the chats of one project from the folder `agent-chats/` of earlier versions.
 //!
 //! Nothing here writes. An older editor may be running and own these files, and they are the user's
-//! backup. (Today's loader, [`crate::chat_store`], converts and removes files while it reads.)
+//! backup.
 //!
 //! The formats, all with `schema_version` 1:
 //!
@@ -25,7 +25,9 @@ use sha2::{Digest as _, Sha256};
 
 use super::error::{ChatFilesError, ProblemKind};
 use crate::ProviderId;
-use crate::chat_store::{SCHEMA_VERSION, TranscriptId};
+
+/// The last schema of the old folder. Versions up to 4.6.0 start empty when they find another.
+const SCHEMA_VERSION: u32 = 1;
 
 /// The files that change. Transcripts are never written twice under the same name.
 const FILES: [&str; 3] = ["json", "archive.json", "archive-index.json"];
@@ -133,6 +135,24 @@ impl Key {
     }
 }
 
+/// Name of an archived chat's file.
+#[derive(Deserialize)]
+struct TranscriptId {
+    chat_hash: u64,
+    timestamp: u64,
+    process: u32,
+    sequence: u64,
+}
+
+impl TranscriptId {
+    fn path(&self, directory: &Path) -> PathBuf {
+        directory.join(format!(
+            "{:016x}-{:016x}-{:08x}-{:016x}.json",
+            self.chat_hash, self.timestamp, self.process, self.sequence
+        ))
+    }
+}
+
 /// The part of an index entry that is needed. The index has the newer title and time.
 #[derive(Deserialize)]
 struct IndexEntry {
@@ -159,7 +179,7 @@ struct Found<'a> {
     source: Source<'a>,
 }
 
-/// Reads all chats of `project`, the way today's loader decides which version of a chat counts.
+/// Reads all chats of `project`, deciding like 4.6.0 which version of a chat counts.
 /// Whatever can be read of a damaged file is taken.
 pub(super) fn read(dir: &Path, project: &str, sink: &mut impl Sink) -> Result<(), ChatFilesError> {
     let path = |suffix: &str| dir.join(format!("{project}.{suffix}"));

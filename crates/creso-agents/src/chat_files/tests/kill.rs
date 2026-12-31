@@ -7,8 +7,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
 use super::moving::{Work, chats_of};
+use super::older_editor::OlderEditor;
 use super::*;
-use crate::WorkspaceChatStore;
 
 const JOB: &str = "CRESO_CHAT_FILES_TEST_JOB";
 const FOLDER: &str = "CRESO_CHAT_FILES_TEST_FOLDER";
@@ -173,14 +173,14 @@ fn prepare(folder: &Path) -> TestResult {
     let old = folder.join("agent-chats");
     let name = |index: usize| format!("chat-{index}");
     let filler = "text ".repeat(300);
-    let mut store = WorkspaceChatStore::default();
+    let mut store = OlderEditor::default();
     for index in 0..24 {
         store.upsert(chat(&name(index), &[&filler]));
         if index % 4 == 0 {
             assert!(store.archive(&name(index)));
         }
     }
-    store.save_to(&old, project())?;
+    store.save(&old, project())?;
     let mut files = ChatFiles::open(&folder.join("chats"))?;
     files.take_over(&old, project())?;
     for index in 0..8 {
@@ -193,7 +193,7 @@ fn prepare(folder: &Path) -> TestResult {
     for index in (0..36).step_by(3) {
         assert!(store.archive(&name(index)));
     }
-    store.save_to(&old, project())?;
+    store.save(&old, project())?;
     age(&old)
 }
 

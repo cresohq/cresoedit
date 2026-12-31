@@ -230,7 +230,7 @@ def rust_source(size: int) -> str:
 
 
 def workspace_hash(folder: str) -> int:
-    """64-bit FNV-1a like `workspace_hash` in creso-agents/src/chat_store.rs."""
+    """64-bit FNV-1a like `workspace_hash` in creso-agents/src/stored_chat.rs."""
     value = 0xCBF29CE484222325
     for byte in folder.encode():
         value = (value ^ byte) * 0x100000001B3 % 2**64

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
-use creso_agents::chat_store::TargetBinding;
+use creso_agents::TargetBinding;
 use creso_chats_client::target::TargetInfo;
 use creso_chats_client::words::{ChatError, ChatText};
 use creso_extension_api::targets::{CAPABILITY, Contribution, Phase, Prepare, Prepared, Status};

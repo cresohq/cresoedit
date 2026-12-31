@@ -2,8 +2,8 @@
 
 use creso_core::FolderMove;
 
+use super::older_editor::OlderEditor;
 use super::*;
-use crate::WorkspaceChatStore;
 
 pub(super) struct Work {
     root: PathBuf,
@@ -35,12 +35,11 @@ impl Work {
     }
 
     fn older_editor_saves(&self, project: &Path, ids: &[&str]) -> TestResult {
-        let mut store = WorkspaceChatStore::load_from(&self.old, project);
+        let mut store = OlderEditor::load(&self.old, project)?;
         for id in ids {
             store.upsert(in_folder(id, project));
         }
-        store.save_to(&self.old, project)?;
-        Ok(())
+        store.save(&self.old, project)
     }
 
     /// Two chats of the old folder, one of them deleted here, and one that is only here.

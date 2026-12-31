@@ -27,8 +27,8 @@ const CHANGELOG: &str = include_str!(concat!(env!("OUT_DIR"), "/changelog.md"));
 /// The first start of a newer version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Upgrade {
-    /// The version used before, unless it was too old to write that down.
-    previous: Option<Version>,
+    /// The version used before.
+    previous: Version,
     current: Version,
 }
 
@@ -39,12 +39,12 @@ impl Upgrade {
     }
 }
 
-pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
+pub(crate) fn show_release_notes_on_launch(cx: &App) {
     let task = cx.background_executor().spawn(async move {
         if !is_packaged_build() {
             return Ok(None);
         }
-        let upgrade = record_release_launch(&app_support_dir(), APP_VERSION, has_previous_session)?;
+        let upgrade = record_release_launch(&app_support_dir(), APP_VERSION)?;
         Ok::<_, CoreError>(upgrade.map(Upgrade::notes))
     });
 
@@ -143,7 +143,6 @@ fn open_release_notes(notes: String, window: &mut Window, cx: &mut App) {
 fn record_release_launch(
     app_support_dir: &Path,
     version: &str,
-    has_previous_session: bool,
 ) -> Result<Option<Upgrade>, CoreError> {
     let path = app_support_dir.join("last-launched-release");
     let previous = match fs::read_to_string(&path) {
@@ -164,12 +163,7 @@ fn record_release_launch(
 
     fs::create_dir_all(app_support_dir)?;
     atomic_write(&path, version.as_bytes())?;
-    // Older CresoEdit releases already save a session but have no version marker.
-    let is_upgrade = previous_version.is_some() || (previous.is_none() && has_previous_session);
-    Ok(is_upgrade.then_some(Upgrade {
-        previous: previous_version,
-        current,
-    }))
+    Ok(previous_version.map(|previous| Upgrade { previous, current }))
 }
 
 #[cfg(test)]
@@ -177,17 +171,14 @@ mod tests {
     use super::*;
 
     /// Starts these versions one after the other.
-    fn launches(
-        versions: &[(&str, bool)],
-    ) -> Result<Vec<Option<Upgrade>>, Box<dyn std::error::Error>> {
+    fn launches(versions: &[&str]) -> Result<Vec<Option<Upgrade>>, Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
-        let launch = |(version, session): &(&str, bool)| {
-            record_release_launch(dir.path(), version, *session).map_err(Into::into)
-        };
+        let launch =
+            |version: &&str| record_release_launch(dir.path(), version).map_err(Into::into);
         versions.iter().map(launch).collect()
     }
 
-    fn upgrade(previous: Option<Version>, current: Version) -> Upgrade {
+    fn upgrade(previous: Version, current: Version) -> Upgrade {
         Upgrade { previous, current }
     }
 
@@ -195,31 +186,17 @@ mod tests {
     fn shows_once_after_upgrading_and_ignores_downgrades() -> Result<(), Box<dyn std::error::Error>>
     {
         let seen = launches(&[
-            ("1.1.9", false),
-            ("1.1.9", true),
-            ("1.1.10", true),
-            ("1.1.10", true),
-            ("1.1.9", true),
-            ("1.1.10", true),
-            ("1.4.0", true),
+            "1.1.9", "1.1.9", "1.1.10", "1.1.10", "1.1.9", "1.1.10", "1.4.0",
         ])?;
-        let first = Some(upgrade(Some((1, 1, 9)), (1, 1, 10)));
-        let second = Some(upgrade(Some((1, 1, 10)), (1, 4, 0)));
+        let first = Some(upgrade((1, 1, 9), (1, 1, 10)));
+        let second = Some(upgrade((1, 1, 10), (1, 4, 0)));
         assert_eq!(seen, [None, None, first, None, None, None, second]);
         Ok(())
     }
 
     #[test]
-    fn existing_session_gets_release_notes_once_on_migration()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let seen = launches(&[("1.1.6", true), ("1.1.6", true)])?;
-        assert_eq!(seen, [Some(upgrade(None, (1, 1, 6))), None]);
-        Ok(())
-    }
-
-    #[test]
     fn the_changelog_has_the_notes_of_skipped_versions() {
-        let notes = upgrade(Some((4, 5, 0)), (5, 0, 0)).notes();
+        let notes = upgrade((4, 5, 0), (5, 0, 0)).notes();
         let first = notes.find("# 4.6.0\n");
         let second = notes.find("\n# 5.0.0\n");
         assert_eq!(first, Some(0));

@@ -8,8 +8,7 @@ use std::time::Duration;
 use proptest::prelude::*;
 
 use super::{
-    ACK, ChatLink, Claim, HEADER, HEADER_V1, LaunchActivation, LaunchRequest, claim, decode,
-    encode, encode_chat, encode_v1, forward,
+    ChatLink, Claim, HEADER, LaunchActivation, LaunchRequest, claim, decode, encode, encode_chat,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -93,17 +92,12 @@ fn the_directory_is_private_to_the_user() -> TestResult {
 
 #[test]
 fn requests_of_another_version_or_with_relative_paths_are_ignored() {
-    assert_eq!(decode(HEADER_V1), Some(request(&[])));
     assert_eq!(decode(b"cresoedit-launch 2\n\0\0"), Some(request(&[])));
     assert_eq!(decode(b""), None);
     assert_eq!(decode(b"cresoedit-launch 3\n\0\0/a\0"), None);
-    assert_eq!(decode(b"cresoedit-launch 1\n/a"), None);
-    assert_eq!(decode(b"cresoedit-launch 1\nrelative\0"), None);
-    assert_eq!(decode(b"cresoedit-launch 1\n/a\0\0"), None);
-    assert_eq!(
-        decode(b"cresoedit-launch 1\n/a\0/b c\0"),
-        Some(request(&["/a", "/b c"]))
-    );
+    assert_eq!(decode(b"cresoedit-launch 1\n/a\0"), None);
+    assert_eq!(decode(b"cresoedit-launch 2\n\0\0/a"), None);
+    assert_eq!(decode(b"cresoedit-launch 2\n\0\0/a\0\0"), None);
 }
 
 #[test]
@@ -125,47 +119,6 @@ fn the_current_version_carries_the_activation_tokens_before_the_paths() {
     assert_eq!(decode(b"cresoedit-launch 2\ntok\0"), None);
     assert_eq!(decode(b"cresoedit-launch 2\n\xff\0\0"), None);
     assert_eq!(decode(b"cresoedit-launch 2\n\0\0relative\0"), None);
-}
-
-#[test]
-fn the_older_version_carries_only_the_paths() {
-    let mut sent = request(&["/a"]);
-    sent.activation = activation(Some("tok"), Some("id"));
-    assert_eq!(encode_v1(&sent), b"cresoedit-launch 1\n/a\0");
-    assert_eq!(decode(&encode_v1(&sent)), Some(request(&["/a"])));
-}
-
-#[test]
-fn an_instance_of_an_older_version_still_gets_the_paths() -> TestResult {
-    use std::io::{Read, Write};
-    use std::os::unix::net::UnixListener;
-
-    let dir = tempfile::tempdir()?;
-    let socket = dir.path().join("instance.sock");
-    let listener = UnixListener::bind(&socket)?;
-    // Answers like CresoEdit before version 2: nothing for a version it does not know.
-    let old_instance = std::thread::spawn(move || -> std::io::Result<Vec<Vec<u8>>> {
-        let mut received = Vec::new();
-        for stream in listener.incoming().take(2) {
-            let mut stream = stream?;
-            let mut bytes = Vec::new();
-            stream.read_to_end(&mut bytes)?;
-            if bytes.starts_with(HEADER_V1) {
-                stream.write_all(ACK)?;
-            }
-            received.push(bytes);
-        }
-        Ok(received)
-    });
-
-    let mut sent = request(&["/home/u/a.txt"]);
-    sent.activation = activation(Some("tok"), None);
-    forward(&socket, &sent)?;
-    let received = old_instance
-        .join()
-        .map_err(|_| "the old instance panicked")??;
-    assert_eq!(received, vec![encode(&sent), encode_v1(&sent)]);
-    Ok(())
 }
 
 proptest! {
@@ -191,12 +144,8 @@ proptest! {
     }
 }
 
-/// The chat survives the way to the running instance, and an older one still opens its project.
 #[test]
-fn a_chat_is_handed_over() -> TestResult {
-    use std::io::{Read as _, Write as _};
-    use std::os::unix::net::UnixListener;
-
+fn a_chat_survives_the_wire() {
     let link = ChatLink {
         project: "/home/u/app".into(),
         chat_id: "chat-1".into(),
@@ -204,31 +153,7 @@ fn a_chat_is_handed_over() -> TestResult {
     let asked = LaunchRequest {
         chat: Some(link.clone()),
         activation: activation(Some("token"), None),
-        paths: Vec::new(),
+        paths: vec!["/home/u/a.txt".into()],
     };
-    assert_eq!(decode(&encode_chat(&asked, &link)), Some(asked.clone()));
-
-    let dir = tempfile::tempdir()?;
-    let socket = dir.path().join("instance.sock");
-    let older = UnixListener::bind(&socket)?;
-    let heard = std::thread::spawn(move || -> std::io::Result<Option<LaunchRequest>> {
-        for stream in older.incoming() {
-            let (mut stream, mut bytes) = (stream?, Vec::new());
-            stream.read_to_end(&mut bytes)?;
-            if bytes.starts_with(HEADER) {
-                stream.write_all(ACK)?;
-                return Ok(decode(&bytes));
-            }
-        }
-        Ok(None)
-    });
-    forward(&socket, &asked)?;
-    let heard = heard.join().map_err(|_| "the older instance failed")??;
-    let expected = LaunchRequest {
-        chat: None,
-        paths: vec![link.project],
-        ..asked
-    };
-    assert_eq!(heard, Some(expected));
-    Ok(())
+    assert_eq!(decode(&encode_chat(&asked, &link)), Some(asked));
 }

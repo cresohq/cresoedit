@@ -9,10 +9,6 @@ use toml::{Table, Value};
 use super::AppConfig;
 use crate::CoreError;
 
-/// Old key names that serde still reads as aliases. A salvaged file is rebuilt on top of the
-/// defaults, which already hold the new name, so an alias would count as a duplicate field.
-const ALIASES: &[(&str, &str)] = &[("git_file_display", "file_display")];
-
 /// Settings read from `config.toml`, with what the user should hear about the file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadedConfig {
@@ -93,14 +89,7 @@ impl ConfigNotice {
 
 /// Rebuilds the settings from `user`, value by value, on top of the defaults. Returns the
 /// settings and the keys whose values could not be used.
-pub(super) fn salvage(mut user: Table) -> (AppConfig, Vec<String>) {
-    for (alias, name) in ALIASES {
-        if !user.contains_key(*name)
-            && let Some(value) = user.remove(*alias)
-        {
-            user.insert((*name).to_owned(), value);
-        }
-    }
+pub(super) fn salvage(user: Table) -> (AppConfig, Vec<String>) {
     let mut root = Table::try_from(AppConfig::default()).unwrap_or_default();
     let mut ignored = Vec::new();
     let mut path = Vec::new();

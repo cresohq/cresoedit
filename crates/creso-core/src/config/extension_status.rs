@@ -2,10 +2,6 @@
 
 use super::AppConfig;
 
-/// The status item of the GitHub Stars extension, which older versions hid in
-/// `github_stars_hidden`.
-const GITHUB_STARS_ITEM: &str = "creso.github-stars/stars";
-
 impl AppConfig {
     /// Whether the user hid status item `item` (`extension/view`) in project `root`.
     #[must_use]
@@ -56,13 +52,6 @@ impl AppConfig {
             .filter_map(|key| key.strip_prefix(&prefix).map(str::to_owned))
             .collect()
     }
-
-    /// Moves values of older keys to their current place. Runs after every load.
-    pub fn migrate_legacy_values(&mut self) {
-        for root in std::mem::take(&mut self.github_stars_hidden) {
-            self.set_extension_status_hidden(&root, GITHUB_STARS_ITEM, true);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -92,14 +81,5 @@ mod tests {
             Vec::<String>::new()
         );
         assert!(config.extension_decorations);
-    }
-
-    #[test]
-    fn moves_hidden_github_stars_badges() -> Result<(), toml::de::Error> {
-        let mut config: AppConfig = toml::from_str("github_stars_hidden = [\"/Users/ada/app\"]")?;
-        config.migrate_legacy_values();
-        assert!(config.extension_status_hidden("/Users/ada/app", "creso.github-stars/stars"));
-        assert!(config.github_stars_hidden.is_empty());
-        Ok(())
     }
 }

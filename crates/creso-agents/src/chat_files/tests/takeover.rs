@@ -1,8 +1,8 @@
-//! Taking over from the old folder while an older editor may go on using it. Today's store plays
-//! the older editor.
+//! Taking over from the old folder while an older editor may go on using it.
 
+use super::older_editor::OlderEditor;
 use super::*;
-use crate::{QueuedPrompt, ScheduledPrompt, WorkspaceChatStore};
+use crate::{QueuedPrompt, ScheduledPrompt};
 
 struct Folders {
     _root: tempfile::TempDir,
@@ -21,14 +21,10 @@ impl Folders {
     }
 
     /// Lets an older editor change its chats.
-    fn older_editor(
-        &self,
-        change: impl FnOnce(&mut WorkspaceChatStore) -> TestResult,
-    ) -> TestResult {
-        let mut store = WorkspaceChatStore::load_from(&self.old, project());
+    fn older_editor(&self, change: impl FnOnce(&mut OlderEditor) -> TestResult) -> TestResult {
+        let mut store = OlderEditor::load(&self.old, project())?;
         change(&mut store)?;
-        store.save_to(&self.old, project())?;
-        Ok(())
+        store.save(&self.old, project())
     }
 
     /// Lets an older editor save `chats`.
@@ -106,7 +102,7 @@ fn unchanged_old_files_are_not_read_again() -> TestResult {
     assert!(ledger(&folders).exists());
 
     // Same size and time, so only somebody who reads the file sees the difference.
-    let path = WorkspaceChatStore::store_path_for(&folders.old, project());
+    let path = OlderEditor::active_path(&folders.old, project());
     let modified = fs::metadata(&path)?.modified()?;
     let text = fs::read_to_string(&path)?.replace("\"id\":\"a\"", "\"id\":\"b\"");
     fs::write(&path, text)?;
@@ -209,12 +205,12 @@ fn a_chat_in_both_old_files_counts_once() -> TestResult {
             assert!(store.archive("a"));
             Ok(())
         })?;
-        let entry = WorkspaceChatStore::load_from(&folders.old, project());
+        let entry = OlderEditor::load(&folders.old, project())?;
         let entry = entry.archived_chat("a").ok_or("not archived")?;
         let mut active = chat("a", &["1", "active"]);
         active.updated_at_secs = entry.updated_at_secs + active_time;
         fs::write(
-            WorkspaceChatStore::store_path_for(&folders.old, project()),
+            OlderEditor::active_path(&folders.old, project()),
             serde_json::json!({"schema_version": 1, "last_chat_number": 0, "chats": [active]})
                 .to_string(),
         )?;
@@ -233,7 +229,7 @@ fn a_chat_deleted_in_the_older_editor_stays_here() -> TestResult {
     folders.older_editor_saves(&[chat("a", &["1"]), chat("b", &["1"])])?;
     drop(folders.take_over()?);
     folders.older_editor(|store| {
-        assert!(store.delete_permanently("a"));
+        store.delete("a");
         Ok(())
     })?;
     let (mut files, _) = folders.take_over()?;
@@ -301,25 +297,23 @@ fn everything_about_a_chat_comes_along_in_the_same_order() -> TestResult {
     folders.older_editor_saves(&[rich, chat("old", &["1"])])?;
     folders.older_editor(|store| {
         assert!(store.archive("old"));
-        assert!(store.rename("old", "Renamed in the archive"));
-        Ok(())
+        store.rename_archived("old", "Renamed in the archive")
     })?;
 
-    let old = WorkspaceChatStore::load_from(&folders.old, project());
+    let old = OlderEditor::load(&folders.old, project())?;
     let (mut files, _) = folders.take_over()?;
     let list = files.list(project())?.chats;
     let new_ids = |archived| -> Vec<&str> {
         let part = list.iter().filter(|chat| chat.archived == archived);
         part.map(|chat| chat.id.as_str()).collect()
     };
-    let old_ids: Vec<_> = old.active_chats().iter().map(|c| c.id.as_str()).collect();
+    let old_ids: Vec<_> = old.chats.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(new_ids(false), old_ids);
     assert_eq!(new_ids(true), ["old"]);
-    for chat in old.active_chats() {
+    for chat in &old.chats {
         assert_eq!(&files.load(project(), &chat.id)?.chat, chat);
     }
     let archived = old.archived_chat("old").ok_or("not archived")?;
-    let archived = archived.load_from(&folders.old, project())?;
     assert_eq!(archived.title, "Renamed in the archive");
     assert_eq!(files.load(project(), "old")?.chat, archived);
     Ok(())
@@ -329,9 +323,7 @@ fn everything_about_a_chat_comes_along_in_the_same_order() -> TestResult {
 fn the_title_counter_goes_on() -> TestResult {
     let folders = Folders::new()?;
     folders.older_editor(|store| {
-        for _ in 0..4 {
-            store.next_chat_title();
-        }
+        store.last_chat_number = 4;
         Ok(())
     })?;
     let mut numbered = chat("a", &["1"]);
@@ -374,9 +366,9 @@ fn all_projects_are_taken_over_even_when_their_folders_are_gone() -> TestResult 
     let folders = Folders::new()?;
     let other = Path::new("/work/other");
     folders.older_editor_saves(&[chat("a", &["1"])])?;
-    let mut store = WorkspaceChatStore::default();
+    let mut store = OlderEditor::default();
     store.upsert(chat("b", &["1"]));
-    store.save_to(&folders.old, other)?;
+    store.save(&folders.old, other)?;
     fs::write(folders.old.join("chat-recoveryX.json"), b"garbage")?;
     let mut files = ChatFiles::open(&folders.new)?;
     let result = files.take_over_all(&folders.old)?;
@@ -493,7 +485,7 @@ fn an_unreadable_index_stops_the_takeover_until_it_can_be_read() -> TestResult {
     let folders = Folders::new()?;
     folders.older_editor_saves(&[chat("a", &["1"])])?;
     age(&folders.old)?;
-    let index = WorkspaceChatStore::archive_path_for(&folders.old, project());
+    let index = OlderEditor::index_path(&folders.old, project());
     fs::create_dir(&index)?;
     let (mut files, result) = folders.take_over()?;
     assert_eq!(result, Takeover::default());

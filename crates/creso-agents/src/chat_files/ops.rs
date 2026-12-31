@@ -15,7 +15,7 @@ use super::error::{At as _, ChatFileProblem, ChatFilesError, ProblemKind};
 use super::file::{self, Body, Header, Previous, Unread};
 use super::shape::Shape;
 use super::{CHAT_FILES_FORMAT, ChatFiles, chat_file_name, is_chat_file_name, project_key};
-use crate::chat_store::parse_hash_title;
+use crate::stored_chat::parse_hash_title;
 use crate::{ExternalTool, ProviderId, StoredChat, clamp_chat_title};
 
 /// A chat with what the store knows about it.

@@ -191,13 +191,7 @@ pub fn merge_three_way(base: &AppConfig, ours: &AppConfig, theirs: &AppConfig) -
     };
     let merged = merge_tables(&base_table, &ours_table, &theirs_table);
     match Value::Table(merged).try_into::<AppConfig>() {
-        Ok(mut config) => {
-            // Read once at launch and never written (see `migrate_legacy_values`).
-            config
-                .github_stars_hidden
-                .clone_from(&ours.github_stars_hidden);
-            config
-        }
+        Ok(config) => config,
         Err(err) => {
             warn!(
                 ?err,

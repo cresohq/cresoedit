@@ -213,7 +213,7 @@ lint_sources() {
         "python3 -I scripts/test-check-dropped-errors.py"
         # Places that forget why reading, writing, parsing, or a program failed (AGENTS.md §2). The rest
         # were looked at and are harmless. The count may only shrink: lower it after every fix.
-        "python3 -I scripts/check-dropped-errors.py --limit 96"
+        "python3 -I scripts/check-dropped-errors.py --limit 95"
         "python3 -I scripts/test-check-ui-texts.py"
         "python3 -I scripts/check-ui-texts.py"
         "python3 -I scripts/test-check-features.py"

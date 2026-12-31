@@ -93,11 +93,9 @@ fn a_valid_change_is_applied_and_keeps_everything_else() -> Result<(), Box<dyn E
         String::from("quick_open"),
         vec![String::from("cmd-t"), String::from("cmd-p")],
     );
-    config.github_stars_hidden.insert(String::from("x"));
     let next = change_setting(&config, "tab_size", &json!(2))?;
     assert_eq!(next.tab_size, 2);
     assert_eq!(next.keybindings, config.keybindings);
-    assert_eq!(next.github_stars_hidden, config.github_stars_hidden);
 
     let next = change_setting(&config, "terminal.font_size", &json!(15))?;
     assert!((next.terminal.font_size - 15.0).abs() < f32::EPSILON);

@@ -105,32 +105,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::literal_string_with_formatting_args,
-        reason = "`{project}` is a settings placeholder, not a format argument"
-    )]
-    fn an_existing_legacy_file_is_migrated_and_saved() -> Result<(), Box<dyn Error>> {
-        let project = tempfile::tempdir()?;
-        let pilot = tempfile::tempdir()?;
-        let store = PilotStore::in_base(pilot.path(), project.path());
-        let legacy = PilotSettings {
-            env: vec![EnvVar {
-                key: String::from("CARGO_TARGET_DIR"),
-                value: String::from("{project}/target"),
-            }],
-            ..PilotSettings::default()
-        };
-        store.save_settings(&legacy)?;
-        let settings = load_synced_settings(&store, project.path(), &pilot.path().join("t.json"))?;
-        assert_eq!(
-            settings.template.as_ref().map(|t| t.id.as_str()),
-            Some(TEMPLATE_RUST)
-        );
-        assert_eq!(store.load_settings()?, Some(settings));
-        Ok(())
-    }
-
-    #[test]
     fn edited_variables_stay_untouched() -> Result<(), Box<dyn Error>> {
         let project = tempfile::tempdir()?;
         std::fs::write(project.path().join("Cargo.toml"), "[package]\n")?;

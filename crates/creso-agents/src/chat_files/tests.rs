@@ -4,6 +4,7 @@ mod examples;
 mod kill;
 mod measure;
 mod moving;
+mod older_editor;
 mod takeover;
 mod writing;
 

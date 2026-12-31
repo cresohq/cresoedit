@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use creso_agents::ContextAttachment;
-use creso_agents::chat_store::TargetBinding;
+use creso_agents::TargetBinding;
 use creso_extension_api::targets::Phase;
 use creso_ssh::RemotePath;
 use serde::{Deserialize, Serialize};

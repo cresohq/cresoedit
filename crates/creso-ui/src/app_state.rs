@@ -125,7 +125,6 @@ pub(crate) fn bootstrap(
     );
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
-    let has_previous_session = !saved_session.windows.is_empty();
     let notice = StartupNotice::pick(
         loaded.notice,
         creso_core::take_pending_crash_notice(),
@@ -198,7 +197,7 @@ pub(crate) fn bootstrap(
             FirstWindow::FromLaunch => {
                 info!("No saved windows: the launch opens the first window");
                 // The notes need a window: they wait until the launch opened one.
-                after_launch.release_notes = Some(has_previous_session);
+                after_launch.release_notes = true;
             }
             FirstWindow::Fallback => {
                 if !open_fallback_window(cx).await {
@@ -211,8 +210,8 @@ pub(crate) fn bootstrap(
 
         cx.update(|cx| {
             cx.activate(true);
-            if after_launch.release_notes.is_none() {
-                crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+            if !after_launch.release_notes {
+                crate::updater::show_release_notes_on_launch(cx);
             }
         });
         Some(after_launch)
@@ -222,15 +221,14 @@ pub(crate) fn bootstrap(
 /// What startup leaves to the launch of this process, once the launch opened its paths.
 #[derive(Debug, Default)]
 pub(crate) struct AfterLaunch {
-    /// Show the release notes (with whether a session was saved): the launch opens the first
-    /// window, and the notes open in it.
-    release_notes: Option<bool>,
+    /// Show the release notes: the launch opens the first window, and the notes open in it.
+    release_notes: bool,
 }
 
 impl AfterLaunch {
     pub(crate) fn run(self, cx: &App) {
-        if let Some(has_previous_session) = self.release_notes {
-            crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+        if self.release_notes {
+            crate::updater::show_release_notes_on_launch(cx);
         }
     }
 }
@@ -239,7 +237,6 @@ fn init_app_services(cx: &mut App) {
     LanguageAddons::init(cx);
     UnsavedBackups::init(cx);
     creso_ui_chat::speech_models::SpeechModels::init(cx);
-    creso_ui_chat::speech_models::SpeechModels::remove_retired_voices(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     creso_ui_chat::CliUpdateLater::init(cx);
     crate::chats::install(cx);

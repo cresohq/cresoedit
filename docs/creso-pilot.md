@@ -173,7 +173,7 @@ A template is a set of environment variables for a kind of project. Pick one und
 - **First open.** When a project's Pilot settings are created, the template is chosen from the project folder (`Cargo.toml` → Rust, `go.mod` → Go, `pyproject.toml`/`requirements.txt`/`setup.py` → Python, `package.json` → Node / TypeScript). After that only you change it.
 - **Your own templates.** Edit the variables and the template shows as "Rust (modified)". **Save as template…** stores them under a new name; your templates are available in every project. Your own templates can be updated, renamed, and deleted; the built-in ones cannot be changed.
 - **Updates.** As long as you have not edited the variables a template set, the project follows that template: when CresoEdit ships a better built-in template, or you update your own, the project picks it up the next time the Pilot settings load. Edited variables are never touched.
-- **Existing projects.** A project without variables gets the detected template once. A project that still has the old recommendation `CARGO_TARGET_DIR={project}/target` switches to the Rust template; its first run after the switch builds from scratch once.
+- **Existing projects.** A project without variables gets the detected template once.
 
 ### Workflow prompt
 

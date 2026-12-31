@@ -1,7 +1,6 @@
 //! Platform paths for CresoEdit support data (config sibling, logs, crash reports).
 
 mod own;
-mod relocate;
 
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
@@ -13,10 +12,6 @@ use tracing::warn;
 
 pub use own::{
     app_cache_dir, app_data_dir, app_state_dir, log_debug_folders, runtime_dir, socket_dir,
-};
-pub use relocate::{
-    LegacyMove, Relocation, legacy_moves_in, relocate, relocate_legacy_files, repair_worktree_link,
-    repair_worktree_links_below,
 };
 
 /// The user's global agent instructions in [`app_support_dir`]. In a folder of their own: on macOS

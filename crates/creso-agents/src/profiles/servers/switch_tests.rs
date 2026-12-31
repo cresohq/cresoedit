@@ -5,7 +5,7 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::chat_store::StoredPromptQueue;
+use crate::stored_chat::StoredPromptQueue;
 use crate::{
     AccountProfile, AgentProfilesConfig, ChatMessage, ChatMessageRole, ChatProfile,
     ChatStartOptions, ProviderId, StoredChat, UsageSnapshot,

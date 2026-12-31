@@ -90,17 +90,6 @@ impl SpeechModels {
         cx.set_global(Self::default());
     }
 
-    /// Deletes the voices of the retired read-aloud engine on the background executor.
-    pub fn remove_retired_voices(cx: &App) {
-        cx.background_executor()
-            .spawn(async {
-                if let Err(error) = creso_speech::remove_legacy_voices() {
-                    warn!(%error, "Could not remove retired voices");
-                }
-            })
-            .detach();
-    }
-
     pub fn status(&self, id: &str) -> &SpeechModelState {
         match self.states.get(id) {
             Some(state) => state,

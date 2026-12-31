@@ -279,19 +279,6 @@ fn file_display_formats_path_or_basename() {
 }
 
 #[test]
-fn file_display_loads_legacy_git_file_display_alias() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-    fs::write(
-        &path,
-        format!("schema_version = {SCHEMA_VERSION}\ngit_file_display = \"name\"\n"),
-    )?;
-    let loaded = AppConfig::load(&path)?;
-    assert_eq!(loaded.file_display, super::FileDisplay::Name);
-    Ok(())
-}
-
-#[test]
 fn agent_dock_width_keeps_saved_widths_and_clamps_to_its_limits() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

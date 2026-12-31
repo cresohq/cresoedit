@@ -27,9 +27,6 @@ const SOCKET_NAME: &str = "instance.sock";
 const HEADER: &[u8] = b"cresoedit-launch 2\n";
 /// First line of a request that shows a chat: like [`HEADER`], with the link before the paths.
 const HEADER_CHAT: &[u8] = b"cresoedit-launch 3\n";
-/// First line of the request of CresoEdit before activation tokens were handed over: the paths
-/// only. Still read, and sent to an instance that does not answer [`HEADER`].
-const HEADER_V1: &[u8] = b"cresoedit-launch 1\n";
 /// Answer of the listener once it took over a request.
 const ACK: &[u8] = b"ok";
 /// Upper bound for one request; a command line is far smaller.
@@ -131,31 +128,13 @@ impl InstanceListener {
     }
 }
 
-/// Sends `request` to the instance behind `socket` and waits until it took over. An instance of
-/// an older CresoEdit ignores the current version: it gets the paths in the old one. One that
-/// cannot show a chat opens its project.
+/// Sends `request` to the instance behind `socket` and waits until it took over.
 fn forward(socket: &Path, request: &LaunchRequest) -> Result<(), InstanceError> {
-    if let Some(chat) = &request.chat {
-        match send(socket, &encode_chat(request, chat)) {
-            Err(InstanceError::NoAnswer) => debug!("The running instance cannot show a chat"),
-            result => return result,
-        }
-        let mut paths = request.paths.clone();
-        paths.extend(chat.project.is_absolute().then(|| chat.project.clone()));
-        let without = LaunchRequest {
-            paths,
-            chat: None,
-            activation: request.activation.clone(),
-        };
-        return forward(socket, &without);
-    }
-    match send(socket, &encode(request)) {
-        Err(InstanceError::NoAnswer) => {
-            debug!("The running instance speaks an older launch version");
-            send(socket, &encode_v1(request))
-        }
-        result => result,
-    }
+    let bytes = request
+        .chat
+        .as_ref()
+        .map_or_else(|| encode(request), |chat| encode_chat(request, chat));
+    send(socket, &bytes)
 }
 
 /// Sends one encoded request and waits for the answer.
@@ -232,13 +211,6 @@ fn push_tokens(bytes: &mut Vec<u8>, activation: &LaunchActivation) {
     }
 }
 
-/// The request in the version an older instance reads: the paths only.
-fn encode_v1(request: &LaunchRequest) -> Vec<u8> {
-    let mut bytes = HEADER_V1.to_vec();
-    push_paths(&mut bytes, &request.paths);
-    bytes
-}
-
 fn push_paths(bytes: &mut Vec<u8>, paths: &[PathBuf]) {
     for path in paths {
         bytes.extend_from_slice(path.as_os_str().as_bytes());
@@ -246,16 +218,9 @@ fn push_paths(bytes: &mut Vec<u8>, paths: &[PathBuf]) {
     }
 }
 
-/// The request in `bytes`, in the current or an older version. `None` for another version, a
+/// The request in `bytes`. `None` for another version, a
 /// token that is not UTF-8, or a path that is not absolute.
 fn decode(bytes: &[u8]) -> Option<LaunchRequest> {
-    if let Some(body) = bytes.strip_prefix(HEADER_V1) {
-        return Some(LaunchRequest {
-            paths: decode_paths(body)?,
-            chat: None,
-            activation: LaunchActivation::default(),
-        });
-    }
     let (body, names_chat) = match bytes.strip_prefix(HEADER_CHAT) {
         Some(body) => (body, true),
         None => (bytes.strip_prefix(HEADER)?, false),

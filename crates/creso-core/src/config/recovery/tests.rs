@@ -172,11 +172,11 @@ git_profile_bindings = { "/repo" = "work", "/other" = 3 }
 }
 
 #[test]
-fn out_of_range_values_are_clamped_and_aliases_still_read() -> Result<(), Box<dyn Error>> {
+fn out_of_range_values_are_clamped_next_to_ignored_ones() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = write_config(
         dir.path(),
-        "font_size = 400\ngit_file_display = \"name\"\nclock_format = \"sundial\"\n",
+        "font_size = 400\nfile_display = \"name\"\nclock_format = \"sundial\"\n",
     )?;
     let loaded = AppConfig::load_checked(&path)?;
     assert_eq!(ignored_keys(&loaded), ["clock_format"]);

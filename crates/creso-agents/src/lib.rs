@@ -4,7 +4,6 @@
 
 pub mod chat_files;
 pub mod chat_search;
-pub mod chat_store;
 pub mod claude_mode;
 pub mod cli_manager;
 pub mod cpu_priority;
@@ -32,6 +31,7 @@ mod remote;
 mod rewind;
 mod server_chat;
 mod server_http;
+mod stored_chat;
 #[cfg(test)]
 mod test_fixtures;
 #[cfg(all(test, unix))]
@@ -40,11 +40,11 @@ pub mod thinking;
 mod workspace_trust;
 
 pub use chat_files::{ArchivedChat, SearchMessage};
-pub use chat_store::{
-    ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, StoredChat, StoredPromptQueue,
-    WorkspaceChatStore, clamp_chat_title,
-};
 pub use creso_mcp::delegation::ChatDelegation;
+pub use stored_chat::{
+    MAX_CHAT_TITLE_CHARS, StoredChat, StoredPromptQueue, TargetBinding, chat_creation_order,
+    clamp_chat_title, earlier_chats_dir, next_chat_id,
+};
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{

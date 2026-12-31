@@ -19,7 +19,7 @@ use crate::protocol::{
 use crate::store::StoreError;
 use crate::target::TargetInfo;
 use crate::words::ChatError;
-use creso_agents::chat_store::TargetBinding;
+use creso_agents::TargetBinding;
 use creso_core::{FolderMove, RemoteAccessConfig};
 use creso_extension_api::targets::Phase;
 use creso_remote::{

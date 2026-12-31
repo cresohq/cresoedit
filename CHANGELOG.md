@@ -30,6 +30,7 @@ announcement start with these bullets.
 - Reading aloud and Live now spell out numbers in German and English and move on if the voice gets stuck repeating a number.
 - Fixed: a tooltip could end CresoEdit under Sway on Intel graphics.
 - Fixed: a planned message could be lost when it became due while CresoEdit was changing to a new version and no window was open.
+- Updating straight from 2.8.1 or earlier on Linux no longer moves the window session, Creso Pilot data, paired phones, and installed extensions to their new folders. Chats still come along. To keep the rest, update to 5.0.0 first.
 - Extensions have 30 instead of 10 seconds to start, so they no longer fail on a busy computer.
 
 ## 5.0.0

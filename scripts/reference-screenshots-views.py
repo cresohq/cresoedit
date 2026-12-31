@@ -263,7 +263,7 @@ def write_project(folder: Path) -> None:
 
 
 def project_hash(folder: Path) -> int:
-    """64-bit FNV-1a like `workspace_hash` in creso-agents/src/chat_store.rs."""
+    """64-bit FNV-1a like `workspace_hash` in creso-agents/src/stored_chat.rs."""
     value = 0xCBF29CE484222325
     for byte in str(folder).encode():
         value = (value ^ byte) * 0x100000001B3 % 2**64

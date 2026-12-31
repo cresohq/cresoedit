@@ -14,9 +14,9 @@ pub(super) fn release_version(version: &str) -> Option<Version> {
 }
 
 /// The notes of every version after `previous` up to `current`, the oldest first, so that they read
-/// in the order things changed. Only those of `current` when `previous` is not known. Several
+/// in the order things changed. Several
 /// versions have their number as a heading. Empty when the changelog has none of them.
-pub(super) fn notes_since(changelog: &str, previous: Option<Version>, current: Version) -> String {
+pub(super) fn notes_since(changelog: &str, previous: Version, current: Version) -> String {
     let mut sections: Vec<_> = changelog
         .split("\n## ")
         .skip(1)
@@ -24,9 +24,7 @@ pub(super) fn notes_since(changelog: &str, previous: Option<Version>, current: V
             let (heading, body) = section.split_once('\n')?;
             let (heading, body) = (heading.trim(), body.trim());
             let version = release_version(heading)?;
-            let is_new = previous.map_or(version == current, |previous| {
-                previous < version && version <= current
-            });
+            let is_new = previous < version && version <= current;
             (is_new && !body.is_empty()).then_some((version, heading, body))
         })
         .collect();
@@ -55,15 +53,13 @@ mod tests {
         let fix = "### Editor\n\n- **Fixed** tabs.";
         let all = format!("# 1.9.0\n\n- Nine\n\n# 1.9.1\n\n{fix}\n\n# 1.10.0\n\n- Ten");
         for (previous, current, notes) in [
-            (Some((1, 7, 0)), (1, 10, 0), all.as_str()),
+            ((1, 7, 0), (1, 10, 0), all.as_str()),
             // One version needs no heading: the dialog names it.
-            (Some((1, 9, 0)), (1, 9, 1), fix),
-            (Some((1, 9, 1)), (1, 10, 0), "- Ten"),
-            // Nobody knows what was used before.
-            (None, (1, 9, 1), fix),
+            ((1, 9, 0), (1, 9, 1), fix),
+            ((1, 9, 1), (1, 10, 0), "- Ten"),
             // Not in the changelog, or nothing written there.
-            (None, (1, 9, 2), ""),
-            (None, (1, 8, 0), ""),
+            ((1, 9, 1), (1, 9, 2), ""),
+            ((1, 7, 0), (1, 8, 0), ""),
         ] {
             assert_eq!(
                 notes_since(CHANGELOG, previous, current),

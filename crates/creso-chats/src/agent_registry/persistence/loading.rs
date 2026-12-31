@@ -24,7 +24,7 @@ impl ChatFolders {
     pub fn of_user() -> Self {
         Self {
             chats: ChatFiles::default_dir(),
-            earlier: creso_agents::WorkspaceChatStore::default_store_dir(),
+            earlier: creso_agents::earlier_chats_dir(),
         }
     }
 

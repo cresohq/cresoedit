@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use creso_agents::{
     AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, MAX_CHAT_TITLE_CHARS, ProviderId,
-    RewindPlan, WorkspaceChatStore,
+    RewindPlan,
 };
 use creso_chats_client::store::StoreProblem;
 use creso_remote::RemoteCommand;
@@ -322,8 +322,9 @@ fn copy_store(from: &Path, to: &Path, hash: &str) -> TestResult {
 fn chats_saved_by_4_6_are_taken_over_and_stay_as_they_were() -> TestResult {
     let stage = Stage::new()?;
     let earlier = stage.folders().earlier;
-    let active = WorkspaceChatStore::store_path_for(&earlier, &stage.project);
-    let hash = active.file_stem().ok_or("no name")?.to_string_lossy();
+    let path = stage.project.canonicalize()?;
+    let hash = creso_core::hash::fnv1a(path.to_string_lossy().as_bytes());
+    let hash = format!("{hash:016x}");
     copy_store(Path::new(SAVED_BY_4_6), &earlier, &hash)?;
     let before = files_in(&earlier)?;
 

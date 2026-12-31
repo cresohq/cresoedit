@@ -453,7 +453,7 @@ cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-thre
 | Take over all chats, once | | 0.7 s |
 | Take over again without changes | | under 0.01 ms |
 
-Files are flushed to disk 16 at a time during the takeover; one by one it took 4.6 s. Measure again with `cargo test --release -p creso-agents --lib chat_files::tests::measure -- --ignored --nocapture`.
+Files are flushed to disk 16 at a time during the takeover; one by one it took 4.6 s. Measure the new store again with `cargo test --release -p creso-agents --lib chat_files::tests::measure -- --ignored --nocapture`.
 
 ## Editor comparison
 

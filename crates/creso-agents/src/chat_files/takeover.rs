@@ -17,7 +17,7 @@ use super::file::{self, Body, Header, Labels, Origin};
 use super::old_folder::{self, OldChat, Sink, Stamp};
 use super::shape::Shape;
 use super::{CHAT_FILES_FORMAT, ChatFiles, chat_file_name, project_key};
-use crate::chat_store::parse_hash_title;
+use crate::stored_chat::parse_hash_title;
 
 /// Name of the file that remembers the old files.
 pub(super) const LEDGER: &str = "taken.json";

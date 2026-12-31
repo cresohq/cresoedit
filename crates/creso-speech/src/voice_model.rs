@@ -34,9 +34,6 @@ const CODEC: VoiceFile = VoiceFile {
     sha256: "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94",
 };
 
-/// Files of earlier versions, which only take room.
-const OUTDATED: &[&str] = &["qwen-talker-0.6b-customvoice-Q4_K_M.gguf"];
-
 /// Download size of the voice in bytes.
 pub const VOICE_MODEL_BYTES: u64 = TALKER.bytes + CODEC.bytes;
 
@@ -96,7 +93,7 @@ pub fn download_voice_model() -> Result<(), SpeechError> {
             )?;
         }
     }
-    remove_files(&dir, OUTDATED)
+    Ok(())
 }
 
 /// Removes the voice.
@@ -108,8 +105,7 @@ pub fn remove_voice_model() -> Result<(), SpeechError> {
 }
 
 fn remove_from(dir: &Path) -> Result<(), SpeechError> {
-    remove_files(dir, &[TALKER.name, CODEC.name])?;
-    remove_files(dir, OUTDATED)
+    remove_files(dir, &[TALKER.name, CODEC.name])
 }
 
 fn remove_files(dir: &Path, names: &[&str]) -> Result<(), SpeechError> {
@@ -126,7 +122,7 @@ fn remove_files(dir: &Path, names: &[&str]) -> Result<(), SpeechError> {
 mod tests {
     use std::fs::File;
 
-    use super::{CODEC, OUTDATED, TALKER, installed_in, remove_from};
+    use super::{CODEC, TALKER, installed_in, remove_from};
 
     #[test]
     fn a_voice_counts_only_when_both_files_are_complete() -> Result<(), Box<dyn std::error::Error>>
@@ -140,9 +136,6 @@ mod tests {
         assert_eq!(installed_in(dir.path()), None);
         codec.set_len(CODEC.bytes)?;
         assert!(installed_in(dir.path()).is_some());
-        for name in OUTDATED {
-            File::create(dir.path().join(name))?;
-        }
         remove_from(dir.path())?;
         assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
         remove_from(dir.path())?;

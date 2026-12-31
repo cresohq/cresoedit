@@ -2,8 +2,8 @@
 //!
 //! Only one program writes at a time: [`ChatFiles`] exists only while it holds a lock of the
 //! operating system, which a crash releases by itself. Anyone may read [`ArchivedChat`]s. Up to 4.6.0
-//! the chats were in [`crate::chat_store`]; [`ChatFiles::take_over`] fetches them without changing
-//! anything there.
+//! the chats were in [`crate::earlier_chats_dir`]; [`ChatFiles::take_over`] fetches them without
+//! changing anything there.
 //!
 //! ```text
 //! chats/
@@ -155,7 +155,7 @@ impl Drop for ChatFiles {
 /// Name of a project's folder: the name of its files in the old folder, so that chats can be taken
 /// over without knowing which path the name stands for.
 fn project_key(project: &Path) -> String {
-    format!("{:016x}", crate::chat_store::workspace_hash(project))
+    format!("{:016x}", crate::stored_chat::workspace_hash(project))
 }
 
 /// Name of a chat's file. A hash, because ids may contain anything and some file systems ignore

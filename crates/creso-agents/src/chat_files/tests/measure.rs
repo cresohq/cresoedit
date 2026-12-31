@@ -1,4 +1,4 @@
-//! Compares this store with today's, with 500 chats of 300 messages:
+//! Measures this store with 500 chats of 300 messages:
 //!
 //! ```text
 //! cargo test --release -p creso-agents --lib chat_files::tests::measure -- --ignored --nocapture
@@ -7,8 +7,8 @@
 use std::io::Write as _;
 use std::time::Instant;
 
+use super::older_editor::OlderEditor;
 use super::*;
-use crate::WorkspaceChatStore;
 
 const CHATS: usize = 500;
 const MESSAGES: u64 = 300;
@@ -48,11 +48,11 @@ fn five_hundred_chats() -> TestResult {
     // On the disk of the build, as the folder for temporary files may be in memory.
     let root = tempfile::tempdir_in(std::env::current_exe()?.parent().ok_or("no parent")?)?;
     let (old, new) = (root.path().join("old"), root.path().join("new"));
-    let mut store = WorkspaceChatStore::default();
+    let mut store = OlderEditor::default();
     for index in 0..CHATS {
         store.upsert(large(index));
     }
-    store.save_to(&old, project())?;
+    store.save(&old, project())?;
     age(&old)?;
 
     let mut files = ChatFiles::open(&new)?;
@@ -64,28 +64,16 @@ fn five_hundred_chats() -> TestResult {
         Ok(())
     })?;
 
-    report("list, today's store", || {
-        assert_eq!(
-            WorkspaceChatStore::load_from(&old, project()).chats.len(),
-            CHATS
-        );
-        Ok(())
-    })?;
-    report("list, this store", || {
+    report("list", || {
         assert_eq!(files.list(project())?.chats.len(), CHATS);
         Ok(())
     })?;
     let one = large(7);
-    report("save one chat, today's store", || {
-        store.upsert(one.clone());
-        store.take_persist_snapshot().save_to(&old, project())?;
-        Ok(())
-    })?;
-    report("save one chat, this store", || {
+    report("save one chat", || {
         files.save(project(), &one)?;
         Ok(())
     })?;
-    report("load one chat, this store", || {
+    report("load one chat", || {
         files.load(project(), &one.id)?;
         Ok(())
     })

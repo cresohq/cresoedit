@@ -464,8 +464,8 @@ fn status_counts_separate_background_work_from_idle_and_working() {
 fn alloc_chat_id_skips_ids_already_used_in_the_same_second() {
     let cwd = PathBuf::from("/nonexistent/creso-alloc-id");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
-    let existing = creso_agents::WorkspaceChatStore::next_chat_id(ProviderId::Codex, 1);
-    let restoring = creso_agents::WorkspaceChatStore::next_chat_id(ProviderId::Codex, 2);
+    let existing = creso_agents::next_chat_id(ProviderId::Codex, 1);
+    let restoring = creso_agents::next_chat_id(ProviderId::Codex, 2);
     rt.sessions.push(make_session(1, &existing, &cwd));
     rt.restoring_chats.insert(restoring.clone());
 

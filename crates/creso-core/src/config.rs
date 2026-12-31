@@ -345,7 +345,6 @@ pub struct AppConfig {
     /// Local History: recording on or off, and how long and how much each project keeps.
     pub local_history: crate::LocalHistorySettings,
     /// Whether file lists (Git changes, Project Search) show full relative paths or names only.
-    #[serde(alias = "git_file_display")]
     pub file_display: FileDisplay,
     /// Whether CresoEdit checks for app updates in the background (release builds: shortly after
     /// launch on macOS, at most once a day on Linux).
@@ -404,10 +403,6 @@ pub struct AppConfig {
     pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
     /// Delegation of subtasks to other agents (Settings → Delegation).
     pub agent_delegation: crate::agent_delegation::AgentDelegationSettings,
-    /// Older key for hidden GitHub Stars badges; read once and moved into
-    /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
-    #[serde(default, skip_serializing)]
-    pub github_stars_hidden: BTreeSet<String>,
 }
 
 impl Default for AppConfig {
@@ -534,7 +529,6 @@ impl Default for AppConfig {
             extension_settings: ExtensionSettings::default(),
             user_mcp_servers: Vec::new(),
             agent_delegation: crate::agent_delegation::AgentDelegationSettings::default(),
-            github_stars_hidden: BTreeSet::new(),
         }
     }
 }

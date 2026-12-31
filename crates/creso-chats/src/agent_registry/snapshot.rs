@@ -12,7 +12,7 @@ use std::time::SystemTime;
 use creso_agents::claude_mode::with_permission_option;
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
-    CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore,
+    CliStatus, PendingUsageLimitContinue, ProviderId, chat_creation_order,
 };
 use creso_chats_client::project::display_name;
 use creso_core::clock::unix_seconds;
@@ -551,7 +551,7 @@ fn sort_active_chats_newest_first(mut indexed: Vec<(usize, ChatDetailDto)>) -> V
         Reverse((
             chat.summary.updated_at_secs == 0,
             chat.summary.updated_at_secs,
-            WorkspaceChatStore::chat_creation_order(&chat.summary.chat_id),
+            chat_creation_order(&chat.summary.chat_id),
             *index,
         ))
     });

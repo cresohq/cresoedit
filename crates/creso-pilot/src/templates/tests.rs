@@ -114,18 +114,7 @@ fn existing_projects_without_a_template() {
         empty.template.map(|t| t.id),
         Some(String::from(TEMPLATE_NODE))
     );
-    // The old recommendation becomes the Rust template (whatever was detected).
-    let mut legacy = PilotSettings {
-        env: vec![var(" CARGO_TARGET_DIR ", " {project}/target ")],
-        ..PilotSettings::default()
-    };
-    assert!(sync(&mut legacy, &user, false));
-    assert_eq!(legacy.env, rust_env());
-    assert_eq!(
-        legacy.template.map(|t| t.id),
-        Some(String::from(TEMPLATE_RUST))
-    );
-    // Anything else is custom and stays untouched.
+    // Other variables are custom and stay untouched.
     for env in [
         vec![var("CARGO_TARGET_DIR", "{project}/target2")],
         vec![var("CARGO_TARGET_DIR", "{project}/target"), var("A", "b")],
@@ -223,11 +212,4 @@ fn without_detection_new_and_empty_settings_stay_unlinked() {
     assert!(!sync_template(&mut fresh, &builtins, &user, None, true));
     assert!(!sync_template(&mut fresh, &builtins, &user, None, false));
     assert_eq!(fresh, PilotSettings::default());
-    // The old Cargo recommendation still moves to the Rust template.
-    let mut legacy = PilotSettings {
-        env: vec![var("CARGO_TARGET_DIR", "{project}/target")],
-        ..PilotSettings::default()
-    };
-    assert!(sync_template(&mut legacy, &builtins, &user, None, false));
-    assert_eq!(legacy.env, rust_env());
 }

@@ -199,7 +199,6 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "git_panel_workspaces",
     "onboarding_completed",
     "extension_status_hidden",
-    "github_stars_hidden",
 ];
 
 /// Whether an agent may change a setting key.
@@ -373,12 +372,8 @@ pub fn change_setting(config: &AppConfig, key: &str, value: &Value) -> Result<Ap
         return Err(refused);
     }
     let key = setting_key(key);
-    let mut next = patch(config, key, value, AppConfig::clamp_values)
-        .map_err(|reason| format!("Invalid value for `{key}`: {reason}"))?;
-    // Not part of the JSON form; keep what was loaded.
-    next.github_stars_hidden
-        .clone_from(&config.github_stars_hidden);
-    Ok(next)
+    patch(config, key, value, AppConfig::clamp_values)
+        .map_err(|reason| format!("Invalid value for `{key}`: {reason}"))
 }
 
 #[cfg(test)]
