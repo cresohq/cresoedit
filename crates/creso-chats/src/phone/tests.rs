@@ -35,7 +35,7 @@ fn manager() -> Result<Manager, Box<dyn Error>> {
     let host = TestHost::new();
     host.update(|cx| {
         AgentRegistry::init(cx);
-        Phone::init(|_| None, cx);
+        Phone::init(cx);
         cx.update_global::<AgentRegistry, _>(|registry, _| {
             let chat = AgentSessionState::new(
                 1,

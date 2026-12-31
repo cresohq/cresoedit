@@ -464,8 +464,8 @@ impl Desk<'_> {
         let link = build_pairing_url(address, code);
         writeln!(
             self.out,
-            "\nPair a phone: scan the code with its camera or the CresoEdit app, or open the\n\
-             address and type the code.\n\n  Address  {address}\n  Code     {code}\n  Link     {link}\n"
+            "\nPair a phone: scan the code in the CresoEdit app, or type the address and the code\n\
+             there. Get the app: https://edit.creso.dev/phone/\n\n  Address  {address}\n  Code     {code}\n  Link     {link}\n"
         )?;
         if let Some(code) = (self.screen)().and_then(|screen| qr::draw(&link, screen)) {
             writeln!(self.out, "{code}")?;

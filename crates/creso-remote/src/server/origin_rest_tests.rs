@@ -98,6 +98,28 @@ fn every_body_less_route_rejects_a_foreign_origin() -> TestResult {
 }
 
 #[test]
+fn a_web_page_cannot_pair_and_does_not_use_up_the_code() -> TestResult {
+    serve(true, None, async |addr, bridge| {
+        let code = bridge.start_pairing()?.code;
+        let body = format!(r#"{{"code":"{code}"}}"#);
+        let pair = async |origin: &str| {
+            let req = format!(
+                "POST /api/v1/pair HTTP/1.1\r\nHost: {HOST}\r\n{origin}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            http_request(addr, &req).await
+        };
+        let page = pair(&format!("Origin: http://{HOST}\r\n")).await?;
+        assert!(page.starts_with("HTTP/1.1 403"), "got {page}");
+        assert!(page.contains("web app is gone"), "got {page}");
+        assert_eq!(bridge.list_devices().len(), 0);
+        let app = pair("").await?;
+        assert!(app.starts_with("HTTP/1.1 200"), "got {app}");
+        Ok(())
+    })
+}
+
+#[test]
 fn same_origin_and_missing_origin_still_work() -> TestResult {
     with_paired_server(None, async |addr, bridge, token| {
         let same = format!("http://{HOST}");

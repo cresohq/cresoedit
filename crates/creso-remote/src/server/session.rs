@@ -11,7 +11,7 @@ use creso_agents::MAX_CHAT_TITLE_CHARS;
 use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
 
-use super::{AppRouterState, unauthorized_response};
+use super::{AppRouterState, forbidden_response, unauthorized_response};
 use crate::auth::{AuthenticatedDevice, PairFailure};
 use crate::protocol::{API_VERSION, MeResponse, NotificationsDto, PairRequest, PairResponse};
 use crate::state::RemoteBridge;
@@ -77,6 +77,13 @@ pub(super) async fn handle_pair(
     headers: HeaderMap,
     Json(req): Json<PairRequest>,
 ) -> Response {
+    // Browsers send it, the phone app and other computers do not. The web app of 5.0 and earlier
+    // may still be open: it shows this text.
+    if headers.contains_key(header::ORIGIN) {
+        return forbidden_response(
+            "The web app is gone. Pair in the CresoEdit phone app: https://edit.creso.dev/phone/",
+        );
+    }
     let client_ip = resolve_client_ip(peer.ip(), &headers);
     let label = req
         .device_label

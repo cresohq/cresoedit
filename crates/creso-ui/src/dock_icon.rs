@@ -8,7 +8,7 @@ use creso_kit::App;
 /// Shows `icon` outside the app (on Linux the installed icon for the default icon).
 ///
 /// Runs on every theme change, so it returns right away when the icon is the one already shown.
-pub(crate) fn apply(icon: Option<&'static AppIconAsset>, cx: &mut App) {
+pub(crate) fn apply(icon: Option<&'static AppIconAsset>, cx: &App) {
     let Some(icon) = icon else {
         return;
     };
