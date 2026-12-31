@@ -59,7 +59,7 @@ A debug build never touches the chats and data of an installed CresoEdit. It kee
 | `creso-chats-client` | How programs that show chats talk to `creso-chats`: commands, changes, and their copy of the chats |
 | `creso-speech` | Whisper dictation, model downloads |
 | `creso-live` | Live calls: spoken conversation between the phone app and an agent |
-| `creso-remote` | Remote Companion server and embedded web app |
+| `creso-remote` | Remote Companion server for the phone app and other computers |
 | `creso-media` | Video playback through the system `ffmpeg`/`ffprobe` |
 | `creso-ssh` | Remote projects over SSH |
 | `creso-setup` | Per-user Windows setup program (install, upgrade, uninstall) |

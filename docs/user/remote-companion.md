@@ -1,21 +1,17 @@
 # Remote Companion
 
-**A future release will remove the web app**, including copies added to the Home Screen. Switch to the [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) or [install CresoEdit on your computer](https://edit.creso.dev/download/). There is no replacement for computers without CresoEdit or Android phones without Google Play.
+The Remote Companion lets you follow and answer your agent chats from your phone, with the [phone app for iPhone, iPad, and Android](#phone-app-for-android-and-iphone), or from [CresoEdit on another computer](#open-projects-of-another-computer), which opens the projects in its own windows. It is off by default and opens no port until you turn it on.
 
-You can still pair and use a browser for now. Close the announcement to hide it in that browser. If the browser blocks storage, it stays hidden only until you reload. To find the links again, open **App Settings → What replaces the web app?** in the web app.
-
-The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone), and [CresoEdit on another computer](#open-projects-of-another-computer) opens the projects in its own windows.
-
-The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
+**The web app is gone.** Earlier versions also served a web app for the browser. Its address now shows a page with links to the phone app and to CresoEdit for your computer. If you had added it to your Home Screen, delete that icon, and revoke the browser under **Settings → Remote → Paired devices**. There is no replacement for computers without CresoEdit or Android phones without Google Play.
 
 ## What you can do from the phone
 
 - See every open project with live working and approval badges, and switch between them.
-- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. On a phone, **+** offers **Take photo** and **Choose images**. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
+- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. Messages show when they were sent; the **Message Times** switch in the app's settings hides them.
 - Approve or reject tool permissions and plans (turn off with **Allow remote approvals**). An answer to a request that was already answered elsewhere is refused. The phone app can also [reject a plan with a reason](#use-the-phone-app) and [confirm setup changes an agent proposes](#use-the-phone-app).
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Swipe a chat in the list to the left to archive it: a short swipe shows the **Archive** button, a long swipe archives at once. Tap the message that appears to undo it. A chat with running or waiting work asks first.
-- Swipe a chat to the right to mark it as one to come back to; the same swipe removes the mark. A short swipe shows the button, a long swipe applies it at once. The bookmark button at the top of an open chat does the same, for example with a mouse. Marked chats are highlighted here and on the desktop.
+- Swipe a chat to the right to mark it as one to come back to; the same swipe removes the mark. A short swipe shows the button, a long swipe applies it at once. The bookmark button at the top of an open chat does the same. Marked chats are highlighted here and on the desktop.
 - Switch an existing chat to another provider or account with the two controls on the right below the chat title, for example when an account hit its usage limit. The chat keeps its messages, and each reply keeps the name of the agent that wrote it; after a provider switch your next message includes recent chat history. Claude Code chats can also switch between the account sign-in and the stored API key there. Like on the desktop, switching waits until the current turn finishes and no approval is pending; the phone says why when it cannot switch yet.
 - See your usage limits: the left of the row below the chat title shows how much of the account's 5-hour limit is used, for example `5h 62%`. Accounts without a 5-hour limit show their first limit, or a fuller one that is at least 70% used. Tap it, or the gauge button at the top of the home screen, for **Usage**: every agent account that reports limits, with its plan, a bar per limit, the reset time, and how old the values are. **Refresh** reads them again. Limits of accounts are only read while you look at **Usage**. Accounts on an API key, Ollama, and custom servers have no limits to show, and usage-limit resets can only be redeemed on the desktop.
 - Plan a message for later with **Plan for later** above the keyboard.
@@ -29,8 +25,6 @@ The header uses the desktop app icon, including when it follows the desktop them
   - With **Allow remote approvals** off, you can only pause, stop, and delete routines from the phone.
   - If the routine was changed or deleted elsewhere while you edit it, the phone tells you and keeps what you typed. You then choose whether to replace the newer version or to save yours as a new routine.
 
-On a phone the app has a bottom navigation; in a desktop browser it shows the chat list and the chat side by side.
-
 ## Turning it on
 
 1. Open **Settings → Remote**.
@@ -40,13 +34,13 @@ On a phone the app has a bottom navigation; in a desktop browser it shows the ch
 ## Pairing a device
 
 1. In **Settings → Remote**, click **Pair Device** (under **Pair a Device**).
-2. Scan the QR code with your phone on the same network, or open `http://<your-computer's-LAN-IP>:4789` and enter the one-time code.
+2. In the [phone app](#phone-app-for-android-and-iphone), tap **Scan QR Code** on the same network, or type the address `http://<your-computer's-LAN-IP>:4789` and the one-time code. The normal camera only opens a page with links to the app.
 
-Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. **Disconnect This Device** on the phone does the same.
+Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. Removing the computer in the phone app does the same.
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native [phone app for Android 8 and newer and for iPhones and iPads](https://edit.creso.dev/phone/) with iOS or iPadOS 16 and newer, with the same features and more: it pairs with several computers, sends notifications while closed, and lets you [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone and iPad, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, you can get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
+The [phone app](https://edit.creso.dev/phone/) runs on Android 8 and newer and on iPhones and iPads with iOS or iPadOS 16 and newer. It pairs with several computers, sends notifications while closed, and lets you [talk to your agents](#talk-to-your-agents-live) and [dictate messages](#dictate-messages-on-the-phone). For the iPhone and iPad, get it for free in the [App Store](https://apps.apple.com/app/id6852706717). On Android, you can get it as a [tester on Google Play](#get-the-android-app-as-a-tester).
 
 **Settings → Remote** links to both under **Pair a Device**.
 
@@ -74,7 +68,7 @@ Without Google Play, you can [build the app from the source code](https://github
 - **Rename a chat:** open the **⋯** menu at the top of an open chat, or touch and hold a chat in the list, and choose **Rename**. The new title shows on the computer and your other devices, too, and the agent does not replace it. Archived chats cannot be renamed. The same menus archive a chat; the one in the list also marks it.
 - **Copy or share a reply:** every finished agent reply has a copy and a share button next to the agent's name, also in archived chats. Both take the whole reply as Markdown, without thinking and tool calls; **Share** opens the share sheet of the phone. Your own messages have a copy button. To take only a part, select the text, or tap **Copy** on a code block.
 - **Reject a plan with a reason:** tap **Reject** on a plan (with Claude Code and Qwen Code, the red answer) and write what should be different, then tap **Reject** again. Without a text, the second tap just rejects the plan; **Cancel** goes back. The agent gets the reason right away or as your next message, depending on the agent, and the chat shows it on the phone and the computer. If the plan was answered elsewhere while you typed, the app says so and puts your text into the message field.
-- **Confirm setup changes:** when an agent proposes [changes to CresoEdit](agents.md), its chat is marked **Approval** and shows what the dialog on the computer shows: the reason and every change with its current and new value. Check the ones you want and tap **Apply**, or tap **Reject**. The dialog and the phone show the proposal at the same time; the first answer counts, and the other side closes. New MCP servers are shown, but only the dialog on the computer can confirm them; an answer on the phone leaves them out. With **Allow remote approvals** off, the app shows the changes and says that they wait on the computer. An open window of CresoEdit is needed to apply changes. The web app does not show proposals.
+- **Confirm setup changes:** when an agent proposes [changes to CresoEdit](agents.md), its chat is marked **Approval** and shows what the dialog on the computer shows: the reason and every change with its current and new value. Check the ones you want and tap **Apply**, or tap **Reject**. The dialog and the phone show the proposal at the same time; the first answer counts, and the other side closes. New MCP servers are shown, but only the dialog on the computer can confirm them; an answer on the phone leaves them out. With **Allow remote approvals** off, the app shows the changes and says that they wait on the computer. An open window of CresoEdit is needed to apply changes.
 - **Notifications:** let the phone tell you when an agent needs you while the app is closed, see [Notifications on the phone](#notifications-on-the-phone).
 - **Search chats:** type into the field above the list in the **Chats** tab, see [Search chats on the phone](#search-chats-on-the-phone).
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
@@ -105,7 +99,7 @@ Below it you choose what you want to hear about. Everything is on at first:
 - Notifications come from every computer where you turned them on, no matter which one is selected. Removing a computer in the app, revoking the phone on the computer, or turning the switch off ends them. If the computer cannot be reached at that moment, it is told the next time the app connects. Until then the Android app drops what it still sends; the iPhone may show that CresoEdit has news.
 - They come from a running CresoEdit or its [chat manager](agents.md#the-chat-manager), and the computer needs an internet connection. The phone can be anywhere: it does not have to reach the computer.
 - After **Force stop** in the Android settings, no app gets notifications until you open it again.
-- **Android without the Google Play services** cannot get them; the app says so. The web app has none either.
+- **Android without the Google Play services** cannot get them; the app says so.
 
 **What leaves your computer:** Google and Apple deliver notifications only for the maker of an app, so they pass through a small server of ours, `push.creso.dev`. Your computer encrypts each one with a key that only it and your phone have. Our server, Google, and Apple cannot read it. They see the push address of the phone, the time, the approximate size, and a code that is the same for messages about the same chat; our server also sees the IP address of your computer. It stores none of this. Its [source code](https://github.com/cresohq/cresoedit/tree/main/push) is public. While no phone has notifications turned on, CresoEdit never contacts it. If the server does not answer, CresoEdit tries again for a few minutes and then gives up on that notification; everything else goes on.
 
@@ -194,7 +188,7 @@ While you speak, a bar in place of the message field shows how loud you are and 
 
 The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
 
-The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call. The web app in the browser does not have the button.
+The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call.
 
 ## Open projects of another computer
 
@@ -247,7 +241,7 @@ Both computers may have different versions of CresoEdit. If two versions cannot 
 | Setting | Key | Default | Meaning |
 |---|---|---|---|
 | **Network access** | `remote.bind_mode` | Local Network (LAN) | **Local Network (LAN)** listens on all interfaces for devices on your network; **Localhost Only (Reverse Proxy)** listens only on `127.0.0.1`, for use behind a reverse proxy or tunnel. |
-| **Server port** | `remote.port` | 4789 | TCP port of the web app. |
+| **Server port** | `remote.port` | 4789 | TCP port the phone app and other computers connect to. |
 | **Public URL (optional)** | `remote.public_url` | empty | The `https://` address the QR code points to behind a reverse proxy, for example `https://creso.example.com`. |
 | **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests, confirm setup changes an agent proposes (except new MCP servers), and create, edit, resume, and run routines. |
 
@@ -273,7 +267,6 @@ Without an editor the phone shows the projects that were reachable last, and aft
 
 - **Tailscale:** run `tailscale serve --bg http://127.0.0.1:4789`, set **Network access** to **Localhost Only**, and **Public URL** to `https://<your-computer>.<your-tailnet>.ts.net`.
 - **nginx or another HTTPS reverse proxy:** forward to `http://127.0.0.1:4789` with WebSocket upgrade headers (`Upgrade`, `Connection "upgrade"`) and long read timeouts, then set **Public URL**.
-- Over HTTPS, Safari on iOS and Chrome on Android offer **Add to Home Screen** to install the Companion as an app.
 
 ## Keeping the computer awake
 
@@ -293,7 +286,7 @@ The phone keeps getting updates while agents build and test. CresoEdit starts ag
 
 ## Linux firewall
 
-Many Linux distributions block incoming connections. If the QR code opens a page that hangs, allow the port: `sudo ufw allow 4789/tcp`, or `sudo firewall-cmd --add-port=4789/tcp --permanent && sudo firewall-cmd --reload`. In LAN mode, **Settings → Remote** detects an active `ufw` or `firewalld` and shows the command to copy with a **Recheck** button.
+Many Linux distributions block incoming connections. If the phone app cannot reach the computer, allow the port: `sudo ufw allow 4789/tcp`, or `sudo firewall-cmd --add-port=4789/tcp --permanent && sudo firewall-cmd --reload`. In LAN mode, **Settings → Remote** detects an active `ufw` or `firewalld` and shows the command to copy with a **Recheck** button.
 
 ## Several CresoEdit windows
 
@@ -302,8 +295,8 @@ All windows and editors of this version share one Companion, so you can pair and
 ## Security
 
 - Off by default; nothing listens while it is off.
-- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder). When that file is damaged, CresoEdit keeps a copy as `remote-devices.unreadable.json` next to it and starts with an empty list; pair your devices again.
+- Device tokens are random and stored on this computer only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder). When that file is damaged, CresoEdit keeps a copy as `remote-devices.unreadable.json` next to it and starts with an empty list; pair your devices again.
 - For [notifications on the phone](#notifications-on-the-phone), the address of the phone and the key are stored in `remote-devices.json` too, and never appear in a log. Revoking the phone deletes them.
 - A computer that is [connected to this one](#open-projects-of-another-computer) reaches the same projects as a phone, and every request is checked on the computer that runs the project. It never receives environment variables, keys, or files. The access token of a computer you connect to is kept in the folder for credentials in CresoEdit's settings folder, readable only by you, never in `config.toml` or a log. An `http://` address is not encrypted; use Tailscale or `https://` outside your own network.
-- Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
+- Web pages cannot use the Companion: requests that change something are refused when they come from a page of another address.
 - Settings, extensions, and Creso Pilot settings can only be changed on the desktop. The one exception are changes an agent proposes: the phone app can [confirm them](#use-the-phone-app) while **Allow remote approvals** is on. It sends only which changes you checked, never values, and the computer checks and applies them. New MCP servers can never be confirmed on the phone.

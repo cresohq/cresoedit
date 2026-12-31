@@ -1,26 +1,20 @@
-//! Device session tokens: reading them from requests and building the session cookie.
+//! Device session tokens: pairing, reading them from requests, and logout.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use creso_agents::MAX_CHAT_TITLE_CHARS;
 use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
 
-use super::{AppRouterState, unauthorized_response};
+use super::{AppRouterState, forbidden_response, unauthorized_response};
 use crate::auth::{AuthenticatedDevice, PairFailure};
 use crate::protocol::{API_VERSION, MeResponse, NotificationsDto, PairRequest, PairResponse};
 use crate::state::RemoteBridge;
-
-/// Cookie name used to store the paired device token in browser/PWA clients.
-const SESSION_COOKIE_NAME: &str = "creso_remote_token";
-
-/// One year in seconds for persistent paired-device cookies.
-const COOKIE_MAX_AGE_SECS: u64 = 31_536_000;
 
 /// Who is asking, and what this computer supports.
 pub(super) async fn handle_me(
@@ -58,13 +52,12 @@ pub(super) async fn handle_me(
     .into_response()
 }
 
-/// Returns the paired device a request's bearer token or session cookie belongs to.
+/// Returns the paired device a request's bearer token belongs to.
 pub(super) fn authenticate(
     bridge: &RemoteBridge,
     headers: &HeaderMap,
 ) -> Option<AuthenticatedDevice> {
-    let token = extract_bearer_token(headers).or_else(|| extract_cookie_token(headers))?;
-    bridge.verify_token(token)
+    bridge.verify_token(extract_bearer_token(headers)?)
 }
 
 fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
@@ -77,31 +70,20 @@ fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
     }
 }
 
-fn extract_cookie_token(headers: &HeaderMap) -> Option<&str> {
-    for val in headers.get_all(header::COOKIE) {
-        let Ok(raw) = val.to_str() else {
-            continue;
-        };
-        for pair in raw.split(';') {
-            let trimmed = pair.trim();
-            if let Some(rest) = trimmed.strip_prefix(SESSION_COOKIE_NAME)
-                && let Some(token) = rest.strip_prefix('=')
-                && !token.is_empty()
-            {
-                return Some(token.trim());
-            }
-        }
-    }
-    None
-}
-
-/// Redeems a one-time pairing code and issues a persistent session cookie + bearer token.
+/// Redeems a one-time pairing code and issues a persistent bearer token.
 pub(super) async fn handle_pair(
     State(state): State<Arc<AppRouterState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(req): Json<PairRequest>,
 ) -> Response {
+    // Browsers send it, the phone app and other computers do not. The web app of 5.0 and earlier
+    // may still be open: it shows this text.
+    if headers.contains_key(header::ORIGIN) {
+        return forbidden_response(
+            "The web app is gone. Pair in the CresoEdit phone app: https://edit.creso.dev/phone/",
+        );
+    }
     let client_ip = resolve_client_ip(peer.ip(), &headers);
     let label = req
         .device_label
@@ -110,18 +92,12 @@ pub(super) async fn handle_pair(
 
     match state.bridge.redeem_pairing(client_ip, &req.code, label) {
         Ok((device, token)) => {
-            let secure = is_https_request(&headers, state.public_url_is_https);
-            let cookie = build_session_cookie(&token, secure);
             let body = PairResponse {
                 device_id: device.id,
                 device_label: device.label,
                 token,
             };
-            let mut resp = (StatusCode::OK, Json(body)).into_response();
-            if let Ok(val) = HeaderValue::from_str(&cookie) {
-                resp.headers_mut().insert(header::SET_COOKIE, val);
-            }
-            resp
+            (StatusCode::OK, Json(body)).into_response()
         }
         Err(PairFailure::RateLimited) => (
             StatusCode::TOO_MANY_REQUESTS,
@@ -136,8 +112,7 @@ pub(super) async fn handle_pair(
     }
 }
 
-/// Unpairs the calling device (its token stops working and its open sockets close) and deletes
-/// the session cookie.
+/// Unpairs the calling device (its token stops working and its open sockets close).
 pub(super) async fn handle_logout(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
@@ -146,43 +121,7 @@ pub(super) async fn handle_logout(
         // It was logged there, and the phone cannot do anything about it.
         let _ = state.bridge.revoke_device(&device.id);
     }
-    let secure = is_https_request(&headers, state.public_url_is_https);
-    let clear_cookie = build_clear_cookie(secure);
-    let mut resp = (StatusCode::OK, Json(json!({ "ok": true }))).into_response();
-    if let Ok(val) = HeaderValue::from_str(&clear_cookie) {
-        resp.headers_mut().insert(header::SET_COOKIE, val);
-    }
-    resp
-}
-
-/// `Set-Cookie` value that stores the device token for a year.
-fn build_session_cookie(token: &str, secure: bool) -> String {
-    let secure_attr = if secure { " Secure;" } else { "" };
-    format!(
-        "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict;{secure_attr} Path=/; Max-Age={COOKIE_MAX_AGE_SECS}"
-    )
-}
-
-/// `Set-Cookie` value that deletes the device token.
-fn build_clear_cookie(secure: bool) -> String {
-    let secure_attr = if secure { " Secure;" } else { "" };
-    format!("{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict;{secure_attr} Path=/; Max-Age=0")
-}
-
-/// Whether the client reached the server over HTTPS (directly configured or via a proxy).
-fn is_https_request(headers: &HeaderMap, public_url_is_https: bool) -> bool {
-    if public_url_is_https {
-        return true;
-    }
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|proto| {
-            proto
-                .split(',')
-                .next()
-                .is_some_and(|first| first.trim().eq_ignore_ascii_case("https"))
-        })
+    (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
 }
 
 /// Resolves the remote client IP, trusting `X-Forwarded-For` only when the immediate peer is
@@ -210,37 +149,12 @@ fn infer_device_label_from_ua(headers: &HeaderMap) -> Option<&'static str> {
     } else if lower.contains("ipad") {
         Some("iPad")
     } else if lower.contains("macintosh") {
-        Some("Mac Browser")
+        Some("Mac")
     } else if lower.contains("windows") {
-        Some("Windows Browser")
+        Some("Windows Computer")
     } else if lower.contains("linux") {
-        Some("Linux Browser")
+        Some("Linux Computer")
     } else {
         None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{build_clear_cookie, build_session_cookie};
-
-    #[test]
-    fn cookies_keep_their_attributes() {
-        assert_eq!(
-            build_session_cookie("abc", false),
-            "creso_remote_token=abc; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"
-        );
-        assert_eq!(
-            build_session_cookie("abc", true),
-            "creso_remote_token=abc; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=31536000"
-        );
-        assert_eq!(
-            build_clear_cookie(false),
-            "creso_remote_token=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
-        );
-        assert_eq!(
-            build_clear_cookie(true),
-            "creso_remote_token=; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=0"
-        );
     }
 }

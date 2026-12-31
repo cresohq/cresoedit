@@ -58,7 +58,7 @@ impl Host {
         let bridge = RemoteBridge::new(file, true);
         let stage = Stage::new()?;
         stage.host.update(|cx| {
-            Phone::init(|_| None, cx);
+            Phone::init(cx);
             Phone::use_bridge(&bridge, cx);
         });
         Ok(Self {

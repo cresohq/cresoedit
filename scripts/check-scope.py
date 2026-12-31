@@ -10,7 +10,6 @@ that are refused (see `small_refusal`). Prints shell assignments for check.sh to
     PACKAGES='a b'    packages to lint, document, and test
     LIBS='a'          those of them with a library (doctests need one)
     PERF=0            1 when creso-ui is among them (render-count check)
-    JS=0              1 when the Remote Companion changed (its JavaScript tests)
     DENY=0            1 when dependencies may have changed (cargo-deny)
     SDK=0             1 when the extension SDK, its dependencies, or its packaging check changed
     REASON='...'      one line for the log
@@ -39,7 +38,6 @@ WORKSPACE_FILES = {
 WORKSPACE_DIRS = (".cargo/", ".config/", "vendor/", "kit/test-fonts/")
 DENY_FILES = {"Cargo.lock", "deny.toml"}
 PERF_PACKAGE = "creso-ui"
-JS_PREFIX = "crates/creso-remote/"
 SDK_PACKAGE = "creso-extension-api"
 SDK_CHECK_FILES = {"scripts/sdk-release.py", "scripts/check.sh"}
 
@@ -131,7 +129,6 @@ def scope(files, metadata, small=False):
     deny = any(
         f in DENY_FILES or PurePosixPath(f).name == "Cargo.toml" for f in files
     )
-    js = any(f.startswith(JS_PREFIX) for f in files)
     if full_reasons:
         packages = set(dirs)
         reason = "workspace files changed: " + ", ".join(full_reasons[:5])
@@ -151,7 +148,6 @@ def scope(files, metadata, small=False):
         "PACKAGES": " ".join(sorted(packages)),
         "LIBS": " ".join(sorted(packages & library_packages(metadata))),
         "PERF": "1" if PERF_PACKAGE in packages else "0",
-        "JS": "1" if js or full_reasons else "0",
         "DENY": "1" if deny or full_reasons else "0",
         "SDK": "1" if SDK_PACKAGE in packages or SDK_CHECK_FILES & set(files) else "0",
         "REASON": reason,

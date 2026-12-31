@@ -256,22 +256,6 @@ lint() {
     step check_docs --workspace --exclude 'creso-kit*'
 }
 
-# The Remote Companion PWA ships plain JavaScript with `node:test` suites. Node is optional
-# locally (skipped with a warning); CI sets CRESO_REQUIRE_NODE=1 so a missing Node fails.
-test_companion_js() {
-    echo "==> Running Remote Companion JavaScript tests"
-    if ! command -v node >/dev/null 2>&1; then
-        if [ "${CRESO_REQUIRE_NODE:-0}" = "1" ]; then
-            echo "ERROR: node is required (CRESO_REQUIRE_NODE=1) to run the Remote Companion tests" >&2
-            return 1
-        fi
-        echo "WARNING: node not found; skipping the Remote Companion JavaScript tests" >&2
-        return 0
-    fi
-    # The glob form is required: `node --test <dir>` does not find `*.test.mjs` on every Node version.
-    node --test crates/creso-remote/tests/*.test.mjs
-}
-
 # Runs the Rust tests for the given cargo package arguments (`--workspace` or `-p a -p b`).
 # cargo-nextest runs the test binaries in parallel (cargo test runs them one after another);
 # without it, cargo test runs them. After a failure it prints the command for the failed tests alone.
@@ -304,7 +288,6 @@ test_workspace() {
     echo "==> Running workspace tests"
     step run_rust_tests --workspace
     step run_doctests --workspace
-    step test_companion_js
     step ./scripts/perf-check.sh
 }
 
@@ -373,9 +356,6 @@ quick() {
     fi
     if [ "${PERF}" = "1" ]; then
         step ./scripts/perf-check.sh
-    fi
-    if [ "${JS}" = "1" ]; then
-        step test_companion_js
     fi
     if [ "${DENY}" = "1" ]; then
         step check_dependencies

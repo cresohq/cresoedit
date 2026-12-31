@@ -24,7 +24,6 @@ fn run() -> ExitCode {
     let parts = Parts {
         // Only glibc keeps freed memory, and the packages of this program do not use it.
         release: || (),
-        icons: |_| None,
         asks: tell_agent_asks,
     };
     match creso_chats::manager::run(parts) {

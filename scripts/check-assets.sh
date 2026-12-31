@@ -14,7 +14,6 @@ import sys
 # (directory, max_total_bytes, max_file_bytes, check_png_dimensions)
 BUDGETS = [
     ("crates/creso-ui/assets", 3 * 1024 * 1024, 512 * 1024, True),
-    ("crates/creso-remote/web", 1 * 1024 * 1024, 512 * 1024, False),
 ]
 MAX_PNG_DIM = 512
 

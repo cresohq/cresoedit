@@ -109,7 +109,7 @@ impl Logic {
         program.update(|cx| {
             SharedCliState::init(cx);
             AgentRegistry::init(cx);
-            Phone::init(parts.icons, cx);
+            Phone::init(cx);
             Tools::init(cx);
         });
         let known = ForNext::read(before).is_some_and(|before| {

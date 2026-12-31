@@ -104,6 +104,6 @@ fn only_state_changing_api_requests_need_the_check() {
     assert!(!needs_origin_check(&Method::GET, cancel));
     assert!(!needs_origin_check(&Method::HEAD, "/api/v1/workspaces"));
     assert!(!needs_origin_check(&Method::OPTIONS, cancel));
-    // Static PWA assets are not part of the API.
+    // The page for browsers is not part of the API.
     assert!(!needs_origin_check(&Method::POST, "/index.html"));
 }

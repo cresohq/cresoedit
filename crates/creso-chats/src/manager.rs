@@ -23,7 +23,6 @@ use creso_manager::{
     Children, Ended, Greeting, Left, Manager, MayEnd, Message, Options, Peer, Place, ServeError,
     Service,
 };
-use creso_remote::IconLoader;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tracing::{debug, info, warn};
 
@@ -37,8 +36,6 @@ const END_LIMIT: Duration = Duration::from_secs(20);
 pub struct Parts {
     /// Gives freed memory back to the system. It is called on a background thread after big work.
     pub release: fn(),
-    /// Finds the picture of an app icon by its path, for the phones.
-    pub icons: IconLoader,
     /// Tells the user that an agent waits for an answer while no program is open.
     pub asks: TellAsks,
 }

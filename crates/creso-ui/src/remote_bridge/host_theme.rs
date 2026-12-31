@@ -159,14 +159,6 @@ impl RemoteService {
         }
     }
 
-    pub(crate) fn sync_host_icon(path: &str, cx: &mut App) {
-        Self::change_look(cx, |look| {
-            if look.icon != path {
-                path.clone_into(&mut look.icon);
-            }
-        });
-    }
-
     /// Takes over the theme that was just applied.
     pub(crate) fn sync_host_theme(theme_id: &str, cx: &mut App) {
         let Some(service) = cx.try_global::<Self>() else {

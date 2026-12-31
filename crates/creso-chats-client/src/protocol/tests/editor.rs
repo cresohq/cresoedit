@@ -55,10 +55,7 @@ fn what_changes_about_an_editor() -> TestResult {
         EditorChange::ProjectServers(project(), Some(servers())),
         EditorChange::Moving(Some((project(), PathBuf::from("/code/shop")))),
         EditorChange::Hosts(Vec::new()),
-        EditorChange::Look(PhoneLook {
-            icon: String::from("app-icon/default.png"),
-            ..PhoneLook::default()
-        }),
+        EditorChange::Look(PhoneLook::default()),
         EditorChange::Pilot(project(), None),
         EditorChange::Routines(project(), Some(Arc::new(Vec::new()))),
         EditorChange::Git(project(), Some(Arc::new(GitOverviewDto::default()))),

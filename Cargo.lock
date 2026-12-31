@@ -2233,7 +2233,6 @@ dependencies = [
  "proptest",
  "qrcode",
  "ring",
- "rust-embed",
  "rustix",
  "serde",
  "serde_json",

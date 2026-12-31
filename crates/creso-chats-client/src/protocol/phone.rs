@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 /// How the editor looks, so that the phone can look the same.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhoneLook {
-    /// The path of the app icon inside the program.
+    /// Always empty. A chat manager of 5.0.0 that still runs after an update does not understand
+    /// the message without it.
+    #[serde(default)]
     pub icon: String,
     pub theme: Option<Arc<HostThemeDto>>,
     /// Every installed theme. Empty while the Companion is off.

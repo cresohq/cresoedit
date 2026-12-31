@@ -113,16 +113,6 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
 
         let (pair_resp, token) = pair_device(addr, &bridge, "").await?;
         assert!(pair_resp.starts_with("HTTP/1.1 200"));
-        let pair_lower = pair_resp.to_ascii_lowercase();
-        assert!(pair_lower.contains("set-cookie: creso_remote_token="));
-        // Plain HTTP in LAN must NOT set Secure so local networks work without nginx.
-        assert!(!pair_lower.contains("; secure;"));
-
-        // Reverse proxy HTTPS header MUST set Secure on cookie.
-        let (https_pair_resp, _) =
-            pair_device(addr, &bridge, "X-Forwarded-Proto: https\r\n").await?;
-        assert!(https_pair_resp.to_ascii_lowercase().contains("; secure;"));
-
         let auth = Some(token.as_str());
         let ws_req = request("GET", "/api/v1/workspaces", auth, None);
         let ws_resp = http_request(addr, &ws_req).await?;

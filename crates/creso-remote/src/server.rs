@@ -34,7 +34,7 @@ use std::time::Duration;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Query, Request, State};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
@@ -47,7 +47,7 @@ use tokio::sync::watch;
 use tracing::{info, warn};
 
 use crate::RemoteError;
-use crate::assets::serve_asset;
+use crate::page::handle_page;
 use crate::protocol::{
     API_VERSION, ChatDetailDto, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
     SetConfigOptionRequest,
@@ -91,7 +91,6 @@ pub struct RemoteServerConfig {
 #[derive(Debug, Clone)]
 struct AppRouterState {
     bridge: RemoteBridge,
-    public_url_is_https: bool,
     /// Configured public URL as `scheme://authority`, accepted as `Origin` (WebSocket and REST).
     public_origin: Option<String>,
     /// Flips to `true` when the server begins shutting down so in-flight host waits can abort.
@@ -133,10 +132,6 @@ impl RemoteServerHandle {
             .parse()
             .map_err(|_| RemoteError::InvalidBindAddr(config.bind_addr.clone()))?;
         let requested_addr = SocketAddr::new(ip, config.port);
-        let public_url_is_https = config
-            .public_url
-            .as_deref()
-            .is_some_and(|u| u.trim().to_ascii_lowercase().starts_with("https://"));
 
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<SocketAddr, RemoteError>>();
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -150,7 +145,6 @@ impl RemoteServerHandle {
                 run_server_thread(
                     requested_addr,
                     &thread_cfg,
-                    public_url_is_https,
                     thread_bridge,
                     ready_tx,
                     shutdown_rx,
@@ -204,7 +198,6 @@ impl Drop for RemoteServerHandle {
 fn run_server_thread(
     requested_addr: SocketAddr,
     config: &RemoteServerConfig,
-    public_url_is_https: bool,
     bridge: RemoteBridge,
     ready_tx: std::sync::mpsc::Sender<Result<SocketAddr, RemoteError>>,
     shutdown_rx: watch::Receiver<bool>,
@@ -266,7 +259,6 @@ fn run_server_thread(
 
         let router = build_router(AppRouterState {
             bridge: bridge.clone(),
-            public_url_is_https,
             public_origin: config.public_url.as_deref().and_then(normalize_origin),
             shutdown: shutdown_rx.clone(),
         });
@@ -395,7 +387,7 @@ fn build_router(state: AppRouterState) -> Router {
         .merge(routines::routes().merge(live_call::routes().merge(read_aloud::routes())))
         .merge(computer::routes().merge(dictation::routes()))
         .route("/api/v1/ws", get(handle_ws))
-        .fallback(handle_static)
+        .fallback(handle_page)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             require_same_origin,
@@ -492,13 +484,6 @@ async fn handle_ws(
     let shutdown = state.shutdown.clone();
     let chat_deltas = query.chat_deltas.is_some();
     ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, chat_deltas, shutdown))
-}
-
-async fn handle_static(State(state): State<Arc<AppRouterState>>, uri: Uri) -> Response {
-    if uri.path() == "/host-icon.webp" {
-        return crate::assets::host_icon_response(&state.bridge);
-    }
-    serve_asset(uri.path())
 }
 
 fn dispatch_command(bridge: &RemoteBridge, cmd: RemoteCommand) -> Response {

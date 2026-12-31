@@ -18,7 +18,6 @@ pub(super) const REMOTE_SERVER_KEYWORDS: &[&str] = &[
     "remote",
     "mobile",
     "phone",
-    "pwa",
     "web",
     "lan",
     "nginx",

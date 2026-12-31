@@ -64,7 +64,7 @@ fn desk() -> TestResult<Desk> {
     let desk = Desk::new()?;
     // Only an editor that said something takes calls.
     desk.set(ChatSettings::default());
-    desk.host.update(|cx| Phone::init(|_| None, cx));
+    desk.host.update(|cx| Phone::init(cx));
     desk.connect()?;
     Ok(desk)
 }

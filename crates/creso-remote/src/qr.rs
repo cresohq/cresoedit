@@ -50,7 +50,7 @@ pub fn detect_lan_ipv4() -> Option<Ipv4Addr> {
     }
 }
 
-/// Computes the recommended base URL for browsers and pairing QR codes.
+/// Computes the recommended base URL for pairing by hand and by QR code.
 ///
 /// Priority:
 /// 1. Explicit `public_url` (e.g. `https://creso.example.com` behind nginx or Tailscale Serve)

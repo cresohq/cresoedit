@@ -2,7 +2,7 @@
 //!
 //! Many Linux distributions enable `ufw` or `firewalld` with a default-drop incoming policy.
 //! When the Remote Companion listens on the LAN (`0.0.0.0`), those firewalls silently drop
-//! incoming phone connections so the browser opens a blank page and times out. Inspecting
+//! incoming phone connections so the phone app times out. Inspecting
 //! world-readable firewall config/rules lets Settings → Remote surface an actionable command.
 
 #[cfg(target_os = "linux")]

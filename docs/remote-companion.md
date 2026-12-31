@@ -1,10 +1,8 @@
 # CresoEdit Remote Companion
 
-**A future release will remove the web app**, including copies added to the Home Screen. Use the [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) or [install CresoEdit on your computer](https://edit.creso.dev/download/). There is no replacement for computers without CresoEdit or Android phones without Google Play.
+Monitor and interact with all active CresoEdit agent chats across every open project window from your phone.
 
-Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
-
-A native [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) brings the same features for one or more computers, plus Live voice calls, dictation, and notifications: free on the [App Store](https://apps.apple.com/app/id6852706717), and open to testers on [Google Play](user/remote-companion.md#get-the-android-app-as-a-tester) (source in [`mobile/`](../mobile/README.md)). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer).
+The native [phone app for iPhone, iPad, and Android](https://edit.creso.dev/phone/) pairs with one or more computers and also has Live voice calls, dictation, and notifications. It is free on the [App Store](https://apps.apple.com/app/id6852706717), and open to testers on [Google Play](user/remote-companion.md#get-the-android-app-as-a-tester) (source in [`mobile/`](../mobile/README.md)). CresoEdit on another computer opens the projects in [windows of its own](user/remote-companion.md#open-projects-of-another-computer). A browser only gets a page with links to both: the web app of earlier versions is gone.
 
 | Several computers | Chats | Live chat | Plan approval | Light theme |
 | --- | --- | --- | --- | --- |
@@ -16,8 +14,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **Work across multiple projects simultaneously:** Whenever you have several CresoEdit project windows open at once, all of them appear side-by-side in the project switcher with live working and approval badges — jump between projects and their chats in one tap.
 - **Live agent chats:** Real-time streaming responses, collapsible thinking blocks, compact grouped tool calls, full Markdown plan viewer, send prompts, attach or paste images (large photos are scaled down), and cancel active turns.
 - **Plan messages for later:** While the message field is focused, **Plan for later** above the keyboard picks a time; Send then plans the message on CresoEdit instead of sending it now (follows **Planned messages** in Settings → Agents). A project with planned messages stays in the Companion until they are sent or removed, and they are sent on time even without an open window or a Creso Pilot queue. On macOS and Linux, they are also sent after you close CresoEdit; on Windows, CresoEdit must keep running.
-- **Approvals:** Approve or reject agent tool permissions and plans directly from your phone or another browser (can be disabled in Settings → Remote).
-- **Responsive Mobile & Desktop layouts:** App-style bottom navigation on phones, full two-pane split layout (project/chat sidebar + live chat pane) on desktop browsers.
+- **Approvals:** Approve or reject agent tool permissions and plans directly from your phone (can be disabled in Settings → Remote).
 - **Model & runtime options:** Switch models, reasoning effort, or mode per chat.
 - **New chats & archive:** Start new agent chats (choosing provider, profile, and model), inspect archived chats, and restore them to active sessions.
 - **Usage limits:** A line above an open chat shows its account's limits and reset times; **Usage** lists every agent account that reports limits. Accounts are read only while that view is open.
@@ -25,10 +22,6 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. **New routine**, **Edit**, **Run now**, **Pause**, **Resume**, **Stop**, and **Delete** do the same as on the desktop, in the time zone of the computer. Routines run agents without asking, so creating, editing, resuming, and running them needs **Allow remote approvals**.
 
 ![The Remote settings in CresoEdit with the Pair Device button.](media/remote-desktop.webp)
-
-| Active chats & projects | Live chat | New agent chat | Git status |
-| --- | --- | --- | --- |
-| ![Mobile chat list](media/remote-mobile-chats.webp) | ![Mobile live chat](media/remote-mobile-chat.webp) | ![Mobile new chat](media/remote-mobile-new-chat.webp) | ![Mobile Git overview](media/remote-mobile-git.webp) |
 
 ---
 
@@ -39,11 +32,11 @@ Works out of the box with zero extra infrastructure:
 1. Open **Settings → Remote** (`⌘,` on macOS / `Ctrl+,` on Linux).
 2. Turn **Enable Remote Companion** **On**.
 3. Keep **Network access** on **Local Network (LAN)** (`0.0.0.0`) and leave **Public URL** empty.
-4. Click **Pair Device** and scan the QR code with your phone on the same Wi-Fi network (or enter the one-time code manually at `http://<your-lan-ip>:4789`).
+4. Click **Pair Device** and scan the QR code in the phone app on the same Wi-Fi network (or type the address `http://<your-lan-ip>:4789` and the one-time code there).
 
 ### Linux firewall
 
-Many Linux distributions enable a host firewall (`ufw` or `firewalld`) with a default-drop incoming policy. If scanning the QR code opens a blank page that hangs or times out, allow the Remote Companion TCP port (default `4789`):
+Many Linux distributions enable a host firewall (`ufw` or `firewalld`) with a default-drop incoming policy. If the phone app cannot reach the computer after scanning the QR code, allow the Remote Companion TCP port (default `4789`):
 
 ```bash
 # UFW (Ubuntu, Arch/Omarchy, etc.)
@@ -60,7 +53,7 @@ When UFW or `firewalld` is active on Linux, **Settings → Remote** also detects
 
 ---
 
-## Option 2: Behind a Local nginx Reverse Proxy (Custom Domain + HTTPS + PWA Install)
+## Option 2: Behind a Local nginx Reverse Proxy (Custom Domain + HTTPS)
 
 If you already run a local `nginx` with HTTPS certificates for your home network:
 
@@ -96,7 +89,6 @@ server {
 ```
 
 3. Click **Show QR Code** in CresoEdit — the QR code now points directly to `https://creso.example.com/?pair=…`.
-4. Over HTTPS, Chrome on Android and Safari on iOS offer **Add to Home Screen / Install App** for a full-screen standalone PWA experience, and session cookies automatically enable the `Secure` flag.
 
 ---
 
@@ -116,7 +108,7 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 
 The [chat manager](user/agents.md#the-chat-manager) serves the Remote Companion for all windows and editors of a user, so it is served once, also while no editor is open. When another copy of CresoEdit (an older version, or a manager of its own data folder with the same paired devices) has it on for the same port, exactly one of them serves it. The others show **Served by another CresoEdit window** in **Settings → Remote** and stand by; pair and revoke devices in the one that serves.
 
-When the serving process quits, crashes, or turns Remote off, one of the waiting processes takes the port over within about a second. Paired devices are shared, so the phone keeps working: the web app reconnects on its own.
+When the serving process quits, crashes, or turns Remote off, one of the waiting processes takes the port over within about a second. Paired devices are shared, so the phone app reconnects on its own.
 
 How it works: the serving process holds an OS lock file per port (`server-<port>.lock` in the `remote` folder next to `remote-devices.json`, `~/.local/state/cresoedit/remote` on Linux) and a small local socket next to it. Only processes that share the same paired devices hand the port over to each other. A debug build has paired devices of its own (`cresoedit-dev`) but reads the same settings, so next to an installed CresoEdit with Remote on, the one that starts second shows the port-in-use error. Start a debug build with a throwaway config, or with Remote off, to keep the port free. Waiting processes block on that socket in one background thread, with no polling and no timers; the OS wakes them when the serving process goes away. Turning Remote off in a waiting process ends its wait at once.
 
@@ -126,10 +118,10 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 ## API: which channel carries what
 
-The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has two more, for [Live calls](#live-calls) and for [reading replies aloud](#reading-replies-aloud). Each command exists on exactly one of them.
+The phone app talks to CresoEdit over two channels under `/api/v1`, and over two more for [Live calls](#live-calls) and for [reading replies aloud](#reading-replies-aloud). Each command exists on exactly one of them.
 
 - **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts and [setup changes](#setup-changes-an-agent-proposes), switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**; an answer to a request that is no longer open gets `409` with the reason as `error`.
-- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). For phones whose app is closed, the same hints go encrypted through [our push server](../push/README.md): `GET`, `PUT`, and `DELETE /api/v1/notifications` tell a phone the public key to register with, take its push address and key, and forget them. `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
+- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the phone (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). For phones whose app is closed, the same hints go encrypted through [our push server](../push/README.md): `GET`, `PUT`, and `DELETE /api/v1/notifications` tell a phone the public key to register with, take its push address and key, and forget them. `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The phone sends only these commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
   - `pilot_control`, to control Creso Pilot. `action` is `play`, `pause`, `stop`, `refresh` (reload the queue from GitHub while the Pilot is idle or paused), or `refresh_if_stale` (the same, but only when the queue is older than 60 seconds; sent when the Pilot screen opens). The Pilot overview in `pilot_updated` reports `queue_loading`, `queue_loaded_at` (Unix seconds), and `error` (what the desktop's Pilot view shows, for example why the queue could not be loaded). A desktop that does not know an action answers with `command_error`.
@@ -202,7 +194,7 @@ On Windows the script applies `scripts/cmake/voice-windows-threads.patch` to ggm
 
 ### Setup changes an agent proposes
 
-While a proposal is open, the chat detail has `pending_setup` with a `request_id`, the `reason`, and the `changes` (`area`, `title`, `old`, `new`, `note`, `checked`, and `on_computer` for changes that can only be confirmed there). Its summary has `has_pending_setup`, and the project counts the chats that wait only for such an answer in `setup_count`, not in `approval_count`: older apps and the web app would count something they cannot show. After an answer from anywhere, `setup_answered` names the proposal.
+While a proposal is open, the chat detail has `pending_setup` with a `request_id`, the `reason`, and the `changes` (`area`, `title`, `old`, `new`, `note`, `checked`, and `on_computer` for changes that can only be confirmed there). Its summary has `has_pending_setup`, and the project counts the chats that wait only for such an answer in `setup_count`, not in `approval_count`: older apps would count something they cannot show. After an answer from anywhere, `setup_answered` names the proposal.
 
 `POST /api/v1/workspaces/{workspace_id}/chats/{chat_id}/setup` with `{"request_id": "…", "accepted": true, "checked": [0, 2]}` answers it. `checked` has positions in `changes`; values are never sent. **Allow remote approvals** applies. A proposal that is no longer open, and a `checked` change with `on_computer`, are refused with `409`. The window that shows the dialog decides which answer was first and applies the changes (`crates/creso-ui/src/agent_setup/open.rs`).
 
@@ -228,25 +220,25 @@ With `?answer=1` only the final answer is read, without the notes the agent wrot
 
 ### Live updates of the open chat
 
-A chat can be megabytes long, so CresoEdit sends only what changed, and only for the chat the browser has open:
+A chat can be megabytes long, so CresoEdit sends only what changed, and only for the chat the phone has open:
 
-1. The browser connects to `/api/v1/ws?chat_deltas=1`. The `resync` event answers with `chat_deltas: true`.
+1. The phone connects to `/api/v1/ws?chat_deltas=1`. The `resync` event answers with `chat_deltas: true`.
 2. It loads the chat with `GET …/chats/{chat_id}?live=1`. For active chats the reply contains `live_base`, the ID of exactly this state.
 3. It sends `watch_chat` with a number of its choice (`watch`), `workspace_id`, `chat_id`, and `base` (the `live_base`). When CresoEdit no longer has that state, the first update carries the whole chat.
-4. Each `chat_delta` event has `watch`, `seq`, and a `patch` to the chat detail (format: `crates/creso-remote/src/live/patch.rs`). The browser answers with `confirm_chat` (`watch`, `seq`).
+4. Each `chat_delta` event has `watch`, `seq`, and a `patch` to the chat detail (format: `crates/creso-remote/src/live/patch.rs`). The phone answers with `confirm_chat` (`watch`, `seq`).
 
 At most three updates are unconfirmed at a time. On a slow connection the next one waits and then carries everything that happened meanwhile, so the phone never works through outdated states. For these clients, `workspace_chats_changed` leaves out `archived` and `providers` when they did not change.
 
 A client that connects without `chat_deltas` gets a `chat_updated` event with the whole chat on every change of any chat.
 
-API responses and the web app's text files are compressed with gzip when the client accepts it.
+API responses are compressed with gzip when the client accepts it.
 
 ---
 
 ## Security Model
 - **Disabled by default:** No socket listens unless explicitly toggled on.
 - **Short-lived one-time pairing codes:** Pairing challenges expire after 2 minutes, are single-use, and are rate-limited per client IP.
-- **Hashed device tokens:** Paired devices receive a 256-bit random token stored in an `HttpOnly; SameSite=Strict` cookie (or `Authorization: Bearer` header for the native phone app). CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
-- **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**. A revoked device's open connection is closed at once and the phone shows the pairing screen. **Disconnect This Device** on the phone revokes that device, too.
-- **Origin check:** The WebSocket handshake is refused when the browser's `Origin` is neither the address the request was sent to nor the configured **Public URL**, so a page served by another service on the same machine cannot use the session cookie. Behind a reverse proxy that rewrites the `Host` header, set **Public URL**.
-- **Versioned API (`/api/v1`):** The REST + WebSocket backend is decoupled from the embedded PWA so the native Android and iOS phone app uses the same API.
+- **Hashed device tokens:** Paired devices receive a 256-bit random token, which they send as `Authorization: Bearer`. CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
+- **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**. A revoked device's open connection is closed at once and the phone shows the pairing screen. Removing the computer in the phone app revokes the phone, too.
+- **Origin check:** The WebSocket handshake is refused when the browser's `Origin` is neither the address the request was sent to nor the configured **Public URL**, so no other web page can use the API; requests that change something are checked the same way. Behind a reverse proxy that rewrites the `Host` header, set **Public URL**.
+- **Versioned API (`/api/v1`):** Installed versions of the phone app keep working: the API only gets additions.
