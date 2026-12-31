@@ -11,7 +11,6 @@ use creso_kit::{
     Window, div,
 };
 
-mod capture_row;
 mod conflicts;
 mod edit;
 mod extension_rows;
@@ -20,15 +19,13 @@ mod preset_row;
 mod recording;
 mod row;
 mod search_capture;
-mod style_row;
 use conflicts::effective_shortcut_conflicts;
-use creso_core::{KeymapPreset, ShortcutStyle};
+use creso_core::KeymapPreset;
 pub(crate) use lookup::ShortcutLookup;
 pub(super) use lookup::lookup_controls;
 pub(crate) use recording::ShortcutRecording;
 use recording::{KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, intercept_recording};
 use search_capture::{is_text_field_command, shortcut_matches};
-use style_row::{StyleSection, style_section};
 
 const SHORTCUT_CATEGORIES: &[creso_i18n::Key] = &[
     tr_key!("shortcuts.category.navigation"),
@@ -58,16 +55,6 @@ fn recording_slot(settings: &SettingsModalState, id: &ShortcutId) -> Option<KeyS
         .as_ref()
         .filter(|recording| recording.action_id == *id)
         .map(|recording| recording.slot)
-}
-
-/// The Shortcut style and Keymap preset rows above the list, in one column.
-fn setting_rows(style_row: Option<Div>, preset_row: Option<Div>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .children(style_row)
-        .children(preset_row)
 }
 
 impl CresoWorkspace {
@@ -195,11 +182,9 @@ impl CresoWorkspace {
             return Some(lookup.results(list, any_match, cx));
         }
 
-        let style_row = self.render_shortcut_style_row(query, cx);
         let preset_row = self.render_keymap_preset_row(query, cx);
         if !any_match {
-            return (style_row.is_some() || preset_row.is_some())
-                .then(|| setting_rows(style_row, preset_row));
+            return preset_row;
         }
 
         let hint = if settings.recording_shortcut.is_some() {
@@ -208,7 +193,7 @@ impl CresoWorkspace {
             tr!("settings.keybindings.click_a_key_to_record_it")
         };
 
-        let mut root = setting_rows(style_row, preset_row);
+        let mut root = div().flex().flex_col().gap_2().children(preset_row);
         if !self.config.keybindings.is_empty() {
             root = root.child(div().flex().child(Self::render_step_button(
                 "settings-shortcuts-reset-all",
@@ -292,49 +277,6 @@ impl CresoWorkspace {
         (list.children(extension_sections), any_match)
     }
 
-    /// The choice between Ctrl shortcuts and the macOS layout on the Super key (with the Mac
-    /// keyboard help under the macOS style), or `None` when the platform or the search hides it.
-    pub(super) fn render_shortcut_style_row(
-        &self,
-        query: &str,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let current = self.config.shortcut_style;
-        let section = style_section(query, !cfg!(any(target_os = "macos", windows)), current);
-        if section == StyleSection::Hidden {
-            return None;
-        }
-        let pill = |id, style: ShortcutStyle| {
-            Self::render_pill_choice(
-                id,
-                creso_i18n::library_text(style.display_name()),
-                current == style,
-                cx,
-                move |this, _, cx| this.set_shortcut_style(style, cx),
-            )
-        };
-        let style_row = self.render_setting_row(
-            tr!("settings.keybindings.shortcut_style"),
-            tr!("settings.keybindings.use_the_usual_linux_shortcuts_on"),
-            button_group()
-                .child(pill("settings-shortcut-style-linux", ShortcutStyle::Linux))
-                .child(pill("settings-shortcut-style-macos", ShortcutStyle::Macos)),
-            cx,
-        );
-        if section != StyleSection::StyleWithMacHelp {
-            return Some(style_row);
-        }
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(style_row)
-                .children(capture_row::render_mac_keyboard_help(self, cx)),
-        )
-    }
-
-    /// The Keymap preset choice, or `None` when the search hides it.
     fn render_keymap_preset_row(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         if !preset_row::preset_row_visible(query) {
             return None;

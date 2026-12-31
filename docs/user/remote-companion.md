@@ -186,7 +186,7 @@ While you speak, a bar in place of the message field shows how loud you are and 
 
 ## Read replies aloud on the phone
 
-The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
+The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen. You can pause and resume from the current sentence. By default you hear the final answer, with the option to include progress updates. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
 
 The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call.
 

@@ -1,7 +1,6 @@
 //! Global actions, shortcut catalog, and dynamic keybindings for CresoEdit.
 //!
-//! Shortcuts are written with `secondary-` for the main modifier: Cmd on macOS, Ctrl or Super on
-//! Linux, depending on the [`KeyStyle`] in effect.
+//! Shortcuts are written with `secondary-` for the main modifier: Cmd on macOS, Ctrl on Linux and Windows.
 //!
 //! # Stable action IDs (frozen for 1.0)
 //!
@@ -324,7 +323,7 @@ pub const TERMINAL_FIND_CONTEXT: &str = "TerminalFind";
 pub type BoundShortcutKey = (String, Option<&'static str>);
 
 /// Formats a keybinding string (e.g. `"secondary-shift-p"`) for display in the style in effect:
-/// `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` or `"Super+Shift+P"` on Linux.
+/// `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` on Linux.
 pub fn format_shortcut_display(binding: &str) -> String {
     style::format_binding(binding, KeyStyle::current())
 }

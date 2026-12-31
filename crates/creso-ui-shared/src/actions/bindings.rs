@@ -3,12 +3,7 @@
 //! customizable actions, also their second keys, are their default keys in the catalog instead.
 
 use creso_core::KeymapPreset;
-use creso_kit::base::input::{
-    Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
-    DeleteToPreviousWordStart, Indent, MoveEnd, MoveHome, MoveToEnd, MoveToNextWord,
-    MoveToPreviousWord, MoveToStart, Outdent, SelectAll, SelectToEnd, SelectToStart,
-    ToggleCodeActions,
-};
+use creso_kit::base::input::{Copy, Cut, SelectAll};
 use creso_kit::component::input::{
     Paste, Redo, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
     SelectToStartOfLine, Undo,
@@ -27,8 +22,6 @@ use super::{
     ToggleSearchMatchCase, ToggleSearchRegex, ToggleSearchWholeWord,
 };
 
-/// Selectable text outside inputs (Markdown, chat messages).
-const TEXT_VIEW_CONTEXT: &str = "TextView";
 /// The find bar of text tabs, next to its `FileFind` context.
 const TEXT_FIND_CONTEXT: &str = "TextFind";
 
@@ -114,11 +107,6 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
     ));
     match style {
         KeyStyle::Mac => bindings.extend(mac_layout_bindings()),
-        KeyStyle::LinuxSuper => {
-            bindings.extend(mac_layout_bindings());
-            bindings.extend(mac_editing_bindings());
-            bindings.push(styled("f11", ToggleFullscreen, None));
-        }
         KeyStyle::LinuxCtrl => bindings.extend([
             styled("ctrl-q", Quit, None),
             styled("f11", ToggleFullscreen, None),
@@ -141,7 +129,7 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
 /// Fixed text-editing keys of the Emacs preset. On Linux the input component cuts on `Ctrl+X`,
 /// which has to start the `C-x` chords instead. With the Linux Ctrl shortcuts, cut, copy,
 /// paste, and select all move to Emacs's keys for them (`C-w`, `M-w`, `C-y`, `C-x h`); the
-/// macOS layout keeps them on Cmd or Super.
+/// macOS layout keeps them on Cmd.
 fn emacs_editing_bindings(style: KeyStyle) -> Vec<StyledBinding> {
     let editor = Some(EDITOR_CONTEXT);
     let mut bindings = Vec::new();
@@ -237,7 +225,7 @@ pub(super) fn search_toggle_bindings(style: KeyStyle) -> Vec<StyledBinding> {
         .collect()
 }
 
-/// Application and window shortcuts of the macOS layout (Cmd on a Mac, Super on Linux).
+/// Application and window shortcuts of the macOS layout.
 fn mac_layout_bindings() -> Vec<StyledBinding> {
     let editor = Some(EDITOR_CONTEXT);
     vec![
@@ -248,37 +236,6 @@ fn mac_layout_bindings() -> Vec<StyledBinding> {
         // Reinforced macOS editor selection bindings
         styled("shift-secondary-left", SelectToStartOfLine, editor),
         styled("shift-secondary-right", SelectToEndOfLine, editor),
-    ]
-}
-
-/// The macOS text-editing keys of the editor component. The component registers them only on
-/// macOS, so the macOS layout on Linux adds them here with Super in the role of Cmd. The
-/// component's own Ctrl bindings stay active next to them.
-fn mac_editing_bindings() -> Vec<StyledBinding> {
-    let editor = Some(EDITOR_CONTEXT);
-    let text = Some(TEXT_VIEW_CONTEXT);
-    vec![
-        styled("secondary-a", SelectAll, editor),
-        styled("secondary-c", Copy, editor),
-        styled("secondary-x", Cut, editor),
-        styled("secondary-v", Paste, editor),
-        styled("secondary-left", MoveHome, editor),
-        styled("secondary-right", MoveEnd, editor),
-        styled("secondary-up", MoveToStart, editor),
-        styled("secondary-down", MoveToEnd, editor),
-        styled("secondary-shift-up", SelectToStart, editor),
-        styled("secondary-shift-down", SelectToEnd, editor),
-        styled("alt-left", MoveToPreviousWord, editor),
-        styled("alt-right", MoveToNextWord, editor),
-        styled("secondary-backspace", DeleteToBeginningOfLine, editor),
-        styled("secondary-delete", DeleteToEndOfLine, editor),
-        styled("alt-backspace", DeleteToPreviousWordStart, editor),
-        styled("alt-delete", DeleteToNextWordEnd, editor),
-        styled("secondary-]", Indent, editor),
-        styled("secondary-[", Outdent, editor),
-        styled("secondary-.", ToggleCodeActions, editor),
-        styled("secondary-c", Copy, text),
-        styled("secondary-a", SelectAll, text),
     ]
 }
 

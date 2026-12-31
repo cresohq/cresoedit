@@ -1,57 +1,21 @@
 //! Interactive Agents wizard step: list all built-in providers from [`ALL_PROVIDERS`], lazily
 //! probe installed CLIs in the background, let the user pick several agents (only those stay
-//! enabled in `agents.json`), install missing CLIs via the CLI manager, point to Settings for
-//! logging in, and show a compact "Useful shortcuts" reference.
+//! enabled in `agents.json`), install missing CLIs via the CLI manager.
 
 use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
 use creso_kit::component::button::Button;
 use creso_kit::component::checkbox::Checkbox;
 use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
 use creso_kit::{
-    Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
+    Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
+    div, prelude::FluentBuilder as _, px,
 };
 use creso_ui_agents::chats;
 
-use crate::actions::{KeyStyle, shortcut_text};
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use creso_chats_client::clis::CliTaskProgress;
 use creso_ui_chat::provider_icon;
-
-/// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
-/// The keys are [`shortcut_text`] templates, so they reflect the chosen style and overrides.
-pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, creso_i18n::Key)] = &[
-    (
-        "{open_folder}",
-        tr_key!("onboarding.agents.open_project_folder"),
-    ),
-    (
-        "{quick_open}",
-        tr_key!("onboarding.agents.find_file_quick_open"),
-    ),
-    (
-        "{toggle_terminal}",
-        tr_key!("onboarding.agents.toggle_terminal"),
-    ),
-    (
-        "{toggle_sidebar}",
-        tr_key!("onboarding.agents.toggle_sidebar"),
-    ),
-    (
-        "{toggle_agent_dock}",
-        tr_key!("onboarding.agents.agent_dock_beside_code"),
-    ),
-    (
-        "{toggle_agent_fullscreen}",
-        tr_key!("onboarding.agents.fullscreen_ai_workspace"),
-    ),
-    (
-        "{open_theme_picker}",
-        tr_key!("onboarding.agents.color_theme_picker"),
-    ),
-    ("{open_settings}", tr_key!("onboarding.shared.settings")),
-];
 
 /// Display state of one provider row in the onboarding Agents step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,11 +82,8 @@ pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWork
     ws.with_chat(cx, |chat, cx| chat.select_only_agent_provider(keep, cx));
 }
 
-/// Renders the interactive Agents step: provider picker + CLI install actions + built-in MCP
-/// server opt-in + compact shortcuts.
 pub(super) fn render_step(
     ws: &CresoWorkspace,
-    scroll: &ScrollHandle,
     (enable_cresoedit_mcp, enable_agent_setup): (bool, bool),
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
@@ -130,14 +91,7 @@ pub(super) fn render_step(
     let profiles = &ws.chat().agent_state(cx).profiles;
     let cli = chats::clis(cx);
 
-    let mut list = div()
-        .id("onboarding-agents-list")
-        .track_scroll(scroll)
-        .overflow_y_scroll()
-        .max_h(rems(11.5))
-        .flex()
-        .flex_col()
-        .gap_1p5();
+    let mut list = div().flex().flex_col().gap_0p5();
 
     for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
         let status = cli.and_then(|state| state.cli_statuses.get(&provider));
@@ -179,9 +133,7 @@ pub(super) fn render_step(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child(shortcut_text(tr_template!(
-                            "onboarding.agents.select_the_agents_you_want_to"
-                        ))),
+                        .child(tr!("onboarding.agents.selection_hint")),
                 ),
         )
         .child(list)
@@ -190,7 +142,6 @@ pub(super) fn render_step(
             enable_agent_setup,
             cx,
         ))
-        .child(render_compact_shortcuts(cx))
 }
 
 fn render_cresoedit_mcp_opt_in(
@@ -198,12 +149,6 @@ fn render_cresoedit_mcp_opt_in(
     agent_setup: bool,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let hint = |text: &'static str| {
-        div()
-            .text_xs()
-            .text_color(cx.theme().muted_foreground)
-            .child(text)
-    };
     div()
         .flex()
         .flex_col()
@@ -222,9 +167,6 @@ fn render_cresoedit_mcp_opt_in(
                     cx.notify();
                 })),
         )
-        .child(hint(tr!(
-            "onboarding.agents.read_only_context_so_parallel_agents"
-        )))
         .child(
             Checkbox::new("onboarding-agent-setup-changes")
                 .label(tr!("onboarding.agents.let_agents_propose_changes_to"))
@@ -237,7 +179,6 @@ fn render_cresoedit_mcp_opt_in(
                     cx.notify();
                 })),
         )
-        .child(hint(tr!("onboarding.agents.ask_a_chat_to_set_up")))
 }
 
 fn render_provider_row(
@@ -260,15 +201,9 @@ fn render_provider_row(
         .flex()
         .flex_col()
         .gap_1()
-        .px_3()
-        .py_2()
+        .px_2()
+        .py_1p5()
         .rounded_md()
-        .border_1()
-        .border_color(if selected {
-            theme.muted_foreground
-        } else {
-            theme.border
-        })
         .bg(if selected {
             theme.sidebar_accent
         } else {
@@ -286,7 +221,9 @@ fn render_provider_row(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(render_provider_identity(provider, selected, status, cx))
+                .child(render_provider_identity(
+                    index, provider, selected, status, cx,
+                ))
                 .when(can_install, |el| {
                     el.child(
                         div()
@@ -324,157 +261,41 @@ fn render_provider_row(
 }
 
 fn render_provider_identity(
+    index: usize,
     provider: ProviderId,
     selected: bool,
     status: &AgentRowStatus,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
-    let dot_color = match status {
-        AgentRowStatus::Checking => theme.muted_foreground,
-        AgentRowStatus::Installing(_) => theme.primary,
-        AgentRowStatus::Installed(_) => theme.success,
-        AgentRowStatus::NotInstalled(_) => theme.warning,
-    };
-    let status_text = agent_status_label(status);
     div()
         .flex()
-        .flex_row()
         .items_center()
         .gap_2()
         .min_w(px(0.))
         .flex_1()
         .child(
-            div()
-                .size(px(10.))
-                .flex_shrink_0()
-                .rounded_sm()
-                .border_1()
-                .border_color(if selected {
-                    theme.foreground
-                } else {
-                    theme.muted_foreground
-                })
-                .when(selected, |dot| dot.bg(theme.foreground)),
+            Checkbox::new(("onboarding-agent-check", index))
+                .checked(selected)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.with_chat(cx, |chat, cx| chat.toggle_onboarding_agent(provider, cx));
+                })),
         )
         .child(provider_icon(provider))
         .child(
             div()
-                .flex()
-                .flex_col()
-                .min_w(px(0.))
-                .flex_1()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                                .text_color(theme.foreground)
-                                .child(provider.display_name()),
-                        )
-                        .when(selected, |el| {
-                            el.child(
-                                div()
-                                    .text_xs()
-                                    .px_1p5()
-                                    .rounded_sm()
-                                    .bg(theme.secondary)
-                                    .text_color(theme.secondary_foreground)
-                                    .child(tr!("onboarding.agents.log_in_via_settings")),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .size(px(6.))
-                                .flex_shrink_0()
-                                .rounded_full()
-                                .bg(dot_color),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .truncate()
-                                .child(status_text),
-                        ),
-                ),
+                .text_sm()
+                .flex_shrink_0()
+                .child(provider.display_name()),
         )
-}
-
-fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
-    let theme = cx.theme();
-    let key_width = if KeyStyle::current() == KeyStyle::Mac {
-        rems(3.75)
-    } else {
-        rems(6.5)
-    };
-
-    let mid = ONBOARDING_SHORTCUTS.len().div_ceil(2);
-    let left = ONBOARDING_SHORTCUTS.get(..mid).unwrap_or_default();
-    let right = ONBOARDING_SHORTCUTS.get(mid..).unwrap_or_default();
-
-    let column = |items: &[(&'static str, creso_i18n::Key)]| {
-        let mut col = div().flex_1().min_w(px(0.)).flex().flex_col().gap_1();
-        for (keys, label) in items {
-            col = col.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .min_w(key_width)
-                            .text_xs()
-                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(shortcut_text(keys)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .truncate()
-                            .child(label.text()),
-                    ),
-            );
-        }
-        col
-    };
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_1p5()
-        .pt_2()
-        .border_t_1()
-        .border_color(theme.border)
+        .child(div().flex_1())
         .child(
             div()
                 .text_xs()
-                .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                .text_color(theme.foreground)
-                .child(tr!("onboarding.agents.useful_shortcuts")),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap_3()
-                .child(column(left))
-                .child(column(right)),
+                .truncate()
+                .text_color(theme.muted_foreground)
+                .child(agent_status_label(status)),
         )
 }
 
@@ -484,27 +305,8 @@ mod tests {
 
     use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
 
-    use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
-    use crate::actions::SHORTCUT_SPECS;
+    use super::{AgentRowStatus, agent_row_status, agent_status_label};
     use creso_chats_client::clis::CliTaskProgress;
-
-    #[test]
-    fn shortcut_list_covers_core_actions() {
-        assert!(ONBOARDING_SHORTCUTS.len() >= 6);
-        let keys: Vec<&str> = ONBOARDING_SHORTCUTS.iter().map(|(k, _)| *k).collect();
-        for expected in [
-            "{toggle_agent_dock}",
-            "{toggle_agent_fullscreen}",
-            "{open_folder}",
-            "{open_settings}",
-        ] {
-            assert!(keys.contains(&expected), "{expected}");
-        }
-        for key in keys {
-            let id = key.trim_start_matches('{').trim_end_matches('}');
-            assert!(SHORTCUT_SPECS.iter().any(|spec| spec.id == id), "{key}");
-        }
-    }
 
     #[test]
     fn provider_status_reports_checking_installing_installed_and_missing() {

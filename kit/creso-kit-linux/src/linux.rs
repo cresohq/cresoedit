@@ -9,8 +9,6 @@ pub mod external_activation;
 pub(crate) mod file_list;
 mod headless;
 mod keyboard;
-// Keyboard shortcuts inhibit.
-pub mod keyboard_shortcuts_inhibit;
 // Freed memory that the C library keeps.
 pub mod memory;
 mod platform;

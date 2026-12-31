@@ -15,8 +15,8 @@ use toml::Value;
 
 use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
-    KeymapPreset, LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle,
-    SidebarPosition, StatusBarItems, WorkspaceGitPanelState,
+    KeymapPreset, LocalHistorySettings, LogLevel, RemoteAccessConfig, SidebarPosition,
+    StatusBarItems, WorkspaceGitPanelState,
     app_icon::AppIconChoice,
     config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
     formatter::LocalFormatterChoices,
@@ -157,6 +157,7 @@ struct LocalConfig<'a> {
     agent_dock_width: f32,
     agent_fullscreen_start: bool,
     agent_rail_collapsed: bool,
+    agent_rail_width: f32,
     ui_scale: f32,
     terminal_height: f32,
     terminal_shell: &'a str,
@@ -166,12 +167,6 @@ struct LocalConfig<'a> {
     git_panel_workspaces: &'a BTreeMap<String, WorkspaceGitPanelState>,
     remote: &'a RemoteAccessConfig,
     onboarding_completed: bool,
-    /// Depends on the machine (Linux only), so it is not shared.
-    #[serde(skip_serializing_if = "ShortcutStyle::is_default")]
-    shortcut_style: ShortcutStyle,
-    /// Depends on the desktop (Linux, Wayland only), so it is not shared.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    capture_desktop_shortcuts: bool,
     /// Project folders are machine paths, and trusting a project's code is a local decision.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     local_formatters: &'a LocalFormatterChoices,
@@ -307,6 +302,7 @@ impl<'a> LocalConfig<'a> {
             agent_dock_width: config.agent_dock_width,
             agent_fullscreen_start: config.agent_fullscreen_start,
             agent_rail_collapsed: config.agent_rail_collapsed,
+            agent_rail_width: config.agent_rail_width,
             ui_scale: config.ui_scale,
             terminal_height: config.terminal_height,
             terminal_shell: &config.terminal_shell,
@@ -315,8 +311,6 @@ impl<'a> LocalConfig<'a> {
             git_panel_workspaces: &config.git_panel_workspaces,
             remote: &config.remote,
             onboarding_completed: config.onboarding_completed,
-            shortcut_style: config.shortcut_style,
-            capture_desktop_shortcuts: config.capture_desktop_shortcuts,
             local_formatters: &config.local_formatters,
             extension_status_hidden: &config.extension_status_hidden,
             extension_settings: &config.extension_settings,

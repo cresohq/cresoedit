@@ -4,18 +4,13 @@ Every shortcut can be changed under **Settings → Keyboard Shortcuts** (`⌘,` 
 
 ## How shortcuts work
 
-- **macOS** uses Cmd (`⌘`). On **Linux** you pick a **shortcut style** on first start and under **Settings → Keyboard Shortcuts**: the usual Linux shortcuts on Ctrl (the **Linux** column below), or the macOS layout with the Super key in place of `⌘` (the **macOS** column, with Super for `⌘`). The terminal then copies and pastes with `Ctrl+Shift+C` / `Ctrl+Shift+V`. **Windows** always uses the Ctrl shortcuts of the **Linux** column.
+- **macOS** uses Cmd (`⌘`). **Linux** and **Windows** use Ctrl (the **Linux** column below). The terminal uses `Ctrl+Shift+C` and `Ctrl+Shift+V` for copy and paste on these systems.
+- On Linux you can assign individual Super shortcuts. If your desktop already uses a combination, change it in the desktop settings first. Saved `cmd-` bindings use Ctrl on Linux and Windows. Use `super-` for the Super key.
 - **Change a shortcut:** click a key in **Settings → Keyboard Shortcuts** and press the new keys (Esc cancels). An action can have several keys: **+** adds another key and **×** removes one. Changed actions are marked **Custom** and can be reset to their defaults; **Reset all** resets every shortcut. Keys another action already uses are pointed out.
 - **Find what a key does:** **Record keys** at the top of the page, then press the keys: the list shows every action that uses them, also built-in ones like Copy and Paste. Esc returns without changing anything.
 - **Chords** are two keystrokes in a row, for example `⌘K ⌘0` (Fold All): press `⌘K`, release, then `⌘0`.
 - Actions without a default key (`—` below, **Unassigned** in Settings) run from Quick Open with `>`, or give them a key.
 - Your changes are saved in `config.toml` under `keybindings` (see the `settings` topic) and apply on top of the keymap preset. Workspace Profiles can carry their own shortcuts and keymap.
-
-## Capture desktop shortcuts (Linux)
-
-With the macOS shortcut style, the desktop keeps many Super shortcuts for itself (on KDE Plasma `Super+L` locks the screen, `Super+E` opens Dolphin, …). Move them in the desktop's shortcut settings, or turn on **Capture desktop shortcuts** under **Settings → Keyboard Shortcuts** (off by default). On Wayland the compositor then sends every key combination to a focused CresoEdit window; click another window to get the desktop shortcuts back. It needs Wayland and a compositor that supports it; under X11 it is disabled.
-
-Mac keyboards in Windows mode swap Cmd and Option, so the key labeled Cmd sends Alt. Switch the keyboard to its macOS mode or swap Alt and Super in the desktop settings ("Alt is swapped with Win", XKB option `altwin:swap_alt_win`).
 
 ## Other keys
 

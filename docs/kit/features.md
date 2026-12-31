@@ -221,7 +221,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Language | Switch to Simplified Chinese and back: every text changes at once and none is cut off. | `setting:language` |
 | Toasts | Several at once in the corner: stack, buttons, ×, no text behind them clickable. | |
 | Tooltips | Rest on icon buttons: after a moment, inside the window, gone on click. | |
-| First start | A new profile shows the setup: language, shortcuts, agents, identity, extensions, dictation, reading aloud. Skip, Back, and `>Help: Run Setup Again`. | [First start](../user/getting-started.md#first-start) `setting:onboarding_completed` `command:help_run_setup_again` `menu:run_setup_again` |
+| First start | Check the agent checkboxes and installation actions. Continue past Remote Companion and verify it stays off. Go back, enable it and generate a pairing code. Try Skip, Back and `>Help: Run Setup Again`. | [First start](../user/getting-started.md#first-start) `setting:onboarding_completed` `command:help_run_setup_again` `menu:run_setup_again` |
 | Terminal command | macOS: install and remove `cresoedit`. | `command:shell_command_install_cresoedit` `command:shell_command_uninstall_cresoedit` `menu:install_cresoedit_command` `menu:uninstall_cresoedit_command` |
 | `cresocli` from the app | Settings → Application → Terminal Command. Without one: Install, then Remove. With one from elsewhere: its version and place, no button. With `~/.local/bin` missing in the `PATH`: the line to add, and Copy. On Windows: Add to PATH, and a new terminal finds it; Remove also takes the entry out. The palette command opens the page and installs. | `command:install_cresocli` [From the app](../user/cli.md#from-the-cresoedit-app) |
 | Report a bug | The draft opens, can be edited and copied. | `command:help_report_a_bug` `menu:report_a_bug` [Getting help](../user/getting-started.md#getting-help) |
@@ -295,7 +295,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Feature | How to check | Sources |
 |---|---|---|
 | Simple or Full at startup | Select the Simple card in setup, restart with saved tabs, open a file and close the last tab. Check the return to Simple and switch back to Full from the status bar or Ctrl+I. | [First start](../user/getting-started.md#first-start) `setting:agent_fullscreen_start` |
-| Dock and AI workspace | Ctrl+L and Ctrl+I; the top row of the dock on both sides, narrow and wide; new chat, switch, two side by side, chat list collapsed and opened by hovering. | [Dock and AI workspace](../user/agents.md#dock-and-ai-workspace) [Layout](../user/settings.md#agent-layout) `shortcut:toggle_agent_dock` `shortcut:toggle_agent_fullscreen` `menu:toggle_ai_agent_dock` `menu:toggle_fullscreen_ai_workspace` `setting:agent_dock_visible` `setting:agent_fullscreen_split` `setting:agent_rail_collapsed` `setting:ai_workspace.chat_width` `setting:ai_workspace.chat_tabs` `setting:agent_chat_tabs_compact` `setting:agent_tooltip_title_chars` |
+| Dock and AI workspace | Ctrl+L and Ctrl+I; the top row of the dock on both sides, narrow and wide; new chat, switch, two side by side, move the file sidebar to either side, drag the opposite chat list wider and narrower, collapse it and hover at its edge. | [Dock and AI workspace](../user/agents.md#dock-and-ai-workspace) [Layout](../user/settings.md#agent-layout) `shortcut:toggle_agent_dock` `shortcut:toggle_agent_fullscreen` `menu:toggle_ai_agent_dock` `menu:toggle_fullscreen_ai_workspace` `setting:agent_dock_visible` `setting:agent_fullscreen_split` `setting:agent_rail_collapsed` `setting:agent_rail_width` `setting:ai_workspace.chat_width` `setting:ai_workspace.chat_tabs` `setting:agent_chat_tabs_compact` `setting:agent_tooltip_title_chars` |
 | A long chat | 500 messages scroll smoothly. Text streams in without a jump; the view follows only at the end. A change of the width keeps the place. | |
 | Replies | Markdown, code with its copy button, wide tables, thinking, tool calls that open and close, images, links to files. | |
 | Message box | Enter, Shift+Enter, Ctrl+Enter steers, `@`, `/`, Tab takes over a suggested next message, paste and drop images and files, attached items. | `setting:agent_file_mentions` `setting:agent_prompt_suggestions` `setting:agent_input_font_size` `shortcut:steer_agent_prompt` |
@@ -357,7 +357,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 |---|---|---|
 | Settings window | Search over all pages, one page of the results, **Modified** with reset, keys only, at 200 % zoom. | `shortcut:open_settings` `command:settings_open` |
 | Every page | Open each: Editor, Appearance, Files & Folders, Keyboard Shortcuts, Git & GitHub, Agents, Remote, Application. Each switch, choice, number, and text field takes effect at once and is there after a restart. | [Editor](../user/settings.md#editor) [Appearance](../user/settings.md#appearance) [Files](../user/settings.md#files--folders) [Shortcuts](../user/settings.md#keyboard-shortcuts) [Git](../user/settings.md#git--github) [Agents](../user/settings.md#agents) [Models](../user/settings.md#models-and-agents) [Remote](../user/settings.md#remote) [Application](../user/settings.md#application) |
-| Shortcuts | Change, add, remove, reset, record; a conflict is named; the Emacs preset and the macOS style. The default keys of every table work. | [Default shortcuts](../user/keyboard-shortcuts.md#default-shortcuts) [Navigation](../user/keyboard-shortcuts.md#navigation) [Files & Tabs](../user/keyboard-shortcuts.md#files--tabs) [Editor](../user/keyboard-shortcuts.md#editor) [View & Panels](../user/keyboard-shortcuts.md#view--panels) [Emacs](../user/keyboard-shortcuts.md#emacs-keymap-preset) [Capture](../user/keyboard-shortcuts.md#capture-desktop-shortcuts-linux) `setting:keybindings` `setting:extra_keybindings` `setting:keymap_preset` `setting:shortcut_style` `setting:capture_desktop_shortcuts` |
+| Shortcuts | Change, add, remove, reset, record; a conflict is named; the Emacs preset and a custom Super shortcut on Linux. The default keys of every table work. | [Default shortcuts](../user/keyboard-shortcuts.md#default-shortcuts) [Navigation](../user/keyboard-shortcuts.md#navigation) [Files & Tabs](../user/keyboard-shortcuts.md#files--tabs) [Editor](../user/keyboard-shortcuts.md#editor) [View & Panels](../user/keyboard-shortcuts.md#view--panels) [Emacs](../user/keyboard-shortcuts.md#emacs-keymap-preset) `setting:keybindings` `setting:extra_keybindings` `setting:keymap_preset` |
 | Workspace profiles | Save, use, update, and remove one; panels, theme, font, and keys follow. | [Workspace Profiles](../user/settings.md#workspace-profiles) |
 | `config.toml` | Edit it by hand while the app runs; a wrong value and a broken file are reported; both copy buttons. | [The config file](../user/settings.md#the-config-file) `setting:schema_version` `setting:log_level` |
 | Keep awake | The setting changes, and the system lists or drops the request. | [Keep computer awake](../user/settings.md#keep-computer-awake) `setting:keep_awake` |
@@ -427,12 +427,8 @@ the sources; do not edit it by hand.
 | `base::input` | `CompletionInsertion` | creso-ui/language_tools, creso-ui/snippets |
 | `base::input` | `Copy` | creso-ui-shared/actions |
 | `base::input` | `Cut` | creso-ui-shared/actions |
-| `base::input` | `DeleteToBeginningOfLine` | creso-ui-shared/actions |
 | `base::input` | `DeleteToEndOfLine` | creso-ui-shared/actions |
-| `base::input` | `DeleteToNextWordEnd` | creso-ui-shared/actions |
-| `base::input` | `DeleteToPreviousWordStart` | creso-ui-shared/actions |
 | `base::input` | `FoldRange` | creso-ui/fold_targets, creso-ui/sticky_scroll |
-| `base::input` | `Indent` | creso-ui-shared/actions |
 | `base::input` | `InlineHint` | creso-ui/language_tools |
 | `base::input` | `InlineHintProvider` | creso-ui/language_tools |
 | `base::input` | `InlineHintSide` | creso-ui/language_tools |
@@ -448,7 +444,6 @@ the sources; do not edit it by hand.
 | `base::input` | `MoveToPreviousWord` | creso-ui-shared/actions |
 | `base::input` | `MoveToStart` | creso-ui-shared/actions |
 | `base::input` | `MoveUp` | creso-ui-shared/actions |
-| `base::input` | `Outdent` | creso-ui-shared/actions |
 | `base::input` | `Rope` | creso-ui/file_find |
 | `base::input` | `RopeExt` | creso-ui/file_find |
 | `base::input` | `RopeExt::line_start_offset` | creso-ui/file_find |
@@ -457,14 +452,11 @@ the sources; do not edit it by hand.
 | `base::input` | `SearchQueryMatcher` | creso-ui/file_find |
 | `base::input` | `SearchQueryMatcher::find_ranges` | creso-ui/file_find |
 | `base::input` | `SelectAll` | creso-ui-shared/actions |
-| `base::input` | `SelectToEnd` | creso-ui-shared/actions |
-| `base::input` | `SelectToStart` | creso-ui-shared/actions |
 | `base::input` | `StickyLine` | creso-ui/sticky_scroll |
 | `base::input` | `StickyScroll` | creso-ui/sticky_scroll, creso-ui/workspace |
 | `base::input` | `StickyScrollKey` | creso-ui/sticky_scroll |
 | `base::input` | `StickyScrollProvider` | creso-ui/sticky_scroll |
 | `base::input` | `StickyScrollQuery` | creso-ui/sticky_scroll |
-| `base::input` | `ToggleCodeActions` | creso-ui-shared/actions |
 | `base::input` | `VisibleStyleProvider` | creso-ui/bracket_colors, creso-ui/workspace |
 | `base::input` | `pointer_modifiers` | creso-ui/editor_urls |
 | `base::text` | `CodeBlock` | creso-ui-shared/selectable_markdown |

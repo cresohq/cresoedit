@@ -90,9 +90,9 @@ pub use config::{
     MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE, MAX_MINIMAP_WIDTH, MAX_SIDEBAR_WIDTH,
     MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MAX_VOICE_SPEED, MIN_AGENT_DOCK_WIDTH,
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_MINIMAP_WIDTH, MIN_SIDEBAR_WIDTH,
-    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, MIN_VOICE_SPEED, SCHEMA_VERSION, ShortcutStyle,
-    SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, edit_agent_delegation,
-    merge_three_way, turn_remote_access,
+    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, MIN_VOICE_SPEED, SCHEMA_VERSION, SidebarPosition,
+    StatusBarItems, UI_SCALE_STEP, WriteOutcome, edit_agent_delegation, merge_three_way,
+    turn_remote_access,
 };
 pub use display_loss::{note_display_lost, take_display_lost};
 pub use document::{

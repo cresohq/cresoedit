@@ -4,7 +4,7 @@ use creso_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
 use super::{
     binding_contexts, bindings_behind, customizable_bindings, is_emacs_shell_key, is_shell_key,
-    keys_to_bind, overridden_default_keys, prebound_changes, shell_keys, styled_bindings,
+    keys_to_bind, overridden_default_keys, prebound_changes, shell_keys,
 };
 use crate::actions::style::KeyStyle;
 use crate::actions::{
@@ -15,7 +15,7 @@ use creso_kit::component::input::Search;
 
 #[test]
 fn startup_disables_only_overridden_defaults() {
-    for style in [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper] {
+    for style in [KeyStyle::Mac, KeyStyle::LinuxCtrl] {
         assert_eq!(overridden_default_keys(&BTreeMap::new(), style), Vec::new());
     }
 
@@ -30,13 +30,6 @@ fn startup_disables_only_overridden_defaults() {
         vec![
             (String::from("cmd-alt-up"), Some(EDITOR_CONTEXT)),
             (String::from("cmd-alt-down"), Some(EDITOR_CONTEXT)),
-        ]
-    );
-    assert_eq!(
-        overridden_default_keys(&overrides, KeyStyle::LinuxSuper),
-        vec![
-            (String::from("super-alt-up"), Some(EDITOR_CONTEXT)),
-            (String::from("super-alt-down"), Some(EDITOR_CONTEXT)),
         ]
     );
     // The Linux defaults of these two are different keys, not just another modifier.
@@ -81,7 +74,6 @@ fn startup_disables_a_removed_second_key_but_not_the_kept_ones() {
 fn only_plain_ctrl_letters_of_the_ctrl_style_belong_to_the_shell() {
     for key in ["ctrl-w", "ctrl-p", "ctrl-l", "ctrl-\\", "ctrl-k ctrl-0"] {
         assert!(is_shell_key(key, KeyStyle::LinuxCtrl), "{key}");
-        assert!(!is_shell_key(key, KeyStyle::LinuxSuper), "{key}");
         assert!(!is_shell_key(key, KeyStyle::Mac), "{key}");
     }
     for key in [
@@ -114,10 +106,6 @@ fn the_terminal_keeps_shell_keys_but_not_its_own_toggle() {
     for key in ["ctrl-j", "ctrl-d", "ctrl-shift-p"] {
         assert!(!keys.iter().any(|shell| shell == key), "{key}");
     }
-    assert_eq!(
-        shell_keys(&none, KeyStyle::LinuxSuper),
-        Vec::<String>::new()
-    );
     assert_eq!(shell_keys(&none, KeyStyle::Mac), Vec::<String>::new());
 
     // Overrides are followed: a Quick Open list without Ctrl+T and Ctrl+P frees both keys.
@@ -144,9 +132,10 @@ fn toggle_terminal_is_also_bound_inside_the_terminal_under_ctrl() -> Result<(), 
         binding_contexts(toggle, KeyStyle::LinuxCtrl),
         vec![None, Some(TERMINAL_CONTEXT)]
     );
-    for style in [KeyStyle::Mac, KeyStyle::LinuxSuper] {
-        assert_eq!(binding_contexts(toggle, style), toggle.contexts.to_vec());
-    }
+    assert_eq!(
+        binding_contexts(toggle, KeyStyle::Mac),
+        toggle.contexts.to_vec()
+    );
     for other in SHORTCUT_SPECS
         .iter()
         .filter(|spec| spec.id != "toggle_terminal")
@@ -162,7 +151,7 @@ fn toggle_terminal_is_also_bound_inside_the_terminal_under_ctrl() -> Result<(), 
 }
 
 #[test]
-fn a_change_of_style_keeps_what_the_components_bind_on_a_disabled_key()
+fn a_change_of_preset_keeps_what_the_components_bind_on_a_disabled_key()
 -> Result<(), Box<dyn std::error::Error>> {
     // `NextTab` stands for the text input's own undo on Ctrl+Z, `NewTab` for the app's.
     let base = vec![
@@ -364,49 +353,6 @@ fn a_ctrl_letter_bound_in_the_terminal_stays_there() -> Result<(), Box<dyn std::
         bound
             .first()
             .is_some_and(|binding| binding.action().partial_eq(&FindInTerminal))
-    );
-    Ok(())
-}
-
-#[test]
-fn a_style_key_removed_and_reset_moves_again_without_a_restart()
--> Result<(), Box<dyn std::error::Error>> {
-    use creso_core::KeymapPreset;
-    use creso_kit::base::input::MoveToPreviousWord;
-
-    let style = KeyStyle::LinuxSuper;
-    let input = ["Workspace", EDITOR_CONTEXT];
-    let moves_by_word = |bindings: &[KeyBinding]| {
-        bound_in(&Keymap::new(bindings.to_vec()), "alt-left", &input).map(|bound| {
-            bound
-                .last()
-                .is_some_and(|binding| binding.action().partial_eq(&MoveToPreviousWord))
-        })
-    };
-    let cx = creso_kit::TestAppContext::single();
-    // As at a start: the style's bindings (Alt+Left among them), then the shortcuts.
-    let mut keymap = cx.update(|cx| styled_bindings(style, KeymapPreset::Default, cx));
-    let (bindings, bound) = cx.update(|cx| customizable_bindings(&BTreeMap::new(), &[], style, cx));
-    keymap.extend(bindings);
-    assert!(moves_by_word(&keymap)?, "Alt+Left moves by word at a start");
-
-    let mut removed = BTreeMap::new();
-    removed.insert(
-        String::from("move_word_left"),
-        vec![String::from("ctrl-left")],
-    );
-    let (bindings, bound) = cx.update(|cx| customizable_bindings(&removed, &bound, style, cx));
-    keymap.extend(bindings);
-    assert!(
-        bound_in(&Keymap::new(keymap.clone()), "alt-left", &input)?.is_empty(),
-        "a removed Alt+Left does nothing"
-    );
-
-    let (bindings, _) = cx.update(|cx| customizable_bindings(&BTreeMap::new(), &bound, style, cx));
-    keymap.extend(bindings);
-    assert!(
-        moves_by_word(&keymap)?,
-        "a reset Alt+Left moves by word again"
     );
     Ok(())
 }

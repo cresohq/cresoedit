@@ -393,9 +393,7 @@ press_a_key_combination_to_find = "按下组合键即可查找对应的操作。
 press_keys = "按下按键…"
 recording_press_keys_backspace_or = "正在录制：按下按键 · Backspace 或 Delete 移除所单击的快捷键 · Esc 取消"
 reset_all = "全部重置"
-shortcut_style = "快捷键风格"
 unassigned = "未分配"
-use_the_usual_linux_shortcuts_on = "使用基于 Ctrl 的常规 Linux 快捷键，或以 Super 键代替 Cmd 的 macOS 布局"
 
 [language_tools]
 formatters = "格式化工具"

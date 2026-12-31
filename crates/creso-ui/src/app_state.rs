@@ -132,13 +132,7 @@ pub(crate) fn bootstrap(
     );
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
-    let bound_shortcuts = bind_initial_keys(
-        &config.keybindings,
-        config.shortcut_style,
-        config.keymap_preset,
-        cx,
-    );
-    crate::desktop_shortcuts::apply(&config);
+    let bound_shortcuts = bind_initial_keys(&config.keybindings, config.keymap_preset, cx);
 
     let profile_events = profiles_sync::start(cx);
     let config_writer = config_sync::start(&config, replace_unreadable, profile_events, cx);

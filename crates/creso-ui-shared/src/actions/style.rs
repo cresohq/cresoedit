@@ -7,15 +7,6 @@
 //! |---|---|---|
 //! | [`KeyStyle::Mac`] | `cmd-s` | `⌘S` |
 //! | [`KeyStyle::LinuxCtrl`] | `ctrl-s` | `Ctrl+S` |
-//! | [`KeyStyle::LinuxSuper`] | `super-s` | `Super+S` |
-//!
-//! macOS always uses [`KeyStyle::Mac`]. On Linux the user picks between the other two
-//! (`shortcut_style` in `config.toml`). Windows always uses [`KeyStyle::LinuxCtrl`]: it keeps
-//! nearly every Windows key combination for itself.
-
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use creso_core::ShortcutStyle;
 use creso_kit::{Keystroke, Modifiers};
 
 /// The modifier scheme in effect.
@@ -25,31 +16,13 @@ pub enum KeyStyle {
     Mac,
     /// Linux with the usual Ctrl shortcuts, and Windows.
     LinuxCtrl,
-    /// Linux with the macOS layout: the Super key in the role of Cmd.
-    LinuxSuper,
 }
 
 impl KeyStyle {
-    /// The style a config value stands for on this platform. macOS and Windows ignore the setting.
-    pub const fn from_config(style: ShortcutStyle) -> Self {
-        if cfg!(target_os = "macos") {
-            return Self::Mac;
-        }
-        if cfg!(windows) {
-            return Self::LinuxCtrl;
-        }
-        match style {
-            ShortcutStyle::Linux => Self::LinuxCtrl,
-            ShortcutStyle::Macos => Self::LinuxSuper,
-        }
-    }
-
-    /// The active shortcut style. Always [`Self::Mac`] on macOS.
-    pub fn current() -> Self {
+    /// The platform determines the main shortcut modifier.
+    pub const fn current() -> Self {
         if cfg!(target_os = "macos") {
             Self::Mac
-        } else if SUPER_AS_CMD.load(Ordering::Relaxed) {
-            Self::LinuxSuper
         } else {
             Self::LinuxCtrl
         }
@@ -60,22 +33,8 @@ impl KeyStyle {
         match self {
             Self::Mac => "cmd",
             Self::LinuxCtrl => "ctrl",
-            Self::LinuxSuper => "super",
         }
     }
-}
-
-/// Whether Linux uses Super in the role of Cmd. Process-wide instead of a GPUI global, so views
-/// that show shortcut labels do not depend on it while rendering.
-static SUPER_AS_CMD: AtomicBool = AtomicBool::new(false);
-
-/// Makes `style` the style in effect. Returns whether it changed. Does nothing on macOS.
-pub(super) fn set_current(style: KeyStyle) -> bool {
-    if cfg!(target_os = "macos") {
-        return false;
-    }
-    let super_as_cmd = style == KeyStyle::LinuxSuper;
-    SUPER_AS_CMD.swap(super_as_cmd, Ordering::Relaxed) != super_as_cmd
 }
 
 /// Splits one keystroke (no spaces) into its modifier names and its key. The key may be `-`.
@@ -143,8 +102,7 @@ pub fn same_binding(left: &str, right: &str, style: KeyStyle) -> bool {
 /// Converts a captured live GPUI [`Keystroke`] into a binding string for `config.toml` (e.g.
 /// `"cmd-shift-p"`). Returns `None` for bare modifier presses.
 ///
-/// The platform key is written as `cmd` where it is the main modifier, so the override also works
-/// on a Mac, and as `super` under [`KeyStyle::LinuxCtrl`], where `cmd` would mean Ctrl.
+/// The platform key is written as `cmd` on macOS, and as `super` under [`KeyStyle::LinuxCtrl`], where `cmd` would mean Ctrl.
 pub(super) fn captured_binding(keystroke: &Keystroke, style: KeyStyle) -> Option<String> {
     let key = keystroke.key.trim().to_ascii_lowercase();
     if key.is_empty()
@@ -192,7 +150,7 @@ pub(super) fn captured_binding(keystroke: &Keystroke, style: KeyStyle) -> Option
     Some(parts.join("-"))
 }
 
-/// Formats a binding for display: `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` or `"Super+Shift+P"` on
+/// Formats a binding for display: `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` on
 /// Linux. A chord shows each keystroke, separated by a space. An empty binding is `"Unbound"`.
 pub fn format_binding(binding: &str, style: KeyStyle) -> String {
     let trimmed = binding.trim();

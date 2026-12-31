@@ -1,5 +1,5 @@
 //! Final "Good to know" wizard step: concise explanations of key CresoEdit capabilities with
-//! action buttons (Remote Companion, Creso Pilot, Local history, Ask your agent, Settings), the GitHub star link,
+//! action buttons (Creso Pilot, Local history, Ask your agent, Settings), the GitHub star link,
 //! and the macOS shell-command checkbox.
 
 use creso_kit::component::button::Button;
@@ -19,7 +19,6 @@ use crate::workspace::CresoWorkspace;
 /// Action triggered by a card on the "Good to know" step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GoodToKnowAction {
-    EnableRemoteCompanion,
     OpenCresoPilot,
     OpenLocalHistorySettings,
     OpenSettings,
@@ -40,13 +39,6 @@ pub(crate) struct GoodToKnowItem {
 /// Feature callouts shown on the final "Good to know" step. Details support [`shortcut_text`]
 /// templates.
 pub(crate) const GOOD_TO_KNOW_ITEMS: &[GoodToKnowItem] = &[
-    GoodToKnowItem {
-        id: "onboarding-gtk-remote",
-        title: tr_key!("onboarding.good_to_know.remote_companion"),
-        detail: tr_key!("onboarding.good_to_know.pair_your_phone_to_drive_agent"),
-        action_label: tr_key!("onboarding.good_to_know.enable_remote_companion"),
-        action: GoodToKnowAction::EnableRemoteCompanion,
-    },
     GoodToKnowItem {
         id: "onboarding-gtk-pilot",
         title: tr_key!("onboarding.good_to_know.creso_pilot"),
@@ -228,9 +220,6 @@ fn run_action(
                 ws.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
             }
         }
-        GoodToKnowAction::EnableRemoteCompanion => {
-            ws.open_settings_at(SettingsCategory::Remote, window, cx);
-        }
         GoodToKnowAction::OpenCresoPilot => {
             crate::workspace::pull_requests::open_pilot_view(ws, window, cx);
         }
@@ -248,12 +237,11 @@ mod tests {
     use super::{GOOD_TO_KNOW_ITEMS, GoodToKnowAction, ONBOARDING_GITHUB_URL, action_label};
 
     #[test]
-    fn covers_remote_pilot_local_history_settings_and_github() {
+    fn covers_pilot_local_history_settings_and_github() {
         let actions: Vec<_> = GOOD_TO_KNOW_ITEMS.iter().map(|item| item.action).collect();
         assert_eq!(
             actions,
             [
-                GoodToKnowAction::EnableRemoteCompanion,
                 GoodToKnowAction::OpenCresoPilot,
                 GoodToKnowAction::OpenLocalHistorySettings,
                 GoodToKnowAction::AskAgent,
@@ -278,7 +266,6 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(blob.contains("Remote Companion"));
         assert!(blob.contains("Creso Pilot"));
         assert!(blob.contains("Local history"));
         assert!(blob.contains("undo an entire agent turn"));

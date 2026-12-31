@@ -33,8 +33,7 @@ pub struct ShortcutSpec {
     pub id: &'static str,
     pub category: Key,
     pub label: Key,
-    /// Default keys under the macOS layout (Cmd, or Super on Linux), written with `secondary-`.
-    /// The first one is shown in menus and tooltips. See [`super::default_keys`] for Linux Ctrl.
+    /// macOS defaults, menu key first. See [`super::default_keys`] for other platforms.
     pub default_keys: &'static [&'static str],
     pub contexts: &'static [Option<&'static str>],
     pub build_action: fn() -> Box<dyn Action>,

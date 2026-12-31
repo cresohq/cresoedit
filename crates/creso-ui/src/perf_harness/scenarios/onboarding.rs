@@ -65,30 +65,17 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     assert!(!cli_started_early);
 
     // Advance step-by-step through the entire wizard and render each step.
-    let expected: &[OnboardingStep] = if cfg!(any(target_os = "macos", windows)) {
-        &[
-            OnboardingStep::Theme,
-            OnboardingStep::Agents,
-            OnboardingStep::GitIdentity,
-            OnboardingStep::Extensions,
-            OnboardingStep::Dictation,
-            OnboardingStep::ReadAloud,
-            OnboardingStep::Project,
-            OnboardingStep::GoodToKnow,
-        ]
-    } else {
-        &[
-            OnboardingStep::Shortcuts,
-            OnboardingStep::Theme,
-            OnboardingStep::Agents,
-            OnboardingStep::GitIdentity,
-            OnboardingStep::Extensions,
-            OnboardingStep::Dictation,
-            OnboardingStep::ReadAloud,
-            OnboardingStep::Project,
-            OnboardingStep::GoodToKnow,
-        ]
-    };
+    let expected: &[OnboardingStep] = &[
+        OnboardingStep::Theme,
+        OnboardingStep::Agents,
+        OnboardingStep::GitIdentity,
+        OnboardingStep::Extensions,
+        OnboardingStep::Dictation,
+        OnboardingStep::ReadAloud,
+        OnboardingStep::Remote,
+        OnboardingStep::Project,
+        OnboardingStep::GoodToKnow,
+    ];
 
     for &step in expected {
         harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
@@ -121,6 +108,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     }
 
     // Continue alone turned nothing on and downloaded nothing.
+    assert!(!harness.read_workspace(cx, |ws, _| ws.config.remote.enabled));
     assert!(!reads_aloud(&harness, cx));
     assert_ne!(voice(cx), SpeechModelState::Installing);
 

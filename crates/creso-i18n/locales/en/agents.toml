@@ -299,7 +299,7 @@ tool_calls = { one = "{count} tool call", other = "{count} tool calls" }
 [fullscreen_rail]
 chats = "CHATS"
 collapse_chat_sidebar = "Collapse chat sidebar"
-pin_chat_sidebar_hover_the_left = "Pin chat sidebar (hover the left edge to peek)"
+pin_chat_sidebar = "Pin chat sidebar (hover the edge to peek)"
 start_an_agent_above_to_begin = "Start an agent above to begin."
 
 [general]

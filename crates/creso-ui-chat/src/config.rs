@@ -21,6 +21,7 @@ pub(super) struct AgentPanelConfig {
     pub(super) dock_side: SidebarPosition,
     /// Fullscreen chat sidebar is collapsed to a hover-to-peek edge.
     pub(super) rail_collapsed: bool,
+    pub(super) rail_width: f32,
     /// Archive times use a 12-hour clock (resolved from the clock setting or the OS).
     pub(super) twelve_hour_clock: bool,
     /// Chat title characters shown in chat tab tooltips.
@@ -184,6 +185,7 @@ impl From<&AppConfig> for AgentPanelConfig {
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
             rail_collapsed: config.agent_rail_collapsed,
+            rail_width: config.agent_rail_width,
             twelve_hour_clock: creso_ui_shared::clock_format::is_12_hour(config.clock_format),
             tooltip_title_chars: config.agent_tooltip_title_chars,
             chat_tabs: if config.agent_chat_tabs_compact {

@@ -14,7 +14,6 @@ editorconfig_off = "EditorConfig: Off"
 editorconfig_on = "EditorConfig: On"
 file_list_labels = "File list labels: {value}"
 keymap_preset = "Keymap preset: {preset}"
-shortcut_style = "Shortcut style: {style}"
 
 [display_failure]
 cresoedit_cannot_draw_its_windows = "CresoEdit cannot draw its windows"

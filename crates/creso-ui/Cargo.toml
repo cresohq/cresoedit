@@ -59,7 +59,7 @@ tree-sitter.workspace = true
 async-signal.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# For "Capture desktop shortcuts" and for bringing the window to the front with a launcher's token.
+# For bringing the window to the front with a launcher's token.
 creso-kit-linux = { workspace = true, default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]

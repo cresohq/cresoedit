@@ -63,7 +63,6 @@ crates/creso-ui-shared/src/actions/bindings.rs	ModalList && Input
 crates/creso-ui-shared/src/actions/bindings.rs	ProjectSearch > Input
 crates/creso-ui-shared/src/actions/bindings.rs	TextFind
 crates/creso-ui-shared/src/actions/bindings.rs	TextFind > Input
-crates/creso-ui-shared/src/actions/bindings.rs	TextView
 crates/creso-ui-shared/src/actions/bindings.rs	ctrl-x h
 crates/creso-ui-shared/src/actions/custom_editor.rs	CustomEditor
 crates/creso-ui-shared/src/actions/custom_editor_bindings.rs	ctrl-x h

@@ -100,14 +100,6 @@ snippet = "Snippet · {summary}"
 [configure]
 could_not_open_the_snippet_file = "Could not open the snippet file: {err}"
 
-[desktop_shortcuts]
-capture_desktop_shortcuts = "Capture desktop shortcuts"
-not_available_your_desktop_does_not = "Not available: your desktop does not let apps capture its shortcuts."
-onboarding_hint = "The Super key acts as Cmd. If Cmd acts like Alt on a Mac keyboard, switch the keyboard to its macOS mode or turn on “Swap Alt and Super” in your keyboard settings. Shortcuts your desktop puts on Super win unless you turn on “Capture desktop shortcuts” in Settings → Keyboard Shortcuts."
-settings_hint = "The Super key acts as Cmd. If Cmd acts like Alt on a Mac keyboard, switch the keyboard to its macOS mode or turn on “Swap Alt and Super” in your keyboard settings. Shortcuts your desktop puts on Super win unless “Capture desktop shortcuts” below is on."
-wayland_only_this_x11_session_cannot = "Wayland only: this X11 session cannot pass desktop shortcuts to an app."
-while_cresoedit_is_focused_it_gets = "While CresoEdit is focused, it gets every key combination, including desktop shortcuts such as Super+Tab. Click another window to give them back (GNOME also does so on Super+Esc)."
-
 [editor]
 profile_name = "Profile name"
 

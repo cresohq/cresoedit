@@ -372,6 +372,42 @@ impl CresoWorkspace {
         )
     }
 
+    pub(crate) fn render_onboarding_remote(&self, cx: &Context<'_, Self>) -> Div {
+        let enabled = self.config.remote.enabled;
+        let mut page = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_lg()
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
+                    .child(tr!("settings.shared.remote_companion")),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr!("onboarding.remote.description")),
+            )
+            .child(self.render_toggle_row(
+                tr!("settings.remote.enable_remote_companion"),
+                tr!("onboarding.remote.network"),
+                "onboarding-remote-enabled",
+                enabled,
+                cx,
+                Self::toggle_remote_enabled,
+            ));
+        if enabled {
+            let status = RemoteService::status(cx);
+            page = page.child(render_remote_status_banner(&status, cx));
+            if matches!(status, creso_remote::RemoteServerStatus::Running { .. }) {
+                page = page.child(render_remote_pairing_card(&status, cx));
+            }
+        }
+        page
+    }
+
     pub(crate) fn toggle_remote_enabled(
         &mut self,
         _window: &mut Window,

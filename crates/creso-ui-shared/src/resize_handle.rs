@@ -19,13 +19,19 @@ use creso_kit::{
 type ResizeFn = Box<dyn Fn(f32, f32, &mut Window, &mut App)>;
 
 /// What a handle changes, in logical pixels along its axis.
-pub(crate) struct ResizeCallbacks {
+pub struct ResizeCallbacks {
     /// The size when the press starts.
-    pub(crate) start: Box<dyn Fn(&App) -> f32>,
+    pub start: Box<dyn Fn(&App) -> f32>,
     /// Applies `start` plus the pointer's travel since the press, in window pixels.
-    pub(crate) resize: ResizeFn,
+    pub resize: ResizeFn,
     /// Called once on release.
-    pub(crate) end: Box<dyn Fn(&mut App)>,
+    pub end: Box<dyn Fn(&mut App)>,
+}
+
+impl std::fmt::Debug for ResizeCallbacks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResizeCallbacks").finish_non_exhaustive()
+    }
 }
 
 /// A press in progress: where it started and the size at that moment.
@@ -39,7 +45,7 @@ type PressState = Rc<Cell<Option<Press>>>;
 
 /// A 6px handle with a 1px line. `axis` is the direction it resizes in: `Horizontal` for a
 /// column (dragged sideways), `Vertical` for a row.
-pub(crate) fn resize_handle(
+pub fn resize_handle(
     id: &'static str,
     axis: Axis,
     border_color: Hsla,
@@ -65,7 +71,6 @@ pub(crate) fn resize_handle(
             div().h(px(1.0)).w_full().bg(border_color),
         ),
     };
-    #[cfg(test)]
     let base = base.debug_selector(|| id.into());
     base.child(line).child(
         canvas(
@@ -156,9 +161,11 @@ fn pointer_travel(axis: Axis, origin: Point<Pixels>, position: Point<Pixels>) ->
 }
 
 /// The new logical size of a panel whose handle moved `travel` window pixels from a press at
-/// size `start`. `grows_with_travel` is true when moving right (or down) makes the panel
+/// size `start`.
+///
+/// `grows_with_travel` is true when moving right (or down) makes the panel
 /// larger, as for a dock on the left.
-pub(crate) fn resized(start: f32, travel: f32, grows_with_travel: bool, ui_scale: f32) -> f32 {
+pub fn resized(start: f32, travel: f32, grows_with_travel: bool, ui_scale: f32) -> f32 {
     let travel = travel / ui_scale.max(0.5);
     if grows_with_travel {
         start + travel

@@ -14,7 +14,6 @@ editorconfig_off = "EditorConfig：关"
 editorconfig_on = "EditorConfig：开"
 file_list_labels = "文件列表显示方式：{value}"
 keymap_preset = "快捷键预设：{preset}"
-shortcut_style = "快捷键风格：{style}"
 
 [display_failure]
 cresoedit_cannot_draw_its_windows = "CresoEdit 无法绘制窗口"

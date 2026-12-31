@@ -147,9 +147,7 @@ The section also shows the space used and has **Clear for this project** and **C
 | Key | Default | Meaning |
 |---|---|---|
 | `keymap_preset` | `"default"` | **Keymap preset**: `"default"` or `"emacs"` (adds Emacs keys like `C-f`, `M-f`, `C-x C-s`, `M-x`). Your own changes apply on top of either. |
-| `shortcut_style` | `"linux"` | Linux only, **Shortcut style**: `"linux"` (shortcuts on Ctrl) or `"macos"` (the macOS layout with Super in place of Cmd). macOS and Windows ignore it. |
-| `capture_desktop_shortcuts` | `false` | Linux only, with the macOS style on Wayland: **Capture desktop shortcuts** asks the compositor to send its own Super shortcuts to a focused CresoEdit window. |
-| `keybindings` | none | Your changed shortcuts: action id → key, for example `keybindings = { quick_open = "cmd-k", zoom_in = "" }`. `""` unbinds the action; actions without an entry keep their default. `cmd` stands for the main modifier (Ctrl or Super on Linux). |
+| `keybindings` | none | Your changed shortcuts: action id → key, for example `keybindings = { quick_open = "cmd-k", zoom_in = "" }`. `""` unbinds the action; actions without an entry keep their default. `cmd` stands for the main modifier (Ctrl on Linux and Windows, Cmd on macOS). |
 | `extra_keybindings` | none | Further keys of actions with more than one, for example `extra_keybindings = { quick_open = ["cmd-p"] }`. |
 
 ## Workspace Profiles
@@ -257,6 +255,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `agent_fullscreen_start` | `false` | Simple mode (`true`) starts in full-window chat and returns there after the last editor tab closes. Full mode (`false`) starts in the editor. Choose a mode in setup or switch with the status bar or `⌘I`. Kept per window. |
 | `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
 | `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
+| `agent_rail_width` | `16.0` | Chat list width in rems, 12–30. Drag its inner edge to resize it. The pinned list uses at most 45% of the chat area. Kept per window. |
 
 ## Delegation
 

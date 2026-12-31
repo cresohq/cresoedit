@@ -111,8 +111,8 @@ kit/creso-kit-engine/src/text_system/line_wrapper.rs 2176
 kit/creso-kit-engine/src/window.rs 11514
 kit/creso-kit-engine/src/window/a11y.rs 947
 kit/creso-kit-linux/src/linux/platform.rs 1851
-kit/creso-kit-linux/src/linux/wayland/client.rs 3437
-kit/creso-kit-linux/src/linux/wayland/window.rs 2023
+kit/creso-kit-linux/src/linux/wayland/client.rs 3381
+kit/creso-kit-linux/src/linux/wayland/window.rs 2020
 kit/creso-kit-linux/src/linux/x11/client.rs 3159
 kit/creso-kit-linux/src/linux/x11/clipboard.rs 1279
 kit/creso-kit-linux/src/linux/x11/window.rs 1904

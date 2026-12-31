@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use creso_core::{KeyOverrides, KeymapPreset, ShortcutStyle};
+use creso_core::{KeyOverrides, KeymapPreset};
 use creso_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 use tracing::warn;
 
 use super::bindings::{plain_key_bindings, search_toggle_bindings, styled_key_bindings};
-use super::style::{KeyStyle, resolve_binding, same_binding, set_current};
+use super::style::{KeyStyle, resolve_binding, same_binding};
 use super::{
     BoundShortcutKey, SHORTCUT_SPECS, ShortcutSpec, TERMINAL_CONTEXT, default_keys,
     effective_keys_in, labels, prebound_keys, preset,
@@ -20,9 +20,9 @@ use super::{
 /// plain Ctrl+letter (see [`shell_keys`]).
 const KEPT_IN_TERMINAL: &[&str] = &["toggle_terminal"];
 
-/// How many bindings at the start of the keymap depend on neither the style nor the user's
+/// How many bindings at the start of the keymap depend on neither the preset nor the user's
 /// overrides: those of the UI components (text input, lists, menus), then
-/// [`plain_key_bindings`]. A change of style puts them back on the keys it disables.
+/// [`plain_key_bindings`]. A change of preset puts them back on the keys it disables.
 pub(super) static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
@@ -32,16 +32,14 @@ thread_local! {
     static DISABLED_PREBOUND: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
-/// Puts the configured style and keymap preset in effect, then registers the fixed keybindings
+/// Puts the configured keymap preset in effect, then registers the fixed keybindings
 /// plus all customizable shortcuts (with user overrides).
 pub fn bind_initial_keys(
     overrides: &KeyOverrides,
-    configured: ShortcutStyle,
     keymap_preset: KeymapPreset,
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
-    let style = KeyStyle::from_config(configured);
-    set_current(style);
+    let style = KeyStyle::current();
     preset::set_current(keymap_preset);
     cx.bind_keys(plain_key_bindings());
     BASE_BINDING_COUNT.store(
@@ -52,50 +50,40 @@ pub fn bind_initial_keys(
     apply_customizable_keybindings(overrides, &overridden_default_keys(overrides, style), cx)
 }
 
-/// Applies the shortcut style, preset, and user overrides while the app runs.
+/// Applies the preset and user overrides while the app runs.
 ///
 /// Pass the current customizable bindings in `previously_bound`. The result holds their replacements.
 pub fn rebind_keys(
     overrides: &KeyOverrides,
-    configured: ShortcutStyle,
     keymap_preset: KeymapPreset,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
-    match apply_shortcut_style(configured, keymap_preset, overrides, previously_bound, cx) {
+    match apply_preset(keymap_preset, overrides, previously_bound, cx) {
         Some(as_at_start) => apply_customizable_keybindings(overrides, &as_at_start, cx),
         None => apply_customizable_keybindings(overrides, previously_bound, cx),
     }
 }
 
-/// Puts the configured style and keymap preset in effect while the app runs. When either
-/// differs from the current one, the keys of the previous ones stop working (the fixed ones and
-/// `previously_bound`, the customizable ones), the fixed bindings of the new ones are bound, and
-/// every window is redrawn with the new labels.
-///
-/// Returns the keys the following [`apply_customizable_keybindings`] has to disable, the same as
-/// at a start with the new style and preset. `None` when neither changed.
-fn apply_shortcut_style(
-    configured: ShortcutStyle,
+/// Rebuild fixed bindings when the preset changes.
+fn apply_preset(
     keymap_preset: KeymapPreset,
     overrides: &KeyOverrides,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
 ) -> Option<Vec<BoundShortcutKey>> {
-    let previous = KeyStyle::current();
     let previous_preset = preset::current();
-    let style_changed = set_current(KeyStyle::from_config(configured));
     let preset_changed = preset::set_current(keymap_preset);
-    if !style_changed && !preset_changed {
+    if !preset_changed {
         return None;
     }
     let style = KeyStyle::current();
     let mut bindings = Vec::new();
-    for binding in styled_key_bindings(previous, previous_preset)
+    for binding in styled_key_bindings(style, previous_preset)
         .into_iter()
-        .chain(search_toggle_bindings(previous))
+        .chain(search_toggle_bindings(style))
     {
-        let key = resolve_binding(binding.key, previous);
+        let key = resolve_binding(binding.key, style);
         bindings.extend(load_binding(&key, Box::new(NoAction), binding.context, cx));
     }
     for (key, context) in previously_bound {
@@ -123,9 +111,9 @@ fn apply_shortcut_style(
 /// The bindings of `base` on a key that one of `disabled` takes, in their order.
 ///
 /// A [`NoAction`] silences every binding that ranks below it, not only the one it is meant
-/// for: the text input's own `Ctrl+Z` goes with the app's. A start in the new style has no such
-/// entries, so after a change of style the base bindings are bound again on top of them. The
-/// bindings of the new style and the user's follow, as at a start.
+/// for: the text input's own `Ctrl+Z` goes with the app's. A start in the new preset has no such
+/// entries, so after a change of preset the base bindings are bound again on top of them. The
+/// bindings of the new preset and the user's follow, as at a start.
 fn bindings_behind<'a>(
     base: impl Iterator<Item = &'a KeyBinding>,
     disabled: &[&KeyBinding],
@@ -163,7 +151,7 @@ fn styled_bindings(style: KeyStyle, keymap_preset: KeymapPreset, cx: &App) -> Ve
 
 /// Whether a resolved binding is a plain Ctrl+letter (or Ctrl+`\`) under
 /// [`KeyStyle::LinuxCtrl`]. A shell needs these keys (`Ctrl+W`, `Ctrl+P`, `Ctrl+L`, …), so global
-/// shortcuts on them do not fire while the terminal has the focus. With Cmd or Super as the main
+/// shortcuts on them do not fire while the terminal has the focus. With Cmd as the main
 /// modifier nothing collides.
 pub(super) fn is_shell_key(resolved: &str, style: KeyStyle) -> bool {
     style == KeyStyle::LinuxCtrl
@@ -256,10 +244,6 @@ fn prebound_changes(overrides: &KeyOverrides, style: KeyStyle) -> (Vec<String>, 
     (off, on)
 }
 
-/// Bindings that put [`prebound_changes`] in effect: a [`NoAction`] on every removed component
-/// key, and the bindings a start puts on a key that was removed before and is back: the
-/// component's own, then the style's (the macOS keys of [`KeyStyle::LinuxSuper`], such as
-/// `Alt+Left`, are bound by the style, not the component).
 fn prebound_bindings(overrides: &KeyOverrides, style: KeyStyle, cx: &App) -> Vec<KeyBinding> {
     let (off, on) = prebound_changes(overrides, style);
     let mut bindings = Vec::new();

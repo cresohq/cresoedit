@@ -116,7 +116,7 @@ A second review, done on macOS before the merge into `main`, looked for Unix ass
 | The program search path added Unix folders (`C:\usr\bin`), which any local user can create | Windows has its own list of install folders |
 | Saving failed on drives without `ReplaceFile` | The file is written in place |
 | Deleting, copying, or undoing the deletion of folder links and junctions (pnpm projects) failed | Links to files and folders are told apart |
-| **Open in External Terminal**, the Finder labels, and the shortcut style setting were Unix only | Windows Terminal, PowerShell, or Command Prompt opens; File Explorer label; the style setting is hidden |
+| **Open in External Terminal** and the Finder labels were Unix only | Windows Terminal, PowerShell, or Command Prompt opens; File Explorer label |
 | `cresoedit "C:\my dir\"` arrived with a quote at the end | The quote is turned back into the backslash |
 | The Pilot checks gate could not start `npm` and other batch files by their short name | It looks them up like a Windows shell |
 | Setup refused a user `PATH` stored with an extra terminator | It is read like any other |

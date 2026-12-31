@@ -3,7 +3,7 @@ use creso_core::KeyOverrides;
 use super::{is_text_field_command, shortcut_matches};
 use crate::actions::{KeyStyle, SHORTCUT_SPECS, effective_keys_in, resolve_binding};
 
-const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
+const STYLES: [KeyStyle; 2] = [KeyStyle::Mac, KeyStyle::LinuxCtrl];
 
 #[test]
 fn clipboard_undo_and_caret_keys_stay_with_the_field() {
@@ -35,10 +35,6 @@ fn linux_text_fields_also_keep_their_word_keys() {
         assert!(!is_text_field_command(binding, KeyStyle::Mac), "{binding}");
         assert!(
             is_text_field_command(binding, KeyStyle::LinuxCtrl),
-            "{binding}"
-        );
-        assert!(
-            is_text_field_command(binding, KeyStyle::LinuxSuper),
             "{binding}"
         );
     }

@@ -17,7 +17,13 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), 
 
 Choose **Simple** to start with a full-window AI chat or **Full** (the default) to start with the code editor. Both modes include all features. Click the current mode at the bottom right or press `⌘I` (`Ctrl+I` with Linux or Windows shortcuts) to switch and remember your choice. In Simple mode, opening a file shows the editor temporarily. Closing the last editor tab brings back the full-window chat. Saved tabs remain available when you restart in Simple mode.
 
-The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. It asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, an optional Whisper model for dictation, whether replies get a button that reads them aloud (with the optional download of its voice), and on Linux the shortcut style. On the Project step it also lists existing local project folders found in Claude Code, Codex, and Antigravity (most recently used first, excluding your home folder, temporary folders, and linked Git worktrees); finishing the setup adds the selected projects, imports their earlier chats in the background, and opens the most recently used one if you did not open a folder by hand. Skipping the setup adds and imports nothing. Run it again any time with **Help → Run Setup Again**.
+In full-window chat, the terminal opens directly below the conversation. The chat list and archive keep their full height. Collapse the chat list to give both the conversation and the terminal more room.
+
+The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. Select the coding agents to enable, install missing tools, and choose what agents can read or suggest. Sign in under **Settings → Providers**. Setup also covers Git identity, extensions, dictation and reading replies aloud.
+
+The optional **Remote Companion** step lets you pair a phone or another computer. Turning it on opens a network port immediately and saves the choice. Choose **Pair device** for a one-time code or leave it off and continue. You can change this later in **Settings → Remote**.
+
+On the Project step it also lists existing local project folders found in Claude Code, Codex, and Antigravity (most recently used first, excluding your home folder, temporary folders, and linked Git worktrees); finishing the setup adds the selected projects, imports their earlier chats in the background, and opens the most recently used one if you did not open a folder by hand. Skipping the setup adds and imports nothing. Run it again any time with **Help → Run Setup Again**.
 
 ## Opening projects and files
 

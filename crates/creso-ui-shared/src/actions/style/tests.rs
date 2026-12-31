@@ -3,44 +3,29 @@ use creso_kit::{Keystroke, Modifiers, OperatingSystem};
 use super::{KeyStyle, captured_binding, format_binding, resolve_binding, same_binding};
 use crate::actions::SHORTCUT_SPECS;
 
-const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
+const STYLES: [KeyStyle; 2] = [KeyStyle::Mac, KeyStyle::LinuxCtrl];
 
 #[test]
 fn the_main_modifier_follows_the_style() {
-    for (binding, mac, ctrl, sup) in [
-        ("secondary-s", "cmd-s", "ctrl-s", "super-s"),
-        (
-            "cmd-shift-p",
-            "cmd-shift-p",
-            "ctrl-shift-p",
-            "super-shift-p",
-        ),
-        ("alt-secondary-[", "alt-cmd-[", "alt-ctrl-[", "alt-super-["),
-        (
-            "secondary-k secondary-0",
-            "cmd-k cmd-0",
-            "ctrl-k ctrl-0",
-            "super-k super-0",
-        ),
-        ("secondary--", "cmd--", "ctrl--", "super--"),
-        ("ctrl-tab", "ctrl-tab", "ctrl-tab", "ctrl-tab"),
-        ("super-k", "super-k", "super-k", "super-k"),
-        ("win-k", "super-k", "super-k", "super-k"),
-        ("alt-z", "alt-z", "alt-z", "alt-z"),
-        ("f12", "f12", "f12", "f12"),
-        ("-", "-", "-", "-"),
-        ("", "", "", ""),
-        ("  secondary-s  ", "cmd-s", "ctrl-s", "super-s"),
+    for (binding, mac, ctrl) in [
+        ("secondary-s", "cmd-s", "ctrl-s"),
+        ("cmd-shift-p", "cmd-shift-p", "ctrl-shift-p"),
+        ("alt-secondary-[", "alt-cmd-[", "alt-ctrl-["),
+        ("secondary-k secondary-0", "cmd-k cmd-0", "ctrl-k ctrl-0"),
+        ("secondary--", "cmd--", "ctrl--"),
+        ("ctrl-tab", "ctrl-tab", "ctrl-tab"),
+        ("super-k", "super-k", "super-k"),
+        ("win-k", "super-k", "super-k"),
+        ("alt-z", "alt-z", "alt-z"),
+        ("f12", "f12", "f12"),
+        ("-", "-", "-"),
+        ("", "", ""),
+        ("  secondary-s  ", "cmd-s", "ctrl-s"),
     ] {
         assert_eq!(resolve_binding(binding, KeyStyle::Mac), mac, "{binding}");
         assert_eq!(
             resolve_binding(binding, KeyStyle::LinuxCtrl),
             ctrl,
-            "{binding}"
-        );
-        assert_eq!(
-            resolve_binding(binding, KeyStyle::LinuxSuper),
-            sup,
             "{binding}"
         );
     }
@@ -51,10 +36,6 @@ fn a_modifier_is_not_repeated() {
     assert_eq!(
         resolve_binding("secondary-ctrl-g", KeyStyle::LinuxCtrl),
         "ctrl-g"
-    );
-    assert_eq!(
-        resolve_binding("secondary-ctrl-g", KeyStyle::LinuxSuper),
-        "super-ctrl-g"
     );
     assert_eq!(
         resolve_binding("Control-Option-x", KeyStyle::Mac),
@@ -131,7 +112,6 @@ fn spellings_of_the_same_keystrokes_are_equal() {
     }
     assert!(same_binding("ctrl-s", "secondary-s", KeyStyle::LinuxCtrl));
     assert!(!same_binding("ctrl-s", "secondary-s", KeyStyle::Mac));
-    assert!(!same_binding("ctrl-s", "secondary-s", KeyStyle::LinuxSuper));
 }
 
 #[test]
@@ -155,14 +135,12 @@ fn mac_labels_are_glyphs() {
 #[test]
 fn linux_labels_are_words_in_a_fixed_order() {
     let ctrl = |binding| format_binding(binding, KeyStyle::LinuxCtrl);
-    let sup = |binding| format_binding(binding, KeyStyle::LinuxSuper);
     assert_eq!(ctrl("secondary-shift-p"), "Ctrl+Shift+P");
-    assert_eq!(sup("secondary-shift-p"), "Super+Shift+P");
+    assert_eq!(ctrl("super-shift-p"), "Super+Shift+P");
     assert_eq!(ctrl("cmd-shift-p"), "Ctrl+Shift+P");
-    assert_eq!(sup("cmd-shift-p"), "Super+Shift+P");
     assert_eq!(ctrl("alt-up"), "Alt+↑");
     assert_eq!(ctrl("shift-alt-secondary-x"), "Ctrl+Alt+Shift+X");
-    assert_eq!(sup("ctrl-secondary-f"), "Ctrl+Super+F");
+    assert_eq!(ctrl("ctrl-super-f"), "Ctrl+Super+F");
     assert_eq!(ctrl("secondary--"), "Ctrl+-");
     assert_eq!(ctrl("secondary-k secondary-0"), "Ctrl+K Ctrl+0");
     assert_eq!(ctrl("secondary-backspace"), "Ctrl+Backspace");
@@ -171,7 +149,7 @@ fn linux_labels_are_words_in_a_fixed_order() {
     assert_eq!(ctrl("f11"), "F11");
     assert_eq!(ctrl("super-k"), "Super+K");
     assert_eq!(ctrl(""), "Unbound");
-    assert_eq!(sup("  "), "Unbound");
+    assert_eq!(ctrl("  "), "Unbound");
 }
 
 fn pressed(modifiers: Modifiers, key: &str) -> Keystroke {
@@ -195,7 +173,6 @@ fn captured_keystrokes_round_trip_to_the_keys_that_were_pressed() {
     };
     for (style, platform_key, control_key) in [
         (KeyStyle::Mac, "cmd-shift-k", "ctrl-k"),
-        (KeyStyle::LinuxSuper, "cmd-shift-k", "ctrl-k"),
         // `cmd` would mean Ctrl here, so the Super key is written as `super`.
         (KeyStyle::LinuxCtrl, "super-shift-k", "ctrl-k"),
     ] {
@@ -207,10 +184,6 @@ fn captured_keystrokes_round_trip_to_the_keys_that_were_pressed() {
     // What was pressed is what gets bound.
     assert_eq!(
         resolve_binding("super-shift-k", KeyStyle::LinuxCtrl),
-        "super-shift-k"
-    );
-    assert_eq!(
-        resolve_binding("cmd-shift-k", KeyStyle::LinuxSuper),
         "super-shift-k"
     );
 

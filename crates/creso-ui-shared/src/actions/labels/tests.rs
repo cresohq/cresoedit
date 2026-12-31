@@ -17,10 +17,6 @@ fn catalog_shortcuts_are_shown_in_the_style() {
         render(template, KeyStyle::LinuxCtrl),
         "Hide Agent Dock (Ctrl+L)"
     );
-    assert_eq!(
-        render(template, KeyStyle::LinuxSuper),
-        "Hide Agent Dock (Super+L)"
-    );
 
     let template = "{quick_open} Find File · {toggle_terminal} Terminal";
     assert_eq!(
@@ -41,10 +37,6 @@ fn fixed_keys_and_command_clicks_are_shown_in_the_style() {
     assert_eq!(
         render(template, KeyStyle::LinuxCtrl),
         "Ask first (Ctrl+Z can undo)"
-    );
-    assert_eq!(
-        render(template, KeyStyle::LinuxSuper),
-        "Ask first (Super+Z can undo)"
     );
     let text = render("{click}Click / {go_to_definition}", KeyStyle::LinuxCtrl);
     if cfg!(target_os = "macos") {

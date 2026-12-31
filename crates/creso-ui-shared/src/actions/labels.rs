@@ -1,7 +1,7 @@
 //! Shortcut labels inside UI text (`"Hide Agent Dock (⌘L)"`), built from the shortcut catalog.
 //!
 //! Views call [`shortcut_text`] with a template while rendering. The finished string is cached
-//! until the bindings, the style, or the keymap preset change, so a render only pays a map
+//! until the bindings or the keymap preset change, so a render only pays a map
 //! lookup, and the text follows the user's own shortcuts.
 //!
 //! Template placeholders:

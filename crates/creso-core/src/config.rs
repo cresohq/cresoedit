@@ -42,7 +42,7 @@ pub use terminal::TerminalSettings;
 pub use todo_markers::DEFAULT_TODO_MARKERS;
 pub use types::{
     AutosaveTiming, ClockFormat, DEFAULT_VOICE_SPEED, FileDisplay, FindMode, GitProfile,
-    ImageToolbarPosition, KeymapPreset, LogLevel, MAX_VOICE_SPEED, MIN_VOICE_SPEED, ShortcutStyle,
+    ImageToolbarPosition, KeymapPreset, LogLevel, MAX_VOICE_SPEED, MIN_VOICE_SPEED,
     SidebarPosition, StatusBarItems,
 };
 
@@ -293,6 +293,8 @@ pub struct AppConfig {
     pub agent_fullscreen_start: bool,
     /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
     pub agent_rail_collapsed: bool,
+    /// Width of the full-window chat list in rems.
+    pub agent_rail_width: f32,
     /// Whether the AI Agent Dock shows its chat tabs in one row that scrolls sideways
     /// (`true`) instead of wrapping them onto several lines (`false`, the default).
     pub agent_chat_tabs_compact: bool,
@@ -385,13 +387,6 @@ pub struct AppConfig {
     /// Whether the first-run setup wizard has been completed or skipped.
     #[serde(default)]
     pub onboarding_completed: bool,
-    /// Modifier key of CresoEdit's shortcuts on Linux (ignored on macOS).
-    #[serde(default, skip_serializing_if = "ShortcutStyle::is_default")]
-    pub shortcut_style: ShortcutStyle,
-    /// Linux, macOS shortcut style on Wayland: ask the compositor to send its own Super
-    /// shortcuts to a focused CresoEdit window. Off by default.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub capture_desktop_shortcuts: bool,
     /// Per project folder: whether its own formatter (`node_modules/.bin/prettier`) may run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub local_formatters: crate::formatter::LocalFormatterChoices,
@@ -488,6 +483,7 @@ impl Default for AppConfig {
             agent_fullscreen_split: false,
             agent_fullscreen_start: false,
             agent_rail_collapsed: false,
+            agent_rail_width: 16.0,
             agent_chat_tabs_compact: false,
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,
@@ -525,8 +521,6 @@ impl Default for AppConfig {
             keep_awake: crate::keep_awake::KeepAwakeMode::default(),
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,
-            shortcut_style: ShortcutStyle::default(),
-            capture_desktop_shortcuts: false,
             local_formatters: BTreeMap::new(),
             extension_status_hidden: BTreeMap::new(),
             extension_settings: ExtensionSettings::default(),
@@ -554,6 +548,7 @@ impl AppConfig {
         );
         self.set_sidebar_width(self.sidebar_width);
         self.set_agent_dock_width(self.agent_dock_width);
+        self.set_agent_rail_width(self.agent_rail_width);
         self.ui_scale = if self.ui_scale.is_finite() {
             self.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE)
         } else {

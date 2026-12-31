@@ -299,7 +299,7 @@ tool_calls = { other = "{count} 次工具调用" }
 [fullscreen_rail]
 chats = "对话"
 collapse_chat_sidebar = "折叠对话侧边栏"
-pin_chat_sidebar_hover_the_left = "固定对话侧边栏（悬停在左边缘可临时显示）"
+pin_chat_sidebar = "固定对话侧边栏（悬停在边缘可临时显示）"
 start_an_agent_above_to_begin = "从上方启动智能体即可开始。"
 
 [general]

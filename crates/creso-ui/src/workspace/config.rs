@@ -162,49 +162,10 @@ impl CresoWorkspace {
         self.set_file_display(next, cx);
     }
 
-    /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app,
-    /// together with the desktop shortcut capture that depends on the style.
     pub(crate) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
         app_state::reapply_keybindings(&self.config, cx);
-        crate::desktop_shortcuts::apply(&self.config);
     }
 
-    /// Turns "Capture desktop shortcuts" on or off (Linux, macOS shortcut style).
-    pub(crate) fn set_capture_desktop_shortcuts(
-        &mut self,
-        enabled: bool,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.config.capture_desktop_shortcuts == enabled {
-            return;
-        }
-        self.config.capture_desktop_shortcuts = enabled;
-        crate::desktop_shortcuts::apply(&self.config);
-        self.persist_config_async(cx);
-        cx.notify();
-    }
-
-    /// Switches between Ctrl and Super-as-Cmd shortcuts (Linux only; macOS ignores the value).
-    pub(crate) fn set_shortcut_style(
-        &mut self,
-        style: creso_core::ShortcutStyle,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.config.shortcut_style == style {
-            return;
-        }
-        self.config.shortcut_style = style;
-        self.reapply_keybindings(cx);
-        self.persist_config_with_info(
-            tr!(
-                "workspace.config.shortcut_style",
-                style = creso_i18n::library_text(style.display_name())
-            ),
-            cx,
-        );
-    }
-
-    /// Switches the keymap preset (Default or Emacs); user key changes stay on top of it.
     pub(crate) fn set_keymap_preset(
         &mut self,
         preset: creso_core::KeymapPreset,

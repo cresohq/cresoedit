@@ -162,25 +162,30 @@ fn keymap_preset_defaults_to_default_and_is_only_written_when_changed() -> Resul
 }
 
 #[test]
-fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result<(), Box<dyn Error>>
-{
+fn removed_linux_options_leave_custom_shortcuts_intact() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
-
-    let cfg = AppConfig::default();
-    assert_eq!(cfg.shortcut_style, super::ShortcutStyle::Linux);
-    cfg.save_to(&path)?;
-    assert!(!fs::read_to_string(&path)?.contains("shortcut_style"));
-
-    let cfg = AppConfig {
-        shortcut_style: super::ShortcutStyle::Macos,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(fs::read_to_string(&path)?.contains("shortcut_style = \"macos\""));
+    fs::write(
+        &path,
+        format!(
+            r#"schema_version = {SCHEMA_VERSION}
+shortcut_style = "macos"
+capture_desktop_shortcuts = true
+[keybindings]
+quick_open = "super-p"
+"#
+        ),
+    )?;
+    let loaded = AppConfig::load_checked(&path)?;
+    assert_eq!(loaded.notice, None);
+    loaded.config.save_to(&path)?;
+    let saved = fs::read_to_string(&path)?;
+    assert!(!saved.contains("shortcut_style"));
+    assert!(!saved.contains("capture_desktop_shortcuts"));
+    let config = AppConfig::load(&path)?;
     assert_eq!(
-        AppConfig::load(&path)?.shortcut_style,
-        super::ShortcutStyle::Macos
+        config.keybindings.get("quick_open").map(Vec::as_slice),
+        Some([String::from("super-p")].as_slice())
     );
     Ok(())
 }
@@ -198,34 +203,6 @@ fn legacy_tts_model_is_ignored_and_dropped_on_save() -> Result<(), Box<dyn Error
     assert_eq!(loaded.notice, None);
     loaded.config.save_to(&path)?;
     assert!(!fs::read_to_string(&path)?.contains("tts_model"));
-    Ok(())
-}
-
-#[test]
-fn capture_desktop_shortcuts_is_off_by_default_local_and_only_written_when_on()
--> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    let cfg = AppConfig::default();
-    assert!(!cfg.capture_desktop_shortcuts);
-    cfg.save_to(&path)?;
-    assert!(!fs::read_to_string(&path)?.contains("capture_desktop_shortcuts"));
-
-    let cfg = AppConfig {
-        capture_desktop_shortcuts: true,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    let text = fs::read_to_string(&path)?;
-    let dont_share = text
-        .find(crate::config_share::DONT_SHARE_BANNER)
-        .ok_or("missing don't-share banner")?;
-    let key = text
-        .find("capture_desktop_shortcuts = true")
-        .ok_or("missing key")?;
-    assert!(key > dont_share, "the setting depends on the desktop");
-    assert!(AppConfig::load(&path)?.capture_desktop_shortcuts);
     Ok(())
 }
 
@@ -478,6 +455,7 @@ fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
         agent_dock_width: 360.0,
         agent_fullscreen_start: true,
         agent_rail_collapsed: true,
+        agent_rail_width: 22.0,
         terminal_height: 220.0,
         ui_scale: 1.3,
         theme_id: "local-theme".into(),
@@ -507,6 +485,10 @@ fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
     assert!((incoming.agent_dock_width - 360.0).abs() < f32::EPSILON);
     assert!(incoming.agent_fullscreen_start);
     assert!(incoming.agent_rail_collapsed);
+    assert!((incoming.agent_rail_width - 22.0).abs() < f32::EPSILON);
+    for (width, expected) in [(0.0, 12.0), (36.0, 30.0), (f32::NAN, 16.0)] {
+        assert!((incoming.set_agent_rail_width(width) - expected).abs() < f32::EPSILON);
+    }
     assert!((incoming.terminal_height - 220.0).abs() < f32::EPSILON);
     assert!((incoming.ui_scale - 1.3).abs() < f32::EPSILON);
     assert_eq!(incoming.theme_id, "shared-theme");

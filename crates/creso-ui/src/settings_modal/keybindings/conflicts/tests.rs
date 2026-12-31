@@ -6,7 +6,7 @@ use crate::actions::KeyStyle;
 const EDITOR: &[Option<&str>] = &[Some("editor")];
 const GLOBAL: &[Option<&str>] = &[None, Some("editor")];
 const SIDEBAR: &[Option<&str>] = &[Some("sidebar")];
-const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
+const STYLES: [KeyStyle; 2] = [KeyStyle::Mac, KeyStyle::LinuxCtrl];
 
 fn assignment(
     id: &'static str,
@@ -123,7 +123,6 @@ fn an_explicit_ctrl_key_only_conflicts_where_ctrl_is_the_main_modifier() {
     let mut overrides = KeyOverrides::new();
     set(&mut overrides, "format_document", &["ctrl-s"]);
     assert!(effective_shortcut_conflicts(&overrides, KeyStyle::Mac).is_empty());
-    assert!(effective_shortcut_conflicts(&overrides, KeyStyle::LinuxSuper).is_empty());
     let conflicts = effective_shortcut_conflicts(&overrides, KeyStyle::LinuxCtrl);
     assert_eq!(
         conflicts.get("format_document"),

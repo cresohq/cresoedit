@@ -49,7 +49,8 @@ fn lookup_checks_the_first_stroke_of_every_binding_without_substring_matches() {
     assert!(lookup("ctrl-k").matches(&keys, KeyStyle::LinuxCtrl));
     assert!(lookup("ctrl-p").matches(&keys, KeyStyle::LinuxCtrl));
     assert!(lookup("cmd-p").matches(&keys, KeyStyle::Mac));
-    assert!(lookup("super-p").matches(&keys, KeyStyle::LinuxSuper));
+    assert!(!lookup("super-p").matches(&keys, KeyStyle::LinuxCtrl));
+    assert!(lookup("super-p").matches(&[String::from("super-p")], KeyStyle::LinuxCtrl));
     for key in ["p", "ctrl-x", "ctrl-shift-p", "ctrl-pagedown"] {
         assert!(!lookup(key).matches(&keys, KeyStyle::LinuxCtrl));
     }

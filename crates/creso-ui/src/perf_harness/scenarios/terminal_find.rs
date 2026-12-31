@@ -58,6 +58,25 @@ fn wait_for(
 
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
+fn terminal_stays_beside_the_chat_archive(cx: &mut TestAppContext) {
+    let harness = Harness::boot("terminal_in_chat", OpenFile::Main, cx);
+    cx.dispatch_action(harness.window, crate::actions::ToggleAgentFullscreen);
+    cx.run_until_parked();
+    cx.dispatch_action(harness.window, ToggleTerminal);
+    let mut view = creso_kit::VisualTestContext::from_window(harness.window, cx);
+    view.update(|window, _| window.refresh());
+    view.run_until_parked();
+    let archive = view.debug_bounds("ai-full-rail-archive");
+    let handle = view.debug_bounds("terminal-resize-handle");
+    assert!(archive.is_some() && handle.is_some());
+    let archive = archive.unwrap_or_default();
+    let handle = handle.unwrap_or_default();
+    assert!(archive.right() <= handle.left());
+    assert!(archive.bottom() > handle.top());
+}
+
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
 fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     let harness = Harness::boot("terminal_find", OpenFile::Main, cx);
     cx.dispatch_action(harness.window, ToggleTerminal);

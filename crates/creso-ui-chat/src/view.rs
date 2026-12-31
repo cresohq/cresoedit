@@ -141,7 +141,10 @@ impl AgentPanelView {
             .flex_row()
             .items_center()
             .gap_1p5()
-            .child(self.render_rail_toggle_button())
+            .children(
+                self.rail_on_left()
+                    .then(|| self.render_rail_toggle_button()),
+            )
             .children((!is_away).then(|| {
                 Button::new("ai-full-back-files-btn")
                     .xsmall()
@@ -199,6 +202,7 @@ impl AgentPanelView {
             })
             .child(window_drag_flex_fill("ai-fullscreen-topbar-drag"))
             .children(right)
+            .children((!self.rail_on_left()).then(|| self.render_rail_toggle_button()))
             .children(right_corner(corners.right, &self.window_frame, cx).map(Styled::mr_neg_2p5))
     }
 

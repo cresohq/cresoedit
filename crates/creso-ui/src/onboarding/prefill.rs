@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use creso_agents::{AgentProfilesConfig, ProviderId};
-use creso_core::{AppConfig, ShortcutStyle};
+use creso_core::AppConfig;
 
 /// Whether the CresoEdit MCP server and "Let agents propose changes to CresoEdit" start checked
 /// on a first run.
@@ -17,8 +17,6 @@ pub(crate) const FIRST_RUN_AGENT_ACCESS: (bool, bool) = (true, true);
     reason = "independent starting values of the wizard's checkboxes"
 )]
 pub(crate) struct OnboardingPrefill {
-    /// Current shortcut style (Linux).
-    pub(crate) shortcut_style: ShortcutStyle,
     /// Current theme ID.
     pub(crate) theme_id: String,
     /// Current default coding-agent provider (`agents.json`).
@@ -64,7 +62,6 @@ impl OnboardingPrefill {
             FIRST_RUN_AGENT_ACCESS
         };
         Self {
-            shortcut_style: config.shortcut_style,
             theme_id: config.theme_id.clone(),
             default_provider: agent_profiles.default_provider,
             installed_extension_ids,
@@ -96,7 +93,7 @@ mod tests {
     use std::path::Path;
 
     use creso_agents::{AgentProfilesConfig, ProviderId};
-    use creso_core::{AppConfig, GitProfile, ShortcutStyle};
+    use creso_core::{AppConfig, GitProfile};
 
     use super::OnboardingPrefill;
 
@@ -115,13 +112,11 @@ mod tests {
             OnboardingPrefill::from_state(&config, &agents, BTreeSet::new(), None, false, false);
         assert!(!linux.install_shell_command);
         assert!(linux.enable_cresoedit_mcp);
-        assert_eq!(linux.shortcut_style, ShortcutStyle::Linux);
     }
 
     #[test]
     fn rerun_prefills_existing_choices_and_protects_installed_extensions() {
         let mut config = AppConfig {
-            shortcut_style: ShortcutStyle::Macos,
             theme_id: String::from("tokyo-night"),
             cresoedit_mcp_server: false,
             agent_setup_changes: true,
@@ -149,7 +144,6 @@ mod tests {
         assert!(!prefill.install_shell_command);
         assert!(!prefill.enable_cresoedit_mcp);
         assert!(prefill.enable_agent_setup);
-        assert_eq!(prefill.shortcut_style, ShortcutStyle::Macos);
         assert_eq!(prefill.theme_id, "tokyo-night");
         assert_eq!(prefill.default_provider, ProviderId::Claude);
         assert_eq!(prefill.saved_git_profile_count, 1);

@@ -31,11 +31,6 @@ pub(super) fn default_keys_in(
 
 /// Default keys of the Default preset.
 fn base_default_keys(spec: &ShortcutSpec, style: KeyStyle) -> &'static [&'static str] {
-    if style != KeyStyle::Mac
-        && let Some(keys) = linux_motion_defaults(spec.id, style)
-    {
-        return keys;
-    }
     if style == KeyStyle::LinuxCtrl
         && let Some(keys) = linux_ctrl_defaults(spec.id)
     {
@@ -44,7 +39,7 @@ fn base_default_keys(spec: &ShortcutSpec, style: KeyStyle) -> &'static [&'static
     spec.default_keys
 }
 
-/// Default cursor-movement keys already bound by the input component or macOS-layout bindings.
+/// Default cursor-movement keys already bound by the input component.
 ///
 /// Existing bindings retain precedence, including the Quick Open list's ↑ and ↓ keys.
 pub fn prebound_keys(spec: &ShortcutSpec, style: KeyStyle) -> &'static [&'static str] {
@@ -55,31 +50,16 @@ pub fn prebound_keys(spec: &ShortcutSpec, style: KeyStyle) -> &'static [&'static
     }
 }
 
-/// Cursor movement keys on Linux: the input component binds the Linux keys (Ctrl+arrows,
-/// Ctrl+Home/End), and the macOS layout on Super adds the macOS ones next to them.
-fn linux_motion_defaults(id: &str, style: KeyStyle) -> Option<&'static [&'static str]> {
-    let ctrl = style == KeyStyle::LinuxCtrl;
-    Some(match id {
-        "move_word_left" if ctrl => &["ctrl-left"],
-        "move_word_left" => &["alt-left", "ctrl-left"],
-        "move_word_right" if ctrl => &["ctrl-right"],
-        "move_word_right" => &["alt-right", "ctrl-right"],
-        "move_line_start" if ctrl => &["home"],
-        "move_line_start" => &["secondary-left", "home"],
-        "move_line_end" if ctrl => &["end"],
-        "move_line_end" => &["secondary-right", "end"],
-        "move_buffer_start" if ctrl => &["ctrl-home"],
-        "move_buffer_start" => &["secondary-up", "ctrl-home"],
-        "move_buffer_end" if ctrl => &["ctrl-end"],
-        "move_buffer_end" => &["secondary-down", "ctrl-end"],
-        "delete_to_end_of_line" if ctrl => &[],
-        _ => return None,
-    })
-}
-
 /// Defaults under [`KeyStyle::LinuxCtrl`] where swapping Cmd for Ctrl does not work.
 fn linux_ctrl_defaults(id: &str) -> Option<&'static [&'static str]> {
     Some(match id {
+        "move_word_left" => &["ctrl-left"],
+        "move_word_right" => &["ctrl-right"],
+        "move_line_start" => &["home"],
+        "move_line_end" => &["end"],
+        "move_buffer_start" => &["ctrl-home"],
+        "move_buffer_end" => &["ctrl-end"],
+        "delete_to_end_of_line" => &[],
         // `cmd-ctrl-g` would need Ctrl twice.
         "select_all_occurrences" => &["ctrl-f2"],
         // Ctrl+Alt+Up/Down switch workspaces on GNOME.

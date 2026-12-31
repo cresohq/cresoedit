@@ -20,7 +20,7 @@ pub(super) enum TerminalCommand {
 /// The panel's own meaning of a key press under `style`, or `None` when the key belongs to the
 /// shell.
 ///
-/// With Cmd (macOS) or Super (macOS layout on Linux) as the main modifier, that key never reaches
+/// With Cmd on macOS as the main modifier, that key never reaches
 /// the shell: C copies, V pastes, K clears. With Ctrl as the main modifier, Ctrl+Shift+C /
 /// Ctrl+Shift+V and Ctrl+Insert / Shift+Insert copy and paste, Ctrl+V pastes (also supporting
 /// desktops like Omarchy whose universal paste sends Ctrl+V), and Ctrl+C copies while text is

@@ -39,6 +39,7 @@ impl TerminalView {
         // In-flow 6px interactive drag seam so dragging never drifts out of flex bounds.
         let top_handle = div()
             .id("terminal-resize-handle")
+            .debug_selector(|| String::from("terminal-resize-handle"))
             .flex()
             .items_center()
             .justify_center()
@@ -293,6 +294,12 @@ impl TerminalView {
         }
     }
 
+    fn sync_canvas_width(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if self.sync_grid_size(window, cx) {
+            cx.notify();
+        }
+    }
+
     fn render_terminal_grid(
         &self,
         frame: Option<&TerminalFrame>,
@@ -305,6 +312,7 @@ impl TerminalView {
         let style = self.row_style(cx);
         let selection = self.selection.filter(|sel| !sel.is_empty());
         let canvas_bounds = Rc::clone(&self.canvas_bounds);
+        let terminal = cx.weak_entity();
 
         let outer = div()
             .relative()
@@ -336,8 +344,16 @@ impl TerminalView {
             .font_features(FontFeatures::disable_ligatures())
             .text_size(px(metrics.font_px))
             .line_height(px(metrics.line_h))
-            .on_prepaint(move |bounds, _, _| {
-                canvas_bounds.set(Some(bounds));
+            .on_prepaint(move |bounds, window, _| {
+                // The chat list can change the available width without a window resize.
+                let previous = canvas_bounds.replace(Some(bounds));
+                if previous.map(|b| b.size.width) != Some(bounds.size.width) {
+                    window.on_next_frame(move |window, cx| {
+                        terminal
+                            .update(cx, |this, cx| this.sync_canvas_width(window, cx))
+                            .ok();
+                    });
+                }
             })
             .on_any_mouse_down(cx.listener(Self::handle_mouse_down))
             .on_mouse_move(cx.listener(Self::handle_mouse_move));

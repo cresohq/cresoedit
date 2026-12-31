@@ -32,10 +32,15 @@ use creso_chats_client::project::{StatusCounts, StoreLoadState};
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 
 /// Where the workspace shows the chat panel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentPanelLayout {
-    Dock { window_fullscreen: bool },
-    Fullscreen { corners: HeldCorners },
+    Dock {
+        window_fullscreen: bool,
+    },
+    Fullscreen {
+        corners: HeldCorners,
+        terminal: Option<(creso_kit::AnyView, creso_kit::Pixels)>,
+    },
 }
 
 /// What the workspace keeps for the chat besides the panel.
@@ -108,7 +113,7 @@ pub struct AgentPanelView {
     pub(super) window_frame: Entity<WindowFrame>,
     pub(super) services: ChatServices,
     window_id: WindowId,
-    layout: Option<AgentPanelLayout>,
+    pub(super) layout: Option<AgentPanelLayout>,
     /// See [`ChatWindowState::dock_width`].
     pub(super) dock_width: Rc<Cell<f32>>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
@@ -519,7 +524,7 @@ impl Render for AgentPanelView {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
                 .render_agent_dock(window_fullscreen, window.rem_size(), cx)
                 .into_any_element(),
-            Some(AgentPanelLayout::Fullscreen { corners }) => self
+            Some(AgentPanelLayout::Fullscreen { corners, .. }) => self
                 .render_agent_fullscreen_view(corners, window.rem_size(), cx)
                 .into_any_element(),
             None => creso_kit::div().into_any_element(),
@@ -606,16 +611,25 @@ impl Chat {
     ) {
         self.chat_window().dock_width.set(dock_width);
         if self.chat_window().layout != layout {
-            self.chat_window_mut().layout = layout;
+            let placement_changed = !matches!(
+                (&self.chat_window().layout, &layout),
+                (
+                    Some(AgentPanelLayout::Fullscreen { .. }),
+                    Some(AgentPanelLayout::Fullscreen { .. })
+                )
+            );
+            self.chat_window_mut().layout.clone_from(&layout);
             let panel = self.panel().clone();
             cx.defer(move |cx| {
-                if layout.is_some() {
+                if placement_changed && layout.is_some() {
                     // The panel lists providers and their install state.
                     chats::detect_clis(false, cx);
                 }
                 panel.update(cx, |panel, cx| {
                     panel.layout = layout;
-                    panel.read_shown_chat(cx);
+                    if placement_changed {
+                        panel.read_shown_chat(cx);
+                    }
                     cx.notify();
                 });
             });

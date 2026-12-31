@@ -49,7 +49,9 @@ In German and English replies, the voice reads out separators in numbers such as
 
 On the desktop, every finished agent reply has a speaker button next to **Copy**, including in archived chats. If reading aloud is off (the default) or the voice is missing, click the speaker to open **Settings → Speech → Voice**. Turn on **Read replies aloud** (`read_aloud`) and download the voice. You can also do both in the **Listen to replies** step of the first-run setup.
 
-Once set up, click the speaker to hear the reply and click again to stop. Nothing is read automatically on the desktop; the phone app reads the answers to [dictated messages](remote-companion.md#dictate-messages-on-the-phone).
+Click the speaker on a reply or use the floating speaker button in the chat. Click again to pause, then press Play to resume from the current sentence. The playback bar also lets you stop. If the agent wrote progress updates, you hear only the final answer by default. Choose **Full reply** to include those updates or **Summary only** to return to the final answer.
+
+Nothing is read automatically on the desktop. The phone app reads the answers to [dictated messages](remote-companion.md#dictate-messages-on-the-phone).
 
 - The first click after a while takes a few seconds, until the voice is loaded. The sound starts with the first sentence, while the rest is still being made.
 - Code blocks and tables are left out. Replies in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean are recognized and read in their language. If the language of a reply is unclear, for example because it is very short, the voice decides itself how to read it.

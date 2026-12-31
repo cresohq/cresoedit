@@ -28,6 +28,7 @@ pub mod input_history;
 pub mod localized_input;
 pub mod markdown_urls;
 pub mod moving_folder;
+pub mod resize_handle;
 pub mod search_history;
 pub mod selectable_markdown;
 pub mod settings_section;

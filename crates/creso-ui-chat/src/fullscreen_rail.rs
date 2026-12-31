@@ -23,9 +23,7 @@ use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelView, ChatCopy};
 use creso_chats_client::project::newest_first;
 
-/// Width of the pinned rail and the peek overlay.
-const RAIL_WIDTH_REMS: f32 = 16.0;
-/// Invisible strip along the left edge that reveals a collapsed rail on hover.
+/// Invisible strip that reveals a collapsed rail on hover.
 const PEEK_EDGE_WIDTH_PX: f32 = 8.0;
 /// Share of the rail's height the active list may take before it scrolls.
 const ACTIVE_MAX_SHARE: f32 = 0.5;
@@ -128,6 +126,48 @@ pub(super) fn mark_line(color: Hsla) -> Div {
 }
 
 impl AgentPanelView {
+    pub(super) fn rail_on_left(&self) -> bool {
+        self.state.config.dock_side == creso_core::SidebarPosition::Left
+    }
+
+    fn rail_resizer(&self, rem: creso_kit::Pixels, cx: &App) -> impl IntoElement + use<> {
+        use creso_ui_shared::resize_handle::{ResizeCallbacks, resize_handle, resized};
+
+        let start = self.workspace.clone();
+        let resize = self.workspace.clone();
+        let end = self.workspace.clone();
+        let on_left = self.rail_on_left();
+        resize_handle(
+            "chat-rail-resize-handle",
+            creso_kit::Axis::Horizontal,
+            cx.theme().border,
+            cx.theme().primary,
+            ResizeCallbacks {
+                start: Box::new(move |cx| {
+                    start
+                        .read(cx, |chat| chat.config().agent_rail_width)
+                        .unwrap_or_default()
+                }),
+                resize: Box::new(move |start, travel, _, cx| {
+                    let _ = resize.update(cx, |chat, cx| {
+                        let width = resized(start, travel, on_left, f32::from(rem));
+                        let old = chat.config().agent_rail_width;
+                        let next = chat.config_mut().set_agent_rail_width(width);
+                        if (next - old).abs() > f32::EPSILON {
+                            chat.panel().update(cx, |panel, cx| {
+                                panel.state.config.rail_width = next;
+                                cx.notify();
+                            });
+                        }
+                    });
+                }),
+                end: Box::new(move |cx| {
+                    let _ = end.update(cx, |chat, cx| chat.save_config(cx));
+                }),
+            },
+        )
+    }
+
     /// Lays out the rail beside `stage`, or the stage alone with a hover edge when collapsed.
     pub(super) fn render_fullscreen_body(
         &self,
@@ -143,9 +183,39 @@ impl AgentPanelView {
             .min_h(px(0.0))
             .w_full();
 
+        let stage = match &self.layout {
+            Some(super::AgentPanelLayout::Fullscreen {
+                terminal: Some((view, height)),
+                ..
+            }) => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .overflow_hidden()
+                        .child(stage),
+                )
+                .child(
+                    view.clone().cached(
+                        creso_kit::StyleRefinement::default()
+                            .w_full()
+                            .h(*height)
+                            .flex_shrink_0(),
+                    ),
+                ),
+            _ => stage,
+        };
         if !self.state.config.rail_collapsed {
             return body
+                .when(!self.rail_on_left(), Styled::flex_row_reverse)
                 .child(self.render_fullscreen_rail(rem, cx))
+                .child(self.rail_resizer(rem, cx))
                 .child(stage);
         }
 
@@ -161,7 +231,7 @@ impl AgentPanelView {
                 // Keeps the stage's close-on-move fallback from firing on the opening move.
                 .occlude()
                 .absolute()
-                .left_0()
+                .map(|edge| if self.rail_on_left() { edge.left_0() } else { edge.right_0() })
                 .top_0()
                 .bottom_0()
                 .w(px(PEEK_EDGE_WIDTH_PX))
@@ -213,10 +283,15 @@ impl AgentPanelView {
                 } else {
                     LucideIcon::PanelLeftClose
                 })
+                .when(!self.rail_on_left(), |icon| {
+                    icon.transform(creso_kit::Transformation::rotate(creso_kit::percentage(
+                        0.5,
+                    )))
+                })
                 .xsmall(),
             )
             .tooltip(if collapsed {
-                tr!("agents.fullscreen_rail.pin_chat_sidebar_hover_the_left")
+                tr!("agents.fullscreen_rail.pin_chat_sidebar")
             } else {
                 tr!("agents.fullscreen_rail.collapse_chat_sidebar")
             })
@@ -244,7 +319,13 @@ impl AgentPanelView {
             .id("ai-full-rail-peek")
             .occlude()
             .absolute()
-            .left_0()
+            .map(|rail| {
+                if self.rail_on_left() {
+                    rail.left_0()
+                } else {
+                    rail.right_0()
+                }
+            })
             .top_0()
             .bottom_0()
             .p_1p5()
@@ -350,11 +431,12 @@ impl AgentPanelView {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .w(rems(RAIL_WIDTH_REMS))
+            .w(rems(self.state.config.rail_width))
+            .when(!self.state.config.rail_collapsed, |rail| {
+                rail.max_w(relative(0.45))
+            })
             .h_full()
             .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.border)
             .p_2p5()
             .gap_3()
             .child(self.render_chat_search_field());

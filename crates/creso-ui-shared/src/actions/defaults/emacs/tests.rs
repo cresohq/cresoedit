@@ -11,7 +11,7 @@ use crate::actions::key_list::effective_keys_with;
 use crate::actions::style::{KeyStyle, resolve_binding, same_binding};
 use crate::actions::{EDITOR_CONTEXT, SHORTCUT_SPECS, ShortcutSpec};
 
-const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
+const STYLES: [KeyStyle; 2] = [KeyStyle::Mac, KeyStyle::LinuxCtrl];
 
 /// The keys the issue asks for, by action.
 const REQUIRED: &[(&str, &str)] = &[
@@ -82,16 +82,15 @@ fn every_emacs_key_parses_including_the_chords() {
 
 #[test]
 fn the_macos_layout_keeps_every_default_key() {
-    for style in [KeyStyle::Mac, KeyStyle::LinuxSuper] {
-        for spec in SHORTCUT_SPECS {
-            let emacs = keys(spec, style, KeymapPreset::Emacs);
-            for key in keys(spec, style, KeymapPreset::Default) {
-                assert!(
-                    emacs.iter().any(|kept| same_binding(kept, &key, style)),
-                    "{} keeps {key} under {style:?}",
-                    spec.id
-                );
-            }
+    let style = KeyStyle::Mac;
+    for spec in SHORTCUT_SPECS {
+        let emacs = keys(spec, style, KeymapPreset::Emacs);
+        for key in keys(spec, style, KeymapPreset::Default) {
+            assert!(
+                emacs.iter().any(|kept| same_binding(kept, &key, style)),
+                "{} keeps {key} under {style:?}",
+                spec.id
+            );
         }
     }
 }

@@ -43,6 +43,16 @@ impl AppConfig {
         self.agent_dock_width
     }
 
+    /// Keeps the chat list readable and scales its width with the interface font.
+    pub const fn set_agent_rail_width(&mut self, width: f32) -> f32 {
+        self.agent_rail_width = if width.is_finite() {
+            width.clamp(12.0, 30.0)
+        } else {
+            16.0
+        };
+        self.agent_rail_width
+    }
+
     /// Sets `terminal_height`, clamping to `MIN_TERMINAL_HEIGHT..=MAX_TERMINAL_HEIGHT`.
     pub const fn set_terminal_height(&mut self, height: f32) -> f32 {
         self.terminal_height = if height.is_finite() {
@@ -77,6 +87,7 @@ impl AppConfig {
         self.agent_dock_width = local.agent_dock_width;
         self.agent_fullscreen_start = local.agent_fullscreen_start;
         self.agent_rail_collapsed = local.agent_rail_collapsed;
+        self.agent_rail_width = local.agent_rail_width;
         self.terminal_height = local.terminal_height;
         self.ui_scale = local.ui_scale;
     }

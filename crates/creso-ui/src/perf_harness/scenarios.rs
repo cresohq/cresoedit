@@ -42,8 +42,6 @@ mod delegation;
 // `chat_tabs`.
 #[cfg(not(target_os = "linux"))]
 mod dictation;
-// Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
-#[cfg(not(target_os = "linux"))]
 mod dock_resize;
 // A layout check without render counts.
 mod diff_header_fit;

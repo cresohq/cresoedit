@@ -94,20 +94,14 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);
 }
 
-/// Reapplies the shortcut style and the customizable shortcuts of `config`, using the single
+/// Reapplies the preset and customizable shortcuts of `config`, using the single
 /// canonical tracked binding list.
 pub(crate) fn reapply_keybindings(config: &AppConfig, cx: &mut App) {
     if !cx.has_global::<AppState>() {
         return;
     }
     let previous = cx.global::<AppState>().bound_shortcuts.clone();
-    let updated = rebind_keys(
-        &config.keybindings,
-        config.shortcut_style,
-        config.keymap_preset,
-        &previous,
-        cx,
-    );
+    let updated = rebind_keys(&config.keybindings, config.keymap_preset, &previous, cx);
     cx.update_global::<AppState, _>(|state, _| {
         state.bound_shortcuts = updated;
     });

@@ -8,11 +8,9 @@ use crate::actions::SHORTCUT_SPECS;
 use crate::actions::bindings::{plain_key_bindings, styled_key_bindings};
 use crate::actions::style::{KeyStyle, resolve_binding, same_binding};
 
-const STYLES: &[KeyStyle] = &[KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
-const MAC_LAYOUT: &[KeyStyle] = &[KeyStyle::Mac, KeyStyle::LinuxSuper];
+const STYLES: &[KeyStyle] = &[KeyStyle::Mac, KeyStyle::LinuxCtrl];
 const CTRL: &[KeyStyle] = &[KeyStyle::LinuxCtrl];
 const MAC: &[KeyStyle] = &[KeyStyle::Mac];
-const LINUX_SUPER: &[KeyStyle] = &[KeyStyle::LinuxSuper];
 
 /// The one catalog default of every action before key lists, macOS layout.
 const SINGLE_DEFAULTS: &[(&str, &str)] = &[
@@ -96,19 +94,15 @@ const FURTHER_KEYS: &[(&str, &[KeyStyle], &str)] = &[
     ("toggle_line_comment", STYLES, "secondary-shift-/"),
     ("toggle_line_comment", STYLES, "secondary-shift-7"),
     ("sidebar_delete", STYLES, "delete"),
-    ("next_tab", MAC_LAYOUT, "secondary-alt-right"),
-    ("prev_tab", MAC_LAYOUT, "secondary-alt-left"),
+    ("next_tab", MAC, "secondary-alt-right"),
+    ("prev_tab", MAC, "secondary-alt-left"),
     ("next_tab", CTRL, "ctrl-pagedown"),
     ("prev_tab", CTRL, "ctrl-pageup"),
-    // Cursor movement: the keys the input component (and the macOS layout on Super) bind.
-    ("move_word_left", LINUX_SUPER, "ctrl-left"),
-    ("move_word_right", LINUX_SUPER, "ctrl-right"),
-    ("move_line_start", MAC_LAYOUT, "home"),
+    // Cursor movement: the keys the input component bind.
+    ("move_line_start", MAC, "home"),
     ("move_line_start", MAC, "ctrl-a"),
-    ("move_line_end", MAC_LAYOUT, "end"),
+    ("move_line_end", MAC, "end"),
     ("move_line_end", MAC, "ctrl-e"),
-    ("move_buffer_start", LINUX_SUPER, "ctrl-home"),
-    ("move_buffer_end", LINUX_SUPER, "ctrl-end"),
 ];
 
 /// Actions added since, with their one default.

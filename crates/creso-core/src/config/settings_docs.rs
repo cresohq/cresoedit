@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
-use super::{AppConfig, KeymapPreset, ShortcutStyle};
+use super::{AppConfig, KeymapPreset};
 
 /// The settings reference.
 const SETTINGS_DOC: &str = include_str!("../../../../docs/user/settings.md");
@@ -42,8 +42,6 @@ const UNDOCUMENTED: &[&str] = &["git_panel_workspaces"];
 fn populated() -> AppConfig {
     let mut config = AppConfig {
         keymap_preset: KeymapPreset::Emacs,
-        shortcut_style: ShortcutStyle::Macos,
-        capture_desktop_shortcuts: true,
         speech_locale: Some(String::from("en-US")),
         voice: Some(String::from("ryan")),
         remote_helper_declined: vec![String::from("host")],

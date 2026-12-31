@@ -100,14 +100,6 @@ snippet = "代码片段 · {summary}"
 [configure]
 could_not_open_the_snippet_file = "无法打开代码片段文件：{err}"
 
-[desktop_shortcuts]
-capture_desktop_shortcuts = "捕获桌面快捷键"
-not_available_your_desktop_does_not = "不可用：你的桌面环境不允许应用捕获其快捷键。"
-onboarding_hint = "Super 键用作 Cmd。如果 Mac 键盘上的 Cmd 表现为 Alt，请将键盘切换到 macOS 模式，或在键盘设置中打开“交换 Alt 和 Super”。桌面环境分配给 Super 的快捷键优先，除非你在“设置 → 快捷键”中打开“捕获桌面快捷键”。"
-settings_hint = "Super 键用作 Cmd。如果 Mac 键盘上的 Cmd 表现为 Alt，请将键盘切换到 macOS 模式，或在键盘设置中打开“交换 Alt 和 Super”。桌面环境分配给 Super 的快捷键优先，除非打开下方的“捕获桌面快捷键”。"
-wayland_only_this_x11_session_cannot = "仅支持 Wayland：此 X11 会话无法将桌面快捷键传递给应用。"
-while_cresoedit_is_focused_it_gets = "CresoEdit 获得焦点时会接收所有按键组合，包括 Super+Tab 等桌面快捷键。单击其他窗口即可交还给桌面（在 GNOME 中也可按 Super+Esc）。"
-
 [editor]
 profile_name = "配置名称"
 

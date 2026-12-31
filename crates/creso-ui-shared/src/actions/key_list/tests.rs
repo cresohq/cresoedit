@@ -4,7 +4,7 @@ use super::{KeyEdit, edited_keys, effective_keys_in, override_for};
 use crate::actions::style::KeyStyle;
 use crate::actions::{SHORTCUT_SPECS, ShortcutSpec};
 
-const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
+const STYLES: [KeyStyle; 2] = [KeyStyle::Mac, KeyStyle::LinuxCtrl];
 
 fn keys(list: &[&str]) -> Vec<String> {
     list.iter().map(|key| (*key).to_owned()).collect()

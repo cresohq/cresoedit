@@ -393,9 +393,7 @@ press_a_key_combination_to_find = "Press a key combination to find its actions. 
 press_keys = "Press keys…"
 recording_press_keys_backspace_or = "Recording: press keys · Backspace or Delete removes a clicked key · Esc to cancel"
 reset_all = "Reset all"
-shortcut_style = "Shortcut style"
 unassigned = "Unassigned"
-use_the_usual_linux_shortcuts_on = "Use the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd"
 
 [language_tools]
 formatters = "Formatters"

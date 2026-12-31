@@ -141,13 +141,7 @@ pub const SECTIONS: &[SettingsSection] = &[
     },
     SettingsSection {
         id: "application",
-        keys: &[
-            "language",
-            "keep_awake",
-            "log_level",
-            "shortcut_style",
-            "capture_desktop_shortcuts",
-        ],
+        keys: &["language", "keep_awake", "log_level"],
     },
 ];
 
@@ -195,6 +189,7 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "agent_dock_width",
     "agent_fullscreen_start",
     "agent_rail_collapsed",
+    "agent_rail_width",
     "ui_scale",
     "terminal_height",
     "git_panel_workspaces",

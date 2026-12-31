@@ -1,6 +1,6 @@
 //! First-run and re-runnable setup wizard:
-//! welcome → shortcut style (Linux) → theme → agents → git identity → extensions →
-//! dictation → reading aloud → project → good to know.
+//! welcome → theme → agents → git identity → extensions →
+//! dictation → reading aloud → remote → project → good to know.
 
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
@@ -19,13 +19,11 @@ mod good_to_know;
 mod prefill;
 mod project;
 mod read_aloud;
-mod shortcut_style;
 mod steps;
 mod terminal_command;
 mod welcome;
 
 pub(crate) use exit::CloseRequest as OnboardingCloseRequest;
-pub(crate) use shortcut_style::style_after as shortcut_style_after;
 pub(crate) use steps::OnboardingStep;
 
 use crate::actions::shortcut_text;
@@ -56,7 +54,6 @@ pub(crate) struct OnboardingState {
     /// Scroll area of the step content between the fixed header and footer.
     pub(crate) body_scroll: ScrollHandle,
     pub(crate) theme_scroll: ScrollHandle,
-    pub(crate) agents_scroll: ScrollHandle,
     /// Whether the Agents step already narrowed the enabled agents to the initial selection.
     pub(crate) agents_initialized: bool,
     pub(crate) focus_handle: FocusHandle,
@@ -90,7 +87,6 @@ impl OnboardingState {
             step: OnboardingStep::Welcome,
             body_scroll: ScrollHandle::new(),
             theme_scroll: ScrollHandle::new(),
-            agents_scroll: ScrollHandle::new(),
             agents_initialized: false,
             focus_handle,
             install_command,
@@ -242,7 +238,7 @@ impl CresoWorkspace {
                 ));
             }
             OnboardingStep::Project => project::enter_step(self, window, cx),
-            OnboardingStep::Welcome | OnboardingStep::Shortcuts | OnboardingStep::GoodToKnow => {}
+            OnboardingStep::Welcome | OnboardingStep::Remote | OnboardingStep::GoodToKnow => {}
         }
     }
 
@@ -408,15 +404,11 @@ impl CresoWorkspace {
         let step = state.step;
         let body = match step {
             OnboardingStep::Welcome => self.render_onboarding_welcome(cx).into_any_element(),
-            OnboardingStep::Shortcuts => {
-                shortcut_style::render_step(self.config.shortcut_style, cx).into_any_element()
-            }
             OnboardingStep::Theme => self
                 .render_onboarding_theme(&state.theme_scroll, cx)
                 .into_any_element(),
             OnboardingStep::Agents => agents::render_step(
                 self,
-                &state.agents_scroll,
                 (state.enable_cresoedit_mcp, state.enable_agent_setup),
                 cx,
             )
@@ -431,6 +423,7 @@ impl CresoWorkspace {
                 dictation::render_step(&self.config.speech_model, cx).into_any_element()
             }
             OnboardingStep::ReadAloud => read_aloud::render_step(self, cx).into_any_element(),
+            OnboardingStep::Remote => self.render_onboarding_remote(cx).into_any_element(),
             OnboardingStep::Project => {
                 project::render_step(self, &state.project, state.open_project_name.as_deref(), cx)
                     .into_any_element()
@@ -441,7 +434,7 @@ impl CresoWorkspace {
             }
         };
 
-        let use_list_keys = matches!(step, OnboardingStep::Theme | OnboardingStep::Shortcuts);
+        let use_list_keys = matches!(step, OnboardingStep::Theme);
 
         div()
             .id("onboarding-card")

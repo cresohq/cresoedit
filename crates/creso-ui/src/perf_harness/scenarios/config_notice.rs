@@ -52,7 +52,7 @@ fn an_invalid_value_at_launch_keeps_the_rest_and_offers_the_file(cx: &TestAppCon
         "config_notice_launch",
         OpenFile::Main,
         |config| config.sidebar_position = SidebarPosition::Left,
-        "shortcut_style = \"windows\"\n",
+        "keymap_preset = \"windows\"\n",
         cx,
     );
     let (onboarding, sidebar) = harness.read_workspace(cx, |workspace, _| {
@@ -65,7 +65,7 @@ fn an_invalid_value_at_launch_keeps_the_rest_and_offers_the_file(cx: &TestAppCon
     assert_eq!(sidebar, SidebarPosition::Left, "a valid setting was reset");
     let (message, offers_file) = notice(&harness, cx).unwrap_or_default();
     assert!(!message.is_empty(), "no notice after launch");
-    assert!(message.contains("shortcut_style"), "{message}");
+    assert!(message.contains("keymap_preset"), "{message}");
     assert!(offers_file, "the notice does not offer to open config.toml");
 
     harness.update_workspace(cx, |workspace, window, cx| {

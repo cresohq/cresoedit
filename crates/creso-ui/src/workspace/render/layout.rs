@@ -8,7 +8,6 @@ use creso_kit::{
 };
 
 use super::CresoWorkspace;
-use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
 use crate::split_view::TAB_BAR_REMS;
 use crate::window_chrome::{
     buttons_above_modal, has_traffic_lights, left_corner, panel_strip_height, right_corner,
@@ -17,6 +16,7 @@ use crate::window_frame::{CornerRows, HeldCorners, TopRow};
 use creso_ui_chat::{AGENT_BAR_REMS, AgentPanelLayout};
 use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
+use creso_ui_shared::resize_handle::{ResizeCallbacks, resize_handle, resized};
 
 impl CresoWorkspace {
     fn corner_rows(&self) -> CornerRows {
@@ -152,7 +152,7 @@ impl CresoWorkspace {
             );
         }
 
-        if self.terminal_open {
+        if self.terminal_open && !self.agent_fullscreen_open {
             center_column = center_column.child(
                 self.terminal.clone().cached(
                     StyleRefinement::default()
@@ -175,7 +175,15 @@ impl CresoWorkspace {
         let agent_dock_side = self.config.agent_dock_position();
         let corners = self.center_corners(is_fullscreen);
         let agent_layout = if self.agent_fullscreen_open {
-            Some(AgentPanelLayout::Fullscreen { corners })
+            Some(AgentPanelLayout::Fullscreen {
+                corners,
+                terminal: self.terminal_open.then(|| {
+                    (
+                        self.terminal.clone().into(),
+                        px(self.config.terminal_height * self.config.ui_scale),
+                    )
+                }),
+            })
         } else if show_agent_dock {
             Some(AgentPanelLayout::Dock {
                 window_fullscreen: is_fullscreen,

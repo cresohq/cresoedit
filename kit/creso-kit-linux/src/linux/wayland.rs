@@ -7,9 +7,6 @@ mod display;
 // Keyboard events before the keymap.
 mod early_modifiers;
 mod serial;
-// Keyboard shortcuts inhibit.
-pub(crate) mod shortcuts_inhibit;
-mod shortcuts_inhibit_state;
 pub(crate) mod window;
 
 pub(crate) use client::*;
