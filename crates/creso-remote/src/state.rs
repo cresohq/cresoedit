@@ -27,12 +27,8 @@ pub struct RemoteBridge {
     inner: Arc<RemoteBridgeInner>,
 }
 
-/// Finds the picture of an icon by its path.
-pub type IconLoader = fn(&str) -> Option<std::borrow::Cow<'static, [u8]>>;
-
 #[derive(Debug)]
 struct RemoteBridgeInner {
-    host_icon: RwLock<Option<(String, IconLoader)>>,
     workspaces: RwLock<BTreeMap<String, WorkspaceSnapshot>>,
     /// Creso Pilot overviews by workspace ID (only workspaces whose Pilot was used).
     pilots: RwLock<BTreeMap<String, PilotStatusDto>>,
@@ -85,7 +81,6 @@ impl RemoteBridge {
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 settings: settings::HostSettings::new(allow_approvals),
                 editor_open: AtomicBool::new(true),
-                host_icon: RwLock::new(None),
                 host_theme: RwLock::new(None),
                 themes: RwLock::new(Arc::new(Vec::new())),
                 connected_clients: AtomicUsize::new(0),

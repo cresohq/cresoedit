@@ -1,11 +1,9 @@
 //! `Origin` check for the WebSocket handshake and every state-changing REST route.
 //!
-//! The session cookie is `SameSite=Strict`, which does not stop a page served by another service
-//! on the same host (another port is the same site) from opening `/api/v1/ws` or sending a
-//! body-less `POST`/`DELETE` with the cookie. Browsers always send `Origin` on a WebSocket
-//! handshake and on non-`GET` requests, so these only go through when it names this server: the
-//! request's `Host` or the configured public URL. Requests without `Origin` (native clients,
-//! tests) are not affected.
+//! No web page is a client of this server. Browsers always send `Origin` on a WebSocket handshake
+//! and on non-`GET` requests, so a page of another site cannot even try pairing codes: these only
+//! go through when it names this server, which is the request's `Host` or the configured public
+//! URL. Requests without `Origin` (the phone app, tests) are not affected.
 
 use std::sync::Arc;
 

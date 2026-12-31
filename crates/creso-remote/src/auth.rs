@@ -40,7 +40,7 @@ pub struct PairedDevice {
     pub id: String,
     /// Human-readable device name (e.g. `"Android Chrome"` or `"Pixel 9"`).
     pub label: String,
-    /// Hex-encoded SHA-256 hash of the 256-bit bearer/cookie token.
+    /// Hex-encoded SHA-256 hash of the 256-bit bearer token.
     pub token_hash: String,
     /// Creation timestamp (UNIX seconds).
     pub created_at_secs: u64,
@@ -302,7 +302,7 @@ impl AuthManager {
         Ok((info, raw_token))
     }
 
-    /// Verifies a raw bearer/cookie token in constant time and updates `last_seen_at_secs`.
+    /// Verifies a raw bearer token in constant time and updates `last_seen_at_secs`.
     pub fn verify_token(&mut self, raw_token: &str) -> Option<AuthenticatedDevice> {
         if raw_token.len() < 32 {
             return None;
@@ -473,7 +473,7 @@ fn sanitize_device_label(raw: Option<&str>) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(48).collect::<String>());
-    cleaned.unwrap_or_else(|| String::from("Mobile Browser"))
+    cleaned.unwrap_or_else(|| String::from("Phone"))
 }
 
 #[cfg(test)]

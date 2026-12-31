@@ -104,6 +104,6 @@ pub struct PairResponse {
     pub device_id: String,
     /// Stored device display label.
     pub device_label: String,
-    /// Raw bearer token (primarily for native apps; browsers also receive an `HttpOnly` cookie).
+    /// Raw bearer token.
     pub token: String,
 }

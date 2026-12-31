@@ -22,8 +22,8 @@ use creso_chats_client::project::display_name;
 use creso_chats_client::protocol::{Answer, EditorAnswer, PhoneCommand, PhonePairing, PhoneStatus};
 use creso_core::clock::unix_secs;
 use creso_remote::{
-    IconLoader, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus,
-    WorkspaceSnapshot, workspace_id_for_path,
+    RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus, WorkspaceSnapshot,
+    workspace_id_for_path,
 };
 use futures_util::StreamExt as _;
 use futures_util::stream::FuturesUnordered;
@@ -51,7 +51,6 @@ const AT_LEAST: Duration = Duration::from_secs(30);
 /// The Companion of the chat manager. Nowhere else does it exist.
 #[derive(Debug, Default)]
 pub struct Phone {
-    icons: Option<IconLoader>,
     /// What the running server was started with.
     config: Option<RemoteServerConfig>,
     /// Known once the server ran or the settings looked at the devices.
@@ -86,12 +85,9 @@ pub(crate) fn state_changed<T: 'static>(cx: &Cx<'_>) {
 }
 
 impl Phone {
-    /// Prepares the Companion of the chat manager. `icons` finds the pictures of app icons.
-    pub(crate) fn init(icons: IconLoader, cx: &mut Cx<'_>) {
-        cx.set_global(Self {
-            icons: Some(icons),
-            ..Self::default()
-        });
+    /// Prepares the Companion of the chat manager.
+    pub(crate) fn init(cx: &mut Cx<'_>) {
+        cx.set_global(Self::default());
     }
 
     /// Does what a phone or another computer asks for, for tests.
@@ -235,11 +231,7 @@ impl Phone {
             bridge.set_read_aloud_enabled(settings.read_aloud);
         }
         bridge.set_editor_open(cx.has_editor());
-        let icons = cx.global::<Self>().icons;
         if let Some(look) = cx.editors().and_then(Editors::phone_look) {
-            if let Some(icons) = icons.filter(|_| !look.icon.is_empty()) {
-                bridge.set_host_icon(&look.icon, icons);
-            }
             if let Some(theme) = &look.theme {
                 bridge.set_host_theme((**theme).clone());
             }

@@ -86,10 +86,6 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(result["PACKAGES"], "")
         self.assertEqual(result["PERF"], "0")
 
-    def test_remote_companion_runs_the_javascript_tests(self):
-        self.assertEqual(self.scope("crates/creso-remote/assets/app.js")["JS"], "1")
-        self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["JS"], "0")
-
     def test_a_kit_change_checks_the_app(self):
         result = self.scope("kit/creso-kit-base/src/list.rs")
         self.assertEqual(result["FULL"], "0")

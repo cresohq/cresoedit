@@ -177,7 +177,6 @@ fn logout_unpairs_the_device_and_closes_its_sessions() -> TestResult {
         );
         let resp = http_request(addr, &logout).await?;
         assert!(resp.starts_with("HTTP/1.1 200"));
-        assert!(resp.to_ascii_lowercase().contains("max-age=0"));
 
         assert_eq!(close_code(&mut socket_a).await?, CLOSE_CODE_REVOKED);
         assert_alive(&mut socket_b).await?;

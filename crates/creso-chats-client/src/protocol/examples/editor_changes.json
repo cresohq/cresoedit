@@ -38,7 +38,6 @@
   "look": [
     {
       "look": {
-        "icon": "app-icon/default.png",
         "theme": null,
         "themes": []
       }

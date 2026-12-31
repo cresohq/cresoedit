@@ -64,7 +64,6 @@ mod language_tools;
 mod launch;
 mod live_call;
 mod local_history;
-pub use app_icons::bytes as app_icon_bytes;
 mod memory;
 pub use memory::release_unused as release_unused_memory;
 mod menu;

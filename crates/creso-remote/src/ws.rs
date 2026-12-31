@@ -16,7 +16,7 @@ use crate::state::RemoteBridge;
 /// WebSocket keepalive ping interval.
 const WS_PING_INTERVAL: Duration = Duration::from_secs(25);
 
-/// Close code sent when the session's device was revoked or logged out. The PWA shows the
+/// Close code sent when the session's device was revoked or logged out. The phone app shows the
 /// pairing screen instead of reconnecting. Codes 4000–4999 are free for applications.
 pub const CLOSE_CODE_REVOKED: u16 = 4401;
 

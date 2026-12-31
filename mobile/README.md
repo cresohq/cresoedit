@@ -1,7 +1,7 @@
 # CresoEdit phone app
 
 Follows and answers agent chats from a phone or tablet, paired with one or more computers. It talks to the
-Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and does what its web app does.
+Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and is its only client besides CresoEdit on other computers.
 
 This folder is a Gradle project of its own (Kotlin, Compose Multiplatform). The Cargo workspace and
 `scripts/check.sh` neither need nor build it. It runs on Android, on the iPhone, and on the iPad; what is missing for

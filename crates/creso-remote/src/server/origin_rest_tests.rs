@@ -24,8 +24,8 @@ where
     })
 }
 
-/// Sends a body-less request authenticated only by the session cookie, like a browser would.
-async fn cookie_request(
+/// Sends a body-less request with a valid token and the `Origin` a browser would add.
+async fn browser_request(
     addr: SocketAddr,
     method: &str,
     path: &str,
@@ -34,7 +34,7 @@ async fn cookie_request(
 ) -> Result<String, Box<dyn Error>> {
     let origin_header = origin.map_or_else(String::new, |o| format!("Origin: {o}\r\n"));
     let req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {HOST}\r\n{origin_header}Cookie: creso_remote_token={token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: {HOST}\r\n{origin_header}Authorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     http_request(addr, &req).await
 }
@@ -49,7 +49,7 @@ fn cancel_command() -> RemoteCommand {
 #[test]
 fn cancel_from_another_port_of_the_same_host_is_forbidden() -> TestResult {
     with_paired_server(None, async |addr, bridge, token| {
-        let resp = cookie_request(
+        let resp = browser_request(
             addr,
             "POST",
             CANCEL_PATH,
@@ -86,12 +86,12 @@ fn every_body_less_route_rejects_a_foreign_origin() -> TestResult {
         ];
         for (method, path) in routes {
             let resp =
-                cookie_request(addr, method, path, &token, Some("http://evil.example")).await?;
+                browser_request(addr, method, path, &token, Some("http://evil.example")).await?;
             assert!(resp.starts_with("HTTP/1.1 403"), "{method} {path}: {resp}");
         }
         assert!(bridge.command_receiver().try_recv().is_err());
         // Logout was rejected, so the session still works.
-        let me = cookie_request(addr, "GET", "/api/v1/me", &token, None).await?;
+        let me = browser_request(addr, "GET", "/api/v1/me", &token, None).await?;
         assert!(me.starts_with("HTTP/1.1 200"), "got {me}");
         Ok(())
     })
@@ -102,12 +102,12 @@ fn same_origin_and_missing_origin_still_work() -> TestResult {
     with_paired_server(None, async |addr, bridge, token| {
         let same = format!("http://{HOST}");
         for origin in [Some(same.as_str()), None] {
-            let resp = cookie_request(addr, "POST", CANCEL_PATH, &token, origin).await?;
+            let resp = browser_request(addr, "POST", CANCEL_PATH, &token, origin).await?;
             assert!(resp.starts_with("HTTP/1.1 202"), "{origin:?}: {resp}");
             assert_eq!(bridge.command_receiver().try_recv()?, cancel_command());
         }
         // Read-only requests are not checked.
-        let me = cookie_request(
+        let me = browser_request(
             addr,
             "GET",
             "/api/v1/me",
@@ -125,7 +125,7 @@ fn configured_public_url_is_an_allowed_origin() -> TestResult {
     with_paired_server(
         Some("https://creso.example.com/"),
         async |addr, bridge, token| {
-            let resp = cookie_request(
+            let resp = browser_request(
                 addr,
                 "POST",
                 CANCEL_PATH,

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** Line icons in the style of the web app (24 × 24, stroke 2). */
+/** Line icons (24 × 24, stroke 2). */
 object Icons {
     val Settings = icon(
         "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",

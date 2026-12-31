@@ -49,7 +49,6 @@ fn run_chat_manager() -> ExitCode {
     creso_ssh::place_sockets_with(creso_core::paths::socket_dir);
     let parts = Parts {
         release: creso_ui::release_unused_memory,
-        icons: creso_ui::app_icon_bytes,
         asks: creso_ui::tell_agent_asks,
     };
     match creso_chats::manager::run(parts) {

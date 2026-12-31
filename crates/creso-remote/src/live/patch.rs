@@ -1,4 +1,4 @@
-//! Small JSON patches that turn one chat state into the next (applied by `web/chat_live.js`).
+//! Small JSON patches that turn one chat state into the next (applied by the phone app).
 //!
 //! A patch is an object with one of these shapes:
 //! - `{"v": value}` replaces the value,

@@ -12,7 +12,6 @@ pub(crate) fn apply(icon: Option<&'static AppIconAsset>, cx: &mut App) {
     let Some(icon) = icon else {
         return;
     };
-    crate::remote_bridge::RemoteService::sync_host_icon(&icon.path, cx);
     if is_shown(icon) {
         return;
     }

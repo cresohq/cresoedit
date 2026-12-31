@@ -1,4 +1,4 @@
-//! Gzip for API responses and the web app's text files.
+//! Gzip for API responses.
 
 use std::io::Write;
 
@@ -85,11 +85,7 @@ fn is_compressible(response: &Response) -> bool {
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|kind| {
-            kind.starts_with("text/")
-                || kind.starts_with("application/json")
-                || kind.starts_with("application/javascript")
-        })
+        .is_some_and(|kind| kind.starts_with("text/") || kind.starts_with("application/json"))
 }
 
 #[cfg(test)]

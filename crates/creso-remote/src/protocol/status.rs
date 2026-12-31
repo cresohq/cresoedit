@@ -13,7 +13,7 @@ pub enum RemoteServerStatus {
     Running {
         /// Actual bound socket address (e.g. `0.0.0.0:4789` or `127.0.0.1:4789`).
         bound_addr: String,
-        /// Recommended browser/QR base URL (`public_url` if set, otherwise detected LAN/local URL).
+        /// Recommended base URL for the QR code (`public_url` if set, otherwise detected LAN/local URL).
         access_url: String,
         /// Number of currently active WebSocket clients.
         connected_clients: usize,

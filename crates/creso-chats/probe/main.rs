@@ -37,7 +37,6 @@ fn manager() -> Result<(), Box<dyn Error>> {
     }
     let parts = Parts {
         release: || (),
-        icons: |_| None,
         asks: |_| None,
     };
     creso_chats::manager::run_as(Place::in_folder(&place), greeting, parts)?;

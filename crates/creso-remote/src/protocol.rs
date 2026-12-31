@@ -1,4 +1,4 @@
-//! Versioned `/api/v1` REST and WebSocket types shared by the web app and native companion apps.
+//! Versioned `/api/v1` REST and WebSocket types of the phone app.
 
 mod archive;
 mod background;
@@ -277,7 +277,7 @@ pub enum ServerEvent {
         /// Latest Git overview.
         git: GitOverviewDto,
     },
-    /// High-priority notification hint for open PWA clients (approval needed / turn done / error).
+    /// High-priority notification hint for connected phones (approval needed / turn done / error).
     NotificationHint {
         /// Owning workspace ID.
         workspace_id: String,
@@ -332,7 +332,7 @@ pub enum ServerEvent {
 
 /// Commands sent from a WebSocket client to the server.
 ///
-/// Only what the web app sends over the socket lives here. Everything else (prompts, approvals,
+/// Only what the phone app sends over the socket lives here. Everything else (prompts, approvals,
 /// runtime options, creating and archiving chats) is a REST route under `/api/v1`, so each
 /// command is implemented and secured once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

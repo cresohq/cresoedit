@@ -32,7 +32,7 @@ use super::section::{SettingsSection, settings_page};
 use crate::remote_bridge::RemoteService;
 use crate::workspace::CresoWorkspace;
 
-/// GitHub setup guide for Remote Companion (LAN, nginx HTTPS PWA install, Tailscale Serve).
+/// GitHub setup guide for Remote Companion (LAN, nginx HTTPS, Tailscale Serve).
 const REMOTE_GUIDE_URL: &str =
     "https://github.com/cresohq/cresoedit/blob/main/docs/remote-companion.md";
 
@@ -269,7 +269,7 @@ impl CresoWorkspace {
         }
         network.row(
             tr_key!("settings.remote.setup_guide"),
-            &["readme", "github", "docs", "nginx", "https", "pwa", "help"],
+            &["readme", "github", "docs", "nginx", "https", "help"],
             |label| {
                 self.render_setting_row(
                     label,
