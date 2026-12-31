@@ -6,6 +6,7 @@
 use creso_extensions::addons::{AddonManifest, Release};
 
 use super::{Addons, updates};
+use crate::language_addons::LanguageAddons;
 
 /// File remembering the update set the user answered with **Later**.
 const DISMISSED_FILE: &str = "extension-updates-dismissed";
@@ -13,6 +14,7 @@ const DISMISSED_FILE: &str = "extension-updates-dismissed";
 /// Start-toast state of one window.
 #[derive(Default)]
 pub(super) struct UpdateNotice {
+    pub(super) count: usize,
     /// Key of the update set last dismissed with **Later** (read with the inventory).
     pub(super) dismissed: Option<String>,
     /// The open toast, with the releases it offers.
@@ -51,43 +53,53 @@ impl Addons {
     }
 
     /// Releases that update an installed or incompatible extension, for **Update all**.
-    pub(super) fn available_updates(&self) -> Vec<&Release> {
+    pub(super) fn available_updates(&self, languages: &LanguageAddons) -> Vec<&Release> {
         let broken = self
             .inventory
             .iter()
             .flat_map(|inventory| &inventory.incompatible);
-        outdated(
-            self.catalog_installed().chain(broken),
+        let mut releases = self.announced_updates(languages);
+        releases.extend(outdated(
+            broken,
             |id| self.release(id),
             |release| &release.manifest,
-        )
+        ));
+        releases
     }
 
     /// Releases the start toast offers: installed extensions that still run.
-    pub(super) fn announced_updates(&self) -> Vec<&Release> {
-        outdated(
+    pub(super) fn announced_updates(&self, languages: &LanguageAddons) -> Vec<&Release> {
+        let mut releases = outdated(
             self.catalog_installed(),
             |id| self.release(id),
             |release| &release.manifest,
-        )
+        );
+        if let Some(catalog) = &self.catalog {
+            releases.extend(languages.updates(catalog).map(|(_, release)| release));
+        }
+        releases
     }
 
     /// Drops toast entries that were installed meanwhile; closes the toast when none are left.
-    /// Returns whether the toast changed.
-    pub(super) fn prune_update_toast(&mut self) -> bool {
+    pub(super) fn refresh_updates(&mut self, languages: &LanguageAddons) {
+        self.updates.count = self.available_updates(languages).len();
         let Some(mut toast) = self.updates.toast.take() else {
-            return false;
+            return;
         };
+        let pending = self.announced_updates(languages);
         let before = toast.releases.len();
         toast.releases.retain(|release| {
-            let current = self.find(&release.manifest.id).map(|addon| &addon.manifest);
-            still_pending(current, &release.manifest)
+            pending.iter().any(|r| {
+                r.manifest.id == release.manifest.id
+                    && r.manifest.version == release.manifest.version
+            })
         });
-        let changed = toast.releases.len() != before;
         if !toast.releases.is_empty() {
+            if before != toast.releases.len() {
+                toast.key = key(toast.releases.iter().map(|r| &r.manifest));
+            }
             self.updates.toast = Some(toast);
         }
-        changed
     }
 }
 
@@ -100,7 +112,7 @@ fn outdated<'a, R>(
     installed
         .into_iter()
         .filter_map(|current| {
-            release(&current.id).filter(|item| updates::offer(Some(current), manifest(item)))
+            release(&current.id).filter(|item| still_pending(Some(current), manifest(item)))
         })
         .collect()
 }

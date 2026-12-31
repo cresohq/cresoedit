@@ -20,6 +20,7 @@ pub(super) struct SidebarChrome {
     /// Width in pixels at the window's interface zoom.
     pub(super) width: f32,
     pub(super) git_changes: usize,
+    pub(super) extension_updates: usize,
     /// Whether the switcher has an Outline button ("Outline in sidebar").
     pub(super) outline: bool,
     /// One switcher button per extension that contributes a sidebar panel.
@@ -49,6 +50,7 @@ impl SidebarChrome {
         .with_tree_views(ws);
         Self {
             switcher: !ws.is_away(),
+            extension_updates: crate::workspace::extensions::update_count(ws),
             ..chrome
         }
     }
@@ -93,6 +95,7 @@ impl SidebarChrome {
         Self {
             tab,
             switcher: true,
+            extension_updates: 0,
             position,
             width,
             git_changes,

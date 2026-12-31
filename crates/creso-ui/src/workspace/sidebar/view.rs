@@ -163,7 +163,7 @@ impl SidebarView {
         workspace_listener(&self.workspace, handler)
     }
 
-    fn render_tab_switcher(&self, chrome: &SidebarChrome) -> impl IntoElement {
+    fn render_tab_switcher(&self, chrome: &SidebarChrome, cx: &App) -> impl IntoElement {
         let button = |id: String, icon: Icon, label: String, active: bool| {
             Button::new(id)
                 .icon(icon)
@@ -246,7 +246,7 @@ impl SidebarView {
                     .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
                 )
             })
-            .child(
+            .child(extension_button(
                 button(
                     "sidebar-extensions".into(),
                     Icon::new(IconName::Package),
@@ -257,9 +257,44 @@ impl SidebarView {
                 .on_click(
                     self.listener(|ws, _, window, cx| ws.open_extensions_manager(window, cx)),
                 ),
-            )
+                chrome.extension_updates,
+                cx,
+            ))
             .children(extensions)
     }
+}
+
+fn extension_button(button: Button, count: usize, cx: &App) -> impl IntoElement {
+    if count == 0 {
+        return button.into_any_element();
+    }
+    // The button clips its contents. Keep the counter outside its label.
+    let badge = div()
+        .absolute()
+        .top(px(-3.))
+        .right(px(-2.))
+        .rounded_full()
+        .min_w(px(14.))
+        .px(px(3.))
+        .bg(cx.theme().primary)
+        .text_color(cx.theme().primary_foreground)
+        .text_size(px(10.))
+        .line_height(px(14.))
+        .text_center()
+        .child(count.to_string());
+    let tooltip = format!(
+        "{} · {}",
+        tr!("explorer.sidebar.extensions"),
+        tr_n!("extensions.update_all.extension_updates_available", count)
+    );
+    div()
+        .relative()
+        .flex()
+        .flex_1()
+        .min_w(px(38.))
+        .child(button.tooltip(tooltip))
+        .child(badge)
+        .into_any_element()
 }
 
 impl Render for SidebarView {
@@ -300,7 +335,7 @@ impl Render for SidebarView {
         };
         container
             .children(strip)
-            .children(chrome.switcher.then(|| self.render_tab_switcher(chrome)))
+            .children(chrome.switcher.then(|| self.render_tab_switcher(chrome, cx)))
             .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
             .child({

@@ -137,15 +137,25 @@ pub(super) fn fetch_catalog(
 
 /// After the inventory or catalog loaded: the "needs an update" dialog for incompatible
 /// extensions and, once per start with the setting on, the toast for the others.
-pub(super) fn check_extension_updates(
+pub(in crate::workspace) fn check_extension_updates(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if ws.extensions.addons.prune_update_toast() {
-        cx.notify();
+    let languages = cx.global::<crate::language_addons::LanguageAddons>();
+    let state = &mut ws.extensions.addons;
+    if let Some(catalog) = &languages.catalog
+        && state
+            .catalog
+            .as_ref()
+            .is_none_or(|old| !Arc::ptr_eq(old, catalog))
+    {
+        state.catalog = Some(Arc::clone(catalog));
+        state.checked_catalog = true;
+        state.catalog_error = None;
     }
-    let state = &ws.extensions.addons;
+    state.refresh_updates(languages);
+    let ready = languages.ready();
     let Some(inventory) = &state.inventory else {
         return;
     };
@@ -161,7 +171,7 @@ pub(super) fn check_extension_updates(
     if broken {
         offer_recovery(ws, window, cx);
     }
-    if announce && claim_announcement(cx) {
+    if announce && ready && claim_announcement(cx) {
         update_ui::announce(ws, cx);
     }
 }

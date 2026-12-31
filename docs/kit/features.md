@@ -341,7 +341,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 
 | Feature | How to check | Sources |
 |---|---|---|
-| Extensions sidebar | Search with `type:language`, details, install with the trust dialog, update all, disable, remove. | [Finding and installing](../user/extensions.md#finding-and-installing) [Updating](../user/extensions.md#updating) [Updates](../user/updates.md#extensions) `setting:auto_check_extension_updates` |
+| Extensions sidebar | Search with `type:language`, details, install with the trust dialog, check the badge and version arrows, update a language pack and an extension together, disable, remove. | [Finding and installing](../user/extensions.md#finding-and-installing) [Updating](../user/extensions.md#updating) [Updates](../user/updates.md#extensions) `setting:auto_check_extension_updates` |
 | Joplin sidebar | Create a notebook, a sub-notebook and a note. Rename the open note, move it, cancel a trash request, then confirm and restore in Joplin. Check that nonempty notebooks stay put. | [Organizing Joplin notes](../user/extensions.md#organizing-joplin-notes) |
 | Language packs | The offer when a file opens, install, colors at once, **Don't ask again**. Install and remove Blood with a .blood file open and check the icon in tabs and the Explorer. | [Language packs](../user/extensions.md#language-packs) `setting:suggest_language_packs` `setting:language_prompts_dismissed` |
 | Languages added through the catalog | Search for a new pack by extension, install with a matching file open, restart offline, then remove the pack. Check that edits survive and an explicit plain-text choice stays in effect. | [Language packs](../user/extensions.md#language-packs) |

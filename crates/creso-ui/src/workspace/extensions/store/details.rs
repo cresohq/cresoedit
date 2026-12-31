@@ -27,6 +27,11 @@ pub(super) fn render(
             id = manifest.id,
             version = manifest.version
         )
+    } else if installed.is_some() && offered.version > manifest.version {
+        format!(
+            "{} · {} → {}",
+            manifest.id, manifest.version, offered.version
+        )
     } else {
         format!("{} · {}", manifest.id, manifest.version)
     };

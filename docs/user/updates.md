@@ -50,4 +50,4 @@ Turn automatic installs off under **Settings → Application → Updates → Upd
 
 ## Extensions
 
-Installed extensions and language packs are updated from the **Extensions** sidebar (see the `extensions` topic).
+The **Extensions** icon counts updates for both extensions and language packs. Open the sidebar to compare versions and choose **Update** or **Update all**. See [Updating extensions](extensions.md#updating) for the startup notification and automatic check setting.

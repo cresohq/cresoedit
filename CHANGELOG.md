@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Language packs now appear in extension update notifications and **Update all**. The Extensions icon shows how many updates are available, and each row shows the installed and new versions.
+
 - Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
 
 ## 5.1.0

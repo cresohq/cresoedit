@@ -1,12 +1,13 @@
-//! Sequential background installation queue for extensions selected in the setup wizard.
+//! Sequential background installation queue for setup and catalog updates.
 //!
-//! Each release runs through the same [`CresoWorkspace::change_addons`] pipeline as a normal
-//! Extensions install so progress, installed state, and failures show in the Extensions sidebar.
+//! Each item uses its usual installer so progress, installed state, and failures show
+//! in the Extensions sidebar. Language packs also activate in all open windows.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use creso_extensions::addons::{InstalledAddon, Release, StoreCatalog};
+use crate::language_addons::LanguageAddons;
+use creso_extensions::addons::{AddonKind, InstalledAddon, Release, StoreCatalog};
 use creso_kit::{Context, Window};
 
 use super::Change;
@@ -128,6 +129,12 @@ impl BatchInstall {
         None
     }
 
+    fn skip_active(&mut self) {
+        if self.active.take().is_some() {
+            self.total = self.total.saturating_sub(1);
+        }
+    }
+
     fn take_summary(&mut self) -> BatchSummary {
         if self.total == 0 && self.errors.is_empty() {
             return BatchSummary::Nothing;
@@ -225,7 +232,63 @@ pub(super) fn pump_next(
     ws.extensions.addons.batch.active = Some((id, name));
     ws.extensions.addons.preparing = Some(label.clone());
     ws.set_info(label);
-    ws.change_addons(window, cx, move |store| store.install(&catalog, &release));
+    if release.manifest.kind == AddonKind::Language {
+        update_language(ws, catalog, release, window, cx);
+    } else {
+        ws.change_addons(window, cx, move |store| store.install(&catalog, &release));
+    }
+}
+
+/// Keep the queue serialized while the shared language installer activates the grammar.
+fn update_language(
+    ws: &mut CresoWorkspace,
+    catalog: Arc<StoreCatalog>,
+    release: Release,
+    window: &Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let spec = cx
+        .global::<LanguageAddons>()
+        .updates(&catalog)
+        .find_map(|(spec, candidate)| {
+            (candidate.manifest.id == release.manifest.id
+                && candidate.manifest.version == release.manifest.version)
+                .then_some(spec)
+        });
+    let task = spec.and_then(|spec| LanguageAddons::update(spec, catalog, release, cx));
+    let state = &mut ws.extensions.addons;
+    state.change = Change::Running {
+        reload_after: false,
+    };
+    state.local_error = None;
+    state.notice = None;
+    cx.notify();
+    cx.spawn_in(window, async move |this, cx| {
+        let result = match task {
+            Some(task) => Some(task.await),
+            None => None,
+        };
+        let _ = this.update_in(cx, |ws, window, cx| {
+            let state = &mut ws.extensions.addons;
+            let reload = matches!(state.change, Change::Running { reload_after: true });
+            state.change = Change::Idle;
+            if let Some(error) = result {
+                record_active_outcome(ws, error.as_deref());
+            } else {
+                // Another window already updated or removed this pack.
+                state.batch.skip_active();
+                state.preparing = None;
+            }
+            if reload {
+                ws.load_addons(window, cx);
+            } else {
+                pump_next(ws, window, cx);
+                super::recovery::check_extension_updates(ws, window, cx);
+            }
+            cx.notify();
+        });
+    })
+    .detach();
 }
 
 fn finish_batch(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
@@ -276,6 +339,20 @@ mod tests {
             BatchSummary::Failed(String::from("Creso Tables: network timeout"))
         );
         assert!(!batch.has_pending_work());
+    }
+
+    #[test]
+    fn already_updated_languages_do_not_count_as_installs() {
+        let mut batch = BatchInstall {
+            active: Some(("creso.language-blood".into(), "Blood".into())),
+            total: 2,
+            ..BatchInstall::default()
+        };
+        batch.skip_active();
+        assert!(!batch.is_tracked("creso.language-blood"));
+        batch.active = Some(("creso.tables".into(), "Tables".into()));
+        assert!(batch.record_active_outcome(None));
+        assert_eq!(batch.take_summary(), BatchSummary::Installed(1));
     }
 
     #[test]

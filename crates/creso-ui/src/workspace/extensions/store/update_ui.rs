@@ -7,6 +7,11 @@ use creso_kit::{Context, IntoElement, StatefulInteractiveElement, Window};
 use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 use super::{Change, CresoWorkspace, recovery, update_all};
+use crate::language_addons::LanguageAddons;
+
+pub(in crate::workspace) const fn update_count(ws: &CresoWorkspace) -> usize {
+    ws.extensions.addons.updates.count
+}
 
 /// What a toast button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +24,11 @@ enum ToastAction {
 /// Opens the start toast in this window when the catalog offers updates that were not dismissed.
 pub(super) fn announce(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     let state = &ws.extensions.addons;
-    let releases: Vec<_> = state.announced_updates().into_iter().cloned().collect();
+    let releases: Vec<_> = state
+        .announced_updates(cx.global::<LanguageAddons>())
+        .into_iter()
+        .cloned()
+        .collect();
     let key = update_all::key(releases.iter().map(|release| &release.manifest));
     if !update_all::announce(&key, state.updates.dismissed.as_deref(), releases.len()) {
         return;
@@ -96,7 +105,7 @@ pub(in crate::workspace::extensions) fn render_update_all_button(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Button> {
     let state = &ws.extensions.addons;
-    let count = state.available_updates().len();
+    let count = update_count(ws);
     if count == 0 {
         return None;
     }
@@ -110,7 +119,7 @@ pub(in crate::workspace::extensions) fn render_update_all_button(
                 let releases = ws
                     .extensions
                     .addons
-                    .available_updates()
+                    .available_updates(cx.global::<LanguageAddons>())
                     .into_iter()
                     .cloned()
                     .collect();

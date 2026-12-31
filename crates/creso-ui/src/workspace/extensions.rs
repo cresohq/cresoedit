@@ -17,10 +17,10 @@ mod panel;
 mod sessions;
 pub(crate) mod settings_sync;
 mod store;
-pub(super) use store::StatusCommand;
 pub(crate) use store::agent as agent_extensions;
 pub(crate) use store::batch as addon_store;
 pub(super) use store::update_ui::render_toast as render_extension_update_toast;
+pub(super) use store::{StatusCommand, check_extension_updates, update_ui::update_count};
 mod language_tools;
 #[cfg(all(test, not(target_os = "linux")))]
 mod perf;

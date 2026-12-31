@@ -11,6 +11,7 @@ mod languages;
 mod local_install;
 mod manage;
 mod recovery;
+pub(in crate::workspace) use recovery::check_extension_updates;
 mod remove;
 mod trust;
 mod update_all;

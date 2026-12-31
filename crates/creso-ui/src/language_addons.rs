@@ -39,6 +39,7 @@ pub(crate) struct LanguageAddons {
     extra: BTreeMap<&'static str, &'static Pack>,
     icons: Arc<LanguageIcons>,
     ready: bool,
+    pub(crate) catalog: Option<Arc<StoreCatalog>>,
 }
 
 impl Global for LanguageAddons {}
@@ -50,6 +51,10 @@ pub(crate) struct InstalledLanguage {
 }
 
 impl LanguageAddons {
+    pub(crate) const fn ready(&self) -> bool {
+        self.ready
+    }
+
     pub(crate) fn icons(&self) -> Arc<LanguageIcons> {
         Arc::clone(&self.icons)
     }
@@ -85,16 +90,42 @@ impl LanguageAddons {
         extra
     }
 
-    pub(crate) fn catalog_loaded(catalog: &StoreCatalog, cx: &mut App) {
+    pub(crate) fn catalog_loaded(catalog: &Arc<StoreCatalog>, cx: &mut App) {
+        if cx
+            .global::<Self>()
+            .catalog
+            .as_ref()
+            .is_some_and(|old| Arc::ptr_eq(old, catalog))
+        {
+            return;
+        }
         let extra = Self::offers(
             catalog
                 .releases()
                 .iter()
                 .filter_map(|release| release.language),
         );
-        if cx.global::<Self>().extra != extra {
-            cx.update_global::<Self, _>(|addons, _| addons.extra = extra);
-        }
+        cx.update_global::<Self, _>(|addons, _| {
+            addons.extra = extra;
+            addons.catalog = Some(Arc::clone(catalog));
+        });
+    }
+
+    /// Only idle, installed packs can enter an update batch. Recheck on dequeue too.
+    pub(crate) fn updates<'a>(
+        &self,
+        catalog: &'a StoreCatalog,
+    ) -> impl Iterator<Item = (&'static AddonSpec, &'a Release)> {
+        self.specs().filter_map(move |spec| {
+            let state = self.status(spec.id);
+            if !matches!(state, AddonState::Installed { .. }) {
+                return None;
+            }
+            let release = catalog.language_release(spec.id)?;
+            state
+                .update_from(&release.manifest)
+                .map(|_| (spec, release))
+        })
     }
 
     pub(crate) fn installed(&self) -> HashMap<&'static str, InstalledLanguage> {
@@ -235,13 +266,14 @@ impl LanguageAddons {
         catalog: Arc<StoreCatalog>,
         release: Release,
         cx: &mut App,
-    ) {
-        let AddonState::Installed { version, .. } = cx.global::<Self>().status(spec.id) else {
-            return;
-        };
-        let version = version.clone();
+    ) -> Option<creso_kit::Task<Option<String>>> {
+        let version = cx
+            .global::<Self>()
+            .status(spec.id)
+            .update_from(&release.manifest)?
+            .to_owned();
         Self::set_status(spec.id, AddonState::Updating(version.clone()), cx);
-        cx.spawn(async move |cx| {
+        Some(cx.spawn(async move |cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
@@ -251,6 +283,7 @@ impl LanguageAddons {
                         .map_err(|error| error.to_string())
                 })
                 .await;
+            let failure = result.as_ref().err().cloned();
             let (state, icons) = match result {
                 Ok((version, icons)) => (AddonState::installed(version), Some(icons)),
                 Err(error) => (
@@ -269,8 +302,8 @@ impl LanguageAddons {
                     }
                 });
             });
-        })
-        .detach();
+            failure
+        }))
     }
 
     pub(crate) fn remove(spec: &'static AddonSpec, cx: &mut App) {
@@ -338,6 +371,16 @@ impl LanguageAddons {
 }
 
 impl AddonState {
+    pub(crate) fn update_from(
+        &self,
+        offered: &creso_extensions::addons::AddonManifest,
+    ) -> Option<&str> {
+        let Self::Installed { version, .. } = self else {
+            return None;
+        };
+        (offered.version > version.parse().ok()?).then_some(version)
+    }
+
     pub(crate) const fn can_install(&self) -> bool {
         matches!(self, Self::Available | Self::Failed(_))
     }

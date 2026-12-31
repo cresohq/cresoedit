@@ -12,6 +12,7 @@ pub(in crate::workspace) fn sync_language_addons(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    crate::workspace::extensions::check_extension_updates(ws, window, cx);
     let installed = cx.global::<LanguageAddons>().installed();
     let icons = cx.global::<LanguageAddons>().icons();
     if !ws.icon_packs.has_language_icons(&icons) {

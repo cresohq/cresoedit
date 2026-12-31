@@ -9,6 +9,62 @@ use super::{ADDONS, load_package_lazy};
 
 mod dynamic;
 
+#[test]
+fn language_updates_require_an_idle_install_and_a_newer_version() -> serde_json::Result<()> {
+    use super::AddonState;
+    let offered = serde_json::from_value(serde_json::json!({
+        "id": "creso.language-blood", "name": "Blood", "description": "",
+        "version": "1.0.10", "api_version": 1, "kind": "language"
+    }))?;
+    let old = String::from("1.0.9");
+    for state in [
+        AddonState::Loading,
+        AddonState::Available,
+        AddonState::Installing,
+        AddonState::Updating(old.clone()),
+        AddonState::Removing(old.clone()),
+        AddonState::Failed("invalid zip".into()),
+        AddonState::installed("invalid".into()),
+        AddonState::installed("1.0.10".into()),
+        AddonState::installed("1.1.0".into()),
+    ] {
+        assert_eq!(state.update_from(&offered), None, "{state:?}");
+    }
+    let retry = AddonState::Installed {
+        version: old,
+        operation_error: Some("offline".into()),
+    };
+    assert_eq!(retry.update_from(&offered), Some("1.0.9"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "downloads the signed public extension catalog and Blood package"]
+fn signed_catalog_blood_update_leaves_the_list_after_install()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::{AddonState, LanguageAddons, StoreCatalog};
+    let catalog = StoreCatalog::fetch()?;
+    let mut store = LanguageAddons::default();
+    store
+        .states
+        .insert("blood", AddonState::installed("1.0.0".into()));
+    let updates: Vec<_> = store.updates(&catalog).collect();
+    let [(spec, release)] = updates.as_slice() else {
+        return Err("expected only Blood".into());
+    };
+    assert_eq!(spec.id, "blood");
+    assert_eq!(release.manifest.id, "creso.language-blood");
+    let directory = tempfile::tempdir()?;
+    let package = super::download_extension(&catalog, release, spec)?;
+    super::activate_package(package, Some((spec, directory.path())))?;
+    let (installed, _) = super::load(spec, directory.path());
+    assert!(matches!(&installed, AddonState::Installed { version, .. }
+        if *version == release.manifest.version.to_string()));
+    store.states.insert("blood", installed);
+    assert_eq!(store.updates(&catalog).count(), 0);
+    Ok(())
+}
+
 struct TestColors;
 
 impl HighlightStyleResolver for TestColors {

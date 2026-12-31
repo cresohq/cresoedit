@@ -89,12 +89,22 @@ impl CresoWorkspace {
             AddonState::Installed {
                 version,
                 operation_error,
-            } => (
-                self.render_installed_language_actions(spec, version)
-                    .into_any_element(),
-                Some(version.as_str()),
-                operation_error.as_deref(),
-            ),
+            } => {
+                let update = self.extensions.addons.catalog.as_ref().and_then(|catalog| {
+                    let release = catalog.language_release(spec.id)?;
+                    status.update_from(&release.manifest)?;
+                    Some((Arc::clone(catalog), release.clone()))
+                });
+                let label = update.as_ref().map_or_else(
+                    || version.clone(),
+                    |(_, release)| format!("{version} → {}", release.manifest.version),
+                );
+                (
+                    Self::render_installed_language_actions(spec, update).into_any_element(),
+                    Some((version.as_str(), label)),
+                    operation_error.as_deref(),
+                )
+            }
             AddonState::Available => (
                 install_button(spec, tr!("common.install")).into_any_element(),
                 None,
@@ -151,24 +161,9 @@ impl CresoWorkspace {
                             .font_family(theme.mono_font_family.clone())
                             .child(spec.file_types),
                     )
-                    .children(version.map(|version| {
-                        let tooltip = tr!("extensions.languages.installed", version);
-                        div()
-                            .id(format!("language-version-{}", spec.id))
-                            .flex()
-                            .flex_shrink_0()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                Icon::new(IconName::Check)
-                                    .xsmall()
-                                    .text_color(theme.success),
-                            )
-                            .child(div().max_w(rems(4.5)).truncate().child(version.to_owned()))
-                            .tooltip(move |window, cx| {
-                                Tooltip::new(tooltip.clone()).build(window, cx)
-                            })
-                    })),
+                    .children(
+                        version.map(|(version, label)| version_label(spec, version, label, cx)),
+                    ),
             )
             .children(error.map(|error| {
                 div()
@@ -178,32 +173,28 @@ impl CresoWorkspace {
             }))
     }
 
-    fn render_installed_language_actions(&self, spec: &'static AddonSpec, version: &str) -> Div {
+    fn render_installed_language_actions(
+        spec: &'static AddonSpec,
+        update: Option<(Arc<StoreCatalog>, Release)>,
+    ) -> Div {
         let manage_label = tr!("extensions.languages.manage", spec = spec.name);
         div()
             .flex()
             .items_center()
             .gap_1()
-            .children(
-                self.language_update(spec, version)
-                    .map(|(catalog, release)| {
-                        Button::new(format!("extension-update-language-{}", spec.id))
-                            .xsmall()
-                            .label(tr!("common.update"))
-                            .accessibility_label(tr!(
-                                "extensions.languages.update",
-                                spec = spec.name
-                            ))
-                            .on_click(move |_, _, cx| {
-                                LanguageAddons::update(
-                                    spec,
-                                    Arc::clone(&catalog),
-                                    release.clone(),
-                                    cx,
-                                );
-                            })
-                    }),
-            )
+            .children(update.map(|(catalog, release)| {
+                Button::new(format!("extension-update-language-{}", spec.id))
+                    .xsmall()
+                    .label(tr!("common.update"))
+                    .accessibility_label(tr!("extensions.languages.update", spec = spec.name))
+                    .on_click(move |_, _, cx| {
+                        if let Some(task) =
+                            LanguageAddons::update(spec, Arc::clone(&catalog), release.clone(), cx)
+                        {
+                            task.detach();
+                        }
+                    })
+            }))
             .child(
                 Button::new(format!("extension-manage-language-{}", spec.id))
                     .xsmall()
@@ -220,17 +211,29 @@ impl CresoWorkspace {
                     }),
             )
     }
+}
 
-    fn language_update(
-        &self,
-        spec: &AddonSpec,
-        version: &str,
-    ) -> Option<(Arc<StoreCatalog>, Release)> {
-        let catalog = self.extensions.addons.catalog.as_ref()?;
-        let release = catalog.language_release(spec.id)?;
-        (release.manifest.version > version.parse().ok()?)
-            .then(|| (Arc::clone(catalog), release.clone()))
-    }
+fn version_label(
+    spec: &AddonSpec,
+    version: &str,
+    label: String,
+    cx: &creso_kit::App,
+) -> impl IntoElement {
+    let theme = cx.theme();
+    let tooltip = tr!("extensions.languages.installed", version);
+    div()
+        .id(format!("language-version-{}", spec.id))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap_1()
+        .child(
+            Icon::new(IconName::Check)
+                .xsmall()
+                .text_color(theme.success),
+        )
+        .child(div().max_w(rems(9.0)).truncate().child(label))
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
 }
 
 fn install_button(spec: &'static AddonSpec, label: &'static str) -> Button {
