@@ -253,10 +253,16 @@ impl AgentPanelView {
                             session.state.mcp_changed,
                         )
                         .map(|label| div().text_xs().text_color(muted).child(label)),
-                    )
-                    .children(self.render_delegation_switch(session, cx)),
+                    ),
             )
-            .child(self.render_session_account_control(session, cx))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .children(self.render_delegation_switch(session, cx))
+                    .child(self.render_session_account_control(session, cx)),
+            )
     }
 
     fn render_session_account_control(

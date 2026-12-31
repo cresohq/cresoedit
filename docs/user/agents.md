@@ -130,7 +130,7 @@ While only such work is left, the chat's status is **Background** instead of Rea
 Each subagent has a card in the chat with its role, task, status, tool calls and answer. To let a chat delegate to other providers, accounts or models, open **Settings → AI → Delegation**. Delegation starts off.
 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
-2. In a chat, click the delegation icon in the header (two linked boxes) to switch it on. The icon is filled while delegation is on; its tooltip names the state, **Delegation off** or **Delegation on**.
+2. In the chat header, click the delegation icon (two linked boxes) just left of the account selector to switch it on. The icon is filled while delegation is on. Its tooltip reads **Delegation off** or **Delegation on**.
 
 If delegation is on in Settings but no allowed agent is usable (none added, all switched off, or their provider or account is gone), the icon has a small dot, its tooltip starts with **Delegation: no agents**, and a click opens **Settings → AI → Delegation**.
 

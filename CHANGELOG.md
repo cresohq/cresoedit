@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- The delegation button now sits just left of the account selector on the right side of the chat header.
+
 - Antigravity’s **Default** mode selector now lives in the approval menu. Other active modes, such as **Plan**, still appear above the message.
 
 - Selected projects, tabs, bookmarks and working indicators are easier to see on the phone in Creso One Dark and other themes with faint accents.
