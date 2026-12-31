@@ -27,8 +27,8 @@ use std::time::{Duration, Instant, SystemTime};
 use creso_agents::chat_files::SavedChat;
 use creso_agents::{
     AccountProfile, AgentPlan, AgentRunState, BackgroundWork, ChatMessage, ChatMessageRole,
-    ContextAttachment, LocalSessionId, PlanDecision, PromptQueue, ProviderId, ScheduledPromptQueue,
-    StoredChat, StoredPromptQueue, UsageSnapshot, collect_chat_edited_files,
+    ContextAttachment, ImportedFrom, LocalSessionId, PlanDecision, PromptQueue, ProviderId,
+    ScheduledPromptQueue, StoredChat, StoredPromptQueue, UsageSnapshot, collect_chat_edited_files,
 };
 use creso_core::clock::unix_millis;
 
@@ -87,6 +87,8 @@ pub struct AgentSessionState {
     settled: Vec<u64>,
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
+    /// External tool and session ID when this chat was imported from another tool.
+    pub imported_from: Option<ImportedFrom>,
     pub plan_handoff: PlanHandoff,
     /// The last plan rejected with a reason, to notice when the same request comes again.
     pub rejected_plan: Option<RejectedPlan>,
@@ -207,6 +209,7 @@ impl AgentSessionState {
             delivery: sending::Delivery::None,
             settled: Vec::new(),
             previous_remote_session_id: None,
+            imported_from: None,
             plan_handoff: PlanHandoff::None,
             rejected_plan: None,
             turn_stopped: false,
@@ -231,6 +234,7 @@ impl AgentSessionState {
 
     pub fn from_stored(local_id: LocalSessionId, stored: StoredChat, hub_connected: bool) -> Self {
         let previous_remote_session_id = stored.previous_remote_session_id;
+        let imported_from = stored.imported_from;
         let messages = creso_agents::delegation::settle_interrupted_runs(stored.messages);
         let info = ChatInfo {
             target: stored
@@ -266,6 +270,7 @@ impl AgentSessionState {
         };
         Self {
             previous_remote_session_id,
+            imported_from,
             setup: setup::ChatSetup::restored(stored.setup_result),
             ..Self::with_info(local_id, info, messages.into())
         }
@@ -469,6 +474,7 @@ impl AgentSessionState {
             opened_at_ms: self.opened_at_ms,
             delegation: self.delegation.enabled.into(),
             approval: self.approval,
+            imported_from: self.imported_from.clone(),
         }
     }
 

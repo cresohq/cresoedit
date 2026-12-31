@@ -146,10 +146,31 @@ fn update_theme_catalog(cx: &mut App, change: impl FnOnce(&mut crate::theme::The
     crate::remote_bridge::RemoteService::sync_themes(cx);
 }
 
-/// Adds or opens `dir` in the shared [`ProjectStore`], persists `projects.toml`, and notifies all windows.
-pub(crate) fn add_or_open_project(dir: &Path, cx: &mut App) -> Result<ProjectEntry, ProjectError> {
+/// Adds or opens `dir` in the shared [`ProjectStore`], persists `projects.toml`, notifies all
+/// windows, and returns `(entry, is_new)` where `is_new` is `true` only when the project was not
+/// known yet.
+pub(crate) fn add_or_open_project_with_status(
+    dir: &Path,
+    cx: &mut App,
+) -> Result<(ProjectEntry, bool), ProjectError> {
     let result = cx.update_global::<AppState, _>(|state, _| {
-        let entry = state.project_store.add_or_open(dir)?;
+        let added = state.project_store.add_or_open_with_status(dir)?;
+        if let Err(err) = state.project_writer.send(state.project_store.clone()) {
+            warn!(?err, "Project writer stopped");
+        }
+        Ok(added)
+    });
+    if result.is_ok() {
+        notify_all_windows_async(cx);
+    }
+    result
+}
+
+/// Registers `dir` in the shared [`ProjectStore`] without opening it, persists `projects.toml`,
+/// and notifies all windows.
+pub(crate) fn add_saved_project(dir: &Path, cx: &mut App) -> Result<ProjectEntry, ProjectError> {
+    let result = cx.update_global::<AppState, _>(|state, _| {
+        let entry = state.project_store.add(dir)?;
         if let Err(err) = state.project_writer.send(state.project_store.clone()) {
             warn!(?err, "Project writer stopped");
         }

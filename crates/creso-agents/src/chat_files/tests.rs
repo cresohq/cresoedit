@@ -76,6 +76,7 @@ pub(super) fn chat(id: &str, texts: &[&str]) -> StoredChat {
         opened_at_ms: 0,
         delegation: crate::ChatDelegation::Off,
         approval: None,
+        imported_from: None,
     }
 }
 

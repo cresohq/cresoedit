@@ -62,6 +62,8 @@ pub(crate) enum ActiveModal {
     },
     /// Rename a saved project and its folder.
     RenameProject(Box<crate::project_rename::RenameProjectModal>),
+    /// Pick and import chats from Claude Code, Codex, and Antigravity for a local project.
+    ImportChats(Box<crate::import_chats::ImportChatsModal>),
     /// Pick or create a Git author profile for the current repository.
     GitProfilePicker {
         label_input: Entity<InputState>,
@@ -173,6 +175,9 @@ impl CresoWorkspace {
             }
             ActiveModal::RenameProject(modal) => {
                 crate::project_rename::render_rename_project_card(modal, cx).into_any_element()
+            }
+            ActiveModal::ImportChats(modal) => {
+                crate::import_chats::render_import_chats_card(modal, self, cx).into_any_element()
             }
             ActiveModal::GitProfilePicker {
                 label_input,

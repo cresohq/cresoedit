@@ -145,6 +145,9 @@ pub struct StoredChat {
     /// How this chat alone answers what its agent asks; `None`: like its project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<crate::ApprovalMode>,
+    /// External tool and session ID when this chat was imported from another tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<crate::ImportedFrom>,
 }
 
 impl StoredChat {

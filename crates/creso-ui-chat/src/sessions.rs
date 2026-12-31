@@ -51,6 +51,27 @@ impl Chat {
         self.select_agent_session(chat_key, window, cx);
     }
 
+    /// Opens the archive list in the agent panel (both Dock and Fullscreen AI Workspace),
+    /// clearing any active archive filter or preview.
+    pub fn open_archive(&self, cx: &mut ChatContext<'_>) {
+        self.panel()
+            .update(cx, super::AgentPanelView::close_archive_preview);
+        self.panel().update(cx, |panel, cx| {
+            panel.show_chat_stage(cx);
+            panel.chat_search_active = false;
+            panel.rail_archive_open = true;
+            if panel.state.config.rail_collapsed {
+                panel.rail_peek = true;
+            }
+            cx.notify();
+        });
+        self.update_agent_state(cx, |agents| {
+            agents.archive_filter = None;
+            agents.show_archive_drawer = true;
+        });
+        cx.notify();
+    }
+
     /// Selects an open agent tab in this window and pins its timeline to the bottom.
     pub(crate) fn select_agent_session(
         &self,

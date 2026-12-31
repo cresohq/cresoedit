@@ -192,18 +192,9 @@ impl CresoWorkspace {
                     })),
             )
             .when_some(renamable, |row, entry| {
-                row.child(
-                    Button::new(("sidebar-pm-rename", index))
-                        .xsmall()
-                        .ghost()
-                        .icon(Icon::new(LucideIcon::Pencil).xsmall())
-                        .text_color(muted_text)
-                        .tooltip(tr!("app.projects_panel.rename_project_and_folder"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            crate::project_rename::open_rename_project(this, &entry, window, cx);
-                        })),
-                )
+                row.child(Self::render_local_project_buttons(
+                    index, entry, muted_text, cx,
+                ))
             })
             .child(
                 div()
@@ -248,6 +239,49 @@ impl CresoWorkspace {
                         this.remove_saved_project(&path_remove, cx);
                     }))
                     .child("×"),
+            )
+    }
+
+    fn render_local_project_buttons(
+        index: usize,
+        entry: ProjectEntry,
+        muted_text: creso_kit::Hsla,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let entry_import = entry.clone();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_0p5()
+            .child(
+                Button::new(("sidebar-pm-import", index))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Inbox).xsmall())
+                    .text_color(muted_text)
+                    .tooltip(tr!("app.projects_panel.import_chats"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        crate::import_chats::open_import_chats_dialog(
+                            this,
+                            &entry_import,
+                            window,
+                            cx,
+                        );
+                    })),
+            )
+            .child(
+                Button::new(("sidebar-pm-rename", index))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Pencil).xsmall())
+                    .text_color(muted_text)
+                    .tooltip(tr!("app.projects_panel.rename_project_and_folder"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        crate::project_rename::open_rename_project(this, &entry, window, cx);
+                    })),
             )
     }
 

@@ -10,6 +10,7 @@ mod change;
 mod command;
 mod computer;
 mod editor;
+mod import;
 mod phone;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,10 @@ pub use computer::{
 pub use editor::{
     ChatSettings, EditorAnswer, EditorChange, EditorState, ForEditor, FromLogic, OfferedServer,
     OfferedServers, Question, SetupAnswer, SetupQuestion,
+};
+pub use import::{
+    ExternalChatCandidate, ExternalChatKey, ExternalChatScan, ExternalProject, ImportChatsReport,
+    ImportCommand, ImportedChatRecord, UndoImportChat, UndoImportReport,
 };
 
 pub use phone::{PhoneCommand, PhoneLook, PhonePairing, PhoneStatus};

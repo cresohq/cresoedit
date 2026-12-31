@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::error::{At as _, ChatFileProblem, ChatFilesError, ProblemKind};
 use super::file::{self, Body, Header, Unread};
 use super::ops::{ChatSummary, SavedChat};
-use crate::{ChatMessageRole, ProviderId, StoredChat};
+use crate::{ChatMessageRole, ExternalTool, ProviderId, StoredChat};
 
 /// An archived chat without its messages. [`Self::load`] reads them.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -37,6 +37,9 @@ pub struct ArchivedChat {
     /// The chat this one is a copy of, see [`SavedChat::copy_of`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_of: Option<String>,
+    /// External tool this chat was imported from, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ExternalTool>,
     /// The file it is read from.
     file: PathBuf,
 }
@@ -75,6 +78,7 @@ impl ArchivedChat {
             message_count: chat.messages.len(),
             updated_at_secs: chat.updated_at_secs,
             copy_of,
+            imported_from: chat.imported_from.as_ref().map(|origin| origin.tool),
             file,
         }
     }
@@ -179,6 +183,7 @@ impl From<ChatSummary> for ArchivedChat {
             message_count: chat.message_count,
             updated_at_secs: chat.updated_at_secs,
             copy_of: chat.copy_of,
+            imported_from: chat.imported_from,
             file: chat.file,
         }
     }

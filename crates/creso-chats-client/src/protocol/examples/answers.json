@@ -22,6 +22,52 @@
       "count": 2
     }
   ],
+  "external_chats": [
+    {
+      "external_chats": {
+        "chats": [
+          {
+            "external_id": "thread-1",
+            "title": "Refactor parser",
+            "tool": "codex",
+            "updated_at_secs": 1700000000
+          }
+        ],
+        "unreadable": 1
+      }
+    }
+  ],
+  "external_projects": [
+    {
+      "external_projects": [
+        {
+          "chat_count": 3,
+          "last_used_secs": 1700000000,
+          "name": "example",
+          "path": "/work/example",
+          "tools": [
+            "claude_code",
+            "antigravity"
+          ]
+        }
+      ]
+    }
+  ],
+  "imported_chats": [
+    {
+      "imported_chats": {
+        "imported": [
+          {
+            "chat_id": "claude-1700000000-1",
+            "message_count": 4,
+            "tool": "claude_code"
+          }
+        ],
+        "project": "/work/example",
+        "unreadable": 0
+      }
+    }
+  ],
   "nothing": [
     "nothing"
   ],
@@ -167,6 +213,14 @@
         "final_text": "Half of it is done",
         "limited_until": 1700000000,
         "ok": false
+      }
+    }
+  ],
+  "undone_import": [
+    {
+      "undone_import": {
+        "kept": 0,
+        "removed": 1
       }
     }
   ],

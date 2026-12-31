@@ -26,6 +26,7 @@ pub(crate) mod global_instructions;
 mod handoff_files;
 mod header;
 mod icons;
+mod import_chats;
 mod keybindings;
 pub(crate) use keybindings::ShortcutLookup;
 mod language_tools;

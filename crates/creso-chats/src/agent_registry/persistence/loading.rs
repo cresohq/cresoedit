@@ -1,13 +1,60 @@
 //! Loading the chats of a project, for the worker that saves them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use creso_agents::ArchivedChat;
 use creso_agents::chat_files::{ChatFiles, ChatFilesError, SavedChat};
 use creso_chats_client::store::{StoreError, StoreProblem};
 use tracing::warn;
 
-use super::{Job, LoadedChats, Shared};
+use super::{Job, Shared};
+
+/// Where the chats are.
+#[derive(Debug, Clone)]
+pub struct ChatFolders {
+    /// The folder they are saved in.
+    pub chats: PathBuf,
+    /// The folder of earlier versions, which is only read.
+    pub earlier: PathBuf,
+}
+
+impl ChatFolders {
+    /// The chats of the user.
+    #[must_use]
+    pub fn of_user() -> Self {
+        Self {
+            chats: ChatFiles::default_dir(),
+            earlier: creso_agents::WorkspaceChatStore::default_store_dir(),
+        }
+    }
+
+    /// Both folders inside `folder`, for tests.
+    #[must_use]
+    pub fn inside(folder: &Path) -> Self {
+        Self {
+            chats: folder.join("chats"),
+            earlier: folder.join("agent-chats"),
+        }
+    }
+}
+
+/// The chats of a project as they were saved.
+#[derive(Debug, Default)]
+pub(in crate::agent_registry) struct LoadedChats {
+    /// The active chats, last changed first.
+    pub chats: Vec<SavedChat>,
+    /// When each of them changed is in the chat itself. Last changed first.
+    pub archive: Vec<ArchivedChat>,
+    /// The last number used in a title.
+    pub last_number: u64,
+    pub problems: Vec<StoreProblem>,
+    /// The chats among them that are newer than on the disk, and why they are not saved.
+    pub unsaved: Vec<(String, StoreError)>,
+    /// Why nothing could be loaded.
+    pub error: Option<StoreError>,
+    /// Whether the project folder is there.
+    pub folder_exists: bool,
+}
 
 impl Shared {
     pub(super) fn load(&self, project: &Path, files: &mut Option<ChatFiles>) -> LoadedChats {

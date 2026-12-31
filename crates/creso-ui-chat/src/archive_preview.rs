@@ -90,10 +90,22 @@ impl AgentPanelView {
                             .truncate()
                             .child(entry.title.clone()),
                     )
-                    .child(div().flex_shrink_0().text_xs().text_color(muted).child(tr!(
-                        "agents.archive_preview.archived_read_only",
-                        provider = entry.provider.display_name()
-                    ))),
+                    .child(div().flex_shrink_0().text_xs().text_color(muted).child(
+                        entry.imported_from.map_or_else(
+                            || {
+                                tr!(
+                                    "agents.archive_preview.archived_read_only",
+                                    provider = entry.provider.display_name()
+                                )
+                            },
+                            |tool| {
+                                tr!(
+                                    "agents.archive_preview.imported_read_only",
+                                    tool = tool.display_name()
+                                )
+                            },
+                        ),
+                    )),
             )
             .child(self.render_archive_preview_actions(entry, restoring, cx));
         let column = self.chat_column();

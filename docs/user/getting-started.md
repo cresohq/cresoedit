@@ -15,7 +15,7 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), 
 
 ## First start
 
-The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. It asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, an optional Whisper model for dictation, whether replies get a button that reads them aloud (with the optional download of its voice), and on Linux the shortcut style. Run it again any time with **Help → Run Setup Again**.
+The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. It asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, an optional Whisper model for dictation, whether replies get a button that reads them aloud (with the optional download of its voice), and on Linux the shortcut style. On the Project step it also lists existing local project folders found in Claude Code, Codex, and Antigravity (most recently used first, excluding your home folder, temporary folders, and linked Git worktrees); finishing the setup adds the selected projects, imports their earlier chats in the background, and opens the most recently used one if you did not open a folder by hand. Skipping the setup adds and imports nothing. Run it again any time with **Help → Run Setup Again**.
 
 ## Opening projects and files
 
@@ -23,6 +23,7 @@ The first-run setup opens in the language of your system when CresoEdit has it (
 - **Open a file** with `⌘O`, from the Explorer, or with Quick Open.
 - **New window:** `⌘⇧N`. Each window shows one project. The **Projects** sidebar (`⌘⇧P`) lists recent projects.
 - **Rename a project:** click the pencil next to it in the **Projects** sidebar. This renames the folder on disk, too, and gives the project the same name. Open tabs (with unsaved edits), chats, Local History, Creso Pilot data, environments, and project settings stay with it, and linked Git worktrees keep working. Agents that are running, Creso Pilot, saves, and Git operations have to finish first. Open terminals keep running, but their shell still shows the old path until you change the folder. An agent may start a new session in an older chat; it then gets the earlier conversation from CresoEdit. On Windows, close the project's terminals first, because Windows does not rename a folder a program works in. Projects on an SSH host cannot be renamed here.
+- **Import chats from Claude Code, Codex, and Antigravity:** adding a new local folder imports its earlier chats from those tools into the project's archive in the background (turn this off under **Settings → Agents → Automation → Import chats when adding a project**). A corner notice lists the imported count per tool with **Show** (opens the archive) and **Undo** (removes the imported chats except any you have continued since). You can also click the **Import chats** button next to the rename pencil on any existing local project in the **Projects** sidebar to pick which unimported chats to bring in.
 - **Remote folders:** **File → Connect to SSH Host…** (see the `ssh-projects` topic).
 
 ## The window

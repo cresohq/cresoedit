@@ -16,7 +16,7 @@ use super::file::{self, Body, Header, Previous, Unread};
 use super::shape::Shape;
 use super::{CHAT_FILES_FORMAT, ChatFiles, chat_file_name, is_chat_file_name, project_key};
 use crate::chat_store::parse_hash_title;
-use crate::{ProviderId, StoredChat, clamp_chat_title};
+use crate::{ExternalTool, ProviderId, StoredChat, clamp_chat_title};
 
 /// A chat with what the store knows about it.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +71,8 @@ pub struct ChatSummary {
     pub being_sent: Vec<u64>,
     /// See [`SavedChat::copy_of`].
     pub copy_of: Option<String>,
+    /// External tool this chat was imported from, if any.
+    pub imported_from: Option<ExternalTool>,
     /// Last change in seconds since the Unix epoch.
     pub updated_at_secs: u64,
     /// When it was opened, in milliseconds since the Unix epoch; 0 when it is not known.
@@ -534,7 +536,7 @@ impl ChatFiles {
         Ok(number)
     }
 
-    fn chat_path(&self, project: &Path, chat_id: &str) -> PathBuf {
+    pub(super) fn chat_path(&self, project: &Path, chat_id: &str) -> PathBuf {
         Self::file_of(&self.dir, project, chat_id)
     }
 
@@ -547,7 +549,7 @@ impl ChatFiles {
     }
 
     /// The error for a chat file that could not be read, which is set aside when it is damaged.
-    fn unread(&mut self, path: &Path, chat_id: &str, why: Unread) -> ChatFilesError {
+    pub(super) fn unread(&mut self, path: &Path, chat_id: &str, why: Unread) -> ChatFilesError {
         match why {
             Unread::Missing => ChatFilesError::Missing(chat_id.to_owned()),
             Unread::Newer(found) => ChatFilesError::UpdateNeeded { found },
@@ -612,6 +614,7 @@ fn summary(file: PathBuf, header: Header, chat: StoredChat) -> ChatSummary {
         queue_paused: header.queue_paused,
         being_sent: header.being_sent,
         copy_of: header.copy_of,
+        imported_from: chat.imported_from.map(|origin| origin.tool),
         updated_at_secs: chat.updated_at_secs,
         opened_at_ms: chat.opened_at_ms,
         file,

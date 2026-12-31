@@ -58,7 +58,7 @@ fn defaults_match_expected_layout_and_scale_values() {
 fn switches_keep_their_default_and_an_explicit_choice() -> Result<(), Box<dyn Error>> {
     type Field = fn(&mut AppConfig) -> &mut bool;
     // Key in the file, default, whether "Share settings" includes it, field.
-    let switches: [(&str, bool, bool, Field); 15] = [
+    let switches: [(&str, bool, bool, Field); 16] = [
         ("onboarding_completed", false, false, |c| {
             &mut c.onboarding_completed
         }),
@@ -82,6 +82,9 @@ fn switches_keep_their_default_and_an_explicit_choice() -> Result<(), Box<dyn Er
         }),
         ("handoff_changed_files", true, true, |c| {
             &mut c.handoff_changed_files
+        }),
+        ("import_chats_on_add", true, true, |c| {
+            &mut c.import_chats_on_add
         }),
         ("agent_lower_priority", true, true, |c| {
             &mut c.agent_lower_priority

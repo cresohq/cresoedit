@@ -414,11 +414,23 @@ impl ProjectStore {
     ///
     /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
     pub fn add_or_open(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
-        let entry = self.saved_entry(dir)?;
+        self.add_or_open_with_status(dir).map(|(entry, _)| entry)
+    }
+
+    /// Like [`Self::add_or_open`], also returning `true` when the project was not known before.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
+    pub fn add_or_open_with_status(
+        &mut self,
+        dir: &Path,
+    ) -> Result<(ProjectEntry, bool), ProjectError> {
+        let (entry, is_new) = self.saved_entry(dir)?;
         entry.last_opened_unix = unix_secs();
         let entry = entry.clone();
         self.active_project = Some(canonicalize_or_owned(dir));
-        Ok(entry)
+        Ok((entry, is_new))
     }
 
     /// Registers a directory as a saved project without opening it.
@@ -427,11 +439,11 @@ impl ProjectStore {
     ///
     /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
     pub fn add(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
-        self.saved_entry(dir).cloned()
+        self.saved_entry(dir).map(|(entry, _)| entry.clone())
     }
 
-    /// The entry of the project at `dir`, added when it is not saved yet.
-    fn saved_entry(&mut self, dir: &Path) -> Result<&mut ProjectEntry, ProjectError> {
+    /// The entry of the project at `dir`, added when it is not saved yet, and whether it was new.
+    fn saved_entry(&mut self, dir: &Path) -> Result<(&mut ProjectEntry, bool), ProjectError> {
         if !creso_ssh::is_remote(dir) && !dir.is_dir() {
             return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
         }
@@ -440,8 +452,9 @@ impl ProjectStore {
             .projects
             .iter()
             .position(|entry| canonicalize_or_owned(&entry.root_path) == canonical);
+        let is_new = known.is_none();
         let index = known.unwrap_or(self.projects.len());
-        if known.is_none() {
+        if is_new {
             self.projects.push(ProjectEntry {
                 name: default_project_name(&canonical),
                 root_path: canonical,
@@ -454,9 +467,11 @@ impl ProjectStore {
                 editor: EditorSession::default(),
             });
         }
-        self.projects
+        let entry = self
+            .projects
             .get_mut(index)
-            .ok_or_else(|| ProjectError::InvalidDirectory(dir.to_path_buf()))
+            .ok_or_else(|| ProjectError::InvalidDirectory(dir.to_path_buf()))?;
+        Ok((entry, is_new))
     }
 
     /// Toggles the pinned/favorite status of the project at `root_path`.

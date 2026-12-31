@@ -158,6 +158,8 @@ crossterm = { version = "0.29", features = ["bracketed-paste"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 # The connection to another computer, and tests of the server for paired devices
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+# Reads Antigravity's conversation_summaries.db without locking or modifying its files.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 # Dev/test dependencies
 proptest = "1"
 

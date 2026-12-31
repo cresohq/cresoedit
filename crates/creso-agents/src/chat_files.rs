@@ -26,6 +26,7 @@ mod carry;
 mod disk;
 mod error;
 mod file;
+mod imported;
 mod moving;
 mod old_folder;
 mod ops;
@@ -44,6 +45,7 @@ use sha2::{Digest as _, Sha256};
 
 pub use archived::{ArchivedChat, SearchMessage};
 pub use error::{ChatFileProblem, ChatFilesError, ProblemKind};
+pub use imported::{KnownImportIds, UndoImportOutcome};
 pub use ops::{ChatSummary, ProjectChats, SavedChat, UnknownProviderChat};
 pub use takeover::Takeover;
 

@@ -2,7 +2,7 @@ use super::controls::button_group;
 use super::section::SettingsSection;
 use super::{
     agent_picker, agent_priority, agents_alone, ai_workspace, chat_tips, handoff_files,
-    message_times,
+    import_chats, message_times,
 };
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
@@ -100,6 +100,9 @@ impl CresoWorkspace {
         );
         section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
             handoff_files::render_handoff_files_setting_row(self, label, cx)
+        });
+        section.row(import_chats::LABEL, import_chats::KEYWORDS, |label| {
+            import_chats::render_import_chats_setting_row(self, label, cx)
         });
         section.row(agent_priority::LABEL, agent_priority::KEYWORDS, |label| {
             agent_priority::render_agent_priority_setting_row(self, label, cx)

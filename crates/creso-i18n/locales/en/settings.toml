@@ -376,6 +376,12 @@ open_icon_packs_folder = "Open icon packs folder"
 uniform = "Uniform"
 use_a_single_folder_icon_or = "Use a single folder icon or match icons by folder name"
 
+[import_chats]
+controls_automatic_import_only = "Controls automatic import when adding a new local project. The Projects sidebar button and first-run setup always work."
+import_on_add_off = "Import chats when adding a project: Off"
+import_on_add_on = "Import chats when adding a project: On"
+search_and_import_earlier_chats_when = "Automatically import earlier chats from Claude Code, Codex, and Antigravity when adding a new local project (on by default)"
+
 [keybindings]
 click_a_key_to_record_it = "Click a key to record it again, × to remove it, or + to add another key."
 conflicts_with = "{shortcut_display} conflicts with {with}"
@@ -605,6 +611,7 @@ format_on_save = "Format on save"
 general = "General"
 git_inline_blame = "Git inline blame"
 icon_pack = "Icon pack"
+import_chats_when_adding_a_project = "Import chats when adding a project"
 indent_guides = "Indent guides"
 indentation = "Indentation"
 install = "Install…"

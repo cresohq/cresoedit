@@ -181,6 +181,8 @@ impl CresoWorkspace {
                 pending_delete: Vec::new(),
                 tasks: cx.new(|_| crate::tasks::ProjectTasks::default()),
                 todo_explorer: crate::todo_explorer::TodoExplorerState::default(),
+                import_notice: None,
+                open_archive_for_project: None,
             },
             tab_bar: TabBarUiState::default(),
             pending_project_path,
