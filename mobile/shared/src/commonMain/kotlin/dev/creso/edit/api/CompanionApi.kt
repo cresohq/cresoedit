@@ -178,10 +178,22 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         return read(serializer<DictationResponse>(), answer).text
     }
 
-    /** Reads a reply aloud, or only the answer at its end. @throws NoAnswerException when the computer does not answer. */
-    suspend fun readAloud(workspace: String, chat: String, message: Long, onlyAnswer: Boolean = false): ReadAloudConnection {
-        val part = if (onlyAnswer) "?answer=1" else ""
-        return transport.openReadAloud("${chatPath(workspace, chat)}/messages/$message/read-aloud$part")
+    /**
+     * Reads a reply aloud, or only the answer at its end, starting from sentence [from].
+     * @throws NoAnswerException when the computer does not answer.
+     */
+    suspend fun readAloud(
+        workspace: String,
+        chat: String,
+        message: Long,
+        onlyAnswer: Boolean = false,
+        from: Int = 0,
+    ): ReadAloudConnection {
+        val params = buildList {
+            if (onlyAnswer) add("answer=1")
+            add("from=${from.coerceAtLeast(0)}")
+        }.joinToString("&", prefix = "?")
+        return transport.openReadAloud("${chatPath(workspace, chat)}/messages/$message/read-aloud$params")
     }
 
     private suspend inline fun <reified T> get(path: String): T = call(serializer<T>(), "GET", path)

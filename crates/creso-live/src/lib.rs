@@ -22,7 +22,7 @@ mod test_desk;
 mod voice;
 
 pub use ear::SpeechModel;
-pub use read_aloud::{Listener, ReadingEnd, SAMPLE_RATE};
+pub use read_aloud::{Listener, PlaybackProgress, ReadingEnd, SAMPLE_RATE};
 pub use risk::{AnswerBy, answer_by, option_of};
 pub use session::{CallSetup, LiveCalls, refuse};
 pub use voice::{

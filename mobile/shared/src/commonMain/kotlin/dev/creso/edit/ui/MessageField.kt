@@ -123,7 +123,7 @@ fun MessageField(
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
-        ReadingStrip(chat.ref)
+        ReadingStrip(session, chat.ref)
         val speech = composer.speech
         if (speech != null) TakeStrip(session, chat, speech, ::send)
         // Measured last, so the message field stays on the screen however long the list is.

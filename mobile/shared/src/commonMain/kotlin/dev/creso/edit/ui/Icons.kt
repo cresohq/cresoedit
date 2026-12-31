@@ -58,6 +58,8 @@ object Icons {
         "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
     )
     val Send = icon("M12 19V5", "M5 12l7-7 7 7")
+    val Play = icon("M6 4L20 12L6 20z", filled = true)
+    val Pause = icon("M6 4h4v16H6z", "M14 4h4v16h-4z", filled = true)
     val Stop = icon("M7 7h10v10H7z", filled = true)
     val Camera = icon(
         "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z",

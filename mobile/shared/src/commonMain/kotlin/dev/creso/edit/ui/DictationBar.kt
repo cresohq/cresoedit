@@ -96,15 +96,30 @@ fun TakeStrip(session: ComputerSession, chat: OpenChat, take: Take, onSend: () -
     }
 }
 
-/** Stops what is read aloud in this chat, wherever the reply is on the screen. */
+/** Controls what is read aloud or paused in this chat, wherever the reply is on the screen. */
 @Composable
-fun ReadingStrip(chat: ChatRef) {
+fun ReadingStrip(session: ComputerSession, chat: ChatRef) {
     val reading = LocalApp.current.reading
-    if (reading.current?.chat != chat) return
+    val state = reading.state?.takeIf { it.reply.chat == chat } ?: return
+    val status = when {
+        !state.playing -> "Paused"
+        state.onlyAnswer && state.hasEarlierNotes -> "Reading summary…"
+        else -> "Reading the reply…"
+    }
     Strip {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Reading the reply…", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            TextButton(reading::stop) { Text("Stop") }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (state.hasEarlierNotes) {
+                TextButton({ reading.setOnlyAnswer(session.api, !state.onlyAnswer) }) {
+                    Text(if (state.onlyAnswer) "Full" else "Summary")
+                }
+            }
+            if (state.playing) {
+                IconAction(Icons.Pause, "Pause reading", reading::pause)
+            } else {
+                IconAction(Icons.Play, "Resume reading", { reading.resume(session.api) }, tint = Creso.colors.accent)
+            }
+            IconAction(Icons.Close, "Stop reading", reading::stop)
         }
     }
 }

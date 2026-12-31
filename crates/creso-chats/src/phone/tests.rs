@@ -173,6 +173,7 @@ fn an_editor_hears_when_the_phone_stops_listening() -> TestResult {
     let (outgoing, phone) = async_channel::unbounded();
     manager.command(RemoteCommand::ReadAloud(ReadAloudCaller {
         text: "Done.".into(),
+        from: 0,
         outgoing,
     }));
     let calls = manager.calls();
@@ -216,6 +217,7 @@ fn an_editor_that_goes_on_reading_hears_that_the_phone_is_gone() -> TestResult {
     let (outgoing, phone) = async_channel::unbounded();
     manager.command(RemoteCommand::ReadAloud(ReadAloudCaller {
         text: "Done.".into(),
+        from: 0,
         outgoing,
     }));
     let calls = manager.calls();

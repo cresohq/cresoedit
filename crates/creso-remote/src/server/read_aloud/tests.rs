@@ -8,7 +8,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::RemoteBridge;
 use crate::protocol::RemoteCommand;
-use crate::read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
+use crate::read_aloud::{
+    ReadAloudAt, ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason,
+};
 use crate::server::chat_detail::tests::archive_snapshot;
 use crate::server::tests::api_fixtures::desk;
 use crate::server::tests::pair_device;
@@ -51,7 +53,16 @@ fn the_phone_gets_the_sound_of_a_reply() -> TestResult {
         let mut socket = listen(addr, &token, REPLY).await?;
         let caller = caller(&bridge).await?;
         assert_eq!(caller.text, "Here is");
+        assert_eq!(caller.from, 0);
 
+        // Older apps without `from` do not receive position frames.
+        caller
+            .outgoing
+            .send(ReadAloudFrame::At(ReadAloudAt {
+                at: 0,
+                weights: vec![12],
+            }))
+            .await?;
         let sound = ReadAloudFrame::Sound(vec![1, 2]);
         caller.outgoing.send(sound).await?;
         assert_eq!(next(&mut socket).await?, Message::Binary(vec![1, 2].into()));
@@ -153,6 +164,30 @@ fn it_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
         let _caller = caller(&bridge).await?;
         assert!(bridge.revoke_device(&device_id_of(&bridge, 0)?)?);
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
+        Ok(())
+    })
+}
+
+#[test]
+fn a_phone_can_resume_from_a_sentence_and_receive_position_marks() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let _archive = desk::seed(&bridge)?;
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let url = format!("ws://{addr}/api/v1/workspaces/{REPLY}/read-aloud?from=3");
+        let mut socket = connect_to(&url, addr, &token, None).await?;
+        let caller = caller(&bridge).await?;
+        assert_eq!(caller.from, 3);
+        caller
+            .outgoing
+            .send(ReadAloudFrame::At(ReadAloudAt {
+                at: 3,
+                weights: vec![40, 25],
+            }))
+            .await?;
+        assert_eq!(
+            next(&mut socket).await?,
+            Message::Text(r#"{"at":3,"weights":[40,25]}"#.into())
+        );
         Ok(())
     })
 }

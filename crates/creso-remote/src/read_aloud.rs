@@ -41,9 +41,21 @@ impl ReadAloudEnded {
     }
 }
 
+/// Where the next sound starts in the reply, so the phone can resume after pausing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadAloudAt {
+    /// 0-based index of the first sentence in the next passage.
+    pub at: usize,
+    /// Relative spoken length of each sentence in that passage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weights: Vec<usize>,
+}
+
 /// What the desktop sends to the phone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadAloudFrame {
+    /// Where the next sound starts.
+    At(ReadAloudAt),
     /// More sound.
     Sound(Vec<u8>),
     /// Nothing follows.
@@ -55,13 +67,17 @@ pub enum ReadAloudFrame {
 pub struct ReadAloudCaller {
     /// Markdown text of the reply.
     pub text: String,
+    /// First sentence to read (0-based).
+    pub from: usize,
     /// Frames for the phone.
     pub outgoing: Sender<ReadAloudFrame>,
 }
 
 impl PartialEq for ReadAloudCaller {
     fn eq(&self, other: &Self) -> bool {
-        self.text == other.text && self.outgoing.same_channel(&other.outgoing)
+        self.text == other.text
+            && self.from == other.from
+            && self.outgoing.same_channel(&other.outgoing)
     }
 }
 

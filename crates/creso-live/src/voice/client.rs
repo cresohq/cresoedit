@@ -7,6 +7,7 @@ use creso_speech::VOICES;
 use serde_json::{Value, json};
 
 use super::VoiceError;
+use super::extensions;
 use super::numbers;
 use super::passage::{LONGEST, Passage};
 use super::pauses::{Next, Pauses};
@@ -154,16 +155,15 @@ impl VoiceClient {
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let watch_numbers = has_number(&passage.text);
-        let text = numbers::rewrite(&passage.text, language);
+        let with_extensions = extensions::rewrite(&passage.text, language);
+        let text = numbers::rewrite(&with_extensions, language);
+        let expanded = matches!(with_extensions, std::borrow::Cow::Owned(_))
+            || matches!(text, std::borrow::Cow::Owned(_));
         let mut rest = text.as_ref();
         let mut total = Generated::default();
         let mut wanted = true;
         while wanted && !rest.is_empty() {
-            let (text, next) = if matches!(text, std::borrow::Cow::Owned(_)) {
-                part(rest)
-            } else {
-                (rest, "")
-            };
+            let (text, next) = if expanded { part(rest) } else { (rest, "") };
             let input = Input {
                 text,
                 sentences: passage.sentences,

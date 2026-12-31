@@ -79,15 +79,18 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
             HorizontalDivider(color = Creso.colors.border)
             // The message field below gets its height first, so that the strips never push it off the screen.
             Column(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).closesKeyboard(onDrag = true)) { Timeline(chat, detail, actions, follow, session.allowsApprovals) }
+                Box(Modifier.weight(1f).closesKeyboard(onDrag = true)) { Timeline(session, chat, detail, actions, follow, session.allowsApprovals) }
                 ChatStrips(session, chat, detail.head, actions, follow)
             }
             if (detail.summary.archived) {
-                FilledAction(
-                    if (chat.restoring) "Restoring…" else "Restore Chat to Active",
-                    { actions.restore(chat) },
-                    Modifier.fillMaxWidth().padding(12.dp), enabled = !chat.restoring,
-                )
+                Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                    ReadingStrip(session, chat.ref)
+                    FilledAction(
+                        if (chat.restoring) "Restoring…" else "Restore Chat to Active",
+                        { actions.restore(chat) },
+                        Modifier.fillMaxWidth(), enabled = !chat.restoring,
+                    )
+                }
             } else {
                 MessageField(session, chat, detail.head, actions, follow, suggestions, crowded)
             }

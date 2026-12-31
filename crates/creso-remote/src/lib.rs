@@ -78,7 +78,9 @@ pub use protocol::{
 };
 pub use push::PushNotice;
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
-pub use read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
+pub use read_aloud::{
+    ReadAloudAt, ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason,
+};
 pub use relay::{EditorCall, EditorSays, Pcm, PhoneLine, PhoneSays, Reach, Says};
 pub use reply::Reply;
 pub use routines::{

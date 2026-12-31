@@ -9,6 +9,7 @@ import dev.creso.edit.api.ReadAloudEvent
 import dev.creso.edit.api.ReadAloudReason
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Chime
+import dev.creso.edit.logic.PlaybackProgress
 import dev.creso.edit.platform.KeyValueStore
 import dev.creso.edit.platform.ReplyAudio
 import dev.creso.edit.platform.ReplySound
@@ -21,6 +22,19 @@ import kotlinx.coroutines.selects.select
 /** A reply of an agent. */
 data class Reply(val chat: ChatRef, val message: Long)
 
+/** A reply that is being read aloud or paused so it can resume where it stopped. */
+data class ReadingState(
+    val reply: Reply,
+    /** Whether only the final answer after the last tool is read. */
+    val onlyAnswer: Boolean,
+    /** Whether the reply has intermediate notes before its final answer. */
+    val hasEarlierNotes: Boolean,
+    /** True while connecting, speaking, or playing the tail; false while paused. */
+    val playing: Boolean,
+    /** 0-based sentence index to resume from. */
+    val sentence: Int = 0,
+)
+
 /**
  * Reads replies aloud, one at a time: after a tap, or as the answer to a dictated message
  * ([SpokenReplies]). The computer makes the sound. Nothing of it exists while nothing is read.
@@ -32,33 +46,62 @@ class ReadingAloud(
     private val settings: KeyValueStore,
 ) {
     private sealed interface Item {
-        /** [byItself]: the answer to a dictated message, without the notes before it. */
-        class Read(val api: CompanionApi, val reply: Reply, val byItself: Boolean) : Item
+        /** [byItself]: the answer to a dictated message, started automatically. */
+        class Read(
+            val api: CompanionApi,
+            val reply: Reply,
+            val onlyAnswer: Boolean,
+            val hasEarlierNotes: Boolean,
+            val from: Int,
+            val byItself: Boolean,
+        ) : Item
 
         /** A short sound. */
         data object Signal : Item
     }
 
     /** Why a reply was not read to its end. */
-    private class Problem(val text: String, val isMissing: Boolean = false)
+    private class Problem(val text: String, val isMissing: Boolean = false, val keepPosition: Boolean = false)
 
-    /** The reply that is read now, or that the computer prepares. */
-    var current by mutableStateOf<Reply?>(null)
+    /** The active or paused reading, or `null` when idle. */
+    var state by mutableStateOf<ReadingState?>(null)
         private set
+
+    /** The reply that is actively read now, or that the computer prepares. */
+    val current: Reply? get() = state?.takeIf { it.playing }?.reply
+
     private var job: Job? = null
+    private var activeSound: ReplySound? = null
+    private var progress = PlaybackProgress()
 
     /** What follows. Every [job] has its own list. */
     private var next = ArrayDeque<Item>()
 
-    /** Reads [reply] from the computer behind [api], or stops when it is read already. */
-    fun toggle(api: CompanionApi, reply: Reply) {
-        val isRead = current == reply
+    /** Pauses [reply] when it is playing, resumes when paused, or starts reading its final answer. */
+    fun toggle(api: CompanionApi, reply: Reply, hasEarlierNotes: Boolean = false) {
+        val existing = state?.takeIf { it.reply == reply }
+        when {
+            existing != null && existing.playing -> pause()
+            existing != null -> resume(api)
+            else -> read(api, reply, onlyAnswer = true, hasEarlierNotes = hasEarlierNotes)
+        }
+    }
+
+    /** Starts reading [reply] from sentence [from]. */
+    fun read(
+        api: CompanionApi,
+        reply: Reply,
+        onlyAnswer: Boolean = true,
+        hasEarlierNotes: Boolean = false,
+        from: Int = 0,
+    ) {
         stop()
-        if (!isRead) add(Item.Read(api, reply.copy(), byItself = false))
+        add(Item.Read(api, reply.copy(), onlyAnswer, hasEarlierNotes, from.coerceAtLeast(0), byItself = false))
     }
 
     /** Reads the answer in [reply] after what is read now. */
-    fun readAnswer(api: CompanionApi, reply: Reply) = add(Item.Read(api, reply.copy(), byItself = true))
+    fun readAnswer(api: CompanionApi, reply: Reply, hasEarlierNotes: Boolean = false) =
+        add(Item.Read(api, reply.copy(), onlyAnswer = true, hasEarlierNotes = hasEarlierNotes, from = 0, byItself = true))
 
     /** Tells the user with a short sound that a chat needs them. */
     fun signal() = add(Item.Signal)
@@ -70,11 +113,37 @@ class ReadingAloud(
         toasts.show(text)
     }
 
-    fun stop() {
-        current = null
+    /** Stops sound and the computer, but keeps the sentence position so the user can continue. */
+    fun pause() {
+        val active = state?.takeIf { it.playing }
+        val resumeAt = active?.let { currentSentence(it.sentence) }
         next = ArrayDeque()
         job?.cancel()
         job = null
+        activeSound = null
+        if (active != null) {
+            state = active.copy(playing = false, sentence = resumeAt ?: active.sentence)
+        }
+    }
+
+    /** Resumes a paused reading from its saved sentence. */
+    fun resume(api: CompanionApi) {
+        val paused = state?.takeIf { !it.playing } ?: return
+        read(api, paused.reply, paused.onlyAnswer, paused.hasEarlierNotes, paused.sentence)
+    }
+
+    /** Switches between reading only the final answer and the whole reply, restarting from sentence 0. */
+    fun setOnlyAnswer(api: CompanionApi, onlyAnswer: Boolean) {
+        val existing = state ?: return
+        read(api, existing.reply, onlyAnswer, existing.hasEarlierNotes, from = 0)
+    }
+
+    fun stop() {
+        state = null
+        next = ArrayDeque()
+        job?.cancel()
+        job = null
+        activeSound = null
     }
 
     /** Stops, and waits until the sound of the phone is free. */
@@ -84,10 +153,17 @@ class ReadingAloud(
         stopped?.join()
     }
 
+    private fun currentSentence(fallback: Int): Int {
+        val played = activeSound?.playedBytes ?: 0L
+        return progress.sentenceAt(played) ?: fallback
+    }
+
     private fun add(item: Item) {
         next.addLast(item)
         if (job?.isActive == true) return
-        if (item is Item.Read) current = item.reply
+        if (item is Item.Read) {
+            state = ReadingState(item.reply, item.onlyAnswer, item.hasEarlierNotes, playing = true, sentence = item.from)
+        }
         val items = next
         job = scope.launch {
             while (true) play(items.removeFirstOrNull() ?: break)
@@ -100,14 +176,24 @@ class ReadingAloud(
             is Item.Read -> {
                 // Tells this reading from a later one of the same reply.
                 val wanted = item.reply
-                current = wanted
-                val problem = read(item)
+                progress = PlaybackProgress()
+                state = ReadingState(wanted, item.onlyAnswer, item.hasEarlierNotes, playing = true, sentence = item.from)
+                val problem = readItem(item)
                 if (current !== wanted) return
-                current = null
                 when {
-                    problem == null -> if (item.byItself) settings.set(TOLD, null)
-                    item.byItself && problem.isMissing -> tellOnce(problem.text)
-                    else -> toasts.error(problem.text)
+                    problem == null -> {
+                        state = null
+                        if (item.byItself) settings.set(TOLD, null)
+                    }
+                    problem.keepPosition -> {
+                        val resumeAt = currentSentence(item.from)
+                        state = state?.copy(playing = false, sentence = resumeAt)
+                        if (problem.text.isNotEmpty()) toasts.error(problem.text)
+                    }
+                    else -> {
+                        state = null
+                        if (item.byItself && problem.isMissing) tellOnce(problem.text) else toasts.error(problem.text)
+                    }
                 }
             }
         }
@@ -133,10 +219,16 @@ class ReadingAloud(
     }
 
     /** Returns why it could not be read to the end, or `null`. */
-    private suspend fun read(item: Item.Read): Problem? {
+    private suspend fun readItem(item: Item.Read): Problem? {
         val wanted = item.reply
         val connection = try {
-            item.api.readAloud(wanted.chat.workspaceId, wanted.chat.chatId, wanted.message, onlyAnswer = item.byItself)
+            item.api.readAloud(
+                wanted.chat.workspaceId,
+                wanted.chat.chatId,
+                wanted.message,
+                onlyAnswer = item.onlyAnswer,
+                from = item.from,
+            )
         } catch (_: NoAnswerException) {
             return Problem(CompanionApi.NO_ANSWER)
         }
@@ -144,20 +236,33 @@ class ReadingAloud(
         try {
             while (true) {
                 when (val event = connection.receive()) {
+                    is ReadAloudEvent.At -> progress.mark(event.at, event.weights)
                     // Music goes on until there is something to hear.
                     is ReadAloudEvent.Sound -> {
-                        val open = sound ?: audio.start { if (current === wanted) stop() }.also { sound = it }
+                        val open = sound ?: audio.start { if (current === wanted) pause() }.also {
+                            sound = it
+                            activeSound = it
+                        }
+                        progress.sound(event.pcm.size)
                         open.play(event.pcm)
                     }
                     is ReadAloudEvent.Ended -> {
-                        if (event.reason == ReadAloudReason.Done) sound?.awaitSilence()
-                        val text = event.message ?: FAILED.takeIf { event.reason == ReadAloudReason.Failed } ?: return null
+                        if (event.reason == ReadAloudReason.Done) {
+                            progress.finishStream()
+                            sound?.awaitSilence()
+                            return null
+                        }
+                        if (event.reason == ReadAloudReason.Stopped) {
+                            return Problem("", keepPosition = true)
+                        }
+                        val text = event.message ?: FAILED
                         return Problem(text, isMissing = sound == null && event.message != null)
                     }
-                    null -> return Problem(LOST)
+                    null -> return Problem(LOST, keepPosition = sound != null)
                 }
             }
         } finally {
+            if (activeSound === sound) activeSound = null
             sound?.close()
             connection.close()
         }

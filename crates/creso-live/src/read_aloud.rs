@@ -4,8 +4,11 @@
 //! does a call. The text is spoken in passages of a few sentences and only a little ahead of what is
 //! heard, so stopping early wastes no work.
 
+mod progress;
 #[cfg(test)]
 mod tests;
+
+pub use progress::PlaybackProgress;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
@@ -17,6 +20,7 @@ use creso_speech::VoiceModelFiles;
 use tracing::{debug, warn};
 
 use crate::phrases::Language;
+use crate::script::spoken_length;
 use crate::session::LiveCalls;
 use crate::speakable::{Piece, pieces_of};
 use crate::spoken_language::language_of;
@@ -53,6 +57,10 @@ pub trait Listener: Send {
     fn is_wanted(&self) -> bool {
         true
     }
+
+    /// Called just before sending the sound of a passage starting at `sentence` (0-based),
+    /// with the relative spoken length of each sentence in that passage.
+    fn at(&mut self, _sentence: usize, _weights: &[usize]) {}
 
     /// Plays more sound: [`SAMPLE_RATE`], 16-bit little-endian, mono.
     ///
@@ -99,17 +107,21 @@ impl Reader {
         self.lock().reading.take_if(|reading| reading.id == id);
     }
 
-    /// Reads `text` to `listener` as `speaker`, with the voice that `start` gets ready, instead of what is
-    /// read now. Does not block.
+    /// Reads `text` to `listener` as `speaker`, starting at sentence `from` (0-based), with the
+    /// voice that `start` gets ready, instead of what is read now. Does not block.
     pub(crate) fn start(
         &self,
         (text, speaker): (&str, &'static str),
+        from: usize,
         start: impl FnOnce() -> Result<VoiceClient, VoiceError> + Send + 'static,
         mut listener: Box<dyn Listener>,
     ) {
         let (sentences, language) = sentences_of(text);
         if sentences.is_empty() {
             return listener.ended(ReadingEnd::NothingToSay);
+        }
+        if from >= sentences.len() {
+            return listener.ended(ReadingEnd::Done);
         }
         let (stop, stopped) = channel();
         let id = {
@@ -129,6 +141,7 @@ impl Reader {
                         read(
                             &mut speech,
                             (&sentences, language),
+                            from,
                             &stopped,
                             listener.as_mut(),
                         )
@@ -156,6 +169,18 @@ impl LiveCalls {
         files: VoiceModelFiles,
         listener: Box<dyn Listener>,
     ) {
+        self.read_aloud_from(text, 0, program, files, listener);
+    }
+
+    /// Like [`Self::read_aloud`], starting from sentence `from` (0-based).
+    pub fn read_aloud_from(
+        &self,
+        text: &str,
+        from: usize,
+        program: PathBuf,
+        files: VoiceModelFiles,
+        listener: Box<dyn Listener>,
+    ) {
         if self.is_busy() {
             return listener.ended(ReadingEnd::InCall);
         }
@@ -164,6 +189,7 @@ impl LiveCalls {
         let voice = Arc::clone(&used);
         self.reader.start(
             (text, self.voice()),
+            from,
             move || voice.start(&program, &files),
             Box::new(Holding { listener, used }),
         );
@@ -183,6 +209,10 @@ struct Holding {
 impl Listener for Holding {
     fn is_wanted(&self) -> bool {
         self.listener.is_wanted()
+    }
+
+    fn at(&mut self, sentence: usize, weights: &[usize]) {
+        self.listener.at(sentence, weights);
     }
 
     fn sound(&mut self, pcm: Vec<u8>) -> Result<(), String> {
@@ -229,13 +259,26 @@ fn end_of(err: &VoiceError) -> ReadingEnd {
 fn read(
     speech: &mut Speech<'_>,
     (sentences, language): (&[String], Option<Language>),
+    from: usize,
     stopped: &Receiver<()>,
     listener: &mut dyn Listener,
 ) -> ReadingEnd {
-    let mut sentences = sentences.iter().peekable();
-    while let Some(sentence) = sentences.next() {
+    let mut index = from.min(sentences.len());
+    while let Some(sentence) = sentences.get(index) {
+        let start_index = index;
+        index += 1;
         let mut passage = Passage::new(sentence);
-        while speech.can_join() && sentences.next_if(|next| passage.add(next)).is_some() {}
+        let mut weights = vec![spoken_length(sentence).max(1)];
+        while speech.can_join() {
+            let Some(next) = sentences.get(index) else {
+                break;
+            };
+            if !passage.add(next) {
+                break;
+            }
+            weights.push(spoken_length(next).max(1));
+            index += 1;
+        }
         let enough = speech
             .plays_until()
             .and_then(|until| until.checked_sub(AHEAD));
@@ -243,13 +286,18 @@ fn read(
             return ReadingEnd::Stopped;
         }
         let mut end = None;
+        let mut marked = false;
         let said = speech.say(&passage, language, |pcm| {
             if !listener.is_wanted() || !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
                 end = Some(ReadingEnd::Stopped);
-            } else if !pcm.is_empty()
-                && let Err(problem) = listener.sound(pcm)
-            {
-                end = Some(ReadingEnd::Failed(problem));
+            } else if !pcm.is_empty() {
+                if !marked {
+                    listener.at(start_index, &weights);
+                    marked = true;
+                }
+                if let Err(problem) = listener.sound(pcm) {
+                    end = Some(ReadingEnd::Failed(problem));
+                }
             }
             end.is_none()
         });

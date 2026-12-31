@@ -45,6 +45,8 @@ private class AndroidReplySound(private val context: Context, private val onInte
         ContextCompat.registerReceiver(context, unplugged, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
+    override val playedBytes: Long get() = player.playedBytes()
+
     override fun play(pcm: ByteArray) = player.play(pcm)
 
     override suspend fun awaitSilence() = player.awaitSilence()

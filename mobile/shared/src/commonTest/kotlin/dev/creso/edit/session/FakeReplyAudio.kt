@@ -18,6 +18,7 @@ internal class FakeReplyAudio : ReplyAudio {
 
 internal class FakeReplySound(val interrupt: () -> Unit) : ReplySound {
     val played = mutableListOf<Byte>()
+    override var playedBytes: Long = 0L
     val isSilent = MutableStateFlow(false)
     var isClosed = false
         private set
@@ -41,6 +42,10 @@ internal class FakeReading(val path: String) : ReadAloudConnection {
     private val events = Channel<ReadAloudEvent>(Channel.UNLIMITED)
     var isClosed = false
         private set
+
+    fun at(sentence: Int, weights: List<Int> = emptyList()) {
+        events.trySend(ReadAloudEvent.At(sentence, weights))
+    }
 
     fun sound(vararg bytes: Byte) {
         events.trySend(ReadAloudEvent.Sound(bytes))

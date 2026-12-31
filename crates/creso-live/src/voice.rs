@@ -7,6 +7,7 @@
 
 mod client;
 mod device;
+mod extensions;
 mod guard;
 mod numbers;
 mod pace;

@@ -17,7 +17,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::AgentPanelView;
-use creso_kit::component::ActiveTheme;
+use crate::config::ReadAloudButton;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
 use creso_kit::{
     AnyElement, App, Context, Entity, FocusHandle, FollowMode, InteractiveElement, IntoElement,
     ListAlignment, ListOffset, ListState, ParentElement, Rems, Render, StyleRefinement, Styled,
@@ -131,7 +134,7 @@ impl Render for TimelineView {
                 || div().into_any_element(),
                 |session| {
                     let has_connecting_prompt = session.connecting_prompt().is_some();
-                    AgentPanelView::render_session_timeline(
+                    this.render_session_timeline(
                         session,
                         has_connecting_prompt,
                         this.chat_column(),
@@ -207,9 +210,12 @@ impl Timeline {
         self.0.remeasure();
     }
 
-    #[cfg(all(feature = "test-support", not(target_os = "linux")))]
     pub(crate) fn is_following_tail(&self) -> bool {
         self.0.is_following_tail()
+    }
+
+    pub(crate) fn visible_range(&self) -> std::ops::Range<usize> {
+        self.0.items_near_viewport(px(0.0))
     }
 
     pub(crate) fn set_edit_focus(&self, index: usize, focus: Option<FocusHandle>) {
@@ -219,6 +225,7 @@ impl Timeline {
 
 impl AgentPanelView {
     fn render_session_timeline(
+        &self,
         session: AgentSessionRef<'_>,
         has_connecting_prompt: bool,
         column: Option<Rems>,
@@ -269,6 +276,34 @@ impl AgentPanelView {
         let list_state = session.ui.timeline.0.clone();
         let rows = session.ui.timeline.1.clone();
         let after_list = rows.after_list(list_state.clone());
+        let floating_read = (self.state.config.read_aloud == ReadAloudButton::Play
+            && session.ui.reading.is_none()
+            && crate::read_aloud::has_finished_reply(&session.state.messages))
+        .then(|| {
+            let theme = cx.theme();
+            div()
+                .absolute()
+                .bottom_2()
+                .right_3()
+                .rounded_full()
+                .bg(theme.tab_bar)
+                .border_1()
+                .border_color(theme.border)
+                .shadow_sm()
+                .child(
+                    Button::new(("floating-read-aloud-btn", chat_key.number()))
+                        .debug_selector(|| String::from("floating-read-aloud-btn"))
+                        .xsmall()
+                        .ghost()
+                        .rounded_full()
+                        .icon(Icon::new(LucideIcon::Volume2).xsmall())
+                        .tooltip(tr!("agents.read_aloud.read_aloud"))
+                        .accessibility_label(tr!("agents.read_aloud.read_aloud"))
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
+                            crate::read_aloud::read_floating(this, chat_key, window, cx);
+                        })),
+                )
+        });
         timeline
             .relative()
             .child(
@@ -289,6 +324,7 @@ impl AgentPanelView {
             )
             // After the list, so it sees the list's layout of this frame.
             .child(after_list)
+            .children(floating_read)
             .into_any_element()
     }
 

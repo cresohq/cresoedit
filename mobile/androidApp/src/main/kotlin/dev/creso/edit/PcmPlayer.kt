@@ -103,6 +103,13 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         }
     }
 
+    /** How many PCM bytes have actually been played so far. */
+    fun playedBytes(): Long = synchronized(lock) {
+        if (isClosed) return 0L
+        val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        head.coerceAtMost(soundEnd.toLong()) * FRAME_BYTES
+    }
+
     /** Stops and returns what was not played yet. */
     fun takeRest(): List<ByteArray> {
         val rest = synchronized(lock) { if (isClosed) emptyList() else unplayed.rest(track.playbackHeadPosition) }

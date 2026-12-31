@@ -139,6 +139,7 @@ fn what_an_editor_does() -> TestResult {
             number: 1,
             call: EditorCall::ReadAloud {
                 text: String::from("Done."),
+                from: 0,
             },
         },
         ForEditor::PhoneSays {

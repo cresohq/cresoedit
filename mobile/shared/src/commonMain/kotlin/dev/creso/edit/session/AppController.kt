@@ -181,6 +181,7 @@ class AppController(
 
     fun select(id: String) {
         if (id == selectedId) return
+        reading.stop()
         savePlace()
         session?.disconnect()
         selectedId?.let(calls::endFor)
@@ -204,6 +205,7 @@ class AppController(
         store.save(computers)
         Place.save(platform.settings, id, null)
         if (selectedId == id) {
+            reading.stop()
             session = null
             selectedId = computers.firstOrNull()?.id
             store.selected = selectedId
@@ -379,7 +381,7 @@ class AppController(
     /** Nothing sounds or listens for a chat that is not on screen. */
     private fun chatLeft() {
         dictation.chatLeft()
-        reading.stop()
+        reading.pause()
         spoken.left()
     }
 

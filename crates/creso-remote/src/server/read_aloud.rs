@@ -37,6 +37,8 @@ const PING_INTERVAL: Duration = Duration::from_secs(5);
 struct Part {
     /// Present for the answer the turn ended with, without the notes between the tools before it.
     answer: Option<String>,
+    /// First sentence to read (0-based). Present only from apps that also understand position frames.
+    from: Option<usize>,
 }
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
@@ -64,17 +66,19 @@ async fn handle_read_aloud(
         .on_upgrade(move |socket| async move {
             let (outgoing, frames) = async_channel::unbounded();
             let refused = outgoing.clone();
+            let send_marks = part.from.is_some();
             let reply = Reply {
                 workspace_id,
                 chat_id,
                 message_id,
                 only_answer: part.answer.is_some(),
+                from: part.from.unwrap_or(0),
             };
             if let Err(message) = start(&state.bridge, &reply, outgoing).await {
                 let _ = refused.try_send(ReadAloudFrame::Ended(ReadAloudEnded::failed(message)));
             }
             drop(refused);
-            serve(socket, &state, &device.id, &frames).await;
+            serve(socket, &state, &device.id, &frames, send_marks).await;
         })
 }
 
@@ -84,6 +88,7 @@ struct Reply {
     chat_id: String,
     message_id: u64,
     only_answer: bool,
+    from: usize,
 }
 
 /// Hands the text to the desktop, or says why it cannot be read.
@@ -101,7 +106,11 @@ async fn start(
     let text = reply_text(bridge, reply)
         .await
         .ok_or("This message is not there any more.")?;
-    bridge.send_command(RemoteCommand::ReadAloud(ReadAloudCaller { text, outgoing }))
+    bridge.send_command(RemoteCommand::ReadAloud(ReadAloudCaller {
+        text,
+        from: reply.from,
+        outgoing,
+    }))
 }
 
 /// The text of an agent's reply in an active or archived chat.
@@ -140,6 +149,7 @@ async fn serve(
     state: &AppRouterState,
     device_id: &str,
     frames: &Receiver<ReadAloudFrame>,
+    send_marks: bool,
 ) {
     let (mut tx, mut rx) = socket.split();
     let mut revoked = state.bridge.subscribe_revocations();
@@ -161,6 +171,18 @@ async fn serve(
             },
             _ = ping.tick() => Message::Ping(Vec::new().into()),
             frame = frames.recv() => match frame {
+                Ok(ReadAloudFrame::At(at)) => {
+                    if !send_marks {
+                        continue;
+                    }
+                    match serde_json::to_string(&at) {
+                        Ok(text) => Message::Text(text.into()),
+                        Err(err) => {
+                            warn!(%err, "Could not serialize read-aloud position");
+                            continue;
+                        }
+                    }
+                }
                 Ok(ReadAloudFrame::Sound(pcm)) => Message::Binary(pcm.into()),
                 Ok(ReadAloudFrame::Ended(end)) => match serde_json::to_string(&end) {
                     Ok(text) => {

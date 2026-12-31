@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 
 use super::*;
 use crate::live_call::LiveState;
-use crate::read_aloud::ReadAloudReason;
+use crate::read_aloud::{ReadAloudAt, ReadAloudReason};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -92,12 +92,21 @@ fn a_reply_that_is_read_stops_when_the_phone_leaves() -> Outcome {
     let (outgoing, phone_hears) = async_channel::unbounded();
     let (command, line, reach) = relayed(RemoteCommand::ReadAloud(ReadAloudCaller {
         text: "Done.".into(),
+        from: 2,
         outgoing,
     }))?;
     let RemoteCommand::ReadAloud(caller) = command else {
         return Err("another command".into());
     };
     assert_eq!(caller.text, "Done.");
+    assert_eq!(caller.from, 2);
+    let at = ReadAloudFrame::At(ReadAloudAt {
+        at: 2,
+        weights: vec![10, 20],
+    });
+    caller.outgoing.try_send(at.clone())?;
+    assert!(reach.take(heard(&line)?));
+    assert_eq!(phone_hears.try_recv()?, at);
     let sound = ReadAloudFrame::Sound(vec![9; 5]);
     caller.outgoing.try_send(sound.clone())?;
     assert!(reach.take(heard(&line)?));
@@ -189,6 +198,7 @@ fn without_an_editor_every_phone_gets_an_answer() -> Outcome {
         }),
         RemoteCommand::ReadAloud(ReadAloudCaller {
             text: String::new(),
+            from: 0,
             outgoing: loud,
         }),
         RemoteCommand::Routine {

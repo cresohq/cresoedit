@@ -434,9 +434,12 @@ fn a_call_comes_before_reading_a_reply() -> Result<(), Failure> {
     let client = VoiceClient::new(server.port, String::from("me"));
     let (ends, ended) = std::sync::mpsc::channel();
     let reader = Box::new(Reader(ends.clone()));
-    calls
-        .reader
-        .start(("This is a reply.", "serena"), move || Ok(client), reader);
+    calls.reader.start(
+        ("This is a reply.", "serena"),
+        0,
+        move || Ok(client),
+        reader,
+    );
     assert!(calls.reader.is_reading());
 
     let (phone, caller) = Phone::new("phone", None);

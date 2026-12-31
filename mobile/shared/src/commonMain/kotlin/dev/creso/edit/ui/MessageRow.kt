@@ -43,6 +43,7 @@ import dev.creso.edit.api.MessageRole
 import dev.creso.edit.api.QueuedPrompt
 import dev.creso.edit.logic.GroupedCalls
 import dev.creso.edit.logic.canBeCopied
+import dev.creso.edit.logic.hasEarlierNotes
 import dev.creso.edit.logic.isFinishedReply
 import dev.creso.edit.logic.isLongMessage
 import dev.creso.edit.logic.isShowable
@@ -125,7 +126,7 @@ private fun Author(chat: OpenChat, message: ChatMessage, chatProvider: String, s
 private fun MessageActions(chat: OpenChat, message: ChatMessage) {
     val texts = LocalApp.current.texts
     Row {
-        if (message.isFinishedReply) ReadAloudButton(Reply(chat.ref, message.id))
+        if (message.isFinishedReply) ReadAloudButton(Reply(chat.ref, message.id), message.hasEarlierNotes)
         CopyMessageButton(message)
         if (message.isFinishedReply) SmallAction(Icons.Share, "Share reply", { texts.share(message) })
     }
@@ -151,14 +152,21 @@ private fun CopyMessageButton(message: ChatMessage) {
 }
 
 @Composable
-private fun ReadAloudButton(reply: Reply) {
+private fun ReadAloudButton(reply: Reply, hasEarlierNotes: Boolean) {
     val app = LocalApp.current
     val session = app.session ?: return
-    val isRead = app.reading.current == reply
-    if (!isRead && session.me?.readAloud != true) return
+    val state = app.reading.state?.takeIf { it.reply == reply }
+    val isPlaying = state?.playing == true
+    val isPaused = state != null && !state.playing
+    if (state == null && session.me?.readAloud != true) return
+    val (icon, label) = when {
+        isPlaying -> Icons.Pause to "Pause reading"
+        isPaused -> Icons.Play to "Resume reading"
+        else -> Icons.Speaker to "Read aloud"
+    }
     SmallAction(
-        if (isRead) Icons.Stop else Icons.Speaker, if (isRead) "Stop reading" else "Read aloud",
-        { app.reading.toggle(session.api, reply) }, tint = if (isRead) Creso.colors.accent else Creso.colors.muted,
+        icon, label, { app.reading.toggle(session.api, reply, hasEarlierNotes) },
+        tint = if (state != null) Creso.colors.accent else Creso.colors.muted,
     )
 }
 

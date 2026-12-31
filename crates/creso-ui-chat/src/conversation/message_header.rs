@@ -163,10 +163,14 @@ impl AgentPanelView {
         let chat_key = session.state.chat_key;
         let msg_id = msg.id;
         if msg.role == ChatMessageRole::Assistant && !msg.is_streaming {
-            let is_read =
-                (session.ui.reading.as_ref()).is_some_and(|reading| reading.msg_id == msg_id);
+            let reading_state = session
+                .ui
+                .reading
+                .as_ref()
+                .filter(|reading| reading.msg_id == msg_id)
+                .map(crate::read_aloud::Reading::is_playing);
             header_right =
-                header_right.child(self.render_read_aloud_button(chat_key, msg_id, is_read));
+                header_right.child(self.render_read_aloud_button(chat_key, msg_id, reading_state));
         }
         header_right.child(
             Button::new(("copy-msg-btn", (chat_key.number() << 20) ^ msg_id))
@@ -191,15 +195,20 @@ impl AgentPanelView {
         )
     }
 
-    fn render_read_aloud_button(&self, chat_key: ChatKey, msg_id: u64, is_read: bool) -> Button {
-        // Keep Stop available if the setting changes during playback.
-        let setup = !is_read && self.state.config.read_aloud == ReadAloudButton::SetUp;
-        let (icon, label) = if is_read {
-            (LucideIcon::Square, tr!("agents.read_aloud.stop_reading"))
-        } else if setup {
-            (LucideIcon::Volume2, tr!("agents.read_aloud.set_up_reading"))
-        } else {
-            (LucideIcon::Volume2, tr!("agents.read_aloud.read_aloud"))
+    fn render_read_aloud_button(
+        &self,
+        chat_key: ChatKey,
+        msg_id: u64,
+        reading_state: Option<bool>,
+    ) -> Button {
+        // Keep Pause/Resume available if the setting changes during playback.
+        let setup =
+            reading_state.is_none() && self.state.config.read_aloud == ReadAloudButton::SetUp;
+        let (icon, label) = match reading_state {
+            Some(true) => (LucideIcon::Pause, tr!("agents.read_aloud.pause_reading")),
+            Some(false) => (LucideIcon::Play, tr!("agents.read_aloud.resume_reading")),
+            None if setup => (LucideIcon::Volume2, tr!("agents.read_aloud.set_up_reading")),
+            None => (LucideIcon::Volume2, tr!("agents.read_aloud.read_aloud")),
         };
         Button::new(("read-aloud-btn", (chat_key.number() << 20) ^ msg_id))
             .debug_selector(|| String::from("read-aloud-btn"))

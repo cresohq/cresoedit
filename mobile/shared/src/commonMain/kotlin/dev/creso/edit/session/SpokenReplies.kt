@@ -6,6 +6,7 @@ import dev.creso.edit.api.MessageRole
 import dev.creso.edit.api.RunState
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Times
+import dev.creso.edit.logic.hasEarlierNotes
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -77,7 +78,7 @@ class SpokenReplies(
                 Outcome.Open -> continue
                 Outcome.None -> Unit
                 Outcome.Failed -> needsUser = needsUser || !wasAway
-                is Outcome.Answer -> if (!wasAway) read(session, Reply(chat.ref, outcome.message))
+                is Outcome.Answer -> if (!wasAway) read(session, Reply(chat.ref, outcome.message), outcome.hasEarlierNotes)
             }
             waiting -= asked
         }
@@ -120,7 +121,7 @@ class SpokenReplies(
         /** The turn ended without an answer, or the message is gone. */
         data object None : Outcome
         data object Failed : Outcome
-        data class Answer(val message: Long) : Outcome
+        data class Answer(val message: Long, val hasEarlierNotes: Boolean) : Outcome
     }
 
     private fun outcome(asked: Asked, detail: ChatDetail): Outcome {
@@ -131,7 +132,7 @@ class SpokenReplies(
                 message.role == MessageRole.System -> isNoted = true
                 // A turn that was stopped says so; without that, the message went into the running turn.
                 message.role == MessageRole.User -> if (isNoted) return Outcome.None
-                message.answerStart != null -> return Outcome.Answer(message.id)
+                message.answerStart != null -> return Outcome.Answer(message.id, message.hasEarlierNotes)
             }
         }
         val state = detail.summary.runState
@@ -144,9 +145,13 @@ class SpokenReplies(
         }
     }
 
-    private fun read(session: ComputerSession, reply: Reply) {
+    private fun read(session: ComputerSession, reply: Reply, hasEarlierNotes: Boolean) {
         if (!settings.readReplies || isListening()) return
-        if (session.me?.readAloud == true) reading.readAnswer(session.api, reply) else reading.tellOnce(TURN_ON)
+        if (session.me?.readAloud == true) {
+            reading.readAnswer(session.api, reply, hasEarlierNotes)
+        } else {
+            reading.tellOnce(TURN_ON)
+        }
     }
 
     companion object {

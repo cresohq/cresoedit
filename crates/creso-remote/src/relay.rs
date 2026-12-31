@@ -17,7 +17,7 @@ use crate::protocol::{
     Dictation, DictationError, DictationReply, FileMatchDto, FindFilesError, FindFilesReply,
     RemoteCommand,
 };
-use crate::read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame};
+use crate::read_aloud::{ReadAloudAt, ReadAloudCaller, ReadAloudEnded, ReadAloudFrame};
 use crate::reply::Reply;
 use crate::routines::{RoutineAction, RoutineAnswer, RoutineError, RoutineReply};
 
@@ -36,6 +36,9 @@ pub enum EditorCall {
     ReadAloud {
         /// Markdown text of the reply.
         text: String,
+        /// First sentence to read (0-based).
+        #[serde(default)]
+        from: usize,
     },
     /// [`RemoteCommand::PilotControl`]
     Pilot {
@@ -105,6 +108,8 @@ pub enum EditorSays {
         /// The sound.
         pcm: Pcm,
     },
+    /// Where the next sound of a read-aloud reply starts.
+    ReadAt(ReadAloudAt),
     /// Sound of a reply that is read.
     Sound(Pcm),
     /// How reading ended.
@@ -162,7 +167,10 @@ impl RemoteCommand {
                 Way::Live(caller.outgoing, caller.incoming),
             ),
             Self::ReadAloud(caller) => (
-                EditorCall::ReadAloud { text: caller.text },
+                EditorCall::ReadAloud {
+                    text: caller.text,
+                    from: caller.from,
+                },
                 Way::ReadAloud(caller.outgoing),
             ),
             Self::Routine {
@@ -220,6 +228,9 @@ impl Reach {
             (Way::Live(phone, _), EditorSays::LiveSound { turn, pcm }) => {
                 let frame = LiveFrame::Sound { turn, pcm: pcm.0 };
                 phone.try_send(frame).is_ok()
+            }
+            (Way::ReadAloud(phone), EditorSays::ReadAt(at)) => {
+                phone.try_send(ReadAloudFrame::At(at)).is_ok()
             }
             (Way::ReadAloud(phone), EditorSays::Sound(pcm)) => {
                 phone.try_send(ReadAloudFrame::Sound(pcm.0)).is_ok()
@@ -330,9 +341,13 @@ impl EditorCall {
                 };
                 (RemoteCommand::OpenLiveCall(caller), Says::Live(frames))
             }
-            Self::ReadAloud { text } => {
+            Self::ReadAloud { text, from } => {
                 let (outgoing, frames) = async_channel::unbounded();
-                let caller = ReadAloudCaller { text, outgoing };
+                let caller = ReadAloudCaller {
+                    text,
+                    from,
+                    outgoing,
+                };
                 (RemoteCommand::ReadAloud(caller), Says::ReadAloud(frames))
             }
             Self::Routine {
@@ -415,6 +430,7 @@ impl Says {
                 },
             }),
             Self::ReadAloud(frames) => frames.recv().await.map(|frame| match frame {
+                ReadAloudFrame::At(at) => EditorSays::ReadAt(at),
                 ReadAloudFrame::Sound(pcm) => EditorSays::Sound(Pcm(pcm)),
                 ReadAloudFrame::Ended(end) => EditorSays::Read(end),
             }),

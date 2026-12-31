@@ -76,7 +76,7 @@ class SpokenRepliesTest {
         desk.state("${user(3, "fix it")},${answer(4, "Let me look", start = null)}")
         assertTrue(desk.read.isEmpty())
         desk.state("${user(3, "fix it")},${answer(4, "Let me look. Done", start = 12)}", "idle")
-        assertEquals(listOf("$PATH/4/read-aloud?answer=1"), desk.read)
+        assertEquals(listOf("$PATH/4/read-aloud?answer=1&from=0"), desk.read)
         assertEquals(Reply(ref, 4), desk.phone.app.reading.current)
         desk.state("${user(3, "fix it")},${answer(4, "Let me look. Done", start = 12)},${user(5, "next")}", "working")
         assertEquals(1, desk.read.size)
@@ -106,7 +106,7 @@ class SpokenRepliesTest {
         assertTrue(desk.read.isEmpty(), "that is the answer to something else")
         desk.state("$before,${user(4, "fix it now")}")
         desk.state("$before,${user(4, "fix it now")},${answer(5)}", "idle")
-        assertEquals(listOf("$PATH/5/read-aloud?answer=1"), desk.read)
+        assertEquals(listOf("$PATH/5/read-aloud?answer=1&from=0"), desk.read)
     }
 
     @Test
@@ -122,7 +122,7 @@ class SpokenRepliesTest {
         desk.state(asked)
         desk.returnTo(asked)
         desk.state("$asked,${answer(6)}", "idle")
-        assertEquals(listOf("$PATH/6/read-aloud?answer=1"), desk.read)
+        assertEquals(listOf("$PATH/6/read-aloud?answer=1&from=0"), desk.read)
     }
 
     @Test

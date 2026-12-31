@@ -53,7 +53,7 @@ class ReadingAloudTest {
         assertTrue(assertNotNull(phone.session.me).readAloud)
         tap(phone)
         val reading = desk.readings.single()
-        assertEquals("/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud", reading.path)
+        assertEquals("/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud?answer=1&from=0", reading.path)
         assertEquals(reply, phone.app.reading.current)
         assertTrue(phone.replyAudio.sounds.isEmpty(), "music goes on until there is something to hear")
         reading.sound(1, 2)
@@ -67,25 +67,81 @@ class ReadingAloudTest {
         sound.isSilent.value = true
         runCurrent()
         assertSilent(phone, desk)
+        assertNull(phone.app.reading.state)
         assertTrue(phone.toasts().isEmpty())
     }
 
     @Test
-    fun anotherTapStopsAndAnotherReplyTakesOver() = test { phone, desk ->
-        reads(phone, desk)
+    fun anotherTapPausesAndResumesFromSavedSentenceAndCanSwitchToFull() = test { phone, desk ->
+        phone.app.reading.toggle(phone.session.api, reply, hasEarlierNotes = true)
+        runCurrent()
+        val first = desk.readings.single()
+        first.at(0, listOf(50, 50, 50, 50))
+        first.sound(*ByteArray(400))
+        first.end(ReadAloudReason.Done)
+        runCurrent()
+        // Played halfway through the 4-sentence passage -> sentence 2.
+        phone.replyAudio.sounds.single().playedBytes = 250L
         tap(phone)
         assertSilent(phone, desk)
-        reads(phone, desk)
+        val paused = assertNotNull(phone.app.reading.state)
+        assertFalse(paused.playing)
+        assertEquals(2, paused.sentence)
+        assertTrue(paused.onlyAnswer)
+
+        // Tapping again resumes from sentence 2.
+        tap(phone)
+        val resumed = desk.readings.last()
+        assertEquals("/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud?answer=1&from=2", resumed.path)
+        resumed.sound(1, 2)
+        runCurrent()
+        assertEquals(reply, phone.app.reading.current)
+
+        // Switching to full reply drops ?answer=1 and restarts at sentence 0.
+        phone.app.reading.setOnlyAnswer(phone.session.api, onlyAnswer = false)
+        runCurrent()
+        val full = desk.readings.last()
+        assertEquals("/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud?from=0", full.path)
+        full.sound(1, 2)
+        runCurrent()
+
+        // Another reply takes over, and audio interruption pauses the current one.
         val other = Reply(chat, 4)
         reads(phone, desk, other)
         assertEquals(other, phone.app.reading.current)
-        assertEquals(listOf(true, true, false), phone.replyAudio.sounds.map { it.isClosed })
-        // What the system reports late about the earlier one means nothing for this one.
         phone.replyAudio.sounds[1].interrupt()
         assertEquals(other, phone.app.reading.current)
-        phone.replyAudio.sounds[2].interrupt()
+        phone.replyAudio.sounds.last().interrupt()
         runCurrent()
         assertSilent(phone, desk)
+        assertEquals(other, phone.app.reading.state?.reply)
+        assertEquals(false, phone.app.reading.state?.playing)
+    }
+
+    @Test
+    fun leavingTheAppPausesSoReturningCanContinue() = test { phone, desk ->
+        phone.app.reading.toggle(phone.session.api, reply)
+        runCurrent()
+        val first = desk.readings.single()
+        first.at(0, listOf(50, 50))
+        first.sound(*ByteArray(200))
+        first.end(ReadAloudReason.Done)
+        runCurrent()
+        phone.replyAudio.sounds.single().playedBytes = 120L
+
+        phone.app.visibilityChanged(false)
+        runCurrent()
+        assertSilent(phone, desk)
+        assertEquals(false, phone.app.keepsScreenOn)
+        val paused = assertNotNull(phone.app.reading.state)
+        assertFalse(paused.playing)
+        assertEquals(1, paused.sentence)
+
+        phone.app.visibilityChanged(true)
+        runCurrent()
+        phone.app.reading.resume(phone.session.api)
+        runCurrent()
+        assertEquals("/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud?answer=1&from=1", desk.readings.last().path)
     }
 
     @Test
@@ -171,13 +227,15 @@ class ReadingAloudTest {
         runCurrent()
         phone.app.calls.hide()
         reads(phone, desk)
-        tap(phone)
+        phone.app.reading.stop()
+        runCurrent()
         assertScreen(true, "stopped during a call")
         reads(phone, desk)
         assertNotNull(phone.app.calls.current).hangUp()
         runCurrent()
         assertScreen(true, "still reading after the call")
-        tap(phone)
+        phone.app.reading.stop()
+        runCurrent()
         assertScreen(false, "both ended")
     }
 

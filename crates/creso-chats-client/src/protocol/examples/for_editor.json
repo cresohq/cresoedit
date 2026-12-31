@@ -85,6 +85,7 @@
       "phone": {
         "call": {
           "read_aloud": {
+            "from": 0,
             "text": "Done."
           }
         },

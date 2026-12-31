@@ -52,8 +52,9 @@ use std::time::{Instant, SystemTime};
 use crate::labels::format_elapsed;
 
 use creso_agents::{AgentRunState, ProviderId, is_workspace_trust_error};
+use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
-    ActiveTheme, Sizable,
+    ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
@@ -168,7 +169,117 @@ impl AgentPanelView {
         if let Some(tip) = self.render_chat_tip(session, cx) {
             root = root.child(in_column(column, tip));
         }
+        if let Some(reading) = self.render_reading_strip(session, cx) {
+            root = root.child(in_column(column, reading));
+        }
         root.child(in_column(column, self.render_session_composer(session, cx)))
+    }
+
+    fn render_reading_strip(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let reading = session.ui.reading.as_ref()?;
+        let theme = cx.theme();
+        let chat_key = session.state.chat_key;
+        let playing = reading.is_playing();
+        let only_answer = reading.only_answer;
+        let status = if !playing {
+            tr!("agents.read_aloud.paused")
+        } else if only_answer && reading.has_earlier_notes {
+            tr!("agents.read_aloud.reading_summary")
+        } else {
+            tr!("agents.read_aloud.reading_the_reply_aloud")
+        };
+        let mut right = div().flex().flex_row().items_center().gap_1();
+        if reading.has_earlier_notes {
+            let next_only_answer = !only_answer;
+            let toggle_label = if only_answer {
+                tr!("agents.read_aloud.read_full_reply")
+            } else {
+                tr!("agents.read_aloud.read_summary_only")
+            };
+            right = right.child(
+                Button::new(("reading-strip-mode-btn", chat_key.number()))
+                    .xsmall()
+                    .ghost()
+                    .label(toggle_label)
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        crate::read_aloud::set_only_answer(
+                            this,
+                            chat_key,
+                            next_only_answer,
+                            window,
+                            cx,
+                        );
+                    })),
+            );
+        }
+        let (play_icon, play_label) = if playing {
+            (LucideIcon::Pause, tr!("agents.read_aloud.pause_reading"))
+        } else {
+            (LucideIcon::Play, tr!("agents.read_aloud.resume_reading"))
+        };
+        right = right
+            .child(
+                Button::new(("reading-strip-play-btn", chat_key.number()))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(play_icon).xsmall())
+                    .tooltip(play_label)
+                    .accessibility_label(play_label)
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        if playing {
+                            crate::read_aloud::pause(this, chat_key, cx);
+                        } else {
+                            crate::read_aloud::resume(this, chat_key, window, cx);
+                        }
+                    })),
+            )
+            .child(
+                Button::new(("reading-strip-stop-btn", chat_key.number()))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::X).xsmall())
+                    .tooltip(tr!("agents.read_aloud.stop_reading"))
+                    .accessibility_label(tr!("agents.read_aloud.stop_reading"))
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
+                        crate::read_aloud::stop(this, chat_key, cx);
+                    })),
+            );
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .px_2p5()
+                .py_1()
+                .rounded_md()
+                .bg(theme.secondary.opacity(0.6))
+                .border_1()
+                .border_color(theme.border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            Icon::new(LucideIcon::Volume2)
+                                .xsmall()
+                                .text_color(if playing {
+                                    theme.primary
+                                } else {
+                                    theme.muted_foreground
+                                }),
+                        )
+                        .child(div().text_xs().text_color(theme.foreground).child(status)),
+                )
+                .child(right),
+        )
     }
 
     fn render_session_meta_strip(

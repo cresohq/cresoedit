@@ -46,6 +46,9 @@ private class IosReplySound(private val onInterrupted: () -> Unit) : ReplySound 
     /** Sound that was not heard yet, first the one that plays. */
     private val waiting = ArrayDeque<AVAudioPCMBuffer>()
     private val left = MutableStateFlow(0)
+    private var played = 0L
+
+    override val playedBytes: Long get() = played
 
     /** Grows when the player starts over; what an earlier round reports is out of date. */
     private var round = 0
@@ -101,6 +104,7 @@ private class IosReplySound(private val onInterrupted: () -> Unit) : ReplySound 
             dispatch_async(dispatch_get_main_queue()) {
                 if (current == round) {
                     waiting.removeFirstOrNull()
+                    played += buffer.frameLength.toLong() * 2L
                     left.value = waiting.size
                 }
             }

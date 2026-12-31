@@ -2,7 +2,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::Duration;
@@ -25,6 +25,8 @@ struct Quiet {
     silent: AtomicBool,
     /// Nothing plays for now.
     held: AtomicBool,
+    /// PCM bytes actually pulled by the audio device (excludes silence while waiting/held).
+    played_bytes: AtomicU64,
 }
 
 impl Silencer {
@@ -48,6 +50,16 @@ impl Silencer {
     #[must_use]
     pub fn is_silent(&self) -> bool {
         self.0.silent.load(Ordering::Acquire)
+    }
+
+    /// How many PCM bytes have actually been played so far.
+    #[must_use]
+    pub fn played_bytes(&self) -> u64 {
+        self.0.played_bytes.load(Ordering::Relaxed)
+    }
+
+    fn note_played(&self, bytes: u64) {
+        self.0.played_bytes.fetch_add(bytes, Ordering::Relaxed);
     }
 
     fn is_held(&self) -> bool {
@@ -139,7 +151,10 @@ impl Iterator for PcmSource {
         loop {
             for byte in self.piece.by_ref() {
                 match self.half.take() {
-                    Some(first) => return Some(i16::from_le_bytes([first, byte])),
+                    Some(first) => {
+                        self.silencer.note_played(2);
+                        return Some(i16::from_le_bytes([first, byte]));
+                    }
                     None => self.half = Some(byte),
                 }
             }
@@ -210,10 +225,13 @@ mod tests {
         let mut source = PcmSource::new(received, 24_000, silencer.clone());
         let _ = pieces.send(vec![1, 0, 2, 0]);
         assert_eq!(source.next(), Some(1));
+        assert_eq!(silencer.played_bytes(), 2);
         silencer.hold(true);
         assert_eq!(source.next(), Some(0));
+        assert_eq!(silencer.played_bytes(), 2);
         silencer.hold(false);
         assert_eq!(source.next(), Some(2));
+        assert_eq!(silencer.played_bytes(), 4);
         silencer.hold(true);
         silencer.silence();
         assert_eq!(source.next(), None);

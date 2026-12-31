@@ -1,4 +1,11 @@
 {
+  "read_aloud_at": {
+    "at": 2,
+    "weights": [
+      40,
+      25
+    ]
+  },
   "read_aloud_ended": [
     {
       "reason": "done"
