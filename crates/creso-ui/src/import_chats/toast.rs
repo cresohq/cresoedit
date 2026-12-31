@@ -1,5 +1,6 @@
 //! Corner toast summarizing imported chats with **Show** (opens archive) and **Undo**.
 
+use super::ImportRun;
 use std::path::PathBuf;
 
 use creso_agents::ExternalTool;
@@ -15,6 +16,7 @@ use crate::workspace::CresoWorkspace;
 /// One project's chats imported in a notice batch.
 #[derive(Debug, Clone)]
 pub(crate) struct ImportBatch {
+    run: ImportRun,
     pub(crate) project: PathBuf,
     pub(crate) imported: Vec<ImportedChatRecord>,
 }
@@ -24,32 +26,49 @@ pub(crate) struct ImportBatch {
 pub(crate) struct ImportToastState {
     pub(crate) batches: Vec<ImportBatch>,
     pub(crate) undoing: bool,
+    failed: bool,
 }
 
 impl ImportToastState {
-    pub(crate) fn from_report(report: ImportChatsReport) -> Self {
+    fn begin_undo(&mut self) -> Vec<async_channel::Receiver<()>> {
+        self.undoing = true;
+        self.failed = false;
+        self.batches
+            .iter()
+            .map(|b| {
+                b.run.cancelled.set(true);
+                b.run.finished.clone()
+            })
+            .collect()
+    }
+
+    fn finish_undo(&mut self, completed: &std::collections::HashSet<String>, failed: bool) {
+        self.batches.retain_mut(|b| {
+            b.imported.retain(|r| !completed.contains(&r.chat_id));
+            !b.imported.is_empty()
+        });
+        self.undoing = false;
+        self.failed = failed;
+    }
+
+    pub(crate) fn from_report(report: ImportChatsReport, run: ImportRun) -> Self {
         Self {
             batches: vec![ImportBatch {
+                run,
                 project: report.project,
                 imported: report.imported,
             }],
             undoing: false,
+            failed: false,
         }
     }
 
-    pub(crate) fn add_report(&mut self, report: ImportChatsReport) {
-        if let Some(existing) = self
-            .batches
-            .iter_mut()
-            .find(|batch| batch.project == report.project)
-        {
-            existing.imported.extend(report.imported);
-        } else {
-            self.batches.push(ImportBatch {
-                project: report.project,
-                imported: report.imported,
-            });
-        }
+    pub(crate) fn add_report(&mut self, report: ImportChatsReport, run: ImportRun) {
+        self.batches.push(ImportBatch {
+            run,
+            project: report.project,
+            imported: report.imported,
+        });
     }
 
     #[must_use]
@@ -70,6 +89,9 @@ impl ImportToastState {
     /// Formats the full one-line summary, e.g. `"Imported 17 chats: Claude Code 12, Antigravity 5"`.
     #[must_use]
     pub(crate) fn summary_line(&self) -> String {
+        if self.failed {
+            return tr!("app.import_chats.undo_failed").to_owned();
+        }
         let total = self.total_imported();
         let breakdown = self.tool_breakdown();
         tr_n!(
@@ -117,6 +139,9 @@ pub(crate) fn render_import_toast(
     let close =
         close_button("import-chats-toast-dismiss", cx).on_click(cx.listener(|this, _, _, cx| {
             cx.stop_propagation();
+            if this.modal.import_notice.as_ref().is_some_and(|s| s.undoing) {
+                return;
+            }
             this.modal.import_notice = None;
             cx.notify();
         }));
@@ -187,50 +212,89 @@ fn undo_import_from_toast(
     window: &Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let batches = {
+    let runs = {
         let Some(state) = &mut ws.modal.import_notice else {
             return;
         };
         if state.undoing {
             return;
         }
-        state.undoing = true;
-        state.batches.clone()
+        state.begin_undo()
     };
     cx.notify();
 
     cx.spawn_in(window, async move |this, cx| {
+        for run in runs {
+            let _ = run.recv().await;
+        }
+        let Ok(batches) = this.update(cx, |ws, _| {
+            ws.modal.import_notice.as_ref().map_or_else(Vec::new, |s| {
+                s.batches
+                    .iter()
+                    .filter(|b| b.run.cancelled.get())
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        }) else {
+            return;
+        };
+        let mut completed = std::collections::HashSet::new();
+        let mut failed = false;
         let mut total_removed = 0usize;
         let mut total_kept = 0usize;
 
         for batch in batches {
             let chats: Vec<UndoImportChat> = batch
                 .imported
-                .into_iter()
+                .iter()
                 .map(|rec| UndoImportChat {
-                    chat_id: rec.chat_id,
+                    chat_id: rec.chat_id.clone(),
                     message_count: rec.message_count,
                 })
                 .collect();
             let Ok(rx) = cx.update(|_, cx| {
                 chats::answer(
                     Command::Import(ImportCommand::UndoImport {
-                        project: batch.project,
+                        project: batch.project.clone(),
                         chats,
                     }),
                     cx,
                 )
             }) else {
+                failed = true;
                 continue;
             };
-            if let Ok(Ok(Answer::UndoneImport(report))) = rx.recv().await {
+            let response = rx.recv().await;
+            if let Ok(Ok(Answer::UndoneImport(report))) = response {
+                failed |= report.failed > 0;
+                let retry: std::collections::HashSet<_> =
+                    report.failed_chat_ids.into_iter().collect();
+                completed.extend(
+                    batch
+                        .imported
+                        .into_iter()
+                        .filter(|r| !retry.contains(&r.chat_id))
+                        .map(|r| r.chat_id),
+                );
                 total_removed = total_removed.saturating_add(report.removed);
                 total_kept = total_kept.saturating_add(report.kept);
+            } else {
+                failed = true;
+                tracing::warn!(?response, "Could not undo chat import");
             }
         }
 
         let _ = this.update(cx, |ws, cx| {
-            ws.modal.import_notice = None;
+            if let Some(state) = &mut ws.modal.import_notice {
+                state.finish_undo(&completed, failed);
+                if state.batches.is_empty() {
+                    ws.modal.import_notice = None;
+                }
+            }
+            if failed {
+                cx.notify();
+                return;
+            }
             if total_removed > 0 && total_kept > 0 {
                 ws.set_info(tr_n!(
                     "app.import_chats.undone_with_kept",
@@ -252,7 +316,38 @@ fn undo_import_from_toast(
 mod tests {
     use creso_agents::ExternalTool;
 
-    use super::format_tool_breakdown;
+    use super::{
+        ImportChatsReport, ImportRun, ImportToastState, ImportedChatRecord, format_tool_breakdown,
+    };
+
+    #[test]
+    fn undo_waits_for_setup_and_preserves_failures_and_new_runs() {
+        let report = |id: &str| ImportChatsReport {
+            imported: vec![ImportedChatRecord {
+                chat_id: id.to_owned(),
+                message_count: 1,
+                tool: ExternalTool::Codex,
+            }],
+            ..ImportChatsReport::default()
+        };
+        let (sender, setup) = ImportRun::new();
+        let mut state = ImportToastState::from_report(report("one"), setup.clone());
+        state.add_report(report("manual"), ImportRun::new().1);
+        let waits = state.begin_undo();
+        assert!(setup.cancelled.get());
+        assert!(waits.iter().any(|rx| !rx.is_closed()));
+        state.add_report(report("in-flight"), setup);
+        drop(sender);
+        assert!(waits.iter().all(async_channel::Receiver::is_closed));
+        let (_, new_run) = ImportRun::new();
+        state.add_report(report("later"), new_run.clone());
+        assert!(!new_run.cancelled.get());
+        state.finish_undo(&["one".to_owned(), "in-flight".to_owned()].into(), true);
+        assert_eq!(state.total_imported(), 2);
+        assert!(state.failed && !state.undoing);
+        state.finish_undo(&["manual".to_owned(), "later".to_owned()].into(), false);
+        assert_eq!(state.total_imported(), 0);
+    }
 
     #[test]
     fn breakdown_orders_tools_canonically_and_omits_zeroes() {

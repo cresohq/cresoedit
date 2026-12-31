@@ -556,6 +556,8 @@ fn answers() -> TestResult {
         Answer::UndoneImport(UndoImportReport {
             removed: 1,
             kept: 0,
+            failed: 1,
+            failed_chat_ids: vec!["failed-chat".into()],
         }),
     ];
     check("answers.json", &examples, &names(&kinds))

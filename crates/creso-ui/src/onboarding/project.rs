@@ -25,6 +25,7 @@ enum DiscoveryStatus {
     Idle,
     Loading,
     Loaded,
+    Failed,
 }
 
 /// Interactive state held for the Project step while the setup wizard is open.
@@ -96,11 +97,19 @@ pub(super) fn enter_step(
             return;
         };
         let discovered = match rx.recv().await {
-            Ok(Ok(Answer::ExternalProjects(projects))) => projects,
-            _ => Vec::new(),
+            Ok(Ok(Answer::ExternalProjects(projects))) => Some(projects),
+            error => {
+                tracing::warn!(?error, "Project discovery failed");
+                None
+            }
         };
         let _ = this.update(cx, |ws, cx| {
             if let Some(ActiveModal::Onboarding(state)) = &mut ws.modal.active {
+                let Some(discovered) = discovered else {
+                    state.project.status = DiscoveryStatus::Failed;
+                    cx.notify();
+                    return;
+                };
                 // Only pre-select discovered projects if the user is still on the Project step of
                 // first-run setup; if they already skipped past it (or are re-running setup), do
                 // not silently select projects behind their back.
@@ -169,6 +178,13 @@ pub(super) fn render_step(
                 .child(tr!("onboarding.onboarding.current_project", name))
         }));
 
+    match state.status {
+        DiscoveryStatus::Loading => content = content.child(tr!("app.import_chats.searching")),
+        DiscoveryStatus::Failed => {
+            content = content.child(tr!("app.import_chats.discovery_failed"));
+        }
+        _ => {}
+    }
     if !state.discovered.is_empty() {
         content = content.child(render_discovered_list(state, cx));
     }

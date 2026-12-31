@@ -555,3 +555,25 @@ fn a_copy_does_not_go_on_in_the_session_of_its_original() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn import_excludes_unopened_legacy_projects_and_retired_sessions() -> TestResult {
+    let folders = Folders::new()?;
+    let mut original = chat("a", &["hello"]);
+    original.remote_session_id = Some("legacy".into());
+    folders.older_editor_saves(&[original])?;
+    let mut files = ChatFiles::open(&folders.new)?;
+    assert!(files.import_exclusions(&folders.old)?.contains("legacy"));
+    let mut saved = files.load(project(), "a")?.chat;
+    for id in ["second", "third"] {
+        saved.previous_remote_session_id = saved.remote_session_id.replace(id.into());
+        files.save(project(), &saved)?;
+    }
+    drop(files);
+    let mut reopened = ChatFiles::open(&folders.new)?;
+    let ids = reopened.import_exclusions(&folders.old)?;
+    for id in ["legacy", "second", "third"] {
+        assert!(ids.contains(id), "{id}");
+    }
+    Ok(())
+}

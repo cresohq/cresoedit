@@ -172,6 +172,9 @@ none_found = "No unimported chats found for this project."
 searching = "Searching for chats…"
 show = "Show"
 title = "Import chats"
+undo_failed = "Some chats could not be removed. Choose Undo to retry."
+discovery_failed = "Could not search for projects."
+background_failed = "Could not import chats. Try Import chats in Projects."
 undoing = "Undoing…"
 undone_all_kept = { one = "Kept {count} imported chat because it was continued.", other = "Kept {count} imported chats because they were continued." }
 undone_removed = { one = "Removed {count} imported chat.", other = "Removed {count} imported chats." }

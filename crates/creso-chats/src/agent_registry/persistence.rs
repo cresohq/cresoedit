@@ -347,6 +347,10 @@ impl ChatWriter {
     }
 
     /// The folder the chats are saved in.
+    pub(super) fn earlier(&self) -> PathBuf {
+        self.shared.folders.earlier.clone()
+    }
+
     pub(super) fn dir(&self) -> &Path {
         &self.shared.folders.chats
     }

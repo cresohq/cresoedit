@@ -538,7 +538,11 @@ fn prepare_imported_chat_for_restore(
     profiles: &creso_agents::AgentProfilesConfig,
     cx: &Cx<'_>,
 ) -> Result<(), ChatError> {
-    if chat.imported_from.is_none() {
+    if chat.imported_from.is_none()
+        || !chat.needs_history_handoff
+        || chat.remote_session_id.is_some()
+        || chat.previous_remote_session_id.is_some()
+    {
         return Ok(());
     }
     let current_usable = profiles.is_provider_enabled(chat.provider)

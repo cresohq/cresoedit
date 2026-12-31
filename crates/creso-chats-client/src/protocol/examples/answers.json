@@ -219,6 +219,10 @@
   "undone_import": [
     {
       "undone_import": {
+        "failed": 1,
+        "failed_chat_ids": [
+          "failed-chat"
+        ],
         "kept": 0,
         "removed": 1
       }

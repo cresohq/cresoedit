@@ -318,8 +318,12 @@ impl CresoWorkspace {
         if exit::imports_projects(request, !selected_projects.is_empty()) {
             let mut added_projects = Vec::new();
             for path in selected_projects {
-                if let Ok(entry) = app_state::add_saved_project(&path, cx) {
-                    added_projects.push(entry.root_path);
+                match app_state::add_saved_project(&path, cx) {
+                    Ok(entry) => added_projects.push(entry.root_path),
+                    Err(err) => {
+                        tracing::warn!(%err,path=%path.display(),"Could not add project");
+                        self.set_info(err.to_string());
+                    }
                 }
             }
             if !added_projects.is_empty() {
@@ -328,12 +332,7 @@ impl CresoWorkspace {
                 {
                     self.open_project_async(&most_recent, window, cx);
                 }
-                crate::import_chats::import_projects_from_onboarding(
-                    self,
-                    added_projects,
-                    window,
-                    cx,
-                );
+                crate::import_chats::import_projects(added_projects, window, cx);
             }
         }
         cx.notify();

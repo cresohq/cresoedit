@@ -94,6 +94,9 @@ pub struct AgentRegistry {
     pub hub: AgentHub,
     pub workspaces: BTreeMap<PathBuf, WorkspaceAgentRuntime>,
     pub session_index: HashMap<LocalSessionId, PathBuf>,
+    imports: std::collections::HashMap<PathBuf, std::sync::Arc<futures_util::lock::Mutex<()>>>,
+    #[cfg(test)]
+    pub(crate) import_locations: Option<crate::external_import::ExternalLocations>,
     persistence: ChatWriter,
     archive_connections: HashMap<LocalSessionId, archive::ArchiveConnection>,
     dormant_seq: u64,
@@ -171,6 +174,9 @@ impl AgentRegistry {
             hub,
             workspaces: BTreeMap::new(),
             session_index: HashMap::new(),
+            imports: std::collections::HashMap::new(),
+            #[cfg(test)]
+            import_locations: None,
             persistence: ChatWriter::new(folders),
             archive_connections: HashMap::new(),
             dormant_seq: 1_000_000,

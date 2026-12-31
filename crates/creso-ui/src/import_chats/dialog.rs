@@ -189,7 +189,7 @@ fn submit_import_chats(
                         ws.dismiss_modal(window, cx);
                     }
                     if !report.imported.is_empty() {
-                        super::record_import_report(ws, report, false, cx);
+                        super::record_import_report(ws, report, super::ImportRun::new().1, cx);
                     }
                 }
                 Ok(Err(err)) => {

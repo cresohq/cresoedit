@@ -30,3 +30,6 @@ impl Driver {
         self.settle();
     }
 }
+
+#[path = "scenarios/import.rs"]
+mod import;

@@ -445,3 +445,25 @@ pub(crate) fn extract_json_timestamp_secs(line: &str) -> Option<u64> {
     let end = rest.find('"')?;
     parse_timestamp_secs(rest.get(..end)?)
 }
+
+/// Read at most the last 64 KiB, even for long rollouts.
+pub(super) fn latest_timestamp(path: &Path) -> Option<u64> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let read = || -> std::io::Result<Option<u64>> {
+        let mut file = std::fs::File::open(path)?;
+        let start = file.metadata()?.len().saturating_sub(65536);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(65536).read_to_end(&mut bytes)?;
+        Ok(String::from_utf8_lossy(&bytes)
+            .lines()
+            .rev()
+            .find_map(extract_json_timestamp_secs))
+    };
+    read()
+        .inspect_err(
+            |err| tracing::warn!(%err,path=%path.display(),"Could not read transcript tail"),
+        )
+        .ok()
+        .flatten()
+}
