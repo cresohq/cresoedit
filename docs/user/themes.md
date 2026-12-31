@@ -97,6 +97,7 @@ A dotted name without its own entry uses the part before the first dot: without 
 - **Missing `colors` keys:** many keys follow another one (for example `sidebar.foreground` follows `foreground`, `caret` follows `primary.background`, `tab.active.background` follows `background`). Keys without such a link, among them `background`, `foreground`, `border`, `muted.background`, `primary.background`, and `secondary.background`, come from a neutral built-in dark or light palette. Set at least the keys in the [Colors](#colors) table.
 - **No `terminal_ansi`:** the terminal uses the palette of Creso One Dark or Creso Daylight.
 - **No `active_tab_accent`:** the active tab marker uses `colors.ring`.
+- The phone starts with `active_tab_accent` or, if absent, `colors.ring`. It uses an opaque accent and checks for 3:1 contrast against both `sidebar.background` and `background`. If needed, it tries `caret` (blue in Creso One Dark), then `foreground`, then a contrasting fallback color. When no color can reach 3:1 on both backgrounds, it uses the gray with the best minimum contrast. This leaves the editor unchanged.
 
 ## Example
 

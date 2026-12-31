@@ -19,7 +19,7 @@ use std::{
 };
 use tracing::warn;
 
-const FILES: &[&str] = &[
+pub(crate) const FILES: &[&str] = &[
     include_str!("../themes/creso-one-dark.json"),
     include_str!("../themes/creso-daylight.json"),
     include_str!("../themes/creso-obsidian.json"),

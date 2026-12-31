@@ -488,7 +488,7 @@ the sources; do not edit it by hand.
 | `component` | `ThemeConfig` | creso-ui/remote_bridge, creso-ui/theme |
 | `component` | `ThemeConfigColors` | creso-ui/theme |
 | `component` | `ThemeRegistry` | creso-ui/theme |
-| `component` | `ThemeSet` | creso-ui/remote_bridge, creso-ui/theme |
+| `component` | `ThemeSet` | creso-ui/theme |
 | `component` | `ThemeStyled` | creso-ui-chat/conversation |
 | `component` | `ThemeStyled::popover_style` | creso-ui-chat/conversation |
 | `component` | `TitleBar` | creso-ui-shared/window_chrome |
