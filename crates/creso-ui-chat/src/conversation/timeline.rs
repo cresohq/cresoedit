@@ -17,14 +17,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::AgentPanelView;
-use crate::config::ReadAloudButton;
-use creso_kit::assets::IconName as LucideIcon;
-use creso_kit::component::button::{Button, ButtonVariants};
-use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::component::ActiveTheme;
 use creso_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FollowMode, InteractiveElement,
-    IntoElement, ListAlignment, ListOffset, ListState, ParentElement, Rems, Render,
-    StyleRefinement, Styled, WeakEntity, Window, div, list, prelude::FluentBuilder as _, px,
+    AnyElement, App, Context, Entity, FocusHandle, FollowMode, InteractiveElement, IntoElement,
+    ListAlignment, ListOffset, ListState, ParentElement, Rems, Render, StyleRefinement, Styled,
+    WeakEntity, Window, div, list, prelude::FluentBuilder as _, px,
 };
 
 use self::markdown_rows::{RowMessage, RowUpdate, TimelineMarkdown};
@@ -134,7 +131,7 @@ impl Render for TimelineView {
                 || div().into_any_element(),
                 |session| {
                     let has_connecting_prompt = session.connecting_prompt().is_some();
-                    this.render_session_timeline(
+                    AgentPanelView::render_session_timeline(
                         session,
                         has_connecting_prompt,
                         this.chat_column(),
@@ -225,7 +222,6 @@ impl Timeline {
 
 impl AgentPanelView {
     fn render_session_timeline(
-        &self,
         session: AgentSessionRef<'_>,
         has_connecting_prompt: bool,
         column: Option<Rems>,
@@ -276,8 +272,6 @@ impl AgentPanelView {
         let list_state = session.ui.timeline.0.clone();
         let rows = session.ui.timeline.1.clone();
         let after_list = rows.after_list(list_state.clone());
-        let floating_read = self.render_floating_read_button(session, column, cx);
-        let has_floating_read = floating_read.is_some();
         timeline
             .relative()
             .child(
@@ -292,70 +286,13 @@ impl AgentPanelView {
                 })
                 .flex_1()
                 .min_h(px(0.0))
-                .pt_1()
-                .pb(if has_floating_read {
-                    px(44.0)
-                } else {
-                    px(4.0)
-                })
+                .py_1()
                 // A centered column lines up with the header and the composer without it.
                 .when(column.is_none(), Styled::pr_1),
             )
             // After the list, so it sees the list's layout of this frame.
             .child(after_list)
-            .children(floating_read)
             .into_any_element()
-    }
-
-    fn render_floating_read_button(
-        &self,
-        session: AgentSessionRef<'_>,
-        column: Option<Rems>,
-        cx: &App,
-    ) -> Option<Div> {
-        if self.state.config.read_aloud != ReadAloudButton::Play
-            || session.ui.reading.is_some()
-            || !crate::read_aloud::has_finished_reply(&session.state.messages)
-        {
-            return None;
-        }
-        let chat_key = session.state.chat_key;
-        let theme = cx.theme();
-        let pill = div()
-            .rounded_full()
-            .bg(theme.secondary)
-            .border_1()
-            .border_color(theme.border)
-            .shadow_md()
-            .child(
-                Button::new(("floating-read-aloud-btn", chat_key.number()))
-                    .debug_selector(|| String::from("floating-read-aloud-btn"))
-                    .ghost()
-                    .rounded_full()
-                    .icon(Icon::new(LucideIcon::Volume2).small())
-                    .label(tr!("agents.read_aloud.read_aloud"))
-                    .tooltip(tr!("agents.read_aloud.read_aloud"))
-                    .accessibility_label(tr!("agents.read_aloud.read_aloud"))
-                    .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        crate::read_aloud::read_floating(this, chat_key, window, cx);
-                    })),
-            );
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom_2()
-                .child(in_column(
-                    column,
-                    div()
-                        .flex()
-                        .flex_row()
-                        .justify_end()
-                        .when(column.is_none(), Styled::pr_2)
-                        .child(pill),
-                )),
-        )
     }
 
     /// Brings the held Markdown of the row `index` and those around it up to date before it is

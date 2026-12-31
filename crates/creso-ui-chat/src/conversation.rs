@@ -44,6 +44,7 @@ use self::formatting::chat_profile_chip_label;
 pub(crate) use self::formatting::format_queue_preview;
 use crate::AgentSessionRef;
 use crate::chat_column::in_column;
+use crate::config::ReadAloudButton;
 use crate::selectable_markdown::selectable_markdown_view;
 use crate::session_tab::session_status_color;
 use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
@@ -162,8 +163,8 @@ impl AgentPanelView {
         if let Some(background) = self.render_background_work_strip(session, cx) {
             root = root.child(in_column(column, background));
         }
-        if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
-            root = root.child(in_column(column, changed_files));
+        if let Some(row) = self.render_changed_files_and_read_row(session, cx) {
+            root = root.child(in_column(column, row));
         }
 
         if let Some(tip) = self.render_chat_tip(session, cx) {
@@ -173,6 +174,68 @@ impl AgentPanelView {
             root = root.child(in_column(column, reading));
         }
         root.child(in_column(column, self.render_session_composer(session, cx)))
+    }
+
+    fn render_changed_files_and_read_row(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let changed_files = self.render_changed_files_strip(session, cx);
+        let quick_read = self.render_quick_read_button(session, cx);
+        match (changed_files, quick_read) {
+            (Some(changed_files), Some(quick_read)) => Some(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap_1p5()
+                    .child(changed_files.flex_1())
+                    .child(quick_read),
+            ),
+            (Some(changed_files), None) => Some(changed_files),
+            (None, Some(quick_read)) => {
+                Some(div().flex().flex_row().justify_end().child(quick_read))
+            }
+            (None, None) => None,
+        }
+    }
+
+    fn render_quick_read_button(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        if self.state.config.read_aloud != ReadAloudButton::Play
+            || session.ui.reading.is_some()
+            || !crate::read_aloud::has_finished_reply(&session.state.messages)
+        {
+            return None;
+        }
+        let chat_key = session.state.chat_key;
+        let theme = cx.theme();
+        Some(
+            div()
+                .flex_shrink_0()
+                .rounded_full()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.secondary.opacity(0.35))
+                .p_0p5()
+                .child(
+                    Button::new(("floating-read-aloud-btn", chat_key.number()))
+                        .debug_selector(|| String::from("floating-read-aloud-btn"))
+                        .small()
+                        .ghost()
+                        .rounded_full()
+                        .icon(Icon::new(LucideIcon::Volume2).small())
+                        .tooltip(tr!("agents.read_aloud.read_aloud"))
+                        .accessibility_label(tr!("agents.read_aloud.read_aloud"))
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
+                            crate::read_aloud::read_floating(this, chat_key, window, cx);
+                        })),
+                ),
+        )
     }
 
     fn render_reading_strip(
