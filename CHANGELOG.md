@@ -30,6 +30,8 @@ announcement start with these bullets.
 
 - Projects of another computer open in the same window. Your own project then comes back with its tabs, split view, and terminal.
 
+- **Large projects open right away on Linux:** the chat, the files, and the tabs switch at once. Before, a project with a big build folder took about two seconds.
+
 - Switching projects keeps message drafts and Markdown previews with their project.
 
 - Files that were still loading no longer open in the project you switched to in the meantime.

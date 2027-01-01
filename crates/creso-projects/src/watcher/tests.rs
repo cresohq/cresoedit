@@ -351,3 +351,17 @@ fn quick_open_gets_few_changed_files_by_name() {
     assert!(many.affects_quick_open());
     assert_eq!(many.quick_open_files(), None);
 }
+
+#[test]
+fn a_late_watcher_reports_missed_changes_once() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let watcher = ProjectWatcher::start(temp.path())?;
+    watcher.expect_missed_changes();
+    assert!(watcher.take_dirty());
+    assert!(watcher.take_changed_paths().needs_rescan());
+    let changes = watcher.take_explorer_changes();
+    assert!(changes.affects_directory(temp.path(), true));
+    assert!(changes.affects_quick_open() && changes.quick_open_files().is_none());
+    assert!(!watcher.take_changed_paths().needs_rescan());
+    Ok(())
+}

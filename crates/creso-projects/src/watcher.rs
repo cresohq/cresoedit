@@ -421,6 +421,20 @@ impl ProjectWatcher {
         })
     }
 
+    /// Reports once that anything may have changed, for a consumer that read the project before
+    /// this watcher ran.
+    pub fn expect_missed_changes(&self) {
+        self.explorer_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .require_rescan();
+        self.changed_paths
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .require_rescan();
+        self.dirty.store(true, Ordering::Release);
+    }
+
     /// Timestamped feed of every changed file, independent of the other consumers.
     pub fn change_feed(&self) -> Arc<ChangeFeed> {
         Arc::clone(&self.change_feed)

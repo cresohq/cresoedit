@@ -7,14 +7,16 @@ use std::time::Duration;
 use creso_core::{Document, SplitTree};
 use creso_kit::{App, Context, Window};
 use creso_projects::{
-    ChangedPaths, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession, ProjectSession,
-    ProjectWatcher, read_explorer_directory,
+    ChangedPaths, ExplorerEntry, ExplorerTree, ProjectSearchSession, ProjectSession,
+    read_explorer_directory,
 };
-use tracing::{error, warn};
+use tracing::error;
 
 pub(crate) mod disk_reload;
 mod reload_filter;
+pub(crate) mod watch;
 
+use self::watch::NewWatcher;
 use super::session::RestoredTabs;
 use super::{CresoWorkspace, TabBarUiState, quick_open_index};
 use crate::app_state;
@@ -287,16 +289,17 @@ impl CresoWorkspace {
         let scan_root = root_path.clone();
         let respect_gitignore = self.config.explorer_respect_gitignore;
         let new = new_files::among(&tabs.files, cx);
+        let starting = watch::start(root_path.clone(), cx);
         self.navigation.opening = Some(cx.spawn_in(window, async move |this, cx| {
-            let (listing, existing_tabs, watcher) = cx
+            let (listing, existing_tabs) = cx
                 .background_executor()
                 .spawn(async move {
-                    let watcher = ProjectWatcher::start(&scan_root);
                     let listing = read_explorer_directory(&scan_root, respect_gitignore);
                     tabs.files = existing_file_paths(tabs.files, &new);
-                    (listing, tabs, watcher)
+                    (listing, tabs)
                 })
                 .await;
+            let watcher = starting.soon().await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.navigation.opening.take();
@@ -339,7 +342,7 @@ impl CresoWorkspace {
         restored_expanded: HashSet<PathBuf>,
         restored_search: ProjectSearchSession,
         project_name: &str,
-        watcher: Result<ProjectWatcher, ProjectError>,
+        watcher: NewWatcher,
         respect_gitignore: bool,
         replace_editor_tabs: bool,
         existing_tabs: RestoredTabs,
@@ -366,7 +369,7 @@ impl CresoWorkspace {
         self.queue_symbol_index(cx);
         self.restore_project_search_session(restored_search, window, cx);
         self.run_project_search_async(window, cx);
-        self.install_project_watcher(watcher, root_path, window, cx);
+        watch::install(self, watcher, root_path, window, cx);
         super::remote_project::sync_remote_project(self, root_path, cx);
         self.discover_and_refresh_git(root_path, window, cx);
         self.with_chat(cx, |chat, cx| chat.show_project_chats(window, cx));
@@ -519,122 +522,6 @@ impl CresoWorkspace {
                 ws.flush_pending_symbol_updates(cx);
             });
         }));
-    }
-
-    fn install_project_watcher(
-        &mut self,
-        watcher: Result<ProjectWatcher, ProjectError>,
-        root_path: &Path,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        self.explorer.watcher = None;
-        drop(self.explorer.watcher_task.take());
-        // The project loop below probes tabs outside the project from now on.
-        drop(self.explorer.projectless_probe_task.take());
-        self.explorer.history_recording = None;
-        self.explorer.external_open_probe.reset();
-        self.explorer.canonical_paths.clear();
-        self.explorer.editorconfig.forget_files();
-
-        let watcher = match watcher {
-            Ok(watcher) => watcher,
-            Err(ProjectError::RemoteWatchUnavailable(reason)) => {
-                self.set_info(tr!(
-                    "workspace.project.outside_changes_are_not_watched",
-                    reason
-                ));
-                return;
-            }
-            Err(err) => {
-                warn!(path = %root_path.display(), ?err, "Failed to start filesystem watcher");
-                self.set_error(crate::user_error::user_message(
-                    crate::user_error::ErrorDomain::Project,
-                    tr!("workspace.project.file_watcher_unavailable", err),
-                ));
-                return;
-            }
-        };
-
-        self.explorer.watcher = Some(watcher);
-        self.sync_local_history_recording(false, cx);
-        let task = cx.spawn_in(window, async move |this, cx| {
-            // Survives ticks skipped while Git is busy so external edits are never dropped.
-            let mut pending_external = false;
-            loop {
-                cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
-                // Tabs outside the project watch: `stat` off the UI thread (mounts can block).
-                let Ok(job) = this.update(cx, |ws, _| ws.prepare_external_open_probe()) else {
-                    break;
-                };
-                if let Some(job) = job {
-                    let changed = cx.background_executor().spawn(async { job.run() }).await;
-                    pending_external |= !changed.is_empty();
-                }
-                let external_dirty = pending_external;
-                let consumed = this.update_in(cx, |ws, window, cx| {
-                    if ws.git_repo_is_busy(cx) {
-                        return false;
-                    }
-                    let Some(watcher) = &ws.explorer.watcher else {
-                        return false;
-                    };
-                    let dirty = watcher.take_dirty();
-                    let changes = watcher.take_explorer_changes();
-                    let changed_paths = watcher.take_changed_paths();
-                    ws.git.file_changes.add_watched(&changed_paths);
-                    let docs_dirty = dirty || external_dirty;
-                    // `git init` / `git clone` touch `.git` (skipped by the dirty flag). Only
-                    // rediscover with no repo and no discovery in flight (it clears `git_repo`).
-                    let needs_git_rediscovery = ws.git.discover_epoch == 0
-                        && changes.needs_git_rediscovery(ws.git.repo.is_some());
-                    if docs_dirty {
-                        disk_reload::reload_open_documents(
-                            ws,
-                            &changed_paths,
-                            dirty,
-                            external_dirty,
-                            window,
-                            cx,
-                        );
-                        ws.refresh_active_diff_async(window, cx);
-                    }
-                    if needs_git_rediscovery {
-                        if let Some(root) =
-                            ws.explorer.tree.as_ref().map(|tree| tree.root_path.clone())
-                        {
-                            ws.discover_and_refresh_git(&root, window, cx);
-                        }
-                    } else if dirty {
-                        // Explorer/index/git refresh stay tied to in-project FS events.
-                        super::git_ops::refresh_after_file_change(ws, window, cx);
-                    }
-                    quick_open_index::apply_changes(ws, &changes, cx);
-                    ws.editorconfig_paths_changed(&changed_paths, window, cx);
-                    if !changed_paths.is_empty() {
-                        ws.explorer
-                            .snippets
-                            .borrow_mut()
-                            .note_changes(&changed_paths);
-                        ws.queue_symbol_index_changes(&changed_paths, cx);
-                    } else if dirty || changes.affects_quick_open() {
-                        ws.queue_symbol_index(cx);
-                    }
-                    if !changes.is_empty() {
-                        ws.redraw_if_files_changed(cx, |ws, cx| {
-                            ws.refresh_explorer(Some(&changes), cx);
-                        });
-                    }
-                    true
-                });
-                match consumed {
-                    Err(_) => break,
-                    Ok(true) => pending_external = false,
-                    Ok(false) => {}
-                }
-            }
-        });
-        self.explorer.watcher_task = Some(task);
     }
 
     /// Syncs tracked out-of-project tab paths; returns a background `stat` job if any exist.

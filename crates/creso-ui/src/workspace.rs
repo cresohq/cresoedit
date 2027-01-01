@@ -67,6 +67,8 @@ mod mono_width;
 pub(crate) mod navigation;
 mod path_clipboard;
 mod project;
+#[cfg(test)]
+pub(crate) use project::watch::hooks as watch_hooks;
 mod project_focus;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
