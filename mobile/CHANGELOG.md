@@ -6,13 +6,26 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
-- **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing.
-- The chat list stays at the top when a working chat moves there. Before, the first chat could slip under the search field.
+## 1.3.0
+
+### Highlights
+
+- **Dictate for up to ten minutes:** twice as long as before, for the messages that need more words.
+- **Scan once, reach all your computers:** computers you pair with this app can connect with each other, and your next phone or tablet gets all of them with one scan. Needs the next version of CresoEdit on your computers.
+- **Nothing in the way:** the Read aloud button no longer covers a reply, the chat list stays at the top while agents work, and it has more room on the iPad.
+
+### Features
+
+- **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing. Needs the next version of CresoEdit on your computers.
 - Dictate for up to ten minutes instead of five.
-- A reply that is read aloud goes on where you heard it last, also when the connection broke or another device took the voice. Before, it could start over with the first progress update. Resuming needs the next version of CresoEdit on the computer; with an older one, the app tells you that it starts over.
-- An opened image has a frame and a margin, and its close button stands out. A screenshot of CresoEdit no longer looks like the app itself.
 - The **Read aloud** button of a chat is at the top right, above the messages. It no longer covers the text of a reply.
 - On the iPad, the chat list next to an open chat is a little wider when there is room, so longer titles fit.
+- An opened image has a frame and a margin, and its close button stands out. A screenshot of CresoEdit no longer looks like the app itself.
+
+### Fixes
+
+- A reply that is read aloud goes on where you heard it last, also when the connection broke or another device took the voice. Before, it could start over with the first progress update. Resuming needs the next version of CresoEdit on the computer; with an older one, the app tells you that it starts over.
+- The chat list stays at the top when a working chat moves there. Before, the first chat could slip under the search field.
 
 ## 1.2.2
 
