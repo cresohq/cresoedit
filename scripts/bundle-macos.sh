@@ -226,6 +226,8 @@ ${DOCUMENT_TYPES}
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>CresoEdit connects to your other computers and to servers in your local network.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>CresoEdit uses the microphone for voice dictation in the AI Agent composer.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>

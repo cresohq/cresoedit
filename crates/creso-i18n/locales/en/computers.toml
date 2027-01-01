@@ -34,6 +34,7 @@ internet = "Internet"
 internet_explained = "Connected straight to the other computer over the internet, encrypted from one to the other."
 relay = "Relay"
 relay_explained = "Connected through the relay {relay}. It passes encrypted data on and cannot read it."
+relay_on_a_mac = "Both in the same network? Then macOS may block the straight way: in System Settings → Privacy & Security → Local Network, turn CresoEdit off and on again, even if it is on."
 
 [dialog]
 connect_title = "Connect to another computer"

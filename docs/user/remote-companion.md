@@ -43,13 +43,13 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 With **Automatically connect my devices** (`remote.connect_devices`), three scans are enough for two computers, a phone, and a tablet:
 
-1. Turn on the Remote Companion on both computers and leave the checkbox on.
+1. Turn on the Remote Companion **on both computers** and check that **Automatically connect my devices** is on **on both**. If it is off on one of them, they do not connect.
 2. Scan the code of the first computer with your phone, then the code of the second one. The two computers now connect with each other: each lists the other one under **All projects**, also when the phone is closed.
 3. Scan the code of one computer with your tablet. The other one appears in the app by itself. The phone can be off.
 
 **What it means:** every device you pair while it is on can use your other participating computers, and these computers can use each other: see the shared projects, read and answer chats, and start agents there, as far as each computer allows it. Phones and tablets never connect with each other.
 
-- **On or off:** it is on in a new setup, and CresoEdit remembers when you turn it off. After an update from a version without it, it is off. Each computer decides for itself: one with the checkbox off is never connected automatically.
+- **On or off:** it is on in a new setup, and CresoEdit remembers when you turn it off. After an update from a version without it, it is off. Each computer decides for itself: one with the checkbox off is never connected automatically, so turn it on on every computer that should take part. Turned it on later? Scan the code of that computer once more.
 - **Devices from before** keep working as they are and connect nothing else. Scan the code again to include one; you do not have to revoke it first. CresoEdit never connects two computers only because one phone can reach both.
 - **Turning it off** ends connections that are still to come. Devices that are connected stay under **Paired devices**, where a line says through which device each one came. Revoke them one by one.
 - **Revoking** a device ends its connection at once, and no other device brings it back by itself. Two computers forget each other completely: revoke or remove one, and it disappears from **Paired devices** and **All projects** on both, or on the other one as soon as it connects again. To connect them again, scan both codes with your phone once more, or pair them with a code.
@@ -295,7 +295,7 @@ Smart Connect reaches your computer from another network without a VPN or a publ
 
 It works between computers and with the Android app. The iPhone app does not have it yet: use the local network or [Tailscale](#using-it-away-from-home) there.
 
-1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**. The line below says when the relay is connected.
+1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**, on every computer that should be reached from other networks. The line below says when the relay is connected.
 2. Click **Pair Device**. Scan the QR code with the Android app (the iPhone app reads the same code and uses the local network), or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
 
 **Devices you paired before have to be paired once more.** Until then they keep using the address and only connect where they did before. Scan the new QR code with them: it takes the place of the old pairing, so you do not have to revoke anything first. **Settings → Remote** names the devices that are still missing.
@@ -322,7 +322,8 @@ If it does not work:
 - **The relay does not answer:** it has a limit for each day and is free for everybody, so it can be used up until midnight UTC. CresoEdit tries it again by itself. In the local network everything still works.
 - **This computer is only reached the way you chose:** with **Localhost Only** or a **Public URL**, Smart Connect is not used.
 - **Connecting… for half a minute after the network failed:** a lost relay is noticed only then. What you sent meanwhile is sent once when the connection is back.
-- **Always Relay:** many routers allow no straight connection. This is normal.
+- **Relay although both are in the same network:** on a Mac, macOS may block the local network for CresoEdit, above all after an update: in **System Settings → Privacy & Security → Local Network**, turn CresoEdit off and on again, even if it is on. The label changes to **LAN** after a moment. A guest Wi-Fi often separates its devices, too.
+- **Always Relay from another network:** many routers allow no straight connection. This is normal.
 
 To stop, turn off **Use Smart Connect**. Devices that were paired with an invitation are then not connected until you turn it on or pair them again with the address. When you remove such a computer while Smart Connect is off, it is not told: revoke the device there, too. **Your own relay** can stay empty; [A relay of your own](own-relay.md) says what it is for. How Smart Connect works is in [docs/smart-connect.md](https://github.com/cresohq/cresoedit/blob/main/docs/smart-connect.md).
 

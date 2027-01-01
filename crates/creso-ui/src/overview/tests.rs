@@ -142,7 +142,7 @@ fn the_way_to_a_computer_shows_only_what_is_known_and_never_next_to_trouble()
         relay(),
     ] {
         let computer = reached(ComputerState::Connected, path)?;
-        let way = way(&computer).map(|way| (way.label, way.explained));
+        let way = way(&computer, false).map(|way| (way.label, way.explained));
         assert!(way.is_some(), "{:?}", computer.path);
         labels.extend(way);
     }
@@ -150,7 +150,7 @@ fn the_way_to_a_computer_shows_only_what_is_known_and_never_next_to_trouble()
     let of = |part: &str| labels.iter().any(|(_, explained)| explained.contains(part));
     assert!(of("relay.example.com") && of("10.1.2.3"), "{labels:#?}");
 
-    assert_eq!(way(&reached(ComputerState::Connected, None)?), None);
+    assert_eq!(way(&reached(ComputerState::Connected, None)?, false), None);
     for state in [
         ComputerState::Connecting,
         ComputerState::NotReachable("no answer".into()),
@@ -158,9 +158,22 @@ fn the_way_to_a_computer_shows_only_what_is_known_and_never_next_to_trouble()
         ComputerState::SmartOff,
     ] {
         let computer = reached(state, relay())?;
-        assert_eq!(way(&computer), None, "{:?}", computer.state);
+        assert_eq!(way(&computer, false), None, "{:?}", computer.state);
         assert!(trouble(&computer).is_some(), "{:?}", computer.state);
     }
+    Ok(())
+}
+
+#[test]
+fn only_the_relay_on_a_mac_says_what_to_do_about_the_local_network() -> Result<(), AddressError> {
+    let help = |path, on_a_mac| -> Result<bool, AddressError> {
+        let way = way(&reached(ComputerState::Connected, Some(path))?, on_a_mac);
+        Ok(way.is_some_and(|way| way.explained.contains("Local Network")))
+    };
+    let relay = || Taken::Relay("relay.example.com".into());
+    assert!(help(relay(), true)?);
+    assert!(!help(relay(), false)?);
+    assert!(!help(Taken::Internet, true)?);
     Ok(())
 }
 

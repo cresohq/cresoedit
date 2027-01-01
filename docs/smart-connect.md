@@ -106,6 +106,7 @@ changes.
 | The relay is connected, but the phone does not get through | The invitation is older than two minutes, or was used. Make a new one |
 | `401` from the relay | The ticket is not valid: the clock of the computer is wrong |
 | **Direct** or **Internet** is never shown | See [the table above](#when-a-straight-connection-works). A guest Wi-Fi often separates its devices |
+| **Relay** on a Mac although both are in the same network | macOS blocks the local network for CresoEdit, sometimes although its switch is on: in **System Settings → Privacy & Security → Local Network**, turn CresoEdit off and on again, even if it is on. The log of macOS then says "Got local network blocked notification" |
 | The label is **Address** | This computer was added with its address and keeps using it. To use Smart Connect, pair again with an invitation |
 | There is no label | The computer is not connected, or this is the iPhone app |
 

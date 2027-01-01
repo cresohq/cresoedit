@@ -61,8 +61,9 @@ pub(crate) fn trouble(computer: &Computer) -> Option<String> {
     })
 }
 
-/// The way the data to `computer` takes, while that is known. What is wrong comes first.
-fn way(computer: &Computer) -> Option<Way> {
+/// The way the data to `computer` takes, while that is known. What is wrong comes first. `on_a_mac`
+/// adds what helps when a Mac uses the relay in its own network.
+fn way(computer: &Computer, on_a_mac: bool) -> Option<Way> {
     if computer.state != ComputerState::Connected {
         return None;
     }
@@ -90,10 +91,15 @@ fn way(computer: &Computer) -> Option<Way> {
             tr!("computers.way.internet"),
             tr!("computers.way.internet_explained").into(),
         ),
-        Taken::Relay(name) => (
-            tr!("computers.way.relay"),
-            tr!("computers.way.relay_explained", relay = name),
-        ),
+        Taken::Relay(name) => (tr!("computers.way.relay"), {
+            let explained = tr!("computers.way.relay_explained", relay = name);
+            if on_a_mac {
+                // macOS sometimes blocks the local network although its switch is on.
+                format!("{explained}\n{}", tr!("computers.way.relay_on_a_mac"))
+            } else {
+                explained
+            }
+        }),
     };
     Some(Way {
         label: label.into(),
@@ -331,7 +337,7 @@ impl Overview {
             name: computer.name.clone(),
             folded: away::folded(Some(&computer.id), cx),
             trouble: trouble(computer),
-            way: way(computer),
+            way: way(computer, cfg!(target_os = "macos")),
             only_relay: computer.only_relay,
             is_connected: computer.state == ComputerState::Connected,
             // An update or another code helps the other states, not another attempt.

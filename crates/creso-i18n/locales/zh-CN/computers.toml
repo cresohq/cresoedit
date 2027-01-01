@@ -34,6 +34,7 @@ internet = "互联网"
 internet_explained = "通过互联网直接连接到另一台计算机，全程端到端加密。"
 relay = "中继"
 relay_explained = "通过中继 {relay} 连接。它只转发加密数据，无法读取内容。"
+relay_on_a_mac = "两台计算机在同一网络中？那么可能是 macOS 阻止了直接连接：请在“系统设置”→“隐私与安全性”→“本地网络”中关闭 CresoEdit 再重新打开，即使它已经打开。"
 
 [dialog]
 connect_title = "连接到其他计算机"

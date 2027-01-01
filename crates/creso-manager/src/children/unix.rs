@@ -307,7 +307,7 @@ mod tests {
     use std::error::Error;
     use std::fs;
     use std::io::Write as _;
-    use std::os::unix::process::CommandExt as _;
+    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
     use std::process::{Command, Stdio};
 
     use super::{GUARD, Keeper, computer_start, parse_record, start_time};
@@ -349,18 +349,13 @@ mod tests {
             drop(stdin);
             let guard = guard.wait()?;
             let spared = removed.try_wait()?.is_none();
-            // Whatever the guard did, nothing is left behind.
-            let ended = [&mut first, &mut last].map(|child| {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                let ended = matches!(child.try_wait(), Ok(Some(_)));
-                let _ = child.kill();
-                let _ = child.wait();
-                ended
-            });
             removed.kill()?;
             removed.wait()?;
+            // A killed program may take a moment to end. One that the guard forgot ends by itself
+            // and without a signal.
+            let ended = [first.wait()?.signal(), last.wait()?.signal()];
             assert!(guard.success(), "{shell}: {guard}");
-            assert_eq!(ended, [true, true], "{shell}");
+            assert_eq!(ended, [Some(9), Some(9)], "{shell}");
             assert!(spared, "{shell}");
         }
         Ok(())
