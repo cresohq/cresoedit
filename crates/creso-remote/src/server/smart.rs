@@ -18,13 +18,14 @@ use axum::serve::{IncomingStream, Listener};
 use axum::{Extension, Json, Router};
 use creso_core::private_file;
 use creso_smart::{
-    Arrived, Host, HostOptions, RelayAddress, RelayState, SecretKey, WAY_ROUTE, Way, read_key,
-    write_key,
+    Arrived, Host, HostOptions, RelayAddress, RelayState, Route, SecretKey, WAY_ROUTE, Way,
+    read_key, write_key,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
+use super::computer::Relayed;
 use super::session::{ProvenIdentity, extract_bearer_token};
 use super::{not_found_response, unauthorized_response};
 use crate::smart::{SmartRelay, SmartStatus};
@@ -174,7 +175,13 @@ impl Listener for Arriving {
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         match self.0.recv().await {
-            Some(arrived) => (arrived.stream, PeerInfo(arrived.peer.0.to_string())),
+            Some(arrived) => {
+                let peer = PeerInfo {
+                    identity: arrived.peer.0.to_string(),
+                    route: arrived.route,
+                };
+                (arrived.stream, peer)
+            }
             // The host is gone, and the server is about to be.
             None => std::future::pending().await,
         }
@@ -185,9 +192,12 @@ impl Listener for Arriving {
     }
 }
 
-/// The identity the other side proved.
+/// The identity the other side proved, and the way to it.
 #[derive(Debug, Clone)]
-struct PeerInfo(String);
+struct PeerInfo {
+    identity: String,
+    route: Route,
+}
 
 impl Connected<IncomingStream<'_, Arriving>> for PeerInfo {
     fn connect_info(stream: IncomingStream<'_, Arriving>) -> Self {
@@ -227,7 +237,7 @@ fn with_gate(router: Router, bridge: &RemoteBridge) -> Router {
 /// Everything passes here first.
 async fn gate(
     State(bridge): State<RemoteBridge>,
-    ConnectInfo(PeerInfo(identity)): ConnectInfo<PeerInfo>,
+    ConnectInfo(PeerInfo { identity, route }): ConnectInfo<PeerInfo>,
     mut request: Request,
     next: Next,
 ) -> Response {
@@ -241,6 +251,8 @@ async fn gate(
     let from = ConnectInfo(SocketAddr::new(ADDRESS, 0));
     request.extensions_mut().insert(from);
     request.extensions_mut().insert(ProvenIdentity(identity));
+    let relayed = Relayed(Arc::new(move || route.is_relayed()));
+    request.extensions_mut().insert(relayed);
     next.run(request).await
 }
 

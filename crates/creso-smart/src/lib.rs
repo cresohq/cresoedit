@@ -25,7 +25,7 @@ pub use invitation::{Invitation, InvitationError};
 pub use iroh::{EndpointId, SecretKey};
 pub use line::{Line, LineError, Reach};
 pub use on_demand::{Event, OnDemand, Used};
-pub use path::{Path, classify_address, networks};
+pub use path::{Path, Route, classify_address, networks};
 pub use relay::{RelayAddress, RelayError, RelayState};
 pub use ticket::{Ticket, TicketError};
 

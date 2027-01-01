@@ -23,6 +23,8 @@ part of every build, and off until the user turns it on. How to use it is in
 - **The way** is chosen by iroh and can change at any time: straight in the same network, straight through the internet, or
   the relay. CresoEdit shows what is in use. It tries nothing else when a computer refuses a device or is another one
   than at pairing.
+- **What an agent writes** goes to another computer at once on a straight connection, and in steps of 300 ms through a relay,
+  which counts messages (`crates/creso-remote/src/server/computer/outlet.rs`).
 - **The relay** is our own ([`smart-relay/`](../smart-relay/README.md)), at `https://relay.creso.dev` (`SMART_RELAY` in
   `creso-core`), or [the one in the settings](user/own-relay.md). The public relays of iroh, its DNS, and its discovery are turned off in
   `crates/creso-smart`.
