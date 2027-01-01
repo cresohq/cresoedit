@@ -8,7 +8,7 @@
 //! and `open`, and the URL of the `cresoedit` command (see `creso_core::launch::shell_command`).
 //! Both go through the same plan.
 
-mod chat;
+pub(crate) mod chat;
 pub(crate) mod new_files;
 mod plan;
 

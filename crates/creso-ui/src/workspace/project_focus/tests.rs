@@ -63,6 +63,7 @@ fn tabs_of_a_project_that_was_left_are_late() {
         (Some(shop), None, false),
         (None, Some(shop), true),
         (None, None, true),
+        (None, Some(there), false),
     ] {
         assert_eq!(
             still_wanted(loaded_for, shown),

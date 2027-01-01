@@ -14,7 +14,11 @@ use super::super::fixture::{Harness, OpenFile};
 
 /// A second project beside the one of `harness`, with one file.
 #[expect(clippy::disallowed_methods, reason = "test: writes a fixture")]
-fn other_project(harness: &Harness, name: &str, cx: &TestAppContext) -> (PathBuf, PathBuf) {
+pub(super) fn other_project(
+    harness: &Harness,
+    name: &str,
+    cx: &TestAppContext,
+) -> (PathBuf, PathBuf) {
     let Some(first) = harness.read_workspace(cx, |ws, _| ws.launch_project_root()) else {
         panic!("the fixture project did not open");
     };

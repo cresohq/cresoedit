@@ -26,7 +26,7 @@ fn add_projects(harness: &Harness, count: usize, cx: &TestAppContext) -> Vec<Pat
     projects
 }
 
-fn open_overview(harness: &Harness, cx: &mut TestAppContext) {
+pub(super) fn open_overview(harness: &Harness, cx: &mut TestAppContext) {
     cx.simulate_keystrokes(harness.window, "secondary-shift-p");
     cx.run_until_parked();
 }
@@ -41,7 +41,7 @@ fn overview_has_focus(harness: &Harness, cx: &TestAppContext) -> bool {
 
 /// Project, whether the conversation is in the middle, whether the overview shows, and whether the
 /// chat is on the screen.
-fn shown(harness: &Harness, cx: &TestAppContext) -> (PathBuf, bool, bool, bool) {
+pub(super) fn shown(harness: &Harness, cx: &TestAppContext) -> (PathBuf, bool, bool, bool) {
     harness.read_workspace(cx, |ws, _| {
         let places = ws.chat().places();
         let project = ws.shown_project().map(Path::to_path_buf);

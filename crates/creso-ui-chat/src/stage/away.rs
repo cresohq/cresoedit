@@ -10,8 +10,7 @@ use creso_ui_pilot::routines::AwayRoutinesView;
 
 use super::{AgentPanelView, AiStage};
 
-/// Their views, created on first open. A window never changes to another project of another
-/// computer, and never from or to one of this computer.
+/// Their views, created on first open. They go when the window leaves their project.
 #[derive(Default)]
 pub(super) struct AwayViews {
     pub(super) pilot: Option<Entity<AwayPilotView>>,

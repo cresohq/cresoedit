@@ -137,9 +137,8 @@ impl Chat {
         if self.agent_state(cx).attached_cwd.as_deref() == Some(cwd.as_path()) {
             return;
         }
-        // Detaching forgets which project it was.
-        let left = self.agent_state(cx).attached_cwd.clone();
-        if left.is_some() {
+        let was_away = self.is_away(cx);
+        if self.agent_state(cx).attached_cwd.is_some() {
             self.detach_workspace_agents(cx);
             self.chat_project_left();
         }
@@ -147,13 +146,15 @@ impl Chat {
         self.panel()
             .update(cx, super::AgentPanelView::close_archive_preview);
         self.update_agent_state(cx, |agents| {
-            agents
-                .last_chats
-                .extend(left.zip(agents.active_chat_id.take()));
-            agents.wanted_chat = agents.last_chats.get(&cwd).cloned();
+            if let Some(last) = agents.last_chats.get(&cwd) {
+                agents.wanted_chat = Some(last.clone());
+            }
         });
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
+        if was_away || self.is_away(cx) {
+            self.panel().update(cx, super::AgentPanelView::leave_areas);
+        }
         let loaded = |project: &ProjectCopy| project.load_state == StoreLoadState::Loaded;
         let were_here = chats::project(&cwd, cx).is_some_and(loaded);
         self.update_agent_state(cx, |agents| agents.chats_were_here = were_here);

@@ -157,6 +157,10 @@ pub(in crate::workspace) fn open_paths(
                 new_files::forget(&new, cx);
                 return false;
             }
+            if kind == OpenKind::Session {
+                // They open now, each of them or none.
+                ws.pending_restore.tabs.clear();
+            }
             let mut opened_tab = false;
             let mut active_doc_id = None;
             let (mut restored, mut changed_on_disk) = (0, 0);
@@ -243,7 +247,6 @@ fn restore_layout(
     {
         ws.activate_open_tab(doc_id, window, cx);
     }
-    ws.pending_restore.tabs.clear();
     ws.modal.pending_close = None;
     if !editor.is_empty() {
         // The tabs above were saved one by one before their panes and positions came back.

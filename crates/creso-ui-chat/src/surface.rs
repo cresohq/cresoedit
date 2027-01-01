@@ -109,6 +109,8 @@ pub(super) enum AgentPanelEvent {
     RefreshChangedFiles,
     SendPrompt(ChatKey),
     ToggleFullscreen,
+    /// The chat shown now has a message that was not sent.
+    TakeBackDraft,
 }
 
 pub struct AgentPanelView {
@@ -413,7 +415,7 @@ impl AgentPanelView {
     ///
     /// Nothing happens while the chats are loaded: after a crash of the chat manager they come back
     /// in a moment, and the window still shows the same one then.
-    pub fn reconcile_visible_chats(&mut self, cx: &mut App) {
+    pub fn reconcile_visible_chats(&mut self, cx: &mut Context<'_, Self>) {
         let Some(project) = self.runtime(cx) else {
             return;
         };
@@ -442,7 +444,11 @@ impl AgentPanelView {
             }
         }
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let before = self.state.active_chat_id.clone();
         self.state.reconcile_chats(&ids);
+        if self.state.active_chat_id != before && self.state.has_unsent() {
+            cx.emit(AgentPanelEvent::TakeBackDraft);
+        }
         if is_loaded {
             // The saved chats are here, and it is none of them.
             self.state.wanted_chat = None;
@@ -625,6 +631,7 @@ impl Chat {
                     this.send_agent_prompt(*session, false, window, cx);
                 }
                 AgentPanelEvent::ToggleFullscreen => this.switch_workspace_view(window, cx),
+                AgentPanelEvent::TakeBackDraft => this.restore_draft(window, cx),
             },
         ));
         panel

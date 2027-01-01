@@ -337,6 +337,13 @@ impl AgentPanelView {
         }
     }
 
+    /// Goes back to the chat when the window leaves or reaches another computer: the areas are
+    /// still those of the project before.
+    pub(super) fn leave_areas(&mut self, cx: &mut Context<'_, Self>) {
+        self.stage_views.away = AwayViews::default();
+        self.show_chat_stage(cx);
+    }
+
     /// The feature view to draw instead of the chat, if one is selected.
     pub(super) fn render_feature_stage(&self) -> Option<AnyElement> {
         fn filled(view: impl IntoElement) -> AnyElement {

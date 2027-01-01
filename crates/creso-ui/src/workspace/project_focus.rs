@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use creso_core::{Document, WindowSession, WindowView};
+use creso_core::{Document, FolderMove, WindowSession, WindowView};
 use creso_kit::{App, Context, Entity, Task, UniformListScrollHandle, Window};
 
 use super::CresoWorkspace;
@@ -110,6 +110,19 @@ impl WindowNavigation {
         }
     }
 
+    /// The folder of a project was renamed: its previews come along.
+    pub(super) fn follow_folder_move(&mut self, moved: &FolderMove) {
+        let left = std::mem::take(&mut self.left_previews).into_iter();
+        self.left_previews = left
+            .map(|(project, mut previews)| {
+                for preview in &mut previews {
+                    moved.apply(&mut preview.source);
+                }
+                (moved.rebase(&project).unwrap_or(project), previews)
+            })
+            .collect();
+    }
+
     pub(super) const fn saved_view(&self) -> WindowView {
         if self.prefers_agent {
             WindowView::Agent
@@ -194,10 +207,8 @@ impl CresoWorkspace {
 
     fn want(&mut self, project: &Path, show: Show, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
         let is_here = self.shown_project() == Some(project);
-        if is_here {
-            // The user came back before another project was open.
-            self.stop_opening();
-        }
+        // The user chose again before another project was open.
+        self.stop_opening();
         self.navigation.wanted = Some(Wanted {
             project: project.to_path_buf(),
             show,
@@ -232,12 +243,11 @@ impl CresoWorkspace {
 
     /// The window shows its project now: shows what was wanted of it.
     pub(super) fn show_wanted(&mut self, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
-        let Some(wanted) = self.navigation.wanted.take() else {
+        let shown = self.explorer.root_path().or(self.explorer.away.as_deref());
+        let wanted = &mut self.navigation.wanted;
+        let Some(wanted) = wanted.take_if(|wanted| shown == Some(&*wanted.project)) else {
             return;
         };
-        if self.shown_project() != Some(&*wanted.project) {
-            return;
-        }
         match wanted.show {
             Show::Project => {
                 self.set_overview_open(false, cx);
@@ -270,8 +280,8 @@ impl CresoWorkspace {
     ) {
         self.navigation.opening = None;
         self.pending_project_path = None;
-        self.pending_restore.tabs.clear();
         self.save_active_project_session(cx);
+        self.pending_restore.tabs.clear();
         self.leave_previews();
         self.release_unsaved(cx);
         self.unsaved.project = None;
@@ -432,9 +442,13 @@ impl CresoWorkspace {
 }
 
 /// Whether tabs that were loaded for the project `loaded_for` still belong into a window that shows
-/// `shown` by now. Without a project, they come along into the one that opens.
+/// `shown` by now. Without a project, they come along into the one that opens here. A project of
+/// another computer has no place for them.
 pub(super) fn still_wanted(loaded_for: Option<&Path>, shown: Option<&Path>) -> bool {
-    loaded_for.is_none_or(|project| shown == Some(project))
+    match loaded_for {
+        Some(project) => shown == Some(project),
+        None => !shown.is_some_and(creso_chats_client::away::is_away),
+    }
 }
 
 #[cfg(test)]

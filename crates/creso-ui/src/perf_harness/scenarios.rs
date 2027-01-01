@@ -43,6 +43,8 @@ mod delegation;
 #[cfg(not(target_os = "linux"))]
 mod dictation;
 mod dock_resize;
+// What stays with a project the window leaves; checks state, not render counts.
+mod left_project;
 // A layout check without render counts.
 mod diff_header_fit;
 // The top row of the agent dock; a layout check without render counts.

@@ -370,6 +370,8 @@ impl Chat {
         let follows = !session.run_state.is_busy()
             || (session.run_state == AgentRunState::Connecting && session.prompt_queue.is_empty());
         let draft = Draft {
+            project: agents.draft_project.clone(),
+            chat_id: session.chat_id.clone(),
             content,
             inline_attachments: agents.inline_attachments.clone(),
             attachments: session.attachments.clone(),

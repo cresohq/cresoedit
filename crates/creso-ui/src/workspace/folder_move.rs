@@ -79,6 +79,8 @@ pub(crate) fn follow_folder_move(
         .collect();
     ws.terminal
         .update(cx, |terminal, _| terminal.follow_folder_move(moved));
+    ws.with_chat(cx, |chat, cx| chat.follow_folder_move(moved, cx));
+    ws.navigation.follow_folder_move(moved);
     cx.notify();
 }
 

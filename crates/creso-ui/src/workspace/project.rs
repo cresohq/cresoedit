@@ -136,11 +136,20 @@ impl CresoWorkspace {
         cx: &App,
     ) -> Option<(PathBuf, ProjectSession)> {
         let root = self.explorer.tree.as_ref()?.root_path.clone();
+        let loading = &self.pending_restore.tabs;
+        let mut open_files = self.open_file_paths();
+        let mut editor = super::session::editor_state::capture_for_project(self, cx);
+        if !loading.is_empty() {
+            // The saved tabs are not open yet: they stay saved, and what opened meanwhile too.
+            open_files.retain(|file| !loading.files.contains(file));
+            open_files.splice(0..0, loading.files.iter().cloned());
+            editor = loading.editor.clone();
+        }
         let session = ProjectSession {
-            open_files: self.open_file_paths(),
+            open_files,
             expanded_dirs: self.explorer.expanded_dirs.iter().cloned().collect(),
             search: self.current_project_search_session(cx),
-            editor: super::session::editor_state::capture_for_project(self, cx),
+            editor,
         };
         Some((root, session))
     }
@@ -177,6 +186,8 @@ impl CresoWorkspace {
 
     /// Opens the Agent Dock (if hidden) and shows the chat archive list.
     pub(crate) fn open_chat_archive(&mut self, cx: &mut Context<'_, Self>) {
+        // The archive is in the list that the overview covers.
+        self.set_overview_open(false, cx);
         self.with_chat(cx, |chat, cx| {
             chat.make_chat_visible(cx);
             chat.open_archive(cx);
@@ -191,7 +202,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.forget_wanted();
+        self.stop_opening();
         self.open_chosen_project(dir, window, cx);
     }
 
@@ -337,6 +348,7 @@ impl CresoWorkspace {
         self.pending_project_path = None;
         if replace_editor_tabs {
             self.leave_previews();
+            self.pending_restore.tabs.clear();
         }
         self.clear_project_state();
         self.explorer.tree = Some(ExplorerTree::new(root_path.to_path_buf(), entries));

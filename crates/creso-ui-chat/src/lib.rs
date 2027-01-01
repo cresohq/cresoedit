@@ -141,6 +141,8 @@ pub struct AgentPanelState {
     left_drafts: HashMap<PathBuf, input::drafts::LeftDraft>,
     /// The project the composer's text is for, if it is for one.
     draft_project: Option<PathBuf>,
+    /// The project the running dictation is for, once the window left that.
+    dictation_project: Option<PathBuf>,
     /// The tip in a new chat of this window.
     chat_tip: Option<conversation::ShownTip>,
     /// Per-chat window-local UI state (timelines, expanded cards, inline edits, opened plan docs).
@@ -247,6 +249,7 @@ impl AgentPanelState {
             speech_locale,
             speech_cancel_mode: SpeechCancelMode::Discard,
             speech_send_after_final: None,
+            dictation_project: None,
             new_profile_inputs,
         }
     }
@@ -300,6 +303,14 @@ impl Chat {
 
     /// Shows the chats of this window's project.
     pub fn init_agents_background(&mut self, cx: &mut ChatContext<'_>) {
+        // What is written from now on belongs to another computer. A local project of this window
+        // opens later.
+        let project = self.project_root().map(away::project_key);
+        self.update_agent_state(cx, |agents| {
+            if agents.draft_project.is_none() {
+                agents.draft_project = project;
+            }
+        });
         self.sync_workspace_chat_store(cx);
     }
 
@@ -307,7 +318,15 @@ impl Chat {
     /// runs, or the phone keeps them.
     pub fn detach_workspace_agents(&self, cx: &mut ChatContext<'_>) {
         self.hold_edited_prompts(false, cx);
-        if let Some(project) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
+        let left = self.update_agent_state(cx, |agents| {
+            let project = agents.attached_cwd.take()?;
+            agents.wanted_chat = None;
+            if let Some(chat) = agents.active_chat_id.take() {
+                agents.last_chats.insert(project.clone(), chat);
+            }
+            Some(project)
+        });
+        if let Some(project) = left {
             chats::close_project(project, self.window_id(), cx);
         }
     }

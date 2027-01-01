@@ -13,7 +13,7 @@ use super::super::fixture::{Harness, OpenFile};
 use crate::app_state;
 
 /// Adds another computer to the list.
-fn enlist(state: ComputerState, cx: &TestAppContext) {
+pub(super) fn enlist(state: ComputerState, cx: &TestAppContext) {
     let link = PairingLink::read("192.168.1.20");
     assert!(link.is_ok(), "{link:?}");
     let Ok(link) = link else { return };
@@ -57,7 +57,7 @@ fn shown_projects(cx: &TestAppContext) -> Vec<Option<PathBuf>> {
     })
 }
 
-fn away() -> PathBuf {
+pub(super) fn away() -> PathBuf {
     PathBuf::from("computer://a1/home/me/app")
 }
 
@@ -74,7 +74,7 @@ fn state(harness: &Harness, cx: &TestAppContext) -> (Option<PathBuf>, Vec<PathBu
     })
 }
 
-fn focus(harness: &Harness, project: &Path, cx: &TestAppContext) {
+pub(super) fn focus(harness: &Harness, project: &Path, cx: &TestAppContext) {
     harness.update_workspace(cx, |ws, window, cx| ws.focus_project(project, window, cx));
     cx.run_until_parked();
 }
