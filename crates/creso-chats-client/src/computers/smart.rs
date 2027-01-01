@@ -1,15 +1,15 @@
-//! Computers in other networks (Smart Connect). Only test builds have it; here are the same functions
-//! for the others, where no text is an invitation.
+//! Computers in other networks (Smart Connect). Here are also the same functions
+//! for a build without it, where no text is an invitation.
 
 #[cfg(feature = "smart-connect")]
 use super::Token;
 use super::{Address, Admission, PairError, Visitor};
 
-/// Whether `text` is an invitation and not an address. Never in public builds.
+/// Whether `text` is an invitation and not an address. Never without Smart Connect.
 #[must_use]
 #[cfg_attr(
     not(feature = "smart-connect"),
-    expect(clippy::missing_const_for_fn, reason = "does more in test builds")
+    expect(clippy::missing_const_for_fn, reason = "does more with Smart Connect")
 )]
 pub fn is_invitation(text: &str) -> bool {
     #[cfg(feature = "smart-connect")]
@@ -47,7 +47,7 @@ pub fn pair_invited(text: &str, visitor: &Visitor) -> Result<(Address, Admission
     Ok((address, admission))
 }
 
-/// Public builds cannot.
+/// A build without the feature cannot.
 ///
 /// # Errors
 /// Always.

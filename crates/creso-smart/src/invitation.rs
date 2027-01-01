@@ -44,14 +44,13 @@ impl Invitation {
     /// Whether `text` is meant to be one.
     #[must_use]
     pub fn is_one(text: &str) -> bool {
-        text.trim_start().starts_with(PREFIX)
+        own_part(text).starts_with(PREFIX)
     }
 
     /// # Errors
     /// See [`InvitationError`].
     pub fn read(text: &str) -> Result<Self, InvitationError> {
-        let text = text
-            .trim()
+        let text = own_part(text)
             .strip_prefix(PREFIX)
             .ok_or(InvitationError::Other)?;
         if text.len() > LONGEST {
@@ -136,6 +135,15 @@ impl fmt::Display for Invitation {
 impl fmt::Debug for Invitation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("Invitation(…)")
+    }
+}
+
+/// The invitation in `text`, which may be the link of a QR code with the invitation behind its `#`.
+fn own_part(text: &str) -> &str {
+    let text = text.trim();
+    match text.split_once('#') {
+        Some((link, rest)) if link.starts_with("http") => rest,
+        _ => text,
     }
 }
 

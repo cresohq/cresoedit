@@ -89,6 +89,16 @@ pub fn build_pairing_url(access_url: &str, pairing_code: &str) -> String {
     format!("{base}/?pair={pairing_code}")
 }
 
+/// What a QR code for pairing has: the link, which every version of the phone app reads, and behind it the
+/// invitation of Smart Connect for those that know it. No browser sends that part anywhere.
+#[must_use]
+pub fn build_pairing_qr_text(pairing_url: &str, invitation: Option<&str>) -> String {
+    invitation.map_or_else(
+        || pairing_url.to_owned(),
+        |invitation| format!("{pairing_url}#{invitation}"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;

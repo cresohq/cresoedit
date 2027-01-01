@@ -147,7 +147,6 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
         ui_scale::init(cx);
         config.config.language =
             interface_language::at_launch(config.config.language, config.first_start);
-        settings_modal::preselect_smart_connect(&mut config.config.remote, config.first_start);
         interface_language::activate(&config.config.language);
         let ready = app_state::bootstrap(metadata, config, launch.has_paths(), cx);
         #[cfg(unix)]

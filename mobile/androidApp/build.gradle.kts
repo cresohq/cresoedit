@@ -46,8 +46,8 @@ android {
         }
     }
 
-    // Smart Connect, a test: only where `smart-connect/build.sh` ran, and never in a release.
-    sourceSets.getByName("debug").jniLibs.directories.add("../smart-connect/build/jniLibs")
+    // Smart Connect, which `smart-connect/build.sh` builds. Without it, a debug build has none.
+    sourceSets.getByName("main").jniLibs.directories.add("../smart-connect/build/jniLibs")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -80,5 +80,5 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.coroutines.android)
     implementation(libs.zxing.core)
-    debugImplementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.okhttp)
 }

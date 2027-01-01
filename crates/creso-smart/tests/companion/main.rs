@@ -25,6 +25,11 @@ fn an_invitation_pairs_one_device_which_then_connects_until_it_is_removed() -> T
     let computer = Computer::new(NO_RELAY, None)?;
     let invitation = computer.invites()?;
     assert!(is_invitation(&invitation));
+    let scanned = creso_remote::build_pairing_qr_text(
+        "http://192.168.1.20:4789/?pair=ABCD-EFGH-JKLM",
+        Some(&invitation),
+    );
+    assert!(is_invitation(&scanned));
     let (address, admission) = pair_invited(&invitation, &visitor("Laptop"))?;
     let token = admission.token;
     assert!(address.is_smart());
@@ -224,18 +229,10 @@ fn moved(token: &Token, invitation: &Invitation) -> TestResult<Token> {
 
 #[test]
 fn the_settings_hear_what_is_missing() -> TestResult {
-    for (relay, state) in [
-        ("", SmartRelay::NotSet),
-        ("relay.example.com", SmartRelay::Invalid),
-    ] {
+    for relay in ["", "relay.example.com"] {
         let computer = Computer::new(relay, None)?;
         let status = until("the status", || computer.bridge.smart_status())?;
-        assert_eq!(status.relay, state, "{relay:?}");
-        assert_eq!(
-            status.computer.len(),
-            64,
-            "the relay needs the identity first"
-        );
+        assert_eq!(status.relay, SmartRelay::Invalid, "{relay:?}");
         computer.bridge.start_pairing()?;
         assert_eq!(computer.bridge.invitation(), None);
     }

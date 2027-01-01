@@ -107,13 +107,14 @@ CresoEdit only connects to the network for:
 | GitHub data (Pilot, pull requests, Actions, GitHub Stars) | GitHub, through your own `gh` CLI | While those views are open or the GitHub Stars badge is shown |
 | Remote SSH projects | The host you connect to, through your own `ssh` | Only after you connect to a host |
 | Another computer with CresoEdit | The address you enter | Only after you connect to it |
+| Smart Connect (beta) | Your paired devices, and our relay `relay.creso.dev` at Cloudflare (or one of your own). The relay passes encrypted data on where no straight connection works. It cannot read it, but sees the IP addresses of your devices, when they are connected, and how much they send. CresoEdit may ask your router to open a port for a straight connection | Only after you turn it on under **Settings → Remote**, or pair the Android app with an invitation |
 | Agent chats | The provider you chose, through its own CLI | When an agent works |
 | Your own model servers and Ollama | The address you set up | When you open **Settings → Providers**, list their models, or chat on them |
 | Usage limits of your accounts | CresoEdit asks Anthropic, GitHub, Cursor, xAI, or OpenCode directly. For Codex and Antigravity, it asks their CLI | When you open a chat, after an answer, and when you look at or refresh the limits |
 | Notifications on your phone | Our server `push.creso.dev`, which passes them on to Google or Apple. They are encrypted for your phone | Only while a paired phone has them turned on |
 | FFmpeg | Homebrew or WinGet | Only when you click **Install FFmpeg** |
 
-Agents, extensions, and MCP servers are programs of their own and can open more connections. The Remote Companion is off until you enable it. It serves only the devices you pair and those that come with them through **Automatically connect my devices**, and apart from the phone notifications above, nothing passes through a server of ours.
+Agents, extensions, and MCP servers are programs of their own and can open more connections. The Remote Companion is off until you enable it. It serves only the devices you pair and those that come with them through **Automatically connect my devices**, and apart from the phone notifications and Smart Connect above, nothing passes through a server of ours.
 
 ## Install
 

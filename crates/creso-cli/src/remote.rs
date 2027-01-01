@@ -24,8 +24,8 @@ use creso_chats_client::protocol::{
 use creso_core::clock::unix_secs;
 use creso_core::{AppConfig, ConfigNotice, CoreError, RemoteAccessConfig, RemoteBindMode};
 use creso_remote::{
-    FirewallPortStatus, LinuxFirewallHint, PairedDeviceInfo, RemoteServerStatus, build_pairing_url,
-    detect_linux_firewall_hint,
+    FirewallPortStatus, LinuxFirewallHint, PairedDeviceInfo, RemoteServerStatus,
+    build_pairing_qr_text, build_pairing_url, detect_linux_firewall_hint,
 };
 
 use self::args::RemoteCommand;
@@ -486,14 +486,18 @@ impl Desk<'_> {
             "\nPair a phone: scan the code in the CresoEdit app, or type the address and the code\n\
              there. Get the app: https://edit.creso.dev/phone/\n\n  Address  {address}\n  Code     {code}\n  Link     {link}\n"
         )?;
-        // Only test builds with Smart Connect have one.
+        // Only Smart Connect has one.
         if let Some(invitation) = &pairing.invitation {
             writeln!(
                 self.out,
                 "For another network, paste this invitation instead:\n\n{invitation}\n"
             )?;
         }
-        if let Some(code) = (self.screen)().and_then(|screen| qr::draw(&link, screen)) {
+        let whole = build_pairing_qr_text(&link, pairing.invitation.as_deref());
+        // The invitation needs a large window. Without it, the code still works in this network.
+        let drawn = (self.screen)()
+            .and_then(|screen| qr::draw(&whole, screen).or_else(|| qr::draw(&link, screen)));
+        if let Some(code) = drawn {
             writeln!(self.out, "{code}")?;
         }
         writeln!(

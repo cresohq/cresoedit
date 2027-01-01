@@ -18,7 +18,7 @@ pair_again = "重新配对…"
 try_now = "立即重试"
 smart_off = "Smart Connect 已关闭"
 way = "连接方式"
-only_relay = "仅使用中继（测试）"
+only_relay = "仅使用中继"
 
 # 连接其他计算机的路径，显示在名称旁。仅在带有 Smart Connect 的测试版本中显示。
 [way]

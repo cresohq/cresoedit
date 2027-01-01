@@ -67,8 +67,8 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 pub(crate) use creso_ui_shared::settings_section as section;
 pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
-    RemoteFirewallState, build_smart_connect_input, preselect_smart_connect,
-    refresh_remote_firewall, remote_firewall_section_visible,
+    RemoteFirewallState, build_smart_connect_input, refresh_remote_firewall,
+    remote_firewall_section_visible,
 };
 pub(crate) use remote_projects::SavedProjectFolders;
 use remote_projects::{refresh_saved_project_folders, saved_projects_section_visible};

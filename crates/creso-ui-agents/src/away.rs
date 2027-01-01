@@ -46,7 +46,7 @@ pub struct Computer {
     pub state: ComputerState,
     /// What it told about itself last.
     pub about: Option<Arc<AboutComputer>>,
-    /// The way the data takes now, in test builds with Smart Connect.
+    /// The way the data takes now, with Smart Connect.
     pub path: Option<Way>,
     /// Whether only the relay is used, for tests. `None` for a computer with an address.
     pub only_relay: Option<bool>,

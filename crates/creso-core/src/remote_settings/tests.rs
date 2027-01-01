@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{DEFAULT_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode};
+use super::{DEFAULT_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode, SMART_RELAY};
 
 #[test]
 fn defaults_are_disabled_and_lan_ready() {
@@ -207,6 +207,14 @@ fn smart_connect_uses_no_relay_where_the_user_chose_the_way() {
     };
     let cases = [
         ("on", on.clone(), Some("https://relay.example.com")),
+        (
+            "no relay of their own",
+            RemoteAccessConfig {
+                smart_connect_relay: String::from(" "),
+                ..on.clone()
+            },
+            Some(SMART_RELAY),
+        ),
         (
             "never chosen",
             RemoteAccessConfig {

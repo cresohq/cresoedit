@@ -11,9 +11,7 @@ mod status;
 pub(crate) use self::firewall::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
 };
-pub(crate) use self::smart::{
-    build_relay_input as build_smart_connect_input, preselect as preselect_smart_connect,
-};
+pub(crate) use self::smart::build_relay_input as build_smart_connect_input;
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
 use creso_kit::component::{

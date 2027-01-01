@@ -6,6 +6,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+- **Reach your computer from anywhere (beta, Android):** with Smart Connect turned on in CresoEdit, scan its QR code and the app connects also from other networks, without a VPN. The app shows whether the connection is straight or goes through the encrypted relay.
+
 ## 1.3.0
 
 ### Highlights

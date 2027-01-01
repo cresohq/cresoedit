@@ -11,7 +11,7 @@ import dev.creso.edit.platform.SmartState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** The ways to the computers, in test builds with Smart Connect. Without it, nothing is known and nothing is asked. */
+/** The ways to the computers, with Smart Connect. Without it, nothing is known and nothing is asked. */
 class Ways internal constructor(
     private val smart: SmartConnect?,
     private val scope: CoroutineScope,

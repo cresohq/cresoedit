@@ -1,4 +1,4 @@
-//! Smart Connect in Settings → Remote. Only test builds show it.
+//! Smart Connect in Settings → Remote.
 
 use creso_core::RemoteAccessConfig;
 use creso_kit::component::{
@@ -7,8 +7,7 @@ use creso_kit::component::{
     input::{Input, InputEvent, InputState},
 };
 use creso_kit::{
-    AppContext as _, ClipboardItem, Context, Div, Entity, ParentElement, Styled, Subscription,
-    Window, div, px,
+    AppContext as _, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
 };
 use creso_remote::{SmartRelay, SmartStatus};
 use creso_ui_agents::phone::Phones;
@@ -27,7 +26,7 @@ pub(crate) fn build_relay_input(
     let relay = workspace.config.remote.smart_connect_relay.clone();
     let input = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder("https://relay.example.workers.dev")
+            .placeholder(creso_core::SMART_RELAY)
             .default_value(relay)
     });
     subscriptions.push(
@@ -49,7 +48,7 @@ pub(super) fn render_section(
     let mut smart = SettingsSection::new(
         tr_key!("settings.smart.title"),
         query,
-        &["smart connect", "relay", "internet", "iroh", "test"],
+        &["smart connect", "relay", "internet", "iroh", "beta"],
     );
     smart.row(
         tr_key!("settings.smart.turn_on"),
@@ -93,7 +92,7 @@ pub(super) fn render_section(
             status.is_serving(),
             status.smart.as_ref(),
         );
-        smart.child(render_state(text, status.smart.as_ref(), cx));
+        smart.child(render_state(text, cx));
     }
     smart.finish(cx.theme().muted_foreground)
 }
@@ -132,7 +131,6 @@ fn state_text(remote: &RemoteAccessConfig, serves: bool, status: Option<&SmartSt
         return tr!("settings.smart.not_there").into();
     };
     match &status.relay {
-        SmartRelay::NotSet => tr!("settings.smart.no_relay").into(),
         SmartRelay::Invalid => tr!("settings.smart.invalid_relay").into(),
         SmartRelay::Connecting => tr!("settings.smart.connecting").into(),
         SmartRelay::Connected => tr!("settings.smart.connected").into(),
@@ -141,55 +139,16 @@ fn state_text(remote: &RemoteAccessConfig, serves: bool, status: Option<&SmartSt
     }
 }
 
-fn render_state(
-    text: String,
-    status: Option<&SmartStatus>,
-    cx: &Context<'_, CresoWorkspace>,
-) -> Div {
+fn render_state(text: String, cx: &Context<'_, CresoWorkspace>) -> Div {
     let theme = cx.theme();
-    let computer = status.map(|status| status.computer.clone());
-    let computer = computer.filter(|computer| !computer.is_empty());
-    let box_ = div()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_2()
+    div()
         .px_2p5()
         .py_1p5()
         .rounded_md()
         .bg(theme.sidebar)
         .text_xs()
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .text_color(theme.muted_foreground)
-                .child(text),
-        );
-    let Some(computer) = computer else {
-        return box_;
-    };
-    box_.child(
-        Button::new("settings-remote-copy-computer-id")
-            .small()
-            .label(tr!("settings.smart.copy_id"))
-            .tooltip(tr!("settings.smart.copy_id_explained"))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(computer.clone()));
-                this.set_info(tr!("settings.smart.copied_id"));
-                cx.notify();
-            })),
-    )
-}
-
-/// Test builds start with Smart Connect where nobody ever chose anything. An older setup keeps it off
-/// until the user turns it on.
-pub(crate) const fn preselect(remote: &mut RemoteAccessConfig, first_start: bool) {
-    if creso_remote::SMART_CONNECT && first_start && remote.smart_connect.is_none() {
-        remote.smart_connect = Some(true);
-    }
+        .text_color(theme.muted_foreground)
+        .child(text)
 }
 
 #[cfg(test)]
@@ -211,7 +170,6 @@ mod tests {
             relay,
         };
         let states = [
-            SmartRelay::NotSet,
             SmartRelay::Invalid,
             SmartRelay::Connecting,
             SmartRelay::Connected,
@@ -227,23 +185,6 @@ mod tests {
         texts.insert(state_text(&on, false, None));
         texts.insert(state_text(&on, true, None));
         texts.insert(state_text(&behind_proxy, true, None));
-        assert_eq!(texts.len(), 10, "{texts:#?}");
-    }
-
-    #[test]
-    fn only_a_new_setup_of_a_test_build_starts_with_it() {
-        for (first_start, before, after) in [
-            (true, None, creso_remote::SMART_CONNECT.then_some(true)),
-            (true, Some(false), Some(false)),
-            (false, None, None),
-            (false, Some(true), Some(true)),
-        ] {
-            let mut remote = RemoteAccessConfig {
-                smart_connect: before,
-                ..RemoteAccessConfig::default()
-            };
-            preselect(&mut remote, first_start);
-            assert_eq!(remote.smart_connect, after, "{first_start} {before:?}");
-        }
+        assert_eq!(texts.len(), 9, "{texts:#?}");
     }
 }

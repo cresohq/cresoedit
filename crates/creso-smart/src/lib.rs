@@ -1,9 +1,9 @@
 //! Smart Connect: reaches a paired computer across networks, in the local network, over the internet, or through a
-//! relay of our own. Only test builds have it (feature `smart-connect` of the programs).
+//! relay of our own (feature `smart-connect` of the programs).
 //!
 //! It is a way to the Remote Companion and nothing else. The other side is the computer whose identity was in the
 //! invitation, or there is no connection. Through it goes the HTTP of the Companion, which decides what a device may
-//! do. Nothing is asked of a service but the one relay the user names: no discovery, no public relays.
+//! do. Nothing is asked of a service but the one relay of the settings: no discovery, no public relays.
 
 mod access;
 mod host;

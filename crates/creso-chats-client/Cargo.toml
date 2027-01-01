@@ -10,7 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [features]
-# Only for test builds (docs/smart-connect.md).
+# The programs turn it on (docs/smart-connect.md).
 smart-connect = ["creso-remote/smart-connect", "dep:creso-smart"]
 
 [dependencies]

@@ -17,7 +17,7 @@ test = false
 doc = false
 
 [features]
-# Only for test builds (docs/smart-connect.md).
+# The programs turn it on (docs/smart-connect.md).
 smart-connect = ["creso-chats-client/smart-connect"]
 
 [dependencies]

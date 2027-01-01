@@ -182,7 +182,7 @@ private fun ComputerRow(computer: Computer, status: ComputerStatus, selected: Bo
         } else if (selected) {
             app.ways.onlyRelay(computer)?.let { onlyRelay ->
                 Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-                    SwitchRow("Use Only the Relay (Test)", "Takes no other way, even when a better one is there.", onlyRelay) {
+                    SwitchRow("Use Only the Relay", "Takes no other way, even when a better one is there.", onlyRelay) {
                         app.ways.useOnlyRelay(computer, it)
                     }
                 }

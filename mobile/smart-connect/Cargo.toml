@@ -1,4 +1,4 @@
-# Smart Connect for the Android app, in debug builds only. Its own workspace, like the rest of `mobile/`:
+# Smart Connect for the Android app. Its own workspace, like the rest of `mobile/`:
 # JNI needs `unsafe` for its exported names, which the workspace of CresoEdit forbids. `build.sh` builds it.
 [package]
 name = "creso-smart-android"
@@ -6,7 +6,7 @@ version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
-description = "Lets the Android app of test builds reach a paired computer across networks."
+description = "Lets the Android app reach a paired computer across networks."
 
 [workspace]
 

@@ -10,7 +10,7 @@ use super::{End, Socket, Token, config, ended};
 
 type ToAddress = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// The way the data takes now. It is known only in test builds with Smart Connect.
+/// The way the data takes now. It is known only with Smart Connect.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Path {
     /// Straight to a computer in the same network.
@@ -37,7 +37,7 @@ impl Held {
     /// Ends the connection below the socket.
     #[cfg_attr(
         not(feature = "smart-connect"),
-        expect(clippy::unused_async, reason = "waits in test builds")
+        expect(clippy::unused_async, reason = "waits with Smart Connect")
     )]
     pub(super) async fn let_go(self) {
         #[cfg(feature = "smart-connect")]
@@ -71,9 +71,9 @@ pub(super) async fn tell_address(socket: &ToAddress, events: &Sender<ComputerEve
     let _ = events.try_send(ComputerEvent::Path(Some(path)));
 }
 
-/// Public builds do not look.
+/// A build without the feature does not look.
 #[cfg(not(feature = "smart-connect"))]
-#[expect(clippy::unused_async, reason = "waits in test builds")]
+#[expect(clippy::unused_async, reason = "waits with Smart Connect")]
 pub(super) async fn tell_address(_: &ToAddress, _: &Sender<ComputerEvent>) {}
 
 impl Runner {

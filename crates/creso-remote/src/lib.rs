@@ -79,7 +79,9 @@ pub use protocol::{
     WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use push::PushNotice;
-pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
+pub use qr::{
+    QrMatrix, build_pairing_qr_text, build_pairing_url, detect_lan_ipv4, resolve_access_url,
+};
 pub use read_aloud::{
     ReadAloudAt, ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason,
 };

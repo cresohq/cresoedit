@@ -18,9 +18,9 @@ pair_again = "Pair again…"
 try_now = "Try again now"
 smart_off = "Smart Connect is turned off"
 way = "How it is connected"
-only_relay = "Use only the relay (test)"
+only_relay = "Use only the relay"
 
-# The way the data to another computer takes, next to its name. Only test builds with Smart Connect show it.
+# The way the data to another computer takes, next to its name. Only Smart Connect shows it.
 [way]
 lan = "LAN"
 lan_explained = "Connected straight to the other computer in the same network."

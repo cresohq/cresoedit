@@ -1,6 +1,6 @@
 package dev.creso.edit.logic
 
-/** The way the data to a computer takes, as far as it is known for sure. Only test builds with Smart Connect show it. */
+/** The way the data to a computer takes, as far as it is known for sure. Only Smart Connect shows it. */
 sealed interface ConnectionPath {
     /** Straight to a computer in the same network. */
     data object LocalNetwork : ConnectionPath

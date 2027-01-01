@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the CresoEdit phone app (mobile/) as an APK, and for a release also as the bundle (.aab)
-# that Google Play takes. Needs JDK 17 or newer and the Android SDK;
+# that Google Play takes. Needs JDK 17 or newer, the Android SDK with an NDK, and Rust;
 # see mobile/README.md. Nothing else in this repository needs them.
 #
 # Releases are built `unsigned` on GitHub and signed on the maintainer's Mac with
@@ -81,6 +81,13 @@ case "${VARIANT}" in
         ;;
     release) TASKS=(":androidApp:assembleRelease") APK="release/androidApp-release.apk" SUFFIX="" ;;
 esac
+
+# The native library of Smart Connect. Only an app for testing may do without it.
+if ! "${ROOT_DIR}/mobile/smart-connect/build.sh"; then
+    [ "${VARIANT}" = debug ] || fail "the native library of Smart Connect was not built (see mobile/README.md)"
+    rm -rf -- "${ROOT_DIR}/mobile/smart-connect/build"
+    echo "warning: this app has no Smart Connect (see mobile/README.md)" >&2
+fi
 
 "${ROOT_DIR}/mobile/gradlew" --project-dir "${ROOT_DIR}/mobile" "${TASKS[@]}"
 
