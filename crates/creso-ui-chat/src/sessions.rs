@@ -251,6 +251,7 @@ impl Chat {
             .and_then(|previous| self.agent_session(previous, cx))
             .filter(|chat| chat.is_unused());
         start.title = unused.map(|chat| chat.title.clone());
+        let started = crate::next_chat::Started::now(start.provider);
         let title = start.title.clone();
         let title = title.unwrap_or_else(|| start.provider.display_name().to_owned());
         let project = self.bound_agent_cwd(cx);
@@ -262,6 +263,9 @@ impl Chat {
                 let _ = chat.update(cx, |this, cx| {
                     match answer {
                         Ok(Answer::Chat(chat_id)) if this.bound_agent_cwd(cx) == shown_in => {
+                            this.update_agent_state(cx, |agents| {
+                                agents.last_started.insert(shown_in, started);
+                            });
                             this.show_started_chat(&chat_id, previous, window, cx);
                             then(this, &chat_id, window, cx);
                         }

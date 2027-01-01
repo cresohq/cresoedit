@@ -82,6 +82,7 @@ impl AgentPanelState {
         }
         rebase(&mut self.left_drafts, moved);
         rebase(&mut self.last_chats, moved);
+        rebase(&mut self.last_started, moved);
         let projects = [&mut self.draft_project, &mut self.dictation_project];
         for project in projects.into_iter().flatten() {
             moved.apply(project);

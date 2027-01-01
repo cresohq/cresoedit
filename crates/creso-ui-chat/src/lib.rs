@@ -54,6 +54,7 @@ mod labels;
 mod linked_paths;
 pub mod live_voice;
 mod navigation;
+mod next_chat;
 mod notices;
 mod option_picker;
 #[cfg(feature = "test-support")]
@@ -138,6 +139,8 @@ pub struct AgentPanelState {
     wanted_chat: Option<String>,
     /// The chat each project showed when this window left it.
     last_chats: HashMap<PathBuf, String>,
+    /// The agent of the chat this window started last in each project.
+    last_started: HashMap<PathBuf, next_chat::Started>,
     /// What was written for each project when this window left it.
     left_drafts: HashMap<PathBuf, input::drafts::LeftDraft>,
     /// The project the composer's text is for, if it is for one.
@@ -227,6 +230,7 @@ impl AgentPanelState {
             chats_were_here: false,
             wanted_chat: None,
             last_chats: HashMap::new(),
+            last_started: HashMap::new(),
             left_drafts: HashMap::new(),
             draft_project: None,
             active_chat_id: None,

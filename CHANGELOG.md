@@ -18,6 +18,8 @@ announcement start with these bullets.
 
 - In **All projects**, archive a chat with the button that shows under the mouse, or right-click it to rename, mark, or archive it, without leaving your project. Marked chats stand out there too, a right click on a project opens its menu, and the projects of other computers have their own heading.
 
+- Start a chat right from the chat list of Agent: the **+** beside **Chats** uses the agent of your last chat in the project.
+
 - A speaker beside a chat in the chat list of Agent and in **All projects** shows which chat is being read aloud.
 
 - Reading a reply aloud no longer says the first syllable and then pauses for a few seconds on a Mac.

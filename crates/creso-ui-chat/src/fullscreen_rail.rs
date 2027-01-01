@@ -456,12 +456,17 @@ impl AgentPanelView {
             .gap_1()
             .child(
                 div()
+                    .flex()
+                    .flex_row()
                     .flex_shrink_0()
-                    .px_1p5()
+                    .items_center()
+                    .justify_between()
+                    .pl_1p5()
                     .text_xs()
                     .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(muted)
-                    .child(tr!("agents.fullscreen_rail.chats")),
+                    .child(tr!("agents.fullscreen_rail.chats"))
+                    .children(self.render_next_chat_button(cx)),
             )
             .child(active_rows);
 
