@@ -114,20 +114,24 @@ pub fn take_offer(
     let gets_smart = invitation.is_some() && !known.as_ref().is_some_and(is_older);
     let token = |known: &SavedComputer| store.token(&known.id).map_err(|error| not_saved(&error));
     let old = known.as_ref().map(token).transpose()?.flatten();
-    if let Some((known, token)) = known.as_ref().zip(old.as_ref())
-        && known.host_id.is_some()
-        && known.introduces
-        && !gets_smart
-        && signed_in_at(&known.address, token).is_ok()
-    {
+    let works = known
+        .as_ref()
+        .zip(old.as_ref())
+        .is_some_and(|(known, token)| {
+            known.host_id.is_some()
+                && known.introduces
+                && signed_in_at(&known.address, token).is_ok()
+        });
+    if works && !gets_smart {
         return Ok(false);
     }
     // The address the user chose stays while the computer is there.
     let chosen = known.as_ref().map(|known| known.address.clone());
     let others = at.into_iter().filter(|at| Some(at) != chosen.as_ref());
     let at: Vec<_> = chosen.iter().cloned().chain(others).collect();
-    // One that is reached from anywhere must not get an address that only works here.
-    let at = if is_smart { Vec::new() } else { at };
+    // One that is reached from anywhere must not get an address that only works here. One whose address
+    // works keeps it until Smart Connect gets through, so the introduction waits for that.
+    let at = if is_smart || works { Vec::new() } else { at };
     let (address, admission) = enter(invitation, &at, visitor, offer)?;
     let fits = admission.host_id.as_ref() == Some(&offer.host_id);
     if !fits || !goes_on() {

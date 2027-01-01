@@ -467,6 +467,7 @@ impl AuthManager {
     /// Nobody brings the removed `device` back, and it brings nobody along any more.
     pub(super) fn block(&mut self, device: &PairedDevice) {
         self.forget_tickets_of(device);
+        self.remember_ended([device.token_hash.clone()]);
         if let Some(client) = &device.client {
             self.block_client(&client.id);
         }
@@ -500,17 +501,34 @@ impl AuthManager {
     /// It has no access any more, but that could not be saved.
     pub fn remove_client(&mut self, client_id: &str, blocks: bool) -> Result<bool, RemoteError> {
         let is_it = |client: &ClientIdentity| client.id == client_id;
-        let before = self.devices.len();
-        self.devices
-            .retain(|device| !device.client.as_ref().is_some_and(is_it));
-        self.tickets.retain(|ticket| !is_it(&ticket.client));
+        let (gone, left) = std::mem::take(&mut self.devices)
+            .into_iter()
+            .partition::<Vec<_>, _>(|device| device.client.as_ref().is_some_and(is_it));
+        self.devices = left;
+        let had_access = !gone.is_empty();
+        self.remember_ended(gone.into_iter().map(|device| device.token_hash));
+        self.tickets
+            .retain(|ticket| !is_it(&ticket.client) && ticket.issuer != client_id);
         if blocks {
             self.block_client(client_id);
         }
         self.save().inspect_err(|err| {
             warn!(%err, "Could not save that another computer was removed");
         })?;
-        Ok(self.devices.len() != before)
+        Ok(had_access)
+    }
+
+    fn remember_ended(&mut self, hashes: impl IntoIterator<Item = String>) {
+        self.ended.extend(hashes);
+        let too_many = self.ended.len().saturating_sub(MOST_BLOCKED);
+        self.ended.drain(..too_many);
+    }
+
+    /// Whether the user ended the access `raw_token`. Only this computer can know that, so the other
+    /// one learns that it asked the right one.
+    pub(crate) fn was_ended(&self, raw_token: &str) -> bool {
+        let hash = hex::encode(sha256_bytes(raw_token.as_bytes()));
+        self.ended.contains(&hash)
     }
 
     /// The computer that used the access `raw_token`. `None` for one that never did: its pairing was

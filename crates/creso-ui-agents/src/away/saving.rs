@@ -99,11 +99,12 @@ pub(super) fn forget(store: &ComputerStore, id: &str) -> Result<Option<String>, 
     if gone.host_id.is_some() {
         return Ok(gone.host_id);
     }
-    let host_id = token.and_then(|token| host_id_at(&gone.address, &token));
-    if let Some(host_id) = host_id.clone() {
-        store.change(|saved| saved.name_removed(&gone.address, host_id))?;
-    }
-    Ok(host_id)
+    let Some(host_id) = token.and_then(|token| host_id_at(&gone.address, &token)) else {
+        return Ok(None);
+    };
+    let mut is_gone = false;
+    store.change(|saved| is_gone = saved.name_removed(&gone.address, host_id.clone()))?;
+    Ok(is_gone.then_some(host_id))
 }
 
 /// What the user chose about the computers and the list.

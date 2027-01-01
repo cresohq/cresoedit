@@ -131,7 +131,7 @@ fn known(path: creso_smart::Path) -> Path {
 #[cfg(feature = "smart-connect")]
 fn line_ended(error: &creso_smart::LineError) -> End {
     match error {
-        creso_smart::LineError::NotPaired => End::Revoked,
+        creso_smart::LineError::NotPaired => End::Revoked { certain: true },
         error => End::Lost(error.to_string()),
     }
 }

@@ -1,6 +1,6 @@
 //! A computer leaves the list: the user removed it here, or it ended the pairing itself.
 
-use creso_chats_client::computers::{ComputerStore, sign_out, take_ended};
+use creso_chats_client::computers::{Address, ComputerStore, sign_out, take_ended};
 use creso_chats_client::protocol::PhoneCommand;
 use creso_kit::App;
 
@@ -63,36 +63,44 @@ pub fn remove(id: &str, cx: &mut App) {
     take_off(id, cx);
     let id = id.to_owned();
     let smart_allowed = is_smart_allowed(cx);
-    let forget = cx.background_executor().spawn(async move {
+    let background = cx.background_executor().clone();
+    cx.spawn(async move |cx| {
         let store = match ComputerStore::of_user() {
             Ok(store) => store,
             Err(error) => {
                 tracing::error!(%error, "Could not sign out of a computer");
-                return None;
+                return;
             }
         };
-        let host_id = saving::forget(&store, &id).unwrap_or_else(|error| {
+        let taken = background.spawn({
+            let (store, id) = (store.clone(), id.clone());
+            async move { saving::forget(&store, &id) }
+        });
+        let host_id = taken.await.unwrap_or_else(|error| {
             tracing::error!(%error, "Could not save the list of computers");
             None
         });
-        match store.token(&id) {
-            Ok(Some(token)) if token.is_smart() && !smart_allowed => {
-                tracing::info!(
-                    "Smart Connect is off, so the computer is not told that it was removed"
-                );
-            }
-            Ok(Some(token)) => drop(sign_out(&address, &token)),
-            Ok(None) => {}
-            Err(error) => tracing::warn!(%error, "Could not read the token of a computer"),
-        }
-        if let Err(error) = TOKENS.write(&id, TOKENS.next(), || store.forget_token(&id)) {
-            tracing::error!(%error, "Could not delete the token of a computer");
-        }
-        host_id
-    });
-    cx.spawn(async move |cx| {
-        let host_id = forget.await;
+        // Before the other one is asked: that takes a while, and the user may pair it again meanwhile.
         cx.update(|cx| no_device(host_id, true, cx));
+        let signs_out = background.spawn(async move {
+            sign_out_of(&store, &id, &address, smart_allowed);
+        });
+        signs_out.await;
     })
     .detach();
+}
+
+/// Tells a removed computer that it is not used any more. Waits for the network.
+fn sign_out_of(store: &ComputerStore, id: &str, address: &Address, smart_allowed: bool) {
+    match store.token(id) {
+        Ok(Some(token)) if token.is_smart() && !smart_allowed => {
+            tracing::info!("Smart Connect is off, so the computer is not told that it was removed");
+        }
+        Ok(Some(token)) => drop(sign_out(address, &token)),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, "Could not read the token of a computer"),
+    }
+    if let Err(error) = TOKENS.write(id, TOKENS.next(), || store.forget_token(id)) {
+        tracing::error!(%error, "Could not delete the token of a computer");
+    }
 }

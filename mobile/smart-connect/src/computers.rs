@@ -7,8 +7,8 @@ use std::sync::{Arc, LazyLock, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
 use creso_smart::{
-    Access, Event, Invitation, Invited, LineError, Newcomer, OnDemand, PairingError, Path, classify_address,
-    networks,
+    Access, Event, Invitation, Invited, LineError, Newcomer, OnDemand, PairingError, Path,
+    classify_address, networks,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, ReadHalf, WriteHalf};

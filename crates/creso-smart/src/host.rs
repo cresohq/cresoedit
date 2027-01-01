@@ -9,7 +9,7 @@ use iroh::endpoint::{Connection, ConnectionError, Incoming, VarInt};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::task::JoinSet;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 use tracing::{debug, warn};
 
 use crate::relay::{builder, keep_relay};
@@ -21,6 +21,10 @@ use crate::{
 
 /// Devices connected at the same time, each with one or a few connections.
 const MOST_CONNECTIONS: usize = 16;
+/// Connections at the same time that are not paired yet, so that they never use up those of paired devices.
+const MOST_GUESTS: usize = 4;
+/// How long a device may take to pair, once it is connected.
+const GUEST_STAYS: Duration = Duration::from_mins(1);
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(15);
 /// A paired device gets a new one each time it connects. Long enough for one that is rarely used: without a
 /// ticket, it reaches this computer in the local network only. Access ends when the computer revokes it, not here.
@@ -263,6 +267,7 @@ async fn accept(
     connections: Connections,
 ) {
     let free = Arc::new(Semaphore::new(MOST_CONNECTIONS));
+    let guests = Arc::new(Semaphore::new(MOST_GUESTS));
     let mut served = JoinSet::new();
     while let Some(incoming) = endpoint.accept().await {
         while served.try_join_next().is_some() {}
@@ -272,9 +277,9 @@ async fn accept(
             continue;
         };
         let (admits, says) = (Arc::clone(&admits), says.clone());
-        let connections = Arc::clone(&connections);
+        let (connections, guests) = (Arc::clone(&connections), Arc::clone(&guests));
         served.spawn(async move {
-            serve(incoming, admits, says, &connections).await;
+            serve(incoming, admits, says, &connections, &guests).await;
             drop(permit);
         });
     }
@@ -294,6 +299,7 @@ async fn serve(
     admits: Admits,
     says: mpsc::Sender<Arrived>,
     connections: &Connections,
+    guests: &Arc<Semaphore>,
 ) {
     let connection = match timeout(HANDSHAKE_WITHIN, incoming).await {
         Ok(Ok(connection)) => connection,
@@ -304,13 +310,25 @@ async fn serve(
         Err(_) => return,
     };
     let peer = connection.remote_id();
-    if admits(peer) == Admit::No {
+    let admitted = admits(peer);
+    if admitted == Admit::No {
         debug!("A device that is not paired was sent away");
         connection.close(VarInt::from_u32(CLOSE_NOT_PAIRED), b"not paired");
         // Otherwise the reason may not arrive.
         let _ = timeout(Duration::from_secs(2), connection.closed()).await;
         return;
     }
+    let mut guest = if admitted == Admit::Invited {
+        let Ok(permit) = Arc::clone(guests).try_acquire_owned() else {
+            debug!("Too many devices that are not paired");
+            connection.close(VarInt::from_u32(CLOSE_BUSY), b"busy");
+            let _ = timeout(Duration::from_secs(2), connection.closed()).await;
+            return;
+        };
+        Some((permit, Instant::now() + GUEST_STAYS))
+    } else {
+        None
+    };
     let key = connection.stable_id();
     let lock = || connections.lock().unwrap_or_else(PoisonError::into_inner);
     let served = Served {
@@ -328,11 +346,17 @@ async fn serve(
             if let Some(served) = lock().get_mut(&key) {
                 served.was_paired = true;
             }
+            guest = None;
             connection.accept_bi().await
         } else {
             match timeout(LOOKS_AGAIN, connection.accept_bi()).await {
                 Ok(opened) => opened,
-                Err(_) if admits(peer) == Admit::No => {
+                Err(_)
+                    if admits(peer) == Admit::No
+                        || guest
+                            .as_ref()
+                            .is_some_and(|(_, until)| *until <= Instant::now()) =>
+                {
                     connection.close(VarInt::from_u32(CLOSE_NOT_PAIRED), b"not paired");
                     break;
                 }

@@ -212,7 +212,10 @@ enum End {
     /// The user wants it to go another way.
     Moves,
     Lost(String),
-    Revoked,
+    /// The token is not valid. Another computer may have the address now, unless this is `certain`.
+    Revoked {
+        certain: bool,
+    },
     NeedsUpdate {
         this: bool,
         release: Option<String>,
@@ -304,13 +307,12 @@ impl Runner {
                         ComputerState::NotReachable(why)
                     }
                 }
-                End::Revoked => {
+                End::Revoked { certain } => {
                     info!("Another computer ended the pairing");
                     self.tell(ComputerEvent::State(ComputerState::Revoked));
                     self.settle(self.open.all(), &ChatError::ComputerNotReachable);
-                    // Who answers with Smart Connect has proved who it is, and so has one that took
-                    // the token before.
-                    if was_there || self.token.is_smart() {
+                    // Who answers with Smart Connect has proved who it is.
+                    if certain || self.token.is_smart() {
                         self.tell(ComputerEvent::Ended);
                     }
                     return;
@@ -534,7 +536,7 @@ fn read(message: Option<Result<Message, SocketError>>) -> Result<Option<String>,
         Some(Ok(Message::Text(text))) => Ok(Some(text.as_str().to_owned())),
         Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => Ok(None),
         Some(Ok(Message::Close(Some(frame)))) if u16::from(frame.code) == CLOSE_CODE_REVOKED => {
-            Err(End::Revoked)
+            Err(End::Revoked { certain: true })
         }
         Some(Ok(Message::Close(_) | Message::Binary(_))) | None => {
             Err(End::Lost("the connection was closed".to_owned()))
@@ -549,7 +551,9 @@ fn ended(error: &SocketError) -> End {
         return End::Lost(error.to_string());
     };
     match response.status().as_u16() {
-        401 => End::Revoked,
+        401 => End::Revoked { certain: false },
+        // It knows the token, and that it ended.
+        410 => End::Revoked { certain: true },
         // CresoEdit runs there, but does not know the route yet.
         200 | 400 | 404 | 405 | 426 => End::NeedsUpdate {
             this: false,

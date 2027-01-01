@@ -10,6 +10,7 @@ mod saving;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::Receiver;
 use creso_chats_client::away;
@@ -68,6 +69,8 @@ pub struct Computers {
     was_read: bool,
     /// Counts the computers the user added here, which a list read before does not have.
     added: u64,
+    /// The last reading of the list that counted.
+    reading: u64,
     /// The list cannot be read, so nothing may be saved over it.
     pub broken: Option<String>,
 }
@@ -145,6 +148,8 @@ fn by_id<'a>(id: &str, cx: &'a App) -> Option<&'a Computer> {
 /// Reads the list and connects to every computer that is not connected yet, or that was paired
 /// anew. Returns at once. The chat manager adds computers too, and says so.
 pub fn load(cx: &App) {
+    static READINGS: AtomicU64 = AtomicU64::new(1);
+    let reading = READINGS.fetch_add(1, Ordering::Relaxed);
     let read = cx.background_executor().spawn(async {
         let store = ComputerStore::of_user()?;
         let saved = store.load()?;
@@ -161,7 +166,10 @@ pub fn load(cx: &App) {
     cx.spawn(async move |cx| {
         let read = read.await;
         cx.update(|cx| match read {
+            // Each change is followed by a reading, so a later one knows everything this one does.
+            Ok(_) if cx.default_global::<Computers>().reading > reading => {}
             Ok((list, folds)) => {
+                cx.default_global::<Computers>().reading = reading;
                 let is_current = cx.default_global::<Computers>().added == added;
                 take_list(list, folds, is_current, cx);
                 if !is_current {
@@ -208,6 +216,8 @@ fn take_list(
         let gone: Vec<_> = known.filter(|id| !is_listed(id)).collect();
         for id in gone {
             take_off(&id, cx);
+            // It may come back, and nothing says any more that it is there.
+            cx.default_global::<Computers>().gone.remove(&id);
         }
     }
     for (mut computer, token) in list {

@@ -12,8 +12,8 @@ use async_channel::{Receiver, Sender};
 use axum::Router;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use futures_util::future::{Fuse, FusedFuture as _};
 use futures_util::stream::SplitSink;
@@ -22,6 +22,7 @@ use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use super::live_call::send;
+use super::session::extract_bearer_token;
 use super::{
     AppRouterState, authenticate, forbidden_response, origin_allowed, unauthorized_response,
 };
@@ -51,6 +52,10 @@ async fn handle_computer(
         return forbidden_response("Origin not allowed");
     }
     let Some(device) = authenticate(&state.bridge, &headers) else {
+        let token = extract_bearer_token(&headers);
+        if token.is_some_and(|token| state.bridge.was_ended(token)) {
+            return StatusCode::GONE.into_response();
+        }
         return unauthorized_response();
     };
     ws.max_message_size(MOST_PART_BYTES)

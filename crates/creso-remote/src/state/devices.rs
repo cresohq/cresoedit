@@ -1,5 +1,7 @@
 //! Paired devices: listing, reloading from disk, and revoking.
 
+use std::sync::PoisonError;
+
 use tracing::warn;
 
 use super::RemoteBridge;
@@ -67,6 +69,13 @@ impl RemoteBridge {
             self.notify_revoked();
         }
         removed.map(|_| ())
+    }
+
+    /// Whether the user ended the access `token`.
+    pub(crate) fn was_ended(&self, token: &str) -> bool {
+        let auth = self.inner.auth.read();
+        let auth = auth.unwrap_or_else(PoisonError::into_inner);
+        auth.was_ended(token)
     }
 
     /// The device leaves by itself: it may come back without a code. Closes its open sessions.

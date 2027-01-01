@@ -200,8 +200,16 @@ fn a_computer_that_is_removed_loses_everything_and_others_nothing() -> TestResul
     assert!(host.auth.verify_token(&token).is_some());
     assert_eq!(host.auth.computer_with(&token).as_deref(), Some(OTHER));
 
+    let mut other = host.auth.list_devices().into_iter().map(|device| device.id);
+    let other = other.next_back().ok_or("no computer")?;
+    let for_tablet = host.introduce(&other, "tablet-0000-0000-0001")?;
+
+    assert!(!host.auth.was_ended(&token));
     assert!(host.auth.remove_client(OTHER, false)?);
     assert!(host.auth.verify_token(&token).is_none());
+    let tablet = client("tablet-0000-0000-0001", DeviceKind::Phone);
+    let late = host.auth.redeem_pairing(IP, &for_tablet, tablet, None);
+    assert!(late.is_err(), "nobody vouches for it any more");
     let computer = || client(OTHER, DeviceKind::Computer);
     let late = host.auth.redeem_pairing(IP, &unused, computer(), None);
     assert!(late.is_err());
@@ -209,6 +217,7 @@ fn a_computer_that_is_removed_loses_everything_and_others_nothing() -> TestResul
     host.introduce(&phone.id, OTHER)?;
     assert!(!host.auth.remove_client(OTHER, true)?);
     host.restart();
+    assert!(host.auth.was_ended(&token) && !host.auth.was_ended("other"));
     assert_eq!(host.introduce(&phone.id, OTHER), Err(ConnectError::Removed));
     assert!(host.auth.has_device(&phone.id));
     Ok(())

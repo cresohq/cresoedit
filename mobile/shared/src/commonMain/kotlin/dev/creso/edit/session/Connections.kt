@@ -74,9 +74,13 @@ class Connections internal constructor(
     private val triedAt = mutableMapOf<Any, Long>()
     private var work: Job? = null
 
-    /** The user scanned [computer] or entered its code. What was removed before may come back now. */
+    /** Computers that were just scanned: those they know may come back, too. */
+    private val scanned = mutableSetOf<String>()
+
+    /** The user scanned [computer] or entered its code. It may have been removed before. */
     fun pairedByUser(computer: Computer) {
-        store.removed = emptyList()
+        store.removed -= setOfNotNull(computer.hostId)
+        scanned += computer.id
         missing = missing.filter { it.hostId != computer.hostId }
         if (!computer.connects) return
         val until = nowSecs() + WAITS_SECS
@@ -90,6 +94,7 @@ class Connections internal constructor(
     /** A computer answered, and may know others. */
     fun answered(id: String, me: Me) {
         val known = me.connect?.computers.orEmpty().filter { it.hostId != me.hostId }
+        if (scanned.remove(id)) store.removed -= known.map { it.hostId }.toSet()
         val before = missing.filter { it.via == id }.associateBy { it.hostId }
         val elsewhere = missing.filter { it.via != id }
         val new = known.filter { computer -> isMissing(computer.hostId) && elsewhere.none { it.hostId == computer.hostId } }

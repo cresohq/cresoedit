@@ -56,7 +56,7 @@ impl Removed {
         })
     }
 
-    fn add(&mut self, host_id: String) {
+    pub(super) fn add(&mut self, host_id: String) {
         self.at.insert(host_id.clone(), unix_secs());
         self.ids.insert(host_id);
     }
@@ -91,14 +91,16 @@ impl Saved {
         Some(self.computers.remove(at))
     }
 
-    /// The computer removed at `address` calls itself `host_id`. The user may have added it again
-    /// meanwhile.
-    pub fn name_removed(&mut self, address: &Address, host_id: String) {
+    /// The computer removed at `address` calls itself `host_id`. Returns `false` when the user added it
+    /// again meanwhile.
+    pub fn name_removed(&mut self, address: &Address, host_id: String) -> bool {
         self.removed.addresses.remove(&address.to_string());
         let is_back = |known: &SavedComputer| known.host_id.as_ref() == Some(&host_id);
-        if !self.computers.iter().any(is_back) {
+        let is_gone = !self.computers.iter().any(is_back);
+        if is_gone {
             self.removed.add(host_id);
         }
+        is_gone
     }
 
     /// The user wants `computer`, whatever happened before.
@@ -136,7 +138,7 @@ mod tests {
         assert!(!saved.removed.keeps_address_away(&at, unix_secs() + 10));
 
         let mut named = saved.clone();
-        named.name_removed(&address, "d".into());
+        assert!(named.name_removed(&address, "d".into()));
         assert!(named.removed.has("d") && !named.removed.keeps_address_away(&at, 0));
 
         // Added again with a code before its name was known.
@@ -144,7 +146,7 @@ mod tests {
             host_id: Some("d".into()),
             ..desk
         });
-        saved.name_removed(&address, "d".into());
+        assert!(!saved.name_removed(&address, "d".into()));
         assert!(saved.removed.is_empty());
         Ok(())
     }

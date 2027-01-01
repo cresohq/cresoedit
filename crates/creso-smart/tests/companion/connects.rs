@@ -158,6 +158,15 @@ fn a_computer_with_an_address_is_reached_from_anywhere_after_a_scan() -> TestRes
     let waits = a.hears_of(&b.scanned()?)?;
     let without = take_offer(&a.store, &a.visitor(), &waits, false, || true);
     assert_eq!(without, Ok(false), "Smart Connect is off here");
+
+    // While Smart Connect does not get through, the address stays and the introduction waits.
+    let mut blocked = waits.clone();
+    let mut invitation = Invitation::read(&blocked.offer.invitation.ok_or("no invitation")?)?;
+    invitation.addresses = vec!["127.0.0.1:1".parse()?];
+    blocked.offer.invitation = Some(invitation.to_string());
+    assert_eq!(a.take(&blocked), Err(ConnectError::NotReachable));
+    assert!(!a.only()?.address.is_smart());
+
     assert_eq!(a.take(&waits), Ok(true));
     let now = a.only()?;
     assert!(now.address.is_smart());
@@ -175,7 +184,10 @@ fn a_computer_that_ends_the_pairing_says_so_and_a_new_scan_brings_it_back() -> T
     let _caller = b.computer.greets()?;
     program.is(&ComputerState::Connected)?;
 
-    assert!(end_with(&b.store, &a.id()?, EndedBy::User, true).is_ok_and(|changed| !changed));
+    assert!(
+        end_with(&b.store, &a.id()?, EndedBy::User, unix_secs(), true)
+            .is_ok_and(|changed| !changed)
+    );
     // Without blocking: the clock would have to go on for a later scan.
     b.computer.bridge.remove_computer(&a.id()?, false)?;
     ends(&program)?;
@@ -183,7 +195,13 @@ fn a_computer_that_ends_the_pairing_says_so_and_a_new_scan_brings_it_back() -> T
     ends(&a.connects()?)?;
 
     // The user removes it here, too, and the phone still has the introduction from before.
-    assert!(end_with(&a.store, &b.id()?, EndedBy::User, true)?);
+    assert!(end_with(
+        &a.store,
+        &b.id()?,
+        EndedBy::User,
+        unix_secs(),
+        true
+    )?);
     assert_eq!(a.store.load()?.computers, []);
     assert_eq!(a.take(&first), Err(ConnectError::Removed));
     let scanned = WaitingOffer {

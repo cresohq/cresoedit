@@ -442,8 +442,8 @@ class AppController(
         computers.filter { it.hostId == null && !it.isDemo && !it.revoked }.forEach { check(it) }
         if (computers.any { it.hostId == offer.hostId }) return Entered.Added
         val clientId = withContext(work) { store.clientId(::newId) } ?: return Entered.NoAnswer
-        enterInvited(offer, deviceLabel, clientId)?.let { return it }
-        var entered = Entered.Refused
+        var entered = enterInvited(offer, deviceLabel, clientId)
+        if (entered == Entered.Added) return entered
         for (address in offer.addresses.mapNotNull(Address::normalize).distinct()) {
             if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(address)) continue
             if (Address.isLocalAddress(address) && !platform.localNetwork.isGranted) {
@@ -476,13 +476,17 @@ class AppController(
         return entered
     }
 
-    /** The same with Smart Connect. `null` when only an address may still help. */
-    private suspend fun enterInvited(offer: ComputerOffer, deviceLabel: String, clientId: String): Entered? {
-        val smart = platform.smartConnect ?: return null
-        val invitation = offer.invitation ?: return null
+    /** The same with Smart Connect. Unless it is added, an address may still help. */
+    private suspend fun enterInvited(offer: ComputerOffer, deviceLabel: String, clientId: String): Entered {
+        val smart = platform.smartConnect ?: return Entered.Refused
+        val invitation = offer.invitation ?: return Entered.Refused
         // The ticket works once, so this may not end halfway.
         return withContext(NonCancellable) {
-            val paired = smart.pair(invitation, deviceLabel, clientId) as? SmartPairing.Paired ?: return@withContext null
+            val paired = when (val answer = smart.pair(invitation, deviceLabel, clientId)) {
+                is SmartPairing.Paired -> answer
+                SmartPairing.Problem.NotReachable, SmartPairing.Problem.TooOften -> return@withContext Entered.NoAnswer
+                else -> return@withContext Entered.Refused
+            }
             val known = if (paired.hostId == offer.hostId) {
                 add(paired.address, paired.access) {
                     it.copy(hostName = it.hostName.ifEmpty { offer.name }, hostId = paired.hostId, connects = paired.connects)

@@ -269,6 +269,8 @@ fn what_the_manager_adds_shows_and_what_was_removed_here_stays_away(cx: &TestApp
         // The user removed it from the paired devices, and the manager took it off the list.
         take_list(Vec::new(), Folds::default(), true, cx);
         assert!(names(cx).is_empty() && copy("desk", cx).is_none());
+        take_list(vec![saved("desk", "Desk", 3)], Folds::default(), true, cx);
+        assert_eq!(names(cx), ["Desk"], "it is on the list again");
     });
 }
 

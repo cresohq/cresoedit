@@ -181,6 +181,26 @@ fn a_removed_device_does_not_stay_because_another_one_is_invited() -> TestResult
     until("the end", || program.events.is_closed().then_some(()))
 }
 
+#[test]
+fn guests_never_use_up_the_connections_of_paired_devices() -> TestResult {
+    let computer = Computer::new(NO_RELAY, None)?;
+    let (address, token) = computer.paired()?;
+    let invitation = Invitation::read(&computer.invites()?)?;
+    let runtime = tokio::runtime::Runtime::new()?;
+    let mut guests = Vec::new();
+    while let Ok(line) = runtime.block_on(async {
+        let line = Line::open(&creso_smart::Reach::invited(&invitation)?).await?;
+        TestResult::Ok(line)
+    }) {
+        guests.push(line);
+        assert!(guests.len() < 16, "there is no end");
+    }
+    let program = Program::connects(&address, &token)?;
+    let _caller = computer.greets()?;
+    program.is(&ComputerState::Connected)?;
+    Ok(())
+}
+
 /// What the private file of the device has.
 fn access_of(token: &Token) -> TestResult<Access> {
     Ok(Access::read(&file_of(token)?).ok_or("no access")?)

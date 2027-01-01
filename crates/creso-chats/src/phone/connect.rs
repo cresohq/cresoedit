@@ -126,12 +126,14 @@ pub(super) fn end(host_ids: Vec<String>, by: EndedBy, cx: &Cx<'_>) {
     let Some((desk, one)) = desk(cx).filter(|_| !host_ids.is_empty()) else {
         return;
     };
+    // Waiting for its turn takes a while, and the user may pair one of them again meanwhile.
+    let ended_at = unix_secs();
     let task = cx.spawn(async move |cx| {
         let _turn = one.lock().await;
         let ended = cx.background_executor().spawn(async move {
             let mut changed = false;
             for host_id in host_ids {
-                match end_with(&desk.store, &host_id, by, desk.smart) {
+                match end_with(&desk.store, &host_id, by, ended_at, desk.smart) {
                     Ok(ended) => changed |= ended,
                     Err(error) => warn!(%error, "Could not take a computer off the list"),
                 }

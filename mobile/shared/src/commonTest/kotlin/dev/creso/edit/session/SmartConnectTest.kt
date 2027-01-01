@@ -46,8 +46,12 @@ private class FakeSmart : SmartConnect {
     /** Computers that answer like real ones. */
     val hosts = mutableListOf<FakeHost>()
 
+    /** The only host an invitation leads to, while the relay does not answer for the others. */
+    var reaches: FakeHost? = null
+
     override suspend fun pair(invitation: String, deviceName: String, clientId: String?): SmartPairing {
         val host = hosts.find { it.codeIn(invitation) != null } ?: return answer
+        if (reaches != null && reaches !== host) return SmartPairing.Problem.NotReachable
         val body = mapOf("code" to host.codeIn(invitation), "client_id" to clientId).mapValues { JsonPrimitive(it.value) }
         val paired = host.answer(ApiRequest("POST", "/api/v1/pair", JsonObject(body)), null)
         if (paired.status != 200) return SmartPairing.Problem.Used
@@ -221,6 +225,39 @@ class SmartConnectTest {
         assertNull(phone.app.pair(desk.invitation(), "", ""))
         runCurrent()
         assertEquals(2, phone.app.computers.size)
+    }
+
+    @Test
+    fun aComputerThatIsNotReachedNowIsTriedAgain() = test { phone, smart ->
+        val (desk, laptop) = smartHosts(phone, smart)
+        desk.clients[laptop.id] = "d"
+        laptop.clients[desk.id] = "l"
+        smart.reaches = desk
+        assertNull(phone.app.pair(desk.invitation(), "", ""))
+        runCurrent()
+        assertEquals(listOf(false), phone.app.connections.missing.map { it.refuses })
+
+        smart.reaches = null
+        phone.clock.at += 1.minutes
+        phone.app.visibilityChanged(false)
+        phone.show()
+        assertEquals(2, phone.app.computers.size)
+    }
+
+    @Test
+    fun aScanBringsBackOnlyWhatBelongsToTheScannedComputer() = test { phone, smart ->
+        val (desk, laptop) = smartHosts(phone, smart)
+        desk.clients[laptop.id] = "d"
+        laptop.clients[desk.id] = "l"
+        assertNull(phone.app.pair(desk.invitation(), "", ""))
+        runCurrent()
+        phone.app.remove(phone.app.computers.last().id)
+        // Another computer, which knows none of them.
+        phone.desk()
+        assertNull(phone.app.pair(INVITATION, "", ""))
+        runCurrent()
+        assertEquals(2, phone.app.computers.size)
+        assertEquals(emptyList(), phone.app.connections.missing)
     }
 
     @Test

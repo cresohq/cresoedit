@@ -211,6 +211,13 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     let (_line, events) = other.connect(token)?;
     assert_eq!(state(&events)?.0, ComputerState::Connecting);
     assert_eq!(state(&events)?.0, ComputerState::Revoked);
+    assert!(matches!(next(&events)?, ComputerEvent::Ended));
+
+    // One that it never knew: another computer may have the address now.
+    let (_line, events) = other.connect(Token::new("unknown").ok_or("no token")?)?;
+    assert_eq!(state(&events)?.0, ComputerState::Connecting);
+    assert_eq!(state(&events)?.0, ComputerState::Revoked);
+    assert!(next(&events).is_err());
 
     // Removing the computer here signs it out there.
     let token = other.paired()?;

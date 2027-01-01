@@ -116,6 +116,9 @@ struct PersistedDeviceStore {
     /// When they were removed, in Unix time.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     blocked_at: BTreeMap<String, u64>,
+    /// The hashes of the last tokens the user ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ended: Vec<String>,
     /// Introductions that were not used yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tickets: Vec<Ticket>,
@@ -128,6 +131,7 @@ impl Default for PersistedDeviceStore {
             devices: Vec::new(),
             blocked: Vec::new(),
             blocked_at: BTreeMap::new(),
+            ended: Vec::new(),
             tickets: Vec::new(),
         }
     }
@@ -217,6 +221,7 @@ pub struct AuthManager {
     /// The client IDs of devices the user removed: only pairing or a newer scan brings them back.
     blocked: Vec<String>,
     blocked_at: BTreeMap<String, u64>,
+    ended: Vec<String>,
     tickets: Vec<Ticket>,
     /// A device that paired again took the place of its older self.
     replaced: bool,
@@ -243,6 +248,7 @@ impl AuthManager {
             connects: false,
             blocked: stored.blocked,
             blocked_at: stored.blocked_at,
+            ended: stored.ended,
             tickets: stored.tickets,
             replaced: false,
         }
@@ -258,6 +264,7 @@ impl AuthManager {
                     self.devices = stored.devices;
                     self.blocked = stored.blocked;
                     self.blocked_at = stored.blocked_at;
+                    self.ended = stored.ended;
                     self.tickets = stored.tickets;
                 } else {
                     warn!("Paired remote devices unreadable; keeping the known devices");
@@ -556,6 +563,7 @@ impl AuthManager {
             devices: self.devices.clone(),
             blocked: self.blocked.clone(),
             blocked_at: self.blocked_at.clone(),
+            ended: self.ended.clone(),
             tickets: self.tickets.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&store)?;
