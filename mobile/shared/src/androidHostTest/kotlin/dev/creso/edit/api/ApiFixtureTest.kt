@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -62,6 +63,39 @@ class ApiFixtureTest {
         transport.instead = "POST /api/v1/pair (wrong code)"
         val error = assertFailsWith<ApiException> { api.pair("WRONG", "Phone") }
         assertEquals("Invalid or expired pairing code.", error.message)
+    }
+
+    /** The app and a computer that connects devices with each other, request by request. */
+    @Test
+    fun connectingDevices() = runTest {
+        val exchanges = ApiFixtures.read("connect.json").field("exchanges").jsonArray.toMutableList()
+        val api = CompanionApi(object : Transport {
+            override suspend fun request(request: ApiRequest): ApiResponse {
+                val next = exchanges.removeAt(0)
+                val recorded = ApiRequest(
+                    next.field("method").jsonPrimitive.content, next.field("path").jsonPrimitive.content,
+                    next.field("body").takeIf { it is JsonObject },
+                )
+                assertEquals(recorded, request)
+                return ApiResponse(next.field("status").jsonPrimitive.int, next.field("answer").toString())
+            }
+
+            override suspend fun openLive(): LiveConnection = throw NoAnswerException()
+        }, Dispatchers.Unconfined)
+        val other = "0123456789abcdef0123456789abcdef"
+        val paired = api.pair("ABCD-EFGH-JKLM", "Phone", "phone-0000-0000-0001")
+        assertEquals("host_id" to true, paired.hostId to paired.connects)
+        val me = api.me()
+        assertEquals("host_id", me.hostId)
+        assertEquals(listOf(KnownComputer(other, "Studio")), me.connect?.computers)
+        assertEquals(Ticket("ticket", "host_id", "host_name"), api.ticketFor(other).copy(address = null))
+        val offer = ComputerOffer(other, "Studio", listOf("http://studio:4789", "http://10.0.0.9:4789"), "ticket")
+        assertTrue(api.offer(offer).connected)
+        assertFalse(api.offer(offer).connected)
+        assertEquals(403, assertFailsWith<ApiException> { api.offer(offer) }.status)
+        assertEquals(offer, api.join(other))
+        assertEquals(503, assertFailsWith<ApiException> { api.join(other) }.status)
+        assertEquals(emptyList(), exchanges)
     }
 
     @Test

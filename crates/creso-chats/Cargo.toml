@@ -42,4 +42,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+ureq.workspace = true
 creso-agents = { workspace = true, features = ["test-support"] }

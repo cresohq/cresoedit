@@ -12,7 +12,7 @@ use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
 
 use super::{AppRouterState, forbidden_response, unauthorized_response};
-use crate::auth::{AuthenticatedDevice, PairFailure};
+use crate::auth::{AuthenticatedDevice, ClientIdentity, Newcomer, PairFailure};
 use crate::protocol::{API_VERSION, MeResponse, NotificationsDto, PairRequest, PairResponse};
 use crate::state::RemoteBridge;
 
@@ -27,6 +27,7 @@ pub(super) async fn handle_me(
     let notifications = Some(NotificationsDto {
         on: state.bridge.has_push(&device.id),
     });
+    let connect = state.bridge.connect_dto(&device.id);
     Json(MeResponse {
         api_version: API_VERSION,
         device_id: device.id,
@@ -48,6 +49,8 @@ pub(super) async fn handle_me(
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),
         notifications,
+        host_id: state.bridge.computer_id(),
+        connect,
     })
     .into_response()
 }
@@ -90,9 +93,16 @@ pub(super) async fn handle_pair(
         .as_deref()
         .or_else(|| infer_device_label_from_ua(&headers));
 
-    match state.bridge.redeem_pairing(client_ip, &req.code, label) {
+    let newcomer = Newcomer {
+        label,
+        identity: ClientIdentity::new(req.client_id.as_deref(), req.kind),
+    };
+
+    match state.bridge.redeem_pairing(client_ip, &req.code, newcomer) {
         Ok((device, token)) => {
             let body = PairResponse {
+                host_id: state.bridge.computer_id(),
+                connects: state.bridge.may_introduce(&device.id),
                 device_id: device.id,
                 device_label: device.label,
                 token,
@@ -117,9 +127,8 @@ pub(super) async fn handle_logout(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
 ) -> Response {
-    if let Some(device) = authenticate(&state.bridge, &headers) {
-        // It was logged there, and the phone cannot do anything about it.
-        let _ = state.bridge.revoke_device(&device.id);
+    if let Some(token) = extract_bearer_token(&headers) {
+        state.bridge.sign_out(token);
     }
     (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
 }

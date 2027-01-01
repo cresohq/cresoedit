@@ -107,13 +107,20 @@ private fun ConfirmDialog(confirm: Overlay.Confirm, onClose: () -> Unit) {
 private fun ComputersSheet(onClose: () -> Unit) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
-    LaunchedEffect(app, app.isForeground) { if (app.isForeground) app.watchOthers() }
+    LaunchedEffect(app, app.isForeground, app.computers.size) { if (app.isForeground) app.watchOthers() }
     Sheet("Computers", onClose) {
         for (computer in app.computers) {
             ComputerRow(computer, app.status(computer), computer.id == app.selectedId) {
                 app.select(computer.id)
                 onClose()
             }
+        }
+        for (computer in app.connections.missing) MissingRow(computer.name) {
+            if (computer.refuses) "Does not let this ${app.platform.device.word} in by itself. Pair it with its own code."
+            else "Does not answer yet. It is added by itself as soon as it does."
+        }
+        for ((first, second) in app.connections.apart) MissingRow("${first.name} and ${second.name}") {
+            "Not connected with each other yet. That happens by itself when both are on and reach each other."
         }
         FilledAction("Pair Another Computer", { navigator.pair() }, Modifier.fillMaxWidth(), icon = Icons.Plus)
         if (app.computers.none { it.isDemo }) {
@@ -122,6 +129,15 @@ private fun ComputersSheet(onClose: () -> Unit) {
                 onClose()
             }, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** A connection that is not there yet. */
+@Composable
+private fun MissingRow(name: String, text: () -> String) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Creso.colors.elevated).padding(12.dp)) {
+        Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Muted(text())
     }
 }
 

@@ -10,8 +10,8 @@ use creso_remote::{
     RoutineAction, RoutineAnswer, RoutineError, RoutineReply, workspace_id_for_path,
 };
 
-use super::Phone;
 use super::spoken::Talk;
+use super::{Phone, connect};
 use crate::agent_registry::AgentRegistry;
 use crate::clients::{ClientId, Clients, serve_computer};
 use crate::context::{Cx, Reads, Task};
@@ -32,6 +32,7 @@ pub(super) struct Call {
 pub(super) fn run(command: RemoteCommand, cx: &mut Cx<'_>) {
     let command = match command {
         RemoteCommand::OpenComputer(caller) => return serve(caller, cx),
+        RemoteCommand::Connect(call) => return connect::run(call, cx),
         command => command,
     };
     match command.for_editor() {
@@ -59,6 +60,16 @@ pub(super) fn run(command: RemoteCommand, cx: &mut Cx<'_>) {
 
 /// Serves another computer until its connection ends.
 fn serve(caller: ComputerCaller, cx: &mut Cx<'_>) {
+    // It is there, so what waits for it can go on.
+    let phone = cx.global::<Phone>();
+    if let Some(bridge) = phone
+        .bridge
+        .as_ref()
+        .filter(|bridge| bridge.connects_devices())
+        && let Some(computer) = bridge.device_identity(&caller.device_id)
+    {
+        connect::try_waiting(Some(computer.id), cx);
+    }
     let number = next_number(cx);
     let serves = serve_computer(caller, cx);
     let task = cx.spawn(async move |cx| {

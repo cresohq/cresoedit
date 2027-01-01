@@ -6,6 +6,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+- **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing.
+
 ## 1.2.2
 
 ### Highlights

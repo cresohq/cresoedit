@@ -113,7 +113,7 @@ CresoEdit only connects to the network for:
 | Notifications on your phone | Our server `push.creso.dev`, which passes them on to Google or Apple. They are encrypted for your phone | Only while a paired phone has them turned on |
 | FFmpeg | Homebrew or WinGet | Only when you click **Install FFmpeg** |
 
-Agents, extensions, and MCP servers are programs of their own and can open more connections. The Remote Companion is off until you enable it. It serves only the devices you pair, and apart from the phone notifications above, nothing passes through a server of ours.
+Agents, extensions, and MCP servers are programs of their own and can open more connections. The Remote Companion is off until you enable it. It serves only the devices you pair and those that come with them through **Automatically connect my devices**, and apart from the phone notifications above, nothing passes through a server of ours.
 
 ## Install
 

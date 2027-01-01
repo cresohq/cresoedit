@@ -42,11 +42,15 @@ internal class MemorySecrets : SecretStore {
     val values = mutableMapOf<String, String>()
     var works = true
     var readable = true
+
+    /** Happens right after something was stored. */
+    var onSet: () -> Unit = {}
     override fun get(key: String): Secret =
         if (!readable) Secret.Unreadable else values[key]?.let(Secret::Known) ?: Secret.Gone
     override fun set(key: String, value: String?): Boolean {
         if (!works) return false
         if (value == null) values.remove(key) else values[key] = value
+        onSet()
         return true
     }
 }
@@ -177,6 +181,12 @@ internal class TestApp(
         test.runCurrent()
         return computer
     }
+
+    /** The access tokens it stored. */
+    fun tokens() = secrets.values.filterKeys { it.startsWith("token.") }.values.toList()
+
+    /** What it calls itself. */
+    val clientId: String? get() = secrets.values["client"]
 
     fun toasts() = app.toasts.items.map { it.text }
 }

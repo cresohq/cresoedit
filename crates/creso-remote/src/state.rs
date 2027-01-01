@@ -10,11 +10,13 @@ use async_channel::{Receiver, Sender};
 use tokio::sync::{broadcast, watch};
 
 use crate::RemoteError;
-use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
+use crate::auth::{
+    ActivePairing, AuthManager, AuthenticatedDevice, Newcomer, PairFailure, PairedDeviceInfo,
+};
 use crate::pilot::{PilotStatusDto, pilot_hints};
 use crate::protocol::{
-    ChatDetailDto, GitOverviewDto, HostThemeDto, RemoteCommand, RemoteServerStatus, ServerEvent,
-    WorkspaceOverviewDto, WorkspaceSnapshot,
+    ChatDetailDto, GitOverviewDto, HostThemeDto, KnownComputerDto, RemoteCommand,
+    RemoteServerStatus, ServerEvent, WorkspaceOverviewDto, WorkspaceSnapshot,
 };
 use crate::server::prompt_dedup::SentPrompts;
 
@@ -60,6 +62,8 @@ struct RemoteBridgeInner {
     /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
     sent_prompts: SentPrompts,
     push: push::PushState,
+    /// The computers this one can introduce phones to.
+    known_computers: RwLock<Vec<KnownComputerDto>>,
 }
 
 impl RemoteBridge {
@@ -95,6 +99,7 @@ impl RemoteBridge {
                 host_name,
                 sent_prompts: SentPrompts::default(),
                 push,
+                known_computers: RwLock::default(),
             }),
         }
     }
@@ -379,16 +384,16 @@ impl RemoteBridge {
             .is_ok_and(|guard| guard.has_device(device_id))
     }
 
-    pub(crate) fn redeem_pairing(
+    pub(crate) fn redeem_pairing<'a>(
         &self,
         client_ip: std::net::IpAddr,
         code: &str,
-        label: Option<&str>,
+        newcomer: impl Into<Newcomer<'a>>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
         let Ok(mut guard) = self.inner.auth.write() else {
             return Err(PairFailure::InvalidOrExpired);
         };
-        let paired = guard.redeem_pairing(client_ip, code, label);
+        let paired = guard.redeem_pairing(client_ip, code, newcomer);
         drop(guard);
         if paired.is_ok() {
             self.tell_news();
@@ -398,7 +403,16 @@ impl RemoteBridge {
 
     pub(crate) fn verify_token(&self, token: &str) -> Option<AuthenticatedDevice> {
         let mut guard = self.inner.auth.write().ok()?;
-        guard.verify_token(token)
+        let device = guard.verify_token(token);
+        let replaced = guard.take_replaced();
+        if replaced {
+            self.inner.push.follow(&guard);
+        }
+        drop(guard);
+        if replaced {
+            self.notify_revoked();
+        }
+        device
     }
 }
 
@@ -617,6 +631,7 @@ fn build_notification_hint(
 
 pub(crate) mod chats;
 mod computers;
+mod connect;
 mod devices;
 mod editor;
 mod host_theme;

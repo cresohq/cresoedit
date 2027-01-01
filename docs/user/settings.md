@@ -313,6 +313,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | Key | Default | Meaning |
 |---|---|---|
 | `remote.enabled` | `false` | **Enable Remote Companion**. Off opens no port. |
+| `remote.connect_devices` | `true` | **Automatically connect my devices**: devices you pair from now on can reach your other participating computers, and those computers can reach each other ([details](remote-companion.md#connect-all-your-devices)). `true` for a new setup; missing in a file from an older version, it is off. |
 | `remote.bind_mode` | `"lan"` | **Network access**: `"lan"` (all interfaces, for phones on your Wi-Fi) or `"localhost"` (only `127.0.0.1`, behind a reverse proxy). |
 | `remote.port` | `4789` | **Server port** (1024 or higher). |
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |

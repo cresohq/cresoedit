@@ -80,11 +80,22 @@ internal class FakeComputer(val name: String) {
     val calls = mutableListOf<FakeCallConnection>()
     /** Replies that are read aloud. */
     val readings = mutableListOf<FakeReading>()
+    /** The token each connection was opened with. */
+    val owners = mutableMapOf<FakeConnection, String?>()
     private var pairings = 0
+
+    /** Connects devices with each other; an older CresoEdit does not. */
+    var host: FakeHost? = null
 
     val live: FakeConnection get() = connections.last { !it.isClosed }
 
     fun emit(event: String) = live.emit(event)
+
+    /** Forgets one device. */
+    fun revoke(token: String) {
+        tokens.remove(token)
+        connections.filter { !it.isClosed && owners[it] == token }.forEach { it.drop(LiveSocket.REVOKED_CLOSE_CODE) }
+    }
 
     /** Forgets every device, like **Revoke** in the settings. */
     fun revokeAll() {
@@ -107,10 +118,11 @@ internal class FakeComputer(val name: String) {
                 throw NoAnswerException()
             }
             answers[key]?.let { return it }
+            host?.takeIf { it.isOwn(request.path) }?.let { return it.answer(request, token) }
             if (request.path == "/api/v1/pair") return pair(request)
             if (token !in tokens) return ApiResponse(401, """{"error":"This device is not paired"}""")
             if (key == "POST /api/v1/logout") tokens.remove(token)
-            return ApiResponse(200, answer(request.path))
+            return ApiResponse(200, answer(request.path, token))
         }
 
         override suspend fun openLive(): LiveConnection {
@@ -118,6 +130,7 @@ internal class FakeComputer(val name: String) {
             if (!reachable || token !in tokens) throw NoAnswerException()
             val connection = FakeConnection()
             connections.add(connection)
+            owners[connection] = token
             connection.emit("""{"type":"resync","chat_deltas":true,"workspaces":$workspaces}""")
             return connection
         }
@@ -141,8 +154,8 @@ internal class FakeComputer(val name: String) {
         return ApiResponse(200, """{"device_id":"d","device_label":"x","token":"$token"}""")
     }
 
-    private fun answer(path: String): String = when {
-        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true,"chat_search":$searches$me}"""
+    private fun answer(path: String, token: String?): String = when {
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true,"chat_search":$searches$me${host?.me(token).orEmpty()}}"""
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""

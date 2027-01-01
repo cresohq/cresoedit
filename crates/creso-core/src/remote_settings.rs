@@ -47,9 +47,17 @@ impl RemoteBindMode {
 /// User preferences controlling the optional mobile Remote Companion server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of the settings"
+)]
 pub struct RemoteAccessConfig {
     /// Whether the remote companion HTTP/WebSocket server is active (default: `false`).
     pub enabled: bool,
+    /// Whether devices that are paired from now on may be connected with each other. On for new
+    /// setups; a settings file without it is from a version that did not ask, so it is off there.
+    #[serde(default)]
+    pub connect_devices: bool,
     /// Whether phones reach the chats while no `CresoEdit` is open: the chat manager keeps running.
     pub stay_reachable: bool,
     /// Interface binding mode (`lan` = `0.0.0.0`, `localhost` = `127.0.0.1`).
@@ -70,6 +78,7 @@ impl Default for RemoteAccessConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            connect_devices: true,
             stay_reachable: false,
             bind_mode: RemoteBindMode::Lan,
             port: DEFAULT_REMOTE_PORT,
@@ -87,6 +96,15 @@ pub fn canonicalize_project_path(path: &Path) -> PathBuf {
 }
 
 impl RemoteAccessConfig {
+    /// The settings where a file that exists says nothing about the Remote Companion.
+    #[must_use]
+    pub fn unnamed() -> Self {
+        Self {
+            connect_devices: false,
+            ..Self::default()
+        }
+    }
+
     /// Returns the trimmed `public_url` if non-empty and starting with `http://` or `https://`.
     #[must_use]
     pub fn normalized_public_url(&self) -> Option<String> {

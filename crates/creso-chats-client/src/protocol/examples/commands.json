@@ -247,6 +247,7 @@
           "remote": {
             "allow_approvals": true,
             "bind_mode": "lan",
+            "connect_devices": true,
             "enabled": true,
             "pinned_projects": [],
             "port": 4789,

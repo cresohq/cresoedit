@@ -9,7 +9,7 @@ use creso_remote::{
     ComputerCaller, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle,
 };
 
-use super::super::{Address, PairError, PairingLink, Token, pair, sign_out};
+use super::super::{Address, PairError, PairingLink, Token, Visitor, pair, sign_out};
 use super::{ComputerEvent, ComputerLine, ComputerState, connect};
 use crate::protocol::{
     Answer, Batch, ChatAction, Command, Enters, FromComputer, Outcome, Reply, SpokenVersion,
@@ -20,6 +20,13 @@ use crate::words::ChatError;
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
 const SOON: Duration = Duration::from_secs(20);
+
+fn laptop() -> Visitor {
+    Visitor {
+        label: "Laptop".into(),
+        id: None,
+    }
+}
 
 /// Waits for the next one, but not for ever.
 fn next<T: Send + 'static>(from: &Receiver<T>) -> TestResult<T> {
@@ -82,7 +89,7 @@ impl Other {
 
     fn paired(&self) -> TestResult<Token> {
         let code = self.bridge.start_pairing()?.code;
-        Ok(pair(&self.address()?, &code, "Laptop")?)
+        Ok(pair(&self.address()?, &code, &laptop())?.token)
     }
 
     fn connect(&self, token: Token) -> TestResult<(ComputerLine, Receiver<ComputerEvent>)> {
@@ -174,12 +181,12 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     let address = other.address()?;
     let code = other.bridge.start_pairing()?.code;
     assert_eq!(
-        pair(&address, "0000-0000", "Laptop"),
+        pair(&address, "0000-0000", &laptop()),
         Err(PairError::WrongCode)
     );
-    let token = pair(&address, &code, "Laptop")?;
+    let token = pair(&address, &code, &laptop())?.token;
     assert!(!format!("{token:?}").contains(token.expose()));
-    assert_eq!(pair(&address, &code, "Laptop"), Err(PairError::WrongCode));
+    assert_eq!(pair(&address, &code, &laptop()), Err(PairError::WrongCode));
     let devices = other.bridge.list_devices();
     let [device] = devices.as_slice() else {
         return Err(format!("{devices:?}").into());
@@ -207,7 +214,7 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     other.stop();
     assert!(!sign_out(&address, &token));
     assert!(matches!(
-        pair(&address, "1", "Laptop"),
+        pair(&address, "1", &laptop()),
         Err(PairError::NotReachable(_))
     ));
     Ok(())

@@ -163,54 +163,50 @@ fn what_waits_when_the_pairing_ends_is_answered(cx: &TestAppContext) {
     });
 }
 
-#[test]
-fn an_older_list_is_never_written_over_a_newer_one() -> Result<(), Box<dyn std::error::Error>> {
-    let folder = tempfile::tempdir()?;
-    let store = ComputerStore::new(folder.path().join("computers.json"), folder.path());
-    let saves = Saves {
-        next: AtomicU64::new(1),
-        written: Mutex::new(0),
+/// The chat manager adds a computer while this editor shows others.
+#[creso_kit::test]
+fn what_the_manager_adds_shows_and_what_was_removed_here_stays_away(cx: &TestAppContext) {
+    let saved = |id: &str, name: &str, pairings| {
+        let computer = computer(id);
+        let mut saved = SavedComputer::new(name.into(), computer.address, &[]);
+        saved.id = id.into();
+        saved.pairings = pairings;
+        (saved, None)
     };
-    let (older, newer) = (saves.next(), saves.next());
-    let list = [saved(&computer("desk"))];
-    let mut all = Computers::default();
-    all.list.push(computer("desk"));
-    all.folds.local = true;
-    all.folds.remote.insert("desk".into());
-    saves.write(&store, &list, &all.folds, newer)?;
-    saves.write(&store, &[], &Folds::default(), older)?;
-    assert_eq!(store.load()?, (list.to_vec(), all.folds.clone()));
-    all.forget("desk");
-    assert!(all.folds.remote.is_empty());
-    assert!(all.folds.local);
-    Ok(())
-}
+    let names = |cx: &App| -> Vec<String> {
+        let list = computers(cx).iter();
+        list.map(|computer| computer.name.clone()).collect()
+    };
+    let folds = Folds {
+        local: true,
+        ..Folds::default()
+    };
+    cx.update(|cx| {
+        crate::test_support::start(cx);
+        take_list(vec![saved("desk", "Desk", 1)], folds, cx);
+        assert!(folded(None, cx), "the first list has what is folded");
+        let desk = cx.global_mut::<Computers>().list.first_mut();
+        if let Some(desk) = desk {
+            desk.name = "Mine".into();
+            desk.state = ComputerState::Connected;
+        }
+        // Two computers may have the same name.
+        let list = vec![saved("desk", "Desk", 1), saved("studio", "Desk", 1)];
+        take_list(list.clone(), Folds::default(), cx);
+        assert_eq!(names(cx), ["Mine", "Desk"]);
+        assert!(folded(None, cx));
+        let state = |cx: &App| computers(cx).first().map(|desk| desk.state.clone());
+        assert_eq!(state(cx), Some(ComputerState::Connected), "left alone");
 
-#[test]
-fn a_token_that_cannot_be_kept_leaves_the_one_from_before() -> Result<(), Box<dyn std::error::Error>>
-{
-    let folder = tempfile::tempdir()?;
-    // A folder is where the list would be, so it cannot be saved.
-    let list = folder.path().join("computers.json");
-    std::fs::create_dir(&list)?;
-    let store = ComputerStore::new(list, folder.path());
-    let mut computer = saved(&computer("desk"));
-    // Nothing listens there.
-    computer.address = PairingLink::read("127.0.0.1:9")
-        .map_err(|_| "no address")?
-        .address;
-    let old = Token::new("old").ok_or("no token")?;
-    store.keep_token(&computer.id, &old)?;
-    let paired = Paired {
-        store,
-        before: computer.address.clone(),
-        computer,
-        token: Token::new("new").ok_or("no token")?,
-    };
-    let kept = keep(&paired, &[], &Folds::default(), SAVES.next());
-    assert!(matches!(kept, Err(AddError::NotSaved(_))));
-    assert_eq!(paired.store.token(&paired.computer.id)?, Some(old));
-    Ok(())
+        // A phone brought a new token for one of them.
+        take_list(vec![saved("desk", "Desk", 2)], Folds::default(), cx);
+        assert_eq!(names(cx), ["Mine", "Desk"]);
+        assert_eq!(state(cx), Some(ComputerState::Revoked), "connected anew");
+
+        cx.global_mut::<Computers>().forget("studio");
+        take_list(list, Folds::default(), cx);
+        assert_eq!(names(cx), ["Mine"]);
+    });
 }
 
 /// The window that asks, which hears of every change.

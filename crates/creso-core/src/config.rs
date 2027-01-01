@@ -384,7 +384,7 @@ pub struct AppConfig {
     /// When CresoEdit keeps the computer awake.
     pub keep_awake: crate::keep_awake::KeepAwakeMode,
     /// Optional mobile Remote Companion server settings.
-    #[serde(default)]
+    #[serde(default = "crate::RemoteAccessConfig::unnamed")]
     pub remote: crate::RemoteAccessConfig,
     /// Whether the first-run setup wizard has been completed or skipped.
     #[serde(default)]

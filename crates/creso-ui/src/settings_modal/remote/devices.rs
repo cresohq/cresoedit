@@ -34,6 +34,12 @@ pub(super) fn render_remote_devices_card(
         let btn_id = format!("settings-remote-revoke-{}", device.id);
         let meta_line =
             format_device_activity(device.created_at_secs, device.last_seen_at_secs, now_secs);
+        let added_through = device.via.as_ref().map(|via| {
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(tr!("settings.devices.added_through", via))
+        });
         let mut row = div()
             .flex()
             .flex_row()
@@ -60,7 +66,8 @@ pub(super) fn render_remote_devices_card(
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .child(meta_line),
-                    ),
+                    )
+                    .children(added_through),
             );
         if !served_elsewhere {
             row = row.child(

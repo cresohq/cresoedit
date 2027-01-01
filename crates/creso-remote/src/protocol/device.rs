@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::HostThemeDto;
+use super::{ConnectDto, HostThemeDto};
+use crate::auth::DeviceKind;
 
 /// Response returned by `GET /api/v1/me`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +72,13 @@ pub struct MeResponse {
     /// Notifications of the phone app while it is closed (absent on hosts without them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<NotificationsDto>,
+    /// Names this computer for good (absent on older hosts). Two computers may have the same name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    /// Present while this phone may bring other devices along: it was paired with a code while
+    /// automatic connections were on, and they still are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect: Option<ConnectDto>,
 }
 
 /// What the host knows about the notifications of the phone that asks.
@@ -91,10 +99,16 @@ pub struct NotificationKeyResponse {
 /// Request payload for `POST /api/v1/pair`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairRequest {
-    /// Short-lived one-time pairing code displayed in CresoEdit.
+    /// Short-lived one-time pairing code displayed in CresoEdit, or the ticket of an introduction.
     pub code: String,
     /// Optional friendly device name (e.g. `"Pixel 9"`).
     pub device_label: Option<String>,
+    /// Names the program that pairs for good, so that it is listed once. Older apps do not send it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// What pairs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<DeviceKind>,
 }
 
 /// Response payload for `POST /api/v1/pair`.
@@ -106,4 +120,10 @@ pub struct PairResponse {
     pub device_label: String,
     /// Raw bearer token.
     pub token: String,
+    /// Names this computer for good (absent on older hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    /// Whether the device may bring other devices along (absent on older hosts).
+    #[serde(default)]
+    pub connects: bool,
 }

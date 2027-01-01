@@ -35,7 +35,8 @@ class AppControllerTest {
         assertNull(phone.app.pair("desk", " ${desk.code} ", "My phone"))
         runCurrent()
         val request = desk.requestsTo("/api/v1/pair").single()
-        assertEquals("""{"code":"${desk.code}","device_label":"My phone"}""", request.body.toString())
+        val client = assertNotNull(phone.clientId)
+        assertEquals("""{"code":"${desk.code}","device_label":"My phone","client_id":"$client","kind":"phone"}""", request.body.toString())
         val computer = assertNotNull(phone.app.selected)
         assertEquals("Desk", computer.name)
         assertEquals(ComputerStatus.Connected, phone.app.status(computer))
@@ -47,7 +48,7 @@ class AppControllerTest {
     fun theTokenIsOnlyInTheSecretStore() = test { phone ->
         val desk = phone.paired("desk")
         val token = desk.tokens.single()
-        assertEquals(listOf(token), phone.secrets.values.values.toList())
+        assertEquals(listOf(token), phone.tokens())
         assertFalse(phone.settings.values.values.any { token in it })
     }
 
@@ -203,7 +204,7 @@ class AppControllerTest {
         runCurrent()
         val computer = assertNotNull(phone.app.selected)
         assertEquals(ComputerStatus.Revoked, phone.app.status(computer))
-        assertEquals(emptyMap(), phone.secrets.values)
+        assertEquals(emptyList(), phone.tokens())
         phone.restart()
         assertEquals(ComputerStatus.Revoked, phone.app.status(assertNotNull(phone.app.selected)))
 
@@ -232,7 +233,7 @@ class AppControllerTest {
         runCurrent()
         assertEquals(emptySet(), laptop.tokens)
         assertEquals(1, desk.tokens.size)
-        assertEquals(listOf(desk.tokens.single()), phone.secrets.values.values.toList())
+        assertEquals(listOf(desk.tokens.single()), phone.tokens())
         assertEquals("desk", phone.app.selected?.name)
         assertEquals(ComputerStatus.Connected, phone.app.status(assertNotNull(phone.app.selected)))
     }
@@ -244,7 +245,7 @@ class AppControllerTest {
         phone.app.remove(phone.app.computers.single().id)
         runCurrent()
         assertEquals(emptyList(), phone.app.computers)
-        assertEquals(emptyMap(), phone.secrets.values)
+        assertEquals(emptyList(), phone.tokens())
         assertNull(phone.app.session)
     }
 
@@ -256,7 +257,7 @@ class AppControllerTest {
         phone.paired("desk")
         assertEquals("Office", phone.app.computers.single().name)
         assertFalse(old in desk.tokens)
-        assertEquals(desk.tokens.toList(), phone.secrets.values.values.toList())
+        assertEquals(desk.tokens.toList(), phone.tokens())
         phone.app.rename(phone.app.computers.single().id, " ")
         assertEquals("desk", phone.app.computers.single().name)
     }
@@ -276,7 +277,7 @@ class AppControllerTest {
         phone.restart()
         assertEquals(ComputerStatus.NotReachable, phone.app.status(assertNotNull(phone.app.selected)))
         assertContains(phone.toasts().single(), "could not decrypt")
-        assertEquals(1, phone.secrets.values.size)
+        assertEquals(1, phone.tokens().size)
         phone.secrets.readable = true
         phone.app.retry()
         runCurrent()
@@ -289,7 +290,7 @@ class AppControllerTest {
         desk.lostAnswers["GET /api/v1/me"] = 1
         assertNull(phone.app.pair("desk", desk.code, ""))
         runCurrent()
-        assertEquals(desk.tokens.toList(), phone.secrets.values.values.toList())
+        assertEquals(desk.tokens.toList(), phone.tokens())
         val computer = assertNotNull(phone.app.selected)
         assertEquals("Desk", computer.name, "the name follows with the connection")
         assertEquals(ComputerStatus.Connected, phone.app.status(computer))

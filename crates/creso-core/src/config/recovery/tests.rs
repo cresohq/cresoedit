@@ -71,7 +71,7 @@ fn a_valid_file_has_no_notice() -> Result<(), Box<dyn Error>> {
 #[test]
 fn defaults_survive_the_value_by_value_read() {
     let (config, ignored) = super::salvage(toml::Table::new());
-    assert_eq!(config, AppConfig::default());
+    assert_eq!(config, AppConfig::of_a_file());
     assert_eq!(ignored, Vec::<String>::new());
 }
 
@@ -193,7 +193,7 @@ fn a_file_that_is_not_toml_starts_with_defaults_and_names_one_backup() -> Result
     let path = dir.path().join("config.toml");
     fs::write(&path, "theme_id = \"one-dark\"\nfont_size = \n")?;
     let loaded = AppConfig::load_or_default(&path);
-    assert_eq!(loaded.config, AppConfig::default());
+    assert_eq!(loaded.config, AppConfig::of_a_file());
     let [backup] = backups(dir.path())?
         .try_into()
         .map_err(|_| "expected one backup")?;
@@ -224,7 +224,7 @@ fn an_unsupported_schema_starts_with_defaults_even_with_invalid_values()
         let path = dir.path().join("config.toml");
         fs::write(&path, raw)?;
         let loaded = AppConfig::load_or_default(&path);
-        assert_eq!(loaded.config, AppConfig::default());
+        assert_eq!(loaded.config, AppConfig::of_a_file());
         assert_eq!(backups(dir.path())?.len(), 1);
         let Some(ConfigNotice::Reset { reason, .. }) = &loaded.notice else {
             return Err("expected a reset notice".into());
@@ -302,7 +302,7 @@ fn a_reset_without_a_backup_says_so_and_leaves_the_file() -> Result<(), Box<dyn 
     if !blocked {
         return Ok(()); // Root writes everywhere.
     }
-    assert_eq!(loaded.config, AppConfig::default());
+    assert_eq!(loaded.config, AppConfig::of_a_file());
     assert!(matches!(
         loaded.notice,
         Some(ConfigNotice::Reset { backup: None, .. })

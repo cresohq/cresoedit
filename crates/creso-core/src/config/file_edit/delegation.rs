@@ -5,7 +5,7 @@ use std::path::Path;
 use toml::Table;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 
-use super::{invalid, read_text, section, set};
+use super::{invalid, read_text, section, set, start_file};
 use crate::AppConfig;
 use crate::agent_delegation::{AgentDelegationSettings, DelegationTarget};
 use crate::{CoreError, atomic_write, with_settings_lock};
@@ -30,11 +30,17 @@ pub fn edit_agent_delegation<T, E: From<CoreError>>(
 ) -> Result<T, E> {
     with_settings_lock(path, || {
         let text = read_text(path)?;
-        let before = AppConfig::load_checked(path)?.config.agent_delegation;
+        let loaded = AppConfig::load_checked(path)?;
+        let before = loaded.config.agent_delegation;
         let mut after = before.clone();
         let answer = change(&mut after)?;
         if after != before {
-            let edited = edit_text(&text, &before, &after)?;
+            let mut edited = edit_text(&text, &before, &after)?;
+            if loaded.first_start {
+                let mut document: DocumentMut = edited.parse().map_err(|err| invalid(&err))?;
+                start_file(&mut document)?;
+                edited = document.to_string();
+            }
             atomic_write(path, edited.as_bytes()).map_err(E::from)?;
         }
         Ok(answer)

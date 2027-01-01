@@ -181,11 +181,12 @@ cresocli remote off                # turn it off and close the port
 - **It stays on** after the command ends and after you close the terminal or the SSH connection, until `cresocli remote off`. Without `cresocli remote`, no chat opens a port. [What ends it](remote-companion.md#while-cresoedit-is-closed) besides that: logging out at the computer itself, and a restart. Run `cresocli remote` again then; paired phones stay paired.
 - **On Windows** it stays on only while the command, a chat, or the app is open. After pairing, the command therefore keeps running; `Ctrl+C` ends it. For another phone, run it again in a second terminal. The first time, Windows asks whether `cresocli` may use the network: choose **Allow**, or the phone does not reach it.
 - **On the phone** you see the chats of every project on this computer that has chats or that the app opened, and of the project you ran the command in. You can start new ones there, write, answer questions and plans, and stop an agent. Nothing is allowed without your answer. A project that is new later appears after the next `cresocli remote`, or while an agent works in it.
+- **Your other computers and tablets:** in a new setup, they are [connected with each other](remote-companion.md#connect-all-your-devices), and the command says so first. `connect_devices = false` under `[remote]` turns it off.
 - **With the CresoEdit app** it is the same server with the same devices. An open app takes the change over, and what you change there shows in `cresocli remote status`.
 - **Creso Pilot, routines, and Live** need the app to be open on the computer.
 - **If a phone does not reach the address,** it has to be in the same network, and a [firewall](remote-companion.md#linux-firewall) may block the port; `cresocli remote` names the command that opens it. For access from elsewhere, see [Using it away from home](remote-companion.md#using-it-away-from-home). On a rented server, do not leave the port open to the internet: put it behind a VPN or HTTPS.
 
-The command changes `enabled` and `stay_reachable` under `[remote]` in [`config.toml`](settings.md#remote) and nothing else there. The port, the network it listens on, a public address, and approvals from the phone are read from the same place.
+The command changes `enabled` and `stay_reachable` under `[remote]` in [`config.toml`](settings.md#remote) and nothing else there, except that a new file also gets `connect_devices`. The port, the network it listens on, a public address, and approvals from the phone are read from the same place.
 
 ## Commands and keys
 

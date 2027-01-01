@@ -29,7 +29,8 @@ The Remote Companion lets you follow and answer your agent chats from your phone
 
 1. Open **Settings → Remote**.
 2. Turn on **Enable Remote Companion**.
-3. Keep **Network access** on **Local Network (LAN)** and leave **Public URL** empty to use it on your Wi-Fi.
+3. Decide about **Automatically connect my devices**, right below (see [Connect all your devices](#connect-all-your-devices)).
+4. Keep **Network access** on **Local Network (LAN)** and leave **Public URL** empty to use it on your Wi-Fi.
 
 ## Pairing a device
 
@@ -37,6 +38,26 @@ The Remote Companion lets you follow and answer your agent chats from your phone
 2. In the [phone app](#phone-app-for-android-and-iphone), tap **Scan QR Code** on the same network, or type the address `http://<your-computer's-LAN-IP>:4789` and the one-time code. The normal camera only opens a page with links to the app.
 
 Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. Removing the computer in the phone app does the same.
+
+## Connect all your devices
+
+With **Automatically connect my devices** (`remote.connect_devices`), three scans are enough for two computers, a phone, and a tablet:
+
+1. Turn on the Remote Companion on both computers and leave the checkbox on.
+2. Scan the code of the first computer with your phone, then the code of the second one. The two computers now connect with each other: each lists the other one under **All projects**, also when the phone is closed.
+3. Scan the code of one computer with your tablet. The other one appears in the app by itself. The phone can be off.
+
+**What it means:** every device you pair while it is on can use your other participating computers, and these computers can use each other: see the shared projects, read and answer chats, and start agents there, as far as each computer allows it. Phones and tablets never connect with each other.
+
+- **On or off:** it is on in a new setup, and CresoEdit remembers when you turn it off. After an update from a version without it, it is off. Each computer decides for itself: one with the checkbox off is never connected automatically.
+- **Devices from before** keep working as they are and connect nothing else. Pair one again with a code to include it. CresoEdit never connects two computers only because one phone can reach both.
+- **Turning it off** ends connections that are still to come. Devices that are connected stay under **Paired devices**, where a line says through which device each one came. Revoke them one by one.
+- **Revoking** a device ends its connection at once, and no other device brings it back. Only a new code does. The same goes for a computer you remove from **All projects** or in the phone app.
+- **A computer that is off** is connected later without another scan, when both are on again: as soon as it connects to the other one, when the Companion starts, or when you open the phone app. The list of computers in the app says what is still missing, and which computer needs its own code.
+- **Different networks:** the computers have to reach each other at the address the phone uses, or at their own one.
+- It needs this version of CresoEdit on every computer, and the newest version of the phone app. Older ones pair one by one as before.
+
+To connect only single devices, turn the checkbox off before you pair.
 
 ## Phone app for Android and iPhone
 
@@ -59,7 +80,7 @@ Without Google Play, you can [build the app from the source code](https://github
 - **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
 - **On iPad and Android tablets**, a wide window shows the chat list next to the open chat. Tap the sidebar button to the left of the chat title to give the chat the full width. Tap it again to bring the list back. A narrow window shows one pane at a time, as on a phone. Resizing keeps your open chat, draft, and reading position. On an iPad with a physical keyboard, **Enter** sends, **Shift+Enter** starts a new line, and **Cmd+C** and **Cmd+V** copy and paste.
 - **Addresses on the iPhone and iPad:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
-- **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
+- **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Computers that are [connected with each other](#connect-all-your-devices) appear together. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
 - **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
 - **Attach images:** tap **+** next to the message field for **Photo Library** or **Camera**, or for **Paste Image** while the clipboard holds an image. **Paste** in the menu of the message field attaches it as well; when the clipboard also holds text, it pastes the text. On Android you can also tap a screenshot or an image that the keyboard suggests. Large images are scaled down, and a message takes up to six. If the agent accepts no images, the app says so.
 - **Commands and skills:** type `/` at the start of a message, or choose **+ → Commands and Skills**, for the commands of this chat's agent and your [saved skills](agents.md). Skills are also offered on a line of their own further down. Picking one only inserts it, so you can write more before you send; a skill reaches the agent with its whole text.
@@ -192,7 +213,7 @@ The voice is made on your computer and sent to the phone over the connection the
 
 ## Open projects of another computer
 
-CresoEdit on one computer can open the projects of another computer that runs CresoEdit too, and work with its agent chats, Creso Pilot, and routines in the same chat view as for your own projects. The agents keep running on the other computer. It works between macOS, Linux, and Windows, in both directions. Nothing is connected until you add a computer.
+CresoEdit on one computer can open the projects of another computer that runs CresoEdit too, and work with its agent chats, Creso Pilot, and routines in the same chat view as for your own projects. The agents keep running on the other computer. It works between macOS, Linux, and Windows, in both directions. Nothing is connected until you add a computer or pair both with the same phone while [Automatically connect my devices](#connect-all-your-devices) is on.
 
 Click the arrow or computer name to fold or unfold its projects. A folded row shows the project count, connection status and **…** menu. Chats and notifications keep working. While another computer is connected, you can also fold **This computer**. If the last connection drops, local projects reappear until a computer reconnects.
 
@@ -298,5 +319,6 @@ All windows and editors of this version share one Companion, so you can pair and
 - Device tokens are random and stored on this computer only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder). When that file is damaged, CresoEdit keeps a copy as `remote-devices.unreadable.json` next to it and starts with an empty list; pair your devices again.
 - For [notifications on the phone](#notifications-on-the-phone), the address of the phone and the key are stored in `remote-devices.json` too, and never appear in a log. Revoking the phone deletes them.
 - A computer that is [connected to this one](#open-projects-of-another-computer) reaches the same projects as a phone, and every request is checked on the computer that runs the project. It never receives environment variables, keys, or files. The access token of a computer you connect to is kept in the folder for credentials in CresoEdit's settings folder, readable only by you, never in `config.toml` or a log. An `http://` address is not encrypted; use Tailscale or `https://` outside your own network.
+- [Automatic connections](#connect-all-your-devices) give every device an access of its own, which you can revoke. No device ever passes on its own token: a computer makes a ticket for exactly one other device, which works once. A device that came in this way cannot bring in further computers.
 - Web pages cannot use the Companion: requests that change something are refused when they come from a page of another address.
 - Settings, extensions, and Creso Pilot settings can only be changed on the desktop. The one exception are changes an agent proposes: the phone app can [confirm them](#use-the-phone-app) while **Allow remote approvals** is on. It sends only which changes you checked, never values, and the computer checks and applies them. New MCP servers can never be confirmed on the phone.

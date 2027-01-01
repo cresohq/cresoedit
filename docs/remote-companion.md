@@ -130,9 +130,20 @@ The phone app talks to CresoEdit over two channels under `/api/v1`, and over two
 
   Any other command is answered with a `command_error` event; the connection stays open.
 
+### Automatic connections
+
+While **Automatically connect my devices** (`remote.connect_devices`) is on, a phone that was paired by code brings devices together. Everything here is an addition to `/api/v1`; older apps and computers leave it out.
+
+- **Identity:** every computer has a random ID (`host_id` in `/me` and in the answer to `/pair`), and every client names itself when it pairs (`client_id`, `kind`). Names are for people only.
+- **`/me`** has `connect.computers` while this phone may bring others along.
+- **`POST /connect/tickets`** makes a one-time ticket for one other client; it is used in place of a code at `/pair`. A ticket for a computer lasts seven days, one for a phone ten minutes.
+- **`POST /connect/offers`** hands a computer the ticket of another one. `{"connected": false}` means that the other one does not answer yet; the computer keeps the offer and tries again when something happens.
+- **`POST /connect/join`** asks a computer to get a ticket for this phone from a computer it knows.
+- **Refusals** have a `code`: `off`, `not_allowed`, and `removed` (403), `unknown` (404), `refused` (409), `not_saved` (500), `not_reachable` (503).
+
 ### Other computers
 
-CresoEdit on another computer does not use `/api/v1`. It pairs with the same one-time code (`/api/v1/pair`) and then opens a WebSocket at `/api/computer/v1/ws` with its token as `Authorization: Bearer`. The connection carries the commands and changes that an editor and the [chat manager](user/agents.md#the-chat-manager) of one computer use (`crates/creso-chats-client/src/protocol/`), wrapped in the messages of `protocol/computer.rs`.
+CresoEdit on another computer does not use `/api/v1`. It pairs with the same one-time code or a [ticket](#automatic-connections) (`/api/v1/pair`) and then opens a WebSocket at `/api/computer/v1/ws` with its token as `Authorization: Bearer`. The connection carries the commands and changes that an editor and the [chat manager](user/agents.md#the-chat-manager) of one computer use (`crates/creso-chats-client/src/protocol/`), wrapped in the messages of `protocol/computer.rs`.
 
 - **Versions:** the first message of each side names the version of the protocol it speaks and its release. If they do not fit, the connection ends and the client says which side needs an update. A message that is not known ends the connection; it is never guessed. A test compares the shape of the protocol with a recorded one, so a change cannot be made without raising the number.
 - **What is allowed:** `crates/creso-chats/src/clients/computers/allowed.rs` names every command a computer may use, and refuses the rest. It checks on the serving side that the project is available to paired devices, that approvals are allowed, and that attachments come with their content. Environment variables and paths of other projects are never sent.

@@ -102,6 +102,18 @@ impl CresoWorkspace {
                 )
             },
         );
+        server.row(
+            tr_key!("settings.remote.connect_my_devices"),
+            &[
+                "automatic",
+                "pair",
+                "devices",
+                "phone",
+                "tablet",
+                "computers",
+            ],
+            |label| self.render_connect_devices_row(label, "settings-remote-connect-devices", cx),
+        );
         if server.query().is_empty() {
             server.child(render_remote_status_banner(&status, cx));
             if let Some(firewall_banner) = render_remote_firewall_banner(
@@ -164,6 +176,23 @@ impl CresoWorkspace {
             self.render_remote_pinned_projects_section(query, cx),
             self.render_remote_network_section(settings, query, cx),
         ])
+    }
+
+    /// Says what it means before anything is paired. Settings and setup show the same.
+    fn render_connect_devices_row(
+        &self,
+        label: &'static str,
+        id: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        self.render_toggle_row(
+            label,
+            tr!("settings.remote.connect_my_devices_explained"),
+            id,
+            self.config.remote.connect_devices,
+            cx,
+            Self::toggle_remote_connect_devices,
+        )
     }
 
     fn render_phone_app_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
@@ -397,6 +426,11 @@ impl CresoWorkspace {
                 enabled,
                 cx,
                 Self::toggle_remote_enabled,
+            ))
+            .child(self.render_connect_devices_row(
+                tr!("settings.remote.connect_my_devices"),
+                "onboarding-remote-connect-devices",
+                cx,
             ));
         if enabled {
             let status = RemoteService::status(cx);
@@ -416,6 +450,16 @@ impl CresoWorkspace {
         self.config.remote.enabled = !self.config.remote.enabled;
         self.persist_config_async(cx);
         refresh_remote_firewall(self, true, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_remote_connect_devices(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.remote.connect_devices = !self.config.remote.connect_devices;
+        self.persist_config_async(cx);
         cx.notify();
     }
 

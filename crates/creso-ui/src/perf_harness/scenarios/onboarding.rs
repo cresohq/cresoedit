@@ -105,6 +105,10 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             });
             assert!(enabled);
         }
+        if step == OnboardingStep::Remote {
+            assert!(connects_devices(&harness, cx), "preselected in a new setup");
+            harness.update_workspace(cx, CresoWorkspace::toggle_remote_connect_devices);
+        }
     }
 
     // Continue alone turned nothing on and downloaded nothing.
@@ -137,6 +141,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
         )
     });
     assert!(is_rerun);
+    assert!(!connects_devices(&harness, cx), "unchecked before");
     assert_eq!(profile_count, 1);
     assert_eq!(default_agent, ProviderId::Claude);
 
@@ -144,6 +149,10 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     cx.dispatch_action(harness.window, DismissModal);
     cx.run_until_parked();
     assert_eq!(active_step(&harness, cx), None);
+}
+
+fn connects_devices(harness: &Harness, cx: &TestAppContext) -> bool {
+    harness.read_workspace(cx, |workspace, _| workspace.config.remote.connect_devices)
 }
 
 fn reads_aloud(harness: &Harness, cx: &TestAppContext) -> bool {
