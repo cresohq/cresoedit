@@ -320,8 +320,8 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
 | `remote.stay_reachable` | `false` | **Stay reachable while CresoEdit is closed** (macOS and Linux): a small background program keeps serving paired devices after you quit CresoEdit. `cresocli remote` turns this and `remote.enabled` on, `cresocli remote off` turns both off. |
-| `remote.smart_connect` | none | **Smart Connect**, in private test builds only (see [Remote Companion](remote-companion.md#smart-connect-test-builds)). Not set counts as off. Public builds ignore it. |
-| `remote.smart_connect_relay` | `""` | The address of the test relay for Smart Connect, in private test builds only. |
+| `remote.smart_connect` | none | **Smart Connect**: paired devices reach this computer from other networks (see [Remote Companion](remote-companion.md#smart-connect-beta)). Not set counts as off. |
+| `remote.smart_connect_relay` | `""` | The address of a relay of your own for Smart Connect. Empty uses `https://relay.creso.dev`. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
 
 ## Application

@@ -1,8 +1,9 @@
-// A private relay for a one-week test of Smart Connect. It passes encrypted datagrams between a computer and the
-// devices that computer let in. README.md explains how to deploy it and take it down.
+// The relay of Smart Connect. It passes encrypted datagrams between a computer and the devices that computer let in.
+// README.md explains how to deploy it and take it down. `/ping`, with which iroh finds its relay, is the file
+// `public/ping`: files cost no request of the account.
 
+import { toHex } from "./bytes.js";
 import { PROTOCOL } from "./protocol.js";
-import { readSettings } from "./settings.js";
 import { readTicket } from "./ticket.js";
 
 export { Relay } from "./relay.js";
@@ -12,19 +13,19 @@ const answer = (status) => new Response(null, { status, headers: { "Cache-Contro
 
 export default {
   async fetch(request, env) {
-    const settings = readSettings(env, nowSecs());
-    if (!settings) return answer(410);
+    // The switch for an emergency: everybody is refused, and nothing reaches an object.
+    if (env.CLOSED === "yes") return answer(410);
     const { pathname } = new URL(request.url);
-    // iroh finds its relay with this one.
-    if (request.method === "GET" && pathname === "/ping") return answer(200);
     if (request.method !== "GET" || pathname !== "/relay") return answer(404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return answer(426);
     const offered = (request.headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map((name) => name.trim());
     if (!offered.includes(PROTOCOL)) return answer(426);
-    // Strangers end here and never reach the one object that does the work.
     const bearer = /^Bearer (\S{1,256})$/.exec(request.headers.get("Authorization") ?? "");
-    const ticket = bearer && (await readTicket(bearer[1], settings.hosts, nowSecs()));
+    const ticket = bearer && (await readTicket(bearer[1], nowSecs()));
     if (!ticket) return answer(401);
-    return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(request);
+    const sender = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    if (env.PER_SENDER && !(await env.PER_SENDER.limit({ key: sender })).success) return answer(429);
+    // Each computer has an object of its own, with its devices. Nobody else is in it or uses up its limits.
+    return env.RELAY.get(env.RELAY.idFromName(toHex(ticket.host))).fetch(request);
   },
 };

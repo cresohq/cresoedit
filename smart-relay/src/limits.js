@@ -1,16 +1,16 @@
-// The relay shares the free plan with the push server: 100,000 requests a day for the whole account, where 20 WebSocket
-// messages count as one. It stops long before that.
+// Each computer has limits of its own, so that one cannot use up what the free plan gives all of them together: 100,000
+// requests to objects a day, where 20 WebSocket messages count as one (README.md).
 
 import { isSame } from "./bytes.js";
 
-export const DAY_LIMITS = { messages: 600_000, bytes: 2 * 1024 * 1024 * 1024 };
+export const DAY_LIMITS = { messages: 200_000, bytes: 1024 * 1024 * 1024 };
 const SAVE_EVERY = 500;
 
 /** The traffic of one day (UTC, like the limits of Cloudflare). Loses at most a few hundred messages when it sleeps. */
 export class Budget {
   constructor(storage) {
     this.storage = storage;
-    this.used = storage.get("used") ?? { day: 0, messages: 0, bytes: 0 };
+    this.used = storage.kv.get("used") ?? { day: 0, messages: 0, bytes: 0 };
     this.unsaved = 0;
   }
 
@@ -37,8 +37,13 @@ export class Budget {
   }
 
   save() {
-    if (this.unsaved > 0) this.storage.put("used", this.used);
+    if (this.unsaved === 0) return;
     this.unsaved = 0;
+    this.storage.kv.put("used", this.used);
+    // One alarm for the whole day.
+    if (this.ends === this.used.day) return;
+    this.ends = this.used.day;
+    this.storage.setAlarm((this.used.day + 1) * 86_400_000);
   }
 }
 

@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// The relay of Smart Connect that everybody may use (`smart-relay/`).
+pub const SMART_RELAY: &str = "https://relay.creso.dev";
+
 /// Default TCP port for the local remote companion server.
 pub const DEFAULT_REMOTE_PORT: u16 = 4789;
 
@@ -72,11 +75,11 @@ pub struct RemoteAccessConfig {
     /// Project root directories kept reachable in Remote Companion even without an open window.
     #[serde(default)]
     pub pinned_projects: Vec<PathBuf>,
-    /// Smart Connect of test builds: reach paired computers, and be reached, across networks.
-    /// `None` while nobody decided, which is the same as off. Public builds ignore it.
+    /// Smart Connect: reach paired computers, and be reached, across networks. `None` while nobody
+    /// decided, which is the same as off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart_connect: Option<bool>,
-    /// The address of the relay for it.
+    /// The address of a relay of the user's own for it. Empty: [`SMART_RELAY`].
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub smart_connect_relay: String,
 }
@@ -138,10 +141,15 @@ impl RemoteAccessConfig {
         self.bind_mode != RemoteBindMode::Lan || self.normalized_public_url().is_some()
     }
 
-    /// The relay, maybe an empty one, when this computer can be reached with Smart Connect.
+    /// The relay, when this computer can be reached with Smart Connect.
     #[must_use]
     pub fn smart_relay(&self) -> Option<&str> {
-        (self.has_smart_connect() && !self.names_the_way()).then(|| self.smart_connect_relay.trim())
+        let own = self.smart_connect_relay.trim();
+        (self.has_smart_connect() && !self.names_the_way()).then_some(if own.is_empty() {
+            SMART_RELAY
+        } else {
+            own
+        })
     }
 
     /// Returns `true` if `path` is currently pinned for always-available remote access.

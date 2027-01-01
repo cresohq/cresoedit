@@ -1,16 +1,16 @@
-//! What the settings and the logic know about Smart Connect, in every build. Only test builds do it
-//! (`server/smart.rs`, feature `smart-connect`).
+//! What the settings and the logic know about Smart Connect, also where it is
+//! not compiled in. `server/smart.rs` does it (feature `smart-connect`).
 
 use serde::{Deserialize, Serialize};
 
-/// Whether this program has Smart Connect. Public builds do not: they show nothing of it and never
-/// contact a relay.
+/// Whether this program has Smart Connect. Without it, it shows nothing of it and never contacts a
+/// relay.
 pub const SMART_CONNECT: bool = cfg!(feature = "smart-connect");
 
 /// How Smart Connect is on this computer, while it is on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SmartStatus {
-    /// The public identity of this computer, which the relay has to know. Empty while there is none.
+    /// The public identity of this computer. Empty while there is none.
     pub computer: String,
     pub relay: SmartRelay,
 }
@@ -19,8 +19,6 @@ pub struct SmartStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SmartRelay {
-    /// The settings name none.
-    NotSet,
     /// What the settings name is no address of a relay.
     Invalid,
     Connecting,

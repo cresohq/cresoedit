@@ -15,7 +15,7 @@ CresoEdit has few users and moves fast, so the promise is small on purpose:
 | **Extensions** (`extension::VERSION`, `session::VERSION`) | The current and the previous version, see [extension API](extension-api.md#compatibility). |
 | Editor, `cresocli`, chat manager, and CresoEdit on other computers among each other | No promise: they ask for an update. Greeting, handover, and goodbye of the chat manager stay readable forever, or an update could not replace a running manager. |
 | Going **back** to an older version | No promise. |
-| [Smart Connect](smart-connect.md): invitations, tickets, the relay, and computers added with an invitation | No promise: only private test builds have it. Public builds keep these computers in the list, but do not reach them. |
+| [Smart Connect](smart-connect.md), a beta: invitations, tickets, and computers added with an invitation | No promise yet: an update may ask to pair again. The relay keeps serving released apps. |
 
 ## Is my change breaking?
 

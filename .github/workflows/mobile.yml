@@ -7,6 +7,7 @@ on:
     paths: &paths
       - 'mobile/**'
       - 'crates/creso-remote/**'
+      - 'crates/creso-smart/**'
       - 'scripts/build-android.sh'
       - 'scripts/test-share-extension.sh'
       # The app shows copies of these.

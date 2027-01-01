@@ -126,7 +126,7 @@ class AppController(
         }
     }
 
-    /** The way the data to a computer takes, in test builds. What is wrong with the connection comes first. */
+    /** The way the data to a computer takes, with Smart Connect. What is wrong with the connection comes first. */
     fun way(computer: Computer): ConnectionPath? =
         if (status(computer) == ComputerStatus.Connected) ways.to(computer) else null
 

@@ -86,9 +86,6 @@ async fn serve(
         }
     };
     let computer = key.public().to_string();
-    if relay.trim().is_empty() {
-        return tell(bridge, computer, SmartRelay::NotSet);
-    }
     let Ok(relay) = RelayAddress::read(&relay) else {
         return tell(bridge, computer, SmartRelay::Invalid);
     };

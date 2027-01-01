@@ -36,6 +36,7 @@ object Licenses {
             Notice("Jakarta Dependency Injection", APACHE, "jakarta-inject"),
             Notice("Checker Framework", "MIT", "checker-framework"),
             Notice("SLF4J", "MIT", "slf4j"),
+            Notice("Smart Connect: iroh and other Rust libraries", "MIT, Apache-2.0, and others", "smart-connect"),
         ),
         "On the iPhone and iPad" to listOf(
             Notice("Kotlin/Native runtime", "BSD-2-Clause and BSD-3-Clause", "kotlin-native"),

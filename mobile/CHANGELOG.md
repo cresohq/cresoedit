@@ -17,6 +17,9 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 ### Features
 
 - **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing. Needs the next version of CresoEdit on your computers.
+- **Reach your computer from anywhere (beta, Android):** with Smart Connect turned on in CresoEdit, scan its QR code and the app connects also from other networks, without a VPN. The app shows whether the connection is straight or goes through the encrypted relay.
+- **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing.
+- The chat list stays at the top when a working chat moves there. Before, the first chat could slip under the search field.
 - Dictate for up to ten minutes instead of five.
 - The **Read aloud** button of a chat is at the top right, above the messages. It no longer covers the text of a reply.
 - On the iPad, the chat list next to an open chat is a little wider when there is room, so longer titles fit.

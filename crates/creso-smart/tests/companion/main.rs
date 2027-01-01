@@ -224,18 +224,10 @@ fn moved(token: &Token, invitation: &Invitation) -> TestResult<Token> {
 
 #[test]
 fn the_settings_hear_what_is_missing() -> TestResult {
-    for (relay, state) in [
-        ("", SmartRelay::NotSet),
-        ("relay.example.com", SmartRelay::Invalid),
-    ] {
+    for relay in ["", "relay.example.com"] {
         let computer = Computer::new(relay, None)?;
         let status = until("the status", || computer.bridge.smart_status())?;
-        assert_eq!(status.relay, state, "{relay:?}");
-        assert_eq!(
-            status.computer.len(),
-            64,
-            "the relay needs the identity first"
-        );
+        assert_eq!(status.relay, SmartRelay::Invalid, "{relay:?}");
         computer.bridge.start_pairing()?;
         assert_eq!(computer.bridge.invitation(), None);
     }

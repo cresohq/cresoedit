@@ -45,7 +45,7 @@ impl Token {
         if value.starts_with('{') {
             #[cfg(feature = "smart-connect")]
             return creso_smart::Access::read(value).map(Self::smart);
-            // It is of a test build. Here only pairing again helps.
+            // It is of Smart Connect, which is not compiled in. Only pairing again helps.
             #[cfg(not(feature = "smart-connect"))]
             return None;
         }
@@ -65,7 +65,7 @@ impl Token {
         }
     }
 
-    /// Whether it leads to the computer with Smart Connect. Never in public builds.
+    /// Whether it leads to the computer with Smart Connect. Never without the feature.
     #[must_use]
     pub const fn is_smart(&self) -> bool {
         !matches!(self.0, Kind::Plain(_))
@@ -75,7 +75,7 @@ impl Token {
     #[must_use]
     #[cfg_attr(
         not(feature = "smart-connect"),
-        expect(clippy::missing_const_for_fn, reason = "does more in test builds")
+        expect(clippy::missing_const_for_fn, reason = "does more with Smart Connect")
     )]
     pub fn only_relay(&self) -> Option<bool> {
         #[cfg(feature = "smart-connect")]
@@ -114,7 +114,7 @@ impl Token {
             not(feature = "smart-connect"),
             expect(
                 clippy::infallible_destructuring_match,
-                reason = "has another kind in test builds"
+                reason = "has another kind with Smart Connect"
             )
         )]
         let token = match &self.0 {

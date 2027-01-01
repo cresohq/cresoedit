@@ -1,15 +1,30 @@
-# The private relay for a one-week test. Deploy it only with `npm run deploy`, which sets who may use it and when it ends:
-# without that it answers `410` to everything.
-name = "cresoedit-smart-relay-test"
+# The relay of Smart Connect. README.md explains how to deploy it and take it down.
+name = "cresoedit-smart-relay"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
-# A temporary address below workers.dev. No DNS entry, no route, nothing of the website or the push server.
-workers_dev = true
+workers_dev = false
 preview_urls = false
+
+# CresoEdit knows only this address (`SMART_RELAY` in creso-core), so the host can change.
+routes = [{ pattern = "relay.creso.dev", custom_domain = true }]
+
+# Files are free and do not count as requests: `/ping`, which every connected computer asks for once a minute.
+[assets]
+directory = "./public"
+
+# "yes" refuses everybody, without taking the address away.
+[vars]
+CLOSED = "no"
 
 # No logs at all: they would have IP addresses and the IDs of devices.
 [observability]
 enabled = false
+
+# New connections per minute from one IP address.
+[[ratelimits]]
+name = "PER_SENDER"
+namespace_id = "6891"
+simple = { limit = 60, period = 60 }
 
 [[durable_objects.bindings]]
 name = "RELAY"

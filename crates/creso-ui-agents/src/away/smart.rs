@@ -1,4 +1,4 @@
-//! Smart Connect of test builds: whether it is used, and the ways to the computers that were paired
+//! Smart Connect: whether it is used, and the ways to the computers that were paired
 //! with an invitation.
 
 use std::collections::BTreeMap;

@@ -218,7 +218,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
 }
 
 private fun explainRelay(relay: String) =
-    "This is an invitation of Smart Connect, a test. Where no direct way works, the data goes through the relay $relay. " +
+    "This is an invitation of Smart Connect (beta). Where no direct way works, the data goes through the relay $relay. " +
         "It cannot read anything, but it sees the internet addresses of both devices, when they are connected, and how much they send."
 
 @Composable

@@ -15,7 +15,8 @@ path = "src/main.rs"
 workspace = true
 
 [features]
-# Only for test builds (docs/smart-connect.md).
+# Smart Connect (docs/smart-connect.md) is in every build. Without it, nothing of it is compiled in.
+default = ["smart-connect"]
 smart-connect = ["creso-chats/smart-connect"]
 
 [dependencies]

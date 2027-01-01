@@ -2,7 +2,7 @@
 // nothing else: `npm run test:app`. Nothing leaves this computer.
 
 import { spawn } from "node:child_process";
-import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,14 +12,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const folder = mkdtempSync(join(tmpdir(), "creso-relay-"));
 const stop = join(folder, "stop");
 
-// An Ed25519 key of 32 bytes in the form Node reads.
+// The computer's key. The relay has never heard of it.
 const key = randomBytes(32);
-const secret = createPrivateKey({
-  key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), key]),
-  format: "der",
-  type: "pkcs8",
-});
-const host = Buffer.from(createPublicKey(secret).export({ format: "jwk" }).x, "base64url").toString("hex");
 
 const port = await new Promise((found, failed) => {
   const server = createServer().on("error", failed);
@@ -28,10 +22,10 @@ const port = await new Promise((found, failed) => {
     server.close(() => found(port));
   });
 });
-const now = Math.floor(Date.now() / 1000);
-const set = { HOSTS: host, DEPLOYED_AT: now, EXPIRES_AT: now + 3600 };
-const args = ["wrangler", "dev", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", join(folder, "state")];
-const relay = spawn("npx", [...args, ...Object.entries(set).flatMap(([name, value]) => ["--var", `${name}:${value}`])], {
+// Otherwise the relay believes it has the address of `wrangler.toml`, which the clients sign.
+const here = ["--local-upstream", `127.0.0.1:${port}`, "--upstream-protocol", "http"];
+const args = ["wrangler", "dev", ...here, "--ip", "127.0.0.1", "--port", String(port), "--persist-to", join(folder, "state")];
+const relay = spawn("npx", args, {
   // A group of its own, so that the runtime below it ends as well.
   detached: true,
   stdio: ["ignore", "pipe", "pipe"],

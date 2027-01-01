@@ -7,7 +7,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:app": "node test/app.js",
-    "deploy": "npm test && node deploy.js",
+    "deploy": "npm test && wrangler deploy",
     "remove": "wrangler delete"
   },
   "devDependencies": {

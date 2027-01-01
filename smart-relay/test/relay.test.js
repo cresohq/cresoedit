@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { deriveKey } from "../src/blake3.js";
-import { fromHex, toHex } from "../src/bytes.js";
+import { toHex } from "../src/bytes.js";
 import { Budget, DAY_LIMITS, Pace, belongTogether } from "../src/limits.js";
 import { canonicalUrl, forwardFrame, readAuth, readFrame } from "../src/protocol.js";
-import { LONGEST_RUN_SECS, readSettings } from "../src/settings.js";
 import { readTicket } from "../src/ticket.js";
 
 const NOW = 1_800_000_000;
@@ -43,18 +42,21 @@ test("BLAKE3 derives the same keys as the reference", () => {
   assert.throws(() => deriveKey(context, new Uint8Array(1025)), RangeError);
 });
 
-test("only a valid ticket of an allowed computer opens the relay", async () => {
+test("only a ticket its computer signed opens the relay", async () => {
   const [computer, stranger] = [await newKey(), await newKey()];
-  const hosts = [computer.id];
   const forAnyone = await ticket(computer);
-  assert.equal((await readTicket(forAnyone, hosts, NOW)).device, null);
+  const read = await readTicket(forAnyone, NOW);
+  assert.deepEqual([read.host, read.device], [computer.id, null]);
   const device = (await newKey()).id;
-  assert.deepEqual((await readTicket(await ticket(computer, { device }), hosts, NOW)).device, device);
+  assert.deepEqual((await readTicket(await ticket(computer, { device }), NOW)).device, device);
   const changed = Buffer.from(await ticket(computer, { device }), "base64url");
   changed[40] ^= 1;
+  // A stranger says it comes from this computer.
+  const forged = Buffer.from(await ticket(stranger), "base64url");
+  forged.set(computer.id, 1);
   const refused = {
     expired: await ticket(computer, { expires: NOW }),
-    "of a stranger": await ticket(stranger),
+    "of a stranger": forged.toString("base64url"),
     "of another version": await ticket(computer, { version: 2 }),
     "changed later": changed.toString("base64url"),
     "cut off": forAnyone.slice(0, -4),
@@ -62,7 +64,7 @@ test("only a valid ticket of an allowed computer opens the relay", async () => {
     empty: "",
   };
   for (const [what, text] of Object.entries(refused)) {
-    assert.equal(await readTicket(text, hosts, NOW), null, what);
+    assert.equal(await readTicket(text, NOW), null, what);
   }
 });
 
@@ -100,30 +102,23 @@ test("frames are understood, and the sender is the one who proved it", () => {
   }
 });
 
-test("without a right and short run the relay is closed", () => {
-  const open = { HOSTS: "ab".repeat(32), DEPLOYED_AT: String(NOW), EXPIRES_AT: String(NOW + 60) };
-  assert.deepEqual(readSettings(open, NOW), { hosts: [fromHex(open.HOSTS)], expires: NOW + 60 });
-  const closed = {
-    "nothing set": {},
-    "no computer": { ...open, HOSTS: "" },
-    "a wrong ID": { ...open, HOSTS: `${open.HOSTS},abc` },
-    "no end": { ...open, EXPIRES_AT: undefined },
-    "too long": { ...open, EXPIRES_AT: String(NOW + LONGEST_RUN_SECS + 1) },
-    "a wrong end": { ...open, EXPIRES_AT: "soon" },
-  };
-  for (const [what, env] of Object.entries(closed)) assert.equal(readSettings(env, NOW), null, what);
-  assert.equal(readSettings(open, NOW + 60), null, "the time is over");
-});
-
 test("the traffic of a day and of a connection has an end", () => {
   const kept = new Map();
-  const storage = { get: (name) => kept.get(name), put: (name, value) => kept.set(name, structuredClone(value)) };
+  const kv = { get: (name) => kept.get(name), put: (name, value) => kept.set(name, structuredClone(value)) };
+  const alarms = [];
+  const storage = { kv, setAlarm: (at) => alarms.push(at) };
   const budget = new Budget(storage);
   assert.ok(budget.take(DAY_LIMITS.bytes, NOW));
   assert.ok(!budget.take(1, NOW));
   budget.save();
   assert.ok(!new Budget(storage).has(NOW), "it forgets nothing when it wakes up");
   assert.ok(new Budget(storage).has(NOW + 86_400));
+  for (let at = 0; at < 2; at += 1) {
+    budget.take(1, NOW + 86_400);
+    budget.save();
+  }
+  const midnight = (Math.floor(NOW / 86_400) + 1) * 86_400_000;
+  assert.deepEqual(alarms, [midnight, midnight + 86_400_000], "one alarm a day cleans up");
   const pace = new Pace(0);
   assert.ok(pace.take(4 * 1024 * 1024, 0));
   assert.ok(!pace.take(1, 0));

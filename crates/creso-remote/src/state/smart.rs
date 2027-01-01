@@ -5,7 +5,7 @@ use std::sync::{PoisonError, RwLock};
 use super::RemoteBridge;
 use crate::smart::SmartStatus;
 
-/// Empty while Smart Connect is off, and always in public builds.
+/// Empty while Smart Connect is off.
 #[derive(Debug, Default)]
 pub(super) struct Smart {
     status: RwLock<Option<SmartStatus>>,
@@ -39,7 +39,7 @@ impl RemoteBridge {
     #[must_use]
     #[cfg_attr(
         not(feature = "smart-connect"),
-        expect(clippy::missing_const_for_fn, reason = "does more in test builds")
+        expect(clippy::missing_const_for_fn, reason = "does more with Smart Connect")
     )]
     pub fn invitation(&self) -> Option<String> {
         #[cfg(feature = "smart-connect")]

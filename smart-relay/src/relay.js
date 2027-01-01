@@ -1,4 +1,4 @@
-// The one object all connections meet in. It may sleep between two messages: what it knows about a connection is
+// Where a computer and its devices meet: one object for each computer. It may sleep between two messages: what it knows about a connection is
 // attached to its WebSocket, and only the traffic of the day is stored.
 
 import { DurableObject } from "cloudflare:workers";
@@ -20,10 +20,9 @@ import {
   readFrame,
   statusFrame,
 } from "./protocol.js";
-import { readSettings } from "./settings.js";
 import { readTicket } from "./ticket.js";
 
-const MOST_CONNECTIONS = 24;
+const MOST_CONNECTIONS = 16;
 /** A connection that has not said who it is by then makes room for others. */
 const HANDSHAKE_SECS = 10;
 const nowSecs = () => Math.floor(Date.now() / 1000);
@@ -31,19 +30,17 @@ const nowSecs = () => Math.floor(Date.now() / 1000);
 export class Relay extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.budget = new Budget(ctx.storage.kv);
+    this.budget = new Budget(ctx.storage);
     this.paces = new WeakMap();
   }
 
   async fetch(request) {
     const now = nowSecs();
-    const settings = readSettings(this.env, now);
-    if (!settings) return new Response(null, { status: 410 });
     this.dropStale(now);
     if (!this.budget.has(now)) return new Response(null, { status: 429, headers: { "Retry-After": "3600" } });
     if (this.ctx.getWebSockets().length >= MOST_CONNECTIONS) return new Response(null, { status: 503 });
     // The Worker checked it. This is where its content is needed.
-    const ticket = await readTicket(request.headers.get("Authorization").slice(7), settings.hosts, now);
+    const ticket = await readTicket(request.headers.get("Authorization").slice(7), now);
     if (!ticket) return new Response(null, { status: 401 });
 
     const [client, server] = Object.values(new WebSocketPair());
@@ -55,10 +52,8 @@ export class Relay extends DurableObject {
       since: now,
       host: ticket.host,
       device: ticket.device,
-      expires: Math.min(ticket.expires, settings.expires),
+      expires: ticket.expires,
     });
-    // Ends everything when the week is over, also connections that never pause.
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(settings.expires * 1000);
     server.send(challengeFrame(challenge));
     return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": PROTOCOL } });
   }
@@ -69,7 +64,7 @@ export class Relay extends DurableObject {
     if (typeof message === "string" || message.byteLength > MOST_FRAME_BYTES || message.byteLength === 0) {
       return this.end(socket, 1008);
     }
-    if (!readSettings(this.env, now)) return this.end(socket, 1001);
+    if (this.env.CLOSED === "yes") return this.end(socket, 1001);
     const bytes = new Uint8Array(message);
     if (!about.id) return this.shakeHands(socket, about, bytes, now);
     const said = readFrame(bytes);
@@ -128,8 +123,8 @@ export class Relay extends DurableObject {
     }
   }
 
+  /** The day is over, so its traffic does not count any more. Nothing stays of a computer that is gone. */
   async alarm() {
-    this.endAll(1001);
     await this.ctx.storage.deleteAll();
   }
 
@@ -161,7 +156,6 @@ export class Relay extends DurableObject {
     }
   }
 }
-
 
 function send(socket, bytes) {
   try {

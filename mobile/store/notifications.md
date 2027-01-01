@@ -37,3 +37,17 @@ CryptoKit, which is a part of iOS.
 - **Processed ephemerally:** yes. **Required or optional:** optional, users can choose. **Purpose:** app functionality.
 - **Encrypted in transit:** yes. **Can users ask for deletion:** turning notifications off deletes the address.
 - The contents of the notifications are encrypted from end to end, which Google does not count as collected.
+
+## Smart Connect, in the Android app
+
+For the first version with Smart Connect, add to the privacy policy:
+
+> **Smart Connect.** When you turn on Smart Connect in CresoEdit and pair the app with an invitation, the app reaches your
+> computer also from other networks. Where no straight connection is possible, our server `relay.creso.dev` passes the data on. It
+> is encrypted between your devices, and we cannot read it. Our server processes the IP addresses of your devices,
+> their public keys, the time, and the amount of data. It needs them to make the connection and to stop abuse (Art. 6(1)(b)
+> and (f) GDPR). It stores only how much was sent for each computer on the day and deletes that the next day. The server
+> runs at Cloudflare, Inc., which processes the data for us. To end this, turn Smart Connect off or remove the computer in
+> the app.
+
+The answers about data safety stay: what goes through the relay is encrypted from end to end, and nothing of it is kept.

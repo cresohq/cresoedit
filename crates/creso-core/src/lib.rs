@@ -140,7 +140,7 @@ pub use paths::{
     session_path, take_pending_crash_notice, write_crash_report,
 };
 pub use remote_settings::{
-    DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
+    DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode, SMART_RELAY,
     canonicalize_project_path,
 };
 pub use ropey::Rope;

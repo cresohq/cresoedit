@@ -486,7 +486,7 @@ impl Desk<'_> {
             "\nPair a phone: scan the code in the CresoEdit app, or type the address and the code\n\
              there. Get the app: https://edit.creso.dev/phone/\n\n  Address  {address}\n  Code     {code}\n  Link     {link}\n"
         )?;
-        // Only test builds with Smart Connect have one.
+        // Only Smart Connect has one.
         if let Some(invitation) = &pairing.invitation {
             writeln!(
                 self.out,

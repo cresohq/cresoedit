@@ -31,7 +31,7 @@ pub struct PhoneStatus {
     /// Counts up when the manager changed the list of other computers.
     #[serde(default)]
     pub computers: u64,
-    /// Smart Connect, while it is on. Never in public builds.
+    /// Smart Connect, while it is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<SmartStatus>,
 }

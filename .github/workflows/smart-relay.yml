@@ -1,6 +1,6 @@
 name: Smart Connect
 
-# Tests the relay of the private Smart Connect test. Only the maintainer deploys it, by hand (smart-relay/README.md).
+# Tests the relay of Smart Connect. Nothing here deploys it (smart-relay/README.md).
 on:
   push:
     branches: [main]
@@ -8,7 +8,6 @@ on:
       - 'smart-relay/**'
       # Its tickets and its protocol have to fit.
       - 'crates/creso-smart/**'
-      - 'mobile/smart-connect/**'
       - '.github/workflows/smart-relay.yml'
   pull_request:
     paths: *paths
@@ -35,7 +34,7 @@ jobs:
       - run: npm test
         working-directory: smart-relay
 
-  # Two real clients through the relay in the runtime of Workers, on this runner, and the library of the Android app.
+  # Two real clients through the relay in the runtime of Workers, on this runner.
   clients:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -50,6 +49,3 @@ jobs:
         working-directory: smart-relay
       - run: npm run test:app
         working-directory: smart-relay
-      # The runner has the Android SDK with an NDK.
-      - run: rustup target add aarch64-linux-android x86_64-linux-android
-      - run: ./mobile/smart-connect/build.sh

@@ -55,7 +55,7 @@ private class FakeSmart : SmartConnect {
     }
 }
 
-/** Smart Connect, which only test builds have. */
+/** Smart Connect without a network. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SmartConnectTest {
     private fun test(block: suspend TestScope.(TestApp, FakeSmart) -> Unit) = runTest {
