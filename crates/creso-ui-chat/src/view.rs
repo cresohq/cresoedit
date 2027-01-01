@@ -16,6 +16,7 @@ use creso_kit::{
 };
 
 use super::{
+    chat_column::in_column,
     conversation::{ChatFileStatsCache, Timeline},
     input::{Draft, QueuedPromptEdit},
     rewind::RewindEdit,
@@ -124,8 +125,30 @@ impl AgentPanelView {
             .size_full()
             .bg(theme.background)
             .child(self.render_fullscreen_topbar(corners, cx))
-            .children(self.render_project_notices(cx).map(Styled::p_2))
-            .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), rem, cx))
+            .child(self.render_fullscreen_body(self.render_noticed_stage(cx), rem, cx))
+    }
+
+    /// The stage below the project's notices, which are as wide as the chat and leave the chat
+    /// list alone.
+    fn render_noticed_stage(&self, cx: &Context<'_, Self>) -> Div {
+        let stage = self.render_fullscreen_stage(cx);
+        let Some(notices) = self.render_project_notices(cx) else {
+            return stage;
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px_6()
+                    .pt_3()
+                    .child(in_column(self.chat_column(), notices)),
+            )
+            .child(div().flex().flex_1().min_h(px(0.0)).child(stage))
     }
 
     fn render_fullscreen_topbar(

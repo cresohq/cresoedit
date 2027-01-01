@@ -34,6 +34,8 @@ announcement start with these bullets.
 
 - In Agent, the terminal opens below the conversation and leaves the chat list at full height.
 
+- In Agent, notices about your chats, such as a waiting update, appear above the conversation and no longer cover the width of the chat list.
+
 - Linux now always uses Ctrl shortcuts and leaves desktop shortcuts to the desktop. You can still assign individual Super shortcuts in Settings.
 
 - Language packs now appear in extension update notifications and **Update all**. The Extensions icon shows how many updates are available, and each row shows the installed and new versions.
