@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_kit::{Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext};
+use creso_kit::{
+    Action, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext,
+};
 use creso_ui_agents::chats;
 
 use super::super::fixture::{Harness, OpenFile};
@@ -102,6 +104,19 @@ fn right_click(harness: &Harness, row: &'static str, cx: &TestAppContext) {
     view.run_until_parked();
 }
 
+/// Chooses item `index` of the open menu of a chat, which runs `action`.
+fn choose(harness: &Harness, index: usize, action: impl Action, cx: &mut TestAppContext) {
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        // The system draws the menu, and the focus stays in the window.
+        cx.dispatch_action(harness.window, action);
+    } else {
+        // The menu is part of the window and has the focus until an item is chosen.
+        let keys = format!("{}enter", "down ".repeat(index + 1));
+        cx.simulate_keystrokes(harness.window, &keys);
+    }
+    cx.run_until_parked();
+}
+
 fn title_and_mark(project: &Path, chat: &str, cx: &TestAppContext) -> Option<(String, bool)> {
     cx.read(|cx| {
         let chat = chats::chat_by_id(project, chat, cx)?;
@@ -121,15 +136,13 @@ fn a_chat_of_another_project_has_its_menu(cx: &mut TestAppContext) {
     let own_chats = open_chats(&list.own, cx);
 
     right_click(harness, selector("chat", second), cx);
-    cx.dispatch_action(harness.window, ToggleAgentChatMark);
-    cx.run_until_parked();
+    choose(harness, 1, ToggleAgentChatMark, cx);
     let marks = [first, second, third]
         .map(|chat| title_and_mark(other, chat, cx).is_some_and(|(_, marked)| marked));
     assert_eq!(marks, [false, true, false]);
 
     right_click(harness, selector("chat", third), cx);
-    cx.dispatch_action(harness.window, RenameAgentChat);
-    cx.run_until_parked();
+    choose(harness, 0, RenameAgentChat, cx);
     harness.update_workspace(cx, |ws, window, cx| {
         if let Some(ActiveModal::RenameAgentChat { input, .. }) = &ws.modal.active {
             let input = input.clone();
@@ -141,8 +154,7 @@ fn a_chat_of_another_project_has_its_menu(cx: &mut TestAppContext) {
     assert_eq!(title.as_deref(), Some("Another name"));
 
     right_click(harness, selector("chat", first), cx);
-    cx.dispatch_action(harness.window, ArchiveAgentChat);
-    cx.run_until_parked();
+    choose(harness, 2, ArchiveAgentChat, cx);
     assert_eq!(list.open(cx), [false, true, true]);
     assert!(row(harness, first, cx).is_none());
 
