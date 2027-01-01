@@ -2,12 +2,14 @@ package dev.creso.edit.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -74,15 +77,20 @@ private suspend fun decode(images: Images, image: InlineImage, maxEdge: Int): Im
 }
 
 @Composable
-private fun PictureView(picture: Picture, label: String, modifier: Modifier, scale: ContentScale) {
+private fun PictureView(picture: Picture, label: String, modifier: Modifier, scale: ContentScale, framed: Boolean = false) {
     Box(modifier, Alignment.Center) {
         when (picture) {
             Picture.Loading -> CircularProgressIndicator(Modifier.size(24.dp), Creso.colors.accent)
             Picture.Broken -> Muted("Image cannot be shown")
-            is Picture.Ready -> Image(picture.bitmap, label, Modifier.fillMaxSize(), contentScale = scale)
+            is Picture.Ready -> Image(picture.bitmap, label, if (framed) frame(picture.bitmap) else Modifier.fillMaxSize(), contentScale = scale)
         }
     }
 }
+
+/** Shows where a picture ends: a screenshot of this app would otherwise look like the app itself. */
+@Composable
+private fun frame(bitmap: ImageBitmap) =
+    Modifier.aspectRatio(bitmap.width.toFloat() / bitmap.height).clip(ThumbnailShape).border(1.dp, Color.White.copy(alpha = 0.4f), ThumbnailShape)
 
 private const val THUMBNAIL_EDGE = 360
 private const val FULL_EDGE = 2048
@@ -123,7 +131,7 @@ fun GalleryView(gallery: ImageGallery, onClose: () -> Unit) {
             }
             IconAction(
                 Icons.Close, "Close", onClose,
-                Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(24.dp)), tint = Color.White,
+                Modifier.align(Alignment.TopEnd).background(Color.White, CircleShape), tint = Color.Black,
             )
         }
     }
@@ -160,8 +168,10 @@ private fun ZoomableImage(image: InlineImage, page: Int, isShown: Boolean, onZoo
                 scaleY = scale
                 translationX = offset.x
                 translationY = offset.y
-            },
-        ContentScale.Fit,
+            }
+            // Inside the zoom, so that a zoomed picture uses the full screen. The top leaves room for the close button.
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 16.dp, top = 64.dp, end = 16.dp, bottom = 16.dp),
+        ContentScale.Fit, framed = true,
     )
 }
 

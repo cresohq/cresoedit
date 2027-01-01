@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +43,7 @@ import dev.creso.edit.logic.StatusKind
 import dev.creso.edit.logic.archiveNeedsConfirm
 import dev.creso.edit.logic.backgroundHeader
 import dev.creso.edit.logic.chatStatus
+import dev.creso.edit.logic.staysInPlace
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.ComputerSession
 
@@ -59,7 +63,9 @@ fun ChatList(session: ComputerSession, chats: List<ChatSummary>?, archived: Bool
     val actions = remember(session) { ChatActions(session) }
     val navigator = LocalNavigator.current
     val openRow = remember { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val list = rememberLazyListState()
+    KeepPlace(list, chats.map { it.chatId })
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(chats, key = { it.chatId }) { chat ->
             val ref = ChatRef(chat.workspaceId, chat.chatId)
             val selected = session.openChat?.ref == ref
@@ -94,6 +100,20 @@ fun ChatList(session: ComputerSession, chats: List<ChatSummary>?, archived: Bool
                 ChatMenu(menuOpen, entries) { menuOpen = false }
             }
         }
+    }
+}
+
+/** Keeps the top of the list in view when a chat moves there, which happens whenever an agent works. */
+@Composable
+private fun KeepPlace(list: LazyListState, rows: List<String>) {
+    val shown = remember { mutableListOf<String>() }
+    SideEffect {
+        // Asking for a place would stop a scroll under the finger.
+        if (!list.isScrollInProgress && staysInPlace(shown, rows, list.firstVisibleItemIndex)) {
+            list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        }
+        shown.clear()
+        shown.addAll(rows)
     }
 }
 
