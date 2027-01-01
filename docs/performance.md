@@ -51,6 +51,9 @@ scenarios marked ² only in `perf-baseline-linux.json`.
 | `scrolling_the_chat_tabs`, `paging_the_chat_tabs`, `clicking_beside_the_chat_tab_arrow`, `scrolling_the_sidebar_chats` ¹ | Scroll and page the chat tab strip and the sidebar chat list |
 | `scrolling_long_replies` ² | Scrolls up through long agent replies and back down over those the chat no longer holds |
 | `resizing_the_agent_dock` ¹ | Drags the Agent Dock's resize handle |
+| `switch_view` ¹ | Switches ten times between Agent and Editor |
+| `switch_project` ¹ | Switches to another project and back |
+| `scroll_overview` ¹ | Scrolls the overview of 100 projects |
 
 Other scenarios check state or layout and have no baseline: Go Back and Go
 Forward through jumps (`go_back_and_forward_through_jumps`,
