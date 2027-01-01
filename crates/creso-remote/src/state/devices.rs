@@ -49,15 +49,17 @@ impl RemoteBridge {
     }
 
     /// The device leaves by itself: it may come back without a code. Closes its open sessions.
-    pub(crate) fn sign_out(&self, device_id: &str) {
+    pub(crate) fn sign_out(&self, token: &str) {
         let Ok(mut guard) = self.inner.auth.write() else {
             return;
         };
         // A problem was logged there, and the device cannot do anything about it.
-        let _ = guard.sign_out(device_id);
+        let removed = guard.sign_out(token);
         self.inner.push.follow(&guard);
         drop(guard);
-        self.notify_revoked();
+        if !matches!(removed, Ok(false)) {
+            self.notify_revoked();
+        }
     }
 
     /// Revokes all paired devices and closes every open WebSocket session.

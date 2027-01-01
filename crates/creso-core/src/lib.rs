@@ -41,6 +41,7 @@ pub mod launch;
 pub mod layout;
 pub mod lenient;
 pub mod logging;
+pub mod machine;
 pub mod paths;
 pub mod private_file;
 #[cfg(windows)]

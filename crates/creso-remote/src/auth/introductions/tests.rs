@@ -142,10 +142,10 @@ fn a_removed_device_comes_back_only_by_code() -> TestResult {
     let removed = Err(ConnectError::Removed);
     assert_eq!(host.auth.introduce(&phone.id, OTHER), removed);
 
-    let (computer, _) = host.pair(OTHER, DeviceKind::Computer)?;
+    let (_, token) = host.pair(OTHER, DeviceKind::Computer)?;
     host.auth.introduce(&phone.id, OTHER)?;
     // One that leaves by itself may come back.
-    assert!(host.auth.sign_out(&computer.id)?);
+    assert!(host.auth.sign_out(&token)?);
     host.auth.introduce(&phone.id, OTHER)?;
 
     host.auth.revoke_all()?;
@@ -171,14 +171,64 @@ fn a_client_that_pairs_again_is_listed_once() -> TestResult {
     assert_eq!(host.labels(), [None]);
     assert!(!host.auth.has_device(&phone.id));
 
-    // An introduction does not take away what came with the code.
-    let ticket = {
-        let (computer, _) = host.pair(OTHER, DeviceKind::Computer)?;
-        host.auth.introduce(&computer.id, PHONE)?
-    };
-    let (phone, token) = host.redeem(&ticket, PHONE, DeviceKind::Phone)?;
+    // A new token that cannot be kept is given back, and the one from before still works.
+    let (_, unused) = host.pair(PHONE, DeviceKind::Phone)?;
+    assert!(host.auth.sign_out(&unused)?);
+    assert!(host.auth.verify_token(&new).is_some());
+    Ok(())
+}
+
+#[test]
+fn a_computer_cannot_take_over_the_access_of_a_phone() -> TestResult {
+    let mut host = Host::new(true)?;
+    let (_, token) = host.pair(PHONE, DeviceKind::Phone)?;
+    let (computer, _) = host.pair(OTHER, DeviceKind::Computer)?;
+    let refused = Err(ConnectError::NotAllowed);
+    assert_eq!(host.auth.introduce(&computer.id, PHONE), refused);
     assert!(host.auth.verify_token(&token).is_some());
-    host.auth.introduce(&phone.id, "another-computer-01")?;
+    Ok(())
+}
+
+#[test]
+fn a_ticket_ends_with_its_issuer_also_after_that_paired_again() -> TestResult {
+    let mut host = Host::new(true)?;
+    let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
+    let open = host.auth.introduce(&phone.id, OTHER)?;
+    let (phone, token) = host.pair(PHONE, DeviceKind::Phone)?;
+    assert!(host.auth.verify_token(&token).is_some());
+    host.auth.revoke_device(&phone.id)?;
+    let computer = client(OTHER, DeviceKind::Computer);
+    assert!(host.auth.redeem_pairing(IP, &open, computer).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_ticket_that_waits_outlives_a_few_new_ones() -> TestResult {
+    let mut host = Host::new(true)?;
+    let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
+    let waits = host.auth.introduce(&phone.id, OTHER)?;
+    let unused = host.auth.introduce(&phone.id, OTHER)?;
+    host.redeem(&waits, OTHER, DeviceKind::Computer)?;
+    let again = client(OTHER, DeviceKind::Computer);
+    assert!(host.auth.redeem_pairing(IP, &unused, again).is_err());
+    for _ in 0..2 * MOST_TICKETS {
+        host.auth.introduce(&phone.id, OTHER)?;
+    }
+    assert_eq!(host.auth.tickets.len(), MOST_TICKETS_OF_ONE);
+    Ok(())
+}
+
+#[test]
+fn copied_files_do_not_make_two_computers_one() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let first = id_on(Some("first"), folder.path());
+    assert!(first.is_some());
+    assert_eq!(id_on(Some("first"), folder.path()), first);
+    // The system may not answer once.
+    assert_eq!(id_on(None, folder.path()), first);
+    let second = id_on(Some("second"), folder.path());
+    assert!(second.is_some() && second != first);
+    assert_eq!(id_on(Some("second"), folder.path()), second);
     Ok(())
 }
 

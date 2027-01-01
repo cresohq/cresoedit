@@ -6,6 +6,7 @@
 //! never may: a phone that reaches two groups of computers does not join them.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use creso_core::clock::unix_secs;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ const COMPUTER_TICKET_SECS: u64 = 7 * 24 * 60 * 60;
 const PHONE_TICKET_SECS: u64 = 10 * 60;
 /// More open tickets than anybody has devices.
 const MOST_TICKETS: usize = 64;
+/// A phone that tries again gets another ticket, while an earlier one may be waiting to be used.
+const MOST_TICKETS_OF_ONE: usize = 8;
 /// The clients that were revoked last are remembered.
 const MOST_BLOCKED: usize = 256;
 const ID_FILE: &str = "computer-id";
@@ -125,7 +128,7 @@ pub(super) struct Ticket {
     hash: String,
     /// Who may use it.
     client: ClientIdentity,
-    /// The device that asked for it, and its label.
+    /// The client that asked for it, and its label. It may pair again meanwhile.
     issuer: String,
     via: String,
     expires_at_secs: u64,
@@ -135,16 +138,32 @@ pub(super) struct Ticket {
 /// Blocks. `None` when it can be neither read nor written: then nothing is connected by itself.
 #[must_use]
 pub fn computer_id(folder: &Path) -> Option<String> {
+    static MACHINE: OnceLock<Option<String>> = OnceLock::new();
+    let machine = MACHINE.get_or_init(creso_core::machine::machine_id);
+    id_on(machine.as_deref(), folder)
+}
+
+/// The ID in `folder` on this `machine`. A folder that was copied from another computer, for
+/// example to set up a new one, gets an ID of its own.
+fn id_on(machine: Option<&str>, folder: &Path) -> Option<String> {
     let path = folder.join(ID_FILE);
+    let mark = |id: &str| {
+        machine.map(|machine| hex::encode(sha256_bytes(format!("{id} {machine}").as_bytes())))
+    };
     let made = creso_core::with_settings_lock(&path, || {
-        if let Some(id) = creso_core::private_file::read(&path)?
-            && is_id(id.trim())
-        {
-            return Ok(id.trim().to_owned());
+        if let Some(text) = creso_core::private_file::read(&path)? {
+            let mut lines = text.lines();
+            let id = lines.next().unwrap_or_default().trim();
+            let was_on = lines.next().map(str::trim);
+            let is_copy = was_on.zip(mark(id)).is_some_and(|(was, is)| was != is);
+            if is_id(id) && !is_copy {
+                return Ok(id.to_owned());
+            }
         }
         let id = generate_hex_secret(16)?;
         std::fs::create_dir_all(folder)?;
-        creso_core::sharing::replace(&path, id.as_bytes())?;
+        let text = mark(&id).map_or_else(|| id.clone(), |mark| format!("{id}\n{mark}\n"));
+        creso_core::sharing::replace(&path, text.as_bytes())?;
         Ok::<_, RemoteError>(id)
     });
     made.inspect_err(|err| warn!(%err, "This computer has no ID for automatic connections"))
@@ -202,12 +221,13 @@ impl AuthManager {
     }
 
     /// Makes a one-time ticket for the client `client_id`: a computer if a phone asks, and a phone
-    /// if a computer asks. An earlier one for the same client ends.
+    /// if a computer asks.
     ///
     /// # Errors
     /// Says why there is none.
     pub fn introduce(&mut self, device_id: &str, client_id: &str) -> Result<String, ConnectError> {
-        let (kind, lasts) = match self.introducer(device_id)?.kind {
+        let issuer = self.introducer(device_id)?;
+        let (kind, lasts) = match issuer.kind {
             DeviceKind::Phone => (DeviceKind::Computer, COMPUTER_TICKET_SECS),
             DeviceKind::Computer => (DeviceKind::Phone, PHONE_TICKET_SECS),
         };
@@ -219,23 +239,37 @@ impl AuthManager {
         if self.blocked.contains(&client.id) {
             return Err(ConnectError::Removed);
         }
+        // It needs no help, and its access must not go to a computer that only knows its ID.
+        let paired_by_code = self
+            .devices
+            .iter()
+            .any(|known| known.client.as_ref() == Some(&client) && known.via.is_none());
+        if kind == DeviceKind::Phone && paired_by_code {
+            return Err(ConnectError::NotAllowed);
+        }
         let secret = generate_hex_secret(TICKET_BYTES).map_err(|err| {
             warn!(%err, "Could not create a ticket for another device");
             ConnectError::NotSaved
         })?;
         let now = unix_secs();
         let before = self.tickets.clone();
-        self.tickets
-            .retain(|ticket| ticket.client.id != client.id && ticket.expires_at_secs > now);
-        if self.tickets.len() >= MOST_TICKETS {
-            self.tickets.remove(0);
+        self.tickets.retain(|ticket| ticket.expires_at_secs > now);
+        let same = |ticket: &Ticket| ticket.client == client;
+        let count = self.tickets.iter().filter(|ticket| same(ticket)).count();
+        let oldest = if count >= MOST_TICKETS_OF_ONE {
+            self.tickets.iter().position(same)
+        } else {
+            (self.tickets.len() >= MOST_TICKETS).then_some(0)
+        };
+        if let Some(oldest) = oldest {
+            self.tickets.remove(oldest);
         }
-        let issuer = self.devices.iter().find(|device| device.id == device_id);
+        let device = self.devices.iter().find(|device| device.id == device_id);
         self.tickets.push(Ticket {
             hash: hex::encode(sha256_bytes(secret.as_bytes())),
             client,
-            issuer: device_id.to_owned(),
-            via: issuer.map_or_else(String::new, |device| device.label.clone()),
+            issuer: issuer.id,
+            via: device.map_or_else(String::new, |device| device.label.clone()),
             expires_at_secs: now.saturating_add(lasts),
         });
         if let Err(err) = self.save() {
@@ -261,6 +295,8 @@ impl AuthManager {
             ticket.hash == hash && ticket.client == *client && ticket.expires_at_secs > now
         })?;
         let ticket = self.tickets.remove(at);
+        // The others were made for the same connection.
+        self.tickets.retain(|other| other.client != *client);
         self.connects.then_some(ticket)
     }
 
@@ -276,10 +312,7 @@ impl AuthManager {
             device.introduces = self.connects;
             return;
         };
-        let mut earlier = self.devices.iter();
-        // Whom the user paired by code keeps the right that came with it.
-        let had = earlier.any(|known| known.client.as_ref() == Some(&client) && known.introduces);
-        device.introduces = had || client.kind == DeviceKind::Computer;
+        device.introduces = client.kind == DeviceKind::Computer;
         device.via = Some(sanitize_device_label(Some(&ticket.via)));
     }
 
@@ -324,9 +357,11 @@ impl AuthManager {
     }
 
     pub(super) fn forget_tickets_of(&mut self, device: &PairedDevice) {
-        self.tickets.retain(|ticket| {
-            ticket.issuer != device.id && Some(&ticket.client) != device.client.as_ref()
-        });
+        let Some(client) = &device.client else {
+            return;
+        };
+        self.tickets
+            .retain(|ticket| ticket.issuer != client.id && ticket.client != *client);
     }
 }
 

@@ -286,7 +286,8 @@ class AppController(
             showMe(computer.id, me)
             ComputerStatus.Connected
         } catch (error: ApiException) {
-            if (error.status == 401) markRevoked(computer.id)
+            // It may have been paired again meanwhile, and this was the token from before.
+            if (error.status == 401 && withContext(work) { store.token(computer.id) } == token) markRevoked(computer.id)
             ComputerStatus.NotReachable
         }
     }
@@ -315,9 +316,13 @@ class AppController(
     }
 
     private suspend fun pairWith(target: String, code: String, deviceName: String): PairingProblem? {
+        var left: Computer? = null
         try {
             val paired = api(target, null).pair(code, deviceName, withContext(work) { store.clientId(::newId) })
             val token = paired.token
+            // The first use of the new token ends the old one, and the session must not take that
+            // for the end of the pairing.
+            left = known(target, paired.hostId)?.also(::leaveSession)
             // Without an answer to this, the name and the theme follow with the connection.
             val me = try {
                 api(target, token).me()
@@ -328,6 +333,7 @@ class AppController(
             val added = add(target, token) { it.copy(hostId = paired.hostId, connects = paired.connects).with(me) }
             if (added != null) {
                 if (selectedId == added.id) showSelected() else select(added.id)
+                left = null
                 connections.pairedByCode(added)
                 return null
             }
@@ -345,7 +351,24 @@ class AppController(
             // The question of the system may even have interrupted this first attempt.
             val mayBeBlocked = !platform.localNetwork.isCertain
             return PairingProblem(if (mayBeBlocked) "$noAnswer ${mayBeBlocked(platform.device)}" else noAnswer, needsLocalNetwork = mayBeBlocked)
+        } finally {
+            // It goes on with what it had.
+            if (left != null && left.id == selectedId) showSelected()
         }
+    }
+
+    /** The computer that answers at [address] and calls itself [hostId], if it is paired already. */
+    private fun known(address: String, hostId: String?): Computer? =
+        computers.find { it.hostId != null && it.hostId == hostId }
+            // Another computer may have got the address of one that is away.
+            ?: computers.find { it.address == address && (it.revoked || it.hostId == null || hostId == null) }
+
+    /** Ends the session with a computer, but keeps its drafts. */
+    private fun leaveSession(computer: Computer) {
+        val open = sessions.remove(computer.id) ?: return
+        open.disconnect()
+        spoken.forget(open)
+        savePlace(computer.id, open)
     }
 
     /** Pairs with a computer that another one knows, by the one-time ticket in [offer]. */
@@ -374,6 +397,8 @@ class AppController(
                         null
                     }
                     if (known == null) logout(address, paired.token)
+                    // It was only waiting for its access.
+                    if (known != null && known.id == selectedId) showSelected()
                     known != null
                 }
                 return if (added) Entered.Added else Entered.NoAnswer
@@ -398,19 +423,13 @@ class AppController(
      */
     private suspend fun add(address: String, token: String, told: (Computer) -> Computer): Computer? {
         val new = told(Computer(newId(), address))
-        val known = computers.find { it.hostId != null && it.hostId == new.hostId }
-            // Another computer may have got the address of one that is away.
-            ?: computers.find { it.address == address && (it.revoked || it.hostId == null || new.hostId == null) }
+        val known = known(address, new.hostId)
         val computer = if (known == null) new else told(known.copy(address = address, revoked = false))
         val old = withContext(work) { store.token(computer.id) }
         if (!withContext(work) { store.saveToken(computer.id, token) }) return null
         if (known != null) {
             if (!known.revoked && old is Secret.Known) scope.launch { logout(known.address, old.value) }
-            sessions.remove(known.id)?.let {
-                it.disconnect()
-                spoken.forget(it)
-                savePlace(known.id, it)
-            }
+            leaveSession(known)
         }
         store(computer)
         return computer
@@ -497,6 +516,7 @@ class AppController(
 
     private fun newSession(computer: Computer, token: String?): ComputerSession {
         val way = transport(computer.address, token)
+        var own: ComputerSession? = null
         val environment = SessionEnvironment(
             scope = scope,
             work = work,
@@ -505,7 +525,9 @@ class AppController(
             spoken = spoken,
             onChatLeft = ::chatLeft,
             onMe = { showMe(computer.id, it) },
-            onRevoked = {
+            onRevoked = revoked@{
+                // One that was left behind knows nothing of the new access.
+                if (own == null || sessions[computer.id] !== own) return@revoked
                 // Drafts are still there after pairing again.
                 sessions.remove(computer.id)?.let {
                     savePlace(computer.id, it)
@@ -518,6 +540,7 @@ class AppController(
             onProjects = { notifications.projectsChanged(computer.id, it) },
         )
         val opened = ComputerSession(CompanionApi(way, work), way::openLive, environment, way::openCall)
+        own = opened
         sessions[computer.id] = opened
         Place.load(platform.settings, computer.id)?.restoreInto(opened, times.nowSecs())
         return opened

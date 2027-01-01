@@ -227,11 +227,12 @@ fn a_computer_from_an_older_version_is_not_listed_twice() -> TestResult {
         label: "Studio".into(),
         id: None,
     };
-    let address = PairingLink::read(&b.address())?.address;
+    // The phone reaches it under another address.
+    let address = PairingLink::read(&format!("localhost:{}", b.port))?.address;
     let code = b.bridge.start_pairing()?.code;
     let admission = pair(&address, &code, &older)?;
     assert!(!admission.introduces);
-    let computer = SavedComputer::new("My desk".into(), address, &[]);
+    let computer = SavedComputer::new("My desk".into(), address.clone(), &[]);
     a.store.keep_token(&computer.id, &admission.token)?;
     a.store
         .change(|saved| saved.computers.push(computer.clone()))?;
@@ -242,7 +243,46 @@ fn a_computer_from_an_older_version_is_not_listed_twice() -> TestResult {
     let now = list.first().ok_or("no computer")?;
     assert_eq!((&now.id, now.name.as_str()), (&computer.id, "My desk"));
     assert!(now.introduces && now.pairings == 1);
+    assert_eq!(now.address, address, "the user chose it");
     // The phone and the new pairing.
     assert_eq!(b.bridge.list_devices().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_connection_that_cannot_be_saved_keeps_the_one_from_before() -> TestResult {
+    let (a, b) = (Desk::new()?, Desk::new()?);
+    let phone = b.phone()?;
+    assert_eq!(a.take(&a.offer_of(&b, &phone)?), Ok(true));
+    a.store.change(|saved| {
+        for known in &mut saved.computers {
+            known.introduces = false;
+        }
+    })?;
+    let known = a.list()?.first().ok_or("no computer")?.clone();
+    let token = a.store.token(&known.id)?.ok_or("no token")?;
+    let offer = a.offer_of(&b, &phone)?;
+    // The user removes it in this moment, so the new access is not kept.
+    let removed = take_offer(&a.store, &a.visitor(), &offer, || {
+        let removes = |saved: &mut Saved| {
+            saved.removed.insert(offer.host_id.clone());
+        };
+        a.store.change(removes).is_ok()
+    });
+    assert_eq!(removed, Err(ConnectError::Removed));
+    assert_eq!(a.store.token(&known.id)?, Some(token.clone()));
+    assert!(signed_in_at(&known.address, &token).is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_was_removed_by_its_address_stays_away() -> TestResult {
+    let (a, b) = (Desk::new()?, Desk::new()?);
+    let offer = a.offer_of(&b, &b.phone()?)?;
+    let address = PairingLink::read(&b.address())?.address.to_string();
+    a.store.change(|saved| {
+        saved.removed.insert(address);
+    })?;
+    assert_eq!(a.take(&offer), Err(ConnectError::Removed));
     Ok(())
 }

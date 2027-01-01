@@ -364,8 +364,8 @@ impl AuthManager {
         Ok((info, raw_token))
     }
 
-    /// Verifies a raw bearer token in constant time and updates `last_seen_at_secs`.
-    pub fn verify_token(&mut self, raw_token: &str) -> Option<AuthenticatedDevice> {
+    /// The place of the device with this raw bearer token. Compares in constant time.
+    fn position_of_token(&self, raw_token: &str) -> Option<usize> {
         if raw_token.len() < 32 {
             return None;
         }
@@ -380,7 +380,12 @@ impl AuthManager {
             }
         }
 
-        let idx = matched_idx?;
+        matched_idx
+    }
+
+    /// Verifies a raw bearer token in constant time and updates `last_seen_at_secs`.
+    pub fn verify_token(&mut self, raw_token: &str) -> Option<AuthenticatedDevice> {
+        let idx = self.position_of_token(raw_token)?;
         let device = self.devices.get_mut(idx)?;
         let now = unix_secs();
         // Throttle disk writes for last_seen updates to once per minute.
@@ -413,13 +418,18 @@ impl AuthManager {
         self.remove_device(device_id, true)
     }
 
-    /// The device with this ID leaves by itself, so it may come back. Returns `true` if a device
-    /// was removed.
+    /// The device with this token leaves by itself, so it may come back. What the same client had
+    /// before stays when it never used this token. Returns `true` if a device was removed.
     ///
     /// # Errors
     /// The device has no access any more, but the list could not be saved.
-    pub fn sign_out(&mut self, device_id: &str) -> Result<bool, RemoteError> {
-        self.remove_device(device_id, false)
+    pub fn sign_out(&mut self, raw_token: &str) -> Result<bool, RemoteError> {
+        let device = self.position_of_token(raw_token);
+        let device = device.and_then(|index| self.devices.get(index));
+        let Some(id) = device.map(|device| device.id.clone()) else {
+            return Ok(false);
+        };
+        self.remove_device(&id, false)
     }
 
     fn remove_device(&mut self, device_id: &str, blocks: bool) -> Result<bool, RemoteError> {
@@ -432,7 +442,7 @@ impl AuthManager {
             self.devices
                 .retain(|other| device.client.is_none() || other.client != device.client);
             self.block(&device);
-        } else {
+        } else if !self.devices.iter().any(|d| d.client == device.client) {
             self.forget_tickets_of(&device);
         }
         self.save().inspect_err(|err| {

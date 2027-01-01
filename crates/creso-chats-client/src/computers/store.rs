@@ -54,8 +54,8 @@ pub struct Saved {
     pub computers: Vec<SavedComputer>,
     #[serde(default)]
     pub folds: Folds,
-    /// The computers the user removed, by what they call themselves: they are not added again by
-    /// themselves.
+    /// The computers the user removed, by what they call themselves, or by their address when they
+    /// never said it: they are not added again by themselves.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub removed: BTreeSet<String>,
 }

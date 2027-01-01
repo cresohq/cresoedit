@@ -49,7 +49,8 @@ fn older_looks_are_never_written_over_newer_ones_or_over_computers() -> TestResu
     let saved = store.load()?;
     assert!(saved.computers.is_empty() && saved.folds.remote.is_empty());
     assert!(saved.folds.local);
-    assert_eq!(saved.removed, BTreeSet::from(["s".into()]));
+    let desk = address("desk.local")?.to_string();
+    assert_eq!(saved.removed, BTreeSet::from(["s".into(), desk]));
     Ok(())
 }
 

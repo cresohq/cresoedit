@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use creso_remote::{DeviceKind, PairRequest, PairResponse, TicketRequest, TicketResponse};
+use creso_remote::{
+    DeviceKind, MeResponse, PairRequest, PairResponse, TicketRequest, TicketResponse,
+};
 use rustls::pki_types::CertificateDer;
 use tracing::warn;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
@@ -136,10 +138,22 @@ pub(super) enum NoHelp {
     NotReachable,
 }
 
-/// Whether the computer at `address` still takes `token`.
-pub(super) fn is_signed_in(address: &Address, token: &Token) -> Result<(), NoHelp> {
+/// What the computer at `address` calls itself, if it still takes `token`. Older ones do not say
+/// it.
+pub(super) fn signed_in_at(address: &Address, token: &Token) -> Result<Option<String>, NoHelp> {
     let request = agent_within(address, SHORT_TIMEOUT).get(address.url("/api/v1/me"));
-    answered(request.header("Authorization", token.header()).call()).map(drop)
+    let sent = request.header("Authorization", token.header()).call();
+    let me: Result<MeResponse, _> = answered(sent)?.body_mut().read_json();
+    me.map(|me| me.host_id).map_err(|_| {
+        warn!("Not the answer of a computer");
+        NoHelp::Refused
+    })
+}
+
+/// What the computer at `address` calls itself. `None` when it does not say it now.
+#[must_use]
+pub fn host_id_at(address: &Address, token: &Token) -> Option<String> {
+    signed_in_at(address, token).ok().flatten()
 }
 
 /// Asks the computer at `address` for a ticket for the phone `client_id`.

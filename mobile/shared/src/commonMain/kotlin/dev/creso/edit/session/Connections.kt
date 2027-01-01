@@ -152,11 +152,14 @@ class Connections internal constructor(
         val host = usable(introduction.host) ?: return false
         if (nowSecs() > introduction.untilSecs) return false
         return try {
+            val visitorApi = paired.api(visitor) ?: return true
+            // A ticket nobody can take over would only be left behind.
+            visitorApi.me()
             val ticket = (paired.api(host) ?: return true).ticketFor(visitor.hostId ?: return false)
             val offer = ComputerOffer(
                 ticket.hostId, ticket.hostName, listOfNotNull(host.address, ticket.address).distinct(), ticket.ticket,
             )
-            !(paired.api(visitor) ?: return true).offer(offer).connected
+            !visitorApi.offer(offer).connected
         } catch (error: ApiException) {
             // One of them does not want it. Everything else may be different later.
             error.status != FORBIDDEN

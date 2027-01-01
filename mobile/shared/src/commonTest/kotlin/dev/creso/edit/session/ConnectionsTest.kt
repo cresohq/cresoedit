@@ -1,5 +1,6 @@
 package dev.creso.edit.session
 
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.platform.DeviceKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -202,6 +203,45 @@ class ConnectionsTest {
         assertEquals(2, home.tablet.app.computers.size)
         assertEquals(listOf(home.laptop.id, home.desk.id), home.tablet.app.computers.map { it.hostId })
         assertFalse(home.tablet.clientId in home.laptop.clients, "the old access is enough")
+    }
+
+    @Test
+    fun pairingAgainWhileConnectedKeepsTheNewAccess() = test { home ->
+        home.desk.on = false
+        home.scan(home.phone, home.desk)
+        home.desk.on = true
+        val old = home.phone.tokens().single()
+        home.phone.session.composer(ChatRef("w1", "c1")).edit("half a thought", home.phone.clock.now())
+        // The computer ends the old connection while the new token is being stored.
+        home.phone.secrets.onSet = {
+            home.phone.secrets.onSet = {}
+            home.desk.computer.revoke(old)
+            runCurrent()
+        }
+        home.scan(home.phone, home.desk)
+        val computer = home.phone.app.computers.single()
+        assertEquals(ComputerStatus.Connected, home.phone.app.status(computer))
+        assertTrue(computer.connects)
+        assertEquals(listOf(home.desk.clients.getValue(home.phone.clientId.orEmpty())), home.phone.tokens())
+        assertFalse(old in home.phone.tokens())
+        assertEquals("half a thought", home.phone.session.composer(ChatRef("w1", "c1")).text)
+    }
+
+    @Test
+    fun aRevokedComputerOnScreenConnectsWhenItsAccessComesBack() = test { home ->
+        home.laptop.computer.host = null
+        home.scan(home.tablet, home.laptop)
+        home.laptop.computer.revokeAll()
+        runCurrent()
+        assertEquals(true, home.tablet.app.selected?.revoked)
+        home.laptop.computer.host = home.laptop
+        home.scan(home.phone, home.desk)
+        home.scan(home.phone, home.laptop)
+        home.scan(home.tablet, home.desk)
+        home.tablet.app.select(home.tablet.app.computers.first().id)
+        runCurrent()
+        assertEquals(2, home.tablet.app.computers.size)
+        assertEquals(ComputerStatus.Connected, home.tablet.app.status(assertNotNull(home.tablet.app.selected)))
     }
 
     @Test

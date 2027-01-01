@@ -40,7 +40,7 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
 
     /** Like **Revoke** in the settings. */
     fun revoke(client: String) {
-        clients.remove(client)?.let(computer.tokens::remove)
+        clients.remove(client)?.let(computer::revoke)
         blocked += client
     }
 
@@ -65,11 +65,12 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
     private fun refusal(status: Int, code: String) = ApiResponse(status, """{"error":"No","code":"$code"}""")
 
     private fun ticket(client: String): String? {
-        if (!on || client in blocked) return null
+        if (!on || client in blocked || clients[client] in byCode) return null
         made += 1
         return "$id-ticket-$made".also { tickets[it] = client }
     }
 
+    /** Open connections of the token from before end a moment later. */
     private fun enter(client: String): String {
         clients.remove(client)?.let(computer.tokens::remove)
         made += 1

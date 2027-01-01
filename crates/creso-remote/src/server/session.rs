@@ -127,8 +127,8 @@ pub(super) async fn handle_logout(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
 ) -> Response {
-    if let Some(device) = authenticate(&state.bridge, &headers) {
-        state.bridge.sign_out(&device.id);
+    if let Some(token) = extract_bearer_token(&headers) {
+        state.bridge.sign_out(token);
     }
     (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
 }

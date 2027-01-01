@@ -80,6 +80,8 @@ internal class FakeComputer(val name: String) {
     val calls = mutableListOf<FakeCallConnection>()
     /** Replies that are read aloud. */
     val readings = mutableListOf<FakeReading>()
+    /** The token each connection was opened with. */
+    val owners = mutableMapOf<FakeConnection, String?>()
     private var pairings = 0
 
     /** Connects devices with each other; an older CresoEdit does not. */
@@ -88,6 +90,12 @@ internal class FakeComputer(val name: String) {
     val live: FakeConnection get() = connections.last { !it.isClosed }
 
     fun emit(event: String) = live.emit(event)
+
+    /** Forgets one device. */
+    fun revoke(token: String) {
+        tokens.remove(token)
+        connections.filter { !it.isClosed && owners[it] == token }.forEach { it.drop(LiveSocket.REVOKED_CLOSE_CODE) }
+    }
 
     /** Forgets every device, like **Revoke** in the settings. */
     fun revokeAll() {
@@ -122,6 +130,7 @@ internal class FakeComputer(val name: String) {
             if (!reachable || token !in tokens) throw NoAnswerException()
             val connection = FakeConnection()
             connections.add(connection)
+            owners[connection] = token
             connection.emit("""{"type":"resync","chat_deltas":true,"workspaces":$workspaces}""")
             return connection
         }

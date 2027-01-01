@@ -2,12 +2,12 @@
 //! Everything here waits for the network and the disk.
 
 use creso_remote::{ConnectError, IntroductionDto};
-use tracing::{error, warn};
+use tracing::error;
 
-use super::pairing::{NoHelp, is_signed_in, ticket};
+use super::pairing::{NoHelp, signed_in_at, ticket};
 use super::{
-    Address, Admission, ComputerStore, PairError, PairingLink, SavedComputer, Token, Visitor, pair,
-    sign_out,
+    Address, Admission, ComputerStore, PairError, PairingLink, Saved, SavedComputer, StoreFailure,
+    Token, Visitor, host_id_at, pair, sign_out,
 };
 
 impl From<NoHelp> for ConnectError {
@@ -43,6 +43,31 @@ fn known<'a>(
     list.iter().find(same).or_else(|| list.iter().find(older))
 }
 
+/// Asks the computers that an older version added what they call themselves, so that none is added
+/// twice under another address.
+fn learn_ids(store: &ComputerStore, saved: Saved) -> Result<Saved, StoreFailure> {
+    let unnamed = saved
+        .computers
+        .iter()
+        .filter(|known| known.host_id.is_none());
+    let told: Vec<(String, String)> = unnamed
+        .filter_map(|known| {
+            let token = store.token(&known.id).ok().flatten()?;
+            Some((known.id.clone(), host_id_at(&known.address, &token)?))
+        })
+        .collect();
+    if told.is_empty() {
+        return Ok(saved);
+    }
+    store.change(|saved| {
+        for (id, host_id) in told {
+            if let Some(known) = saved.computers.iter_mut().find(|known| known.id == id) {
+                known.host_id = Some(host_id);
+            }
+        }
+    })
+}
+
 /// Connects to the computer of `offer` and adds it to the list. `goes_on` is asked before
 /// anything is kept: the user may have turned it off meanwhile. Returns whether the list changed.
 ///
@@ -54,31 +79,46 @@ pub fn take_offer(
     offer: &IntroductionDto,
     goes_on: impl Fn() -> bool,
 ) -> Result<bool, ConnectError> {
-    let saved = store.load().map_err(|error| not_saved(&error))?;
-    if saved.removed.contains(&offer.host_id) {
+    let mut saved = store.load().map_err(|error| not_saved(&error))?;
+    let at = addresses(offer);
+    let was_removed = at.iter().any(|at| saved.removed.contains(&at.to_string()));
+    if was_removed || saved.removed.contains(&offer.host_id) {
         return Err(ConnectError::Removed);
     }
     if visitor.id.is_none() || visitor.id.as_ref() == Some(&offer.host_id) {
         return Err(ConnectError::NotAllowed);
     }
-    let at = addresses(offer);
+    if known(&saved.computers, offer, &at).is_none() {
+        saved = learn_ids(store, saved).map_err(|error| not_saved(&error))?;
+    }
     let known = known(&saved.computers, offer, &at).cloned();
     let token = |known: &SavedComputer| store.token(&known.id).map_err(|error| not_saved(&error));
     let old = known.as_ref().map(token).transpose()?.flatten();
     if let Some((known, token)) = known.as_ref().zip(old.as_ref())
         && known.host_id.is_some()
         && known.introduces
-        && is_signed_in(&known.address, token).is_ok()
+        && signed_in_at(&known.address, token).is_ok()
     {
         return Ok(false);
     }
+    // The address the user chose stays while the computer is there.
+    let chosen = known.as_ref().map(|known| known.address.clone());
+    let others = at.into_iter().filter(|at| Some(at) != chosen.as_ref());
+    let at: Vec<_> = chosen.iter().cloned().chain(others).collect();
     let (address, admission) = enter(&at, visitor, offer)?;
     let fits = admission.host_id.as_ref() == Some(&offer.host_id);
     if !fits || !goes_on() {
         let _ = sign_out(&address, &admission.token);
         return Err(ConnectError::Refused);
     }
-    let kept = keep(store, offer, known.as_ref(), &address, &admission);
+    let kept = keep(
+        store,
+        offer,
+        known.as_ref(),
+        old.as_ref(),
+        &address,
+        &admission,
+    );
     if let Err(why) = kept {
         // Nobody has the token now, so the other computer should not list it either.
         let _ = sign_out(&address, &admission.token);
@@ -115,6 +155,7 @@ fn keep(
     store: &ComputerStore,
     offer: &IntroductionDto,
     known: Option<&SavedComputer>,
+    old: Option<&Token>,
     address: &Address,
     admission: &Admission,
 ) -> Result<(), ConnectError> {
@@ -150,10 +191,9 @@ fn keep(
         Ok(_) => ConnectError::Removed,
         Err(error) => not_saved(&error),
     };
-    if known.is_none()
-        && let Err(error) = store.forget_token(&id)
-    {
-        warn!(%error, "Could not delete the token of a computer");
+    let back = old.map_or_else(|| store.forget_token(&id), |old| store.keep_token(&id, old));
+    if let Err(error) = back {
+        error!(%error, "Could not put back the token of a computer");
     }
     Err(why)
 }

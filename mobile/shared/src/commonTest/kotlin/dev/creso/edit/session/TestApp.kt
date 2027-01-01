@@ -42,11 +42,15 @@ internal class MemorySecrets : SecretStore {
     val values = mutableMapOf<String, String>()
     var works = true
     var readable = true
+
+    /** Happens right after something was stored. */
+    var onSet: () -> Unit = {}
     override fun get(key: String): Secret =
         if (!readable) Secret.Unreadable else values[key]?.let(Secret::Known) ?: Secret.Gone
     override fun set(key: String, value: String?): Boolean {
         if (!works) return false
         if (value == null) values.remove(key) else values[key] = value
+        onSet()
         return true
     }
 }
