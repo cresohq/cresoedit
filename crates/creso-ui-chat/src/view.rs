@@ -306,30 +306,43 @@ impl Chat {
         cx.notify();
     }
 
-    /// Toggles the Agent Dock or returns from fullscreen to the dock (`⌘L`).
-    pub fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        if self.is_away(cx) {
+    /// Hides the sidebar with the chats, or brings it back as it was (`⌘L`): the chat list of the
+    /// agent view, or the dock beside the code. The view itself stays.
+    pub fn toggle_chat_sidebar(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        let places = self.toggle_sidebar_place(cx);
+        self.panel().update(cx, |panel, _| panel.rail_peek = false);
+        self.navigation_changed(window, cx);
+        if places.agent {
+            // The keys may have gone to a field of the list.
+            if !places.rail {
+                self.focus_handle().focus(window, cx);
+                self.focus_agent_prompt_if_visible(window, cx);
+            }
             return;
         }
-        let shows_chat = self.toggle_dock_place(cx);
-        self.sync_workspace_chat_store(cx);
-        if shows_chat {
-            self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-            chats::tell(Command::ParkIdle { except: None }, cx);
-            if self.active_agent_session_id(cx).is_some() {
-                self.focus_agent_prompt_input(window, cx);
-            }
-        } else {
+        if !places.dock {
             chats::tell(Command::ParkIdle { except: None }, cx);
             self.focus_editor(window, cx);
+        } else if places.has_chat() {
+            self.show_dock_chat(window, cx);
         }
     }
 
-    /// Hides the dock with whatever it shows.
-    pub(crate) fn close_agent_dock(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        self.close_dock_place(cx);
+    /// Shows the chat beside the code, unless the conversation is on the screen already.
+    pub fn open_chat_panel(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if !self.places().has_chat() {
+            self.make_chat_visible(cx);
+            self.show_dock_chat(window, cx);
+        }
+    }
+
+    fn show_dock_chat(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.sync_workspace_chat_store(cx);
+        self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
         chats::tell(Command::ParkIdle { except: None }, cx);
-        self.focus_editor(window, cx);
+        if self.active_agent_session_id(cx).is_some() {
+            self.focus_agent_prompt_input(window, cx);
+        }
     }
 
     /// Only explicit view switches change the default. Tasks and tools can still
@@ -371,21 +384,6 @@ impl Chat {
         } else {
             self.focus_center(window, cx);
         }
-        cx.notify();
-    }
-
-    /// Pins or collapses the agent view chat sidebar and saves the choice.
-    pub(crate) fn toggle_agent_rail_collapsed(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) {
-        // The overview keeps a collapsed sidebar open, so collapsing it closes the overview.
-        let collapse = self.is_overview_open() || !self.config().agent_rail_collapsed;
-        self.set_overview_open(false, cx);
-        self.config_mut().agent_rail_collapsed = collapse;
-        self.panel().update(cx, |panel, _| panel.rail_peek = false);
-        self.save_config(cx);
         cx.notify();
     }
 

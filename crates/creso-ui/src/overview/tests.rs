@@ -12,6 +12,7 @@ fn project(path: &str, chats: Option<&[&str]>) -> Project {
         path: PathBuf::from(path),
         name: path.rsplit('/').next().unwrap_or_default().to_owned(),
         pinned: false,
+        set_aside: false,
         is_missing: false,
         work: None,
         chats: chats.map_or(Chats::Unknown, |chats| {
@@ -68,10 +69,17 @@ fn text(known: &Known, choices: &Choices) -> Vec<String> {
         Row::Chat {
             chat, is_active, ..
         } => format!("- {}{}", chat.title, if is_active { "*" } else { "" }),
+        Row::Aside {
+            is_open,
+            count,
+            work,
+        } => format!("> {is_open} {count} {work:?}"),
         Row::Note { note, .. } => format!("{note:?}"),
+        Row::Gap => String::new(),
         Row::Connect => String::from("+"),
     };
-    rows(known, choices).into_iter().map(line).collect()
+    let lines = rows(known, choices).into_iter().map(line);
+    lines.filter(|line| !line.is_empty()).collect()
 }
 
 fn two_computers() -> Known {
@@ -256,8 +264,8 @@ fn the_arrow_keys_skip_what_cannot_be_chosen() {
     let gone = Key::Project(PathBuf::from("/work/gone"));
     for (name, from, by, expected) in [
         ("first", None, 1, (0, shop.clone())),
-        ("last", None, -1, (2, Key::Connect)),
-        ("over the note", Some(&shop), 1, (2, Key::Connect)),
+        ("last", None, -1, (3, Key::Connect)),
+        ("over the note", Some(&shop), 1, (3, Key::Connect)),
         (
             "back over the note",
             Some(&Key::Connect),
@@ -269,7 +277,7 @@ fn the_arrow_keys_skip_what_cannot_be_chosen() {
             "not beyond the end",
             Some(&Key::Connect),
             1,
-            (2, Key::Connect),
+            (3, Key::Connect),
         ),
         ("the row is gone", Some(&gone), 1, (0, shop.clone())),
     ] {
@@ -306,4 +314,39 @@ fn projects_stay_where_they_are_while_the_list_is_open() {
         let shown: Vec<_> = projects.iter().map(|p| p.path.to_string_lossy()).collect();
         assert_eq!(shown.join(" "), expected, "{name}");
     }
+}
+
+#[test]
+fn projects_that_are_set_aside_wait_in_a_folder_below_the_others() {
+    let mut known = two_computers();
+    for (path, run_state) in [
+        ("/old/shop", AgentRunState::Working),
+        ("/old/blog", AgentRunState::WaitingForApproval),
+    ] {
+        let mut aside = project(path, None);
+        aside.set_aside = true;
+        aside.work = Some(ChatStatus::Is(run_state));
+        known.here.insert(0, aside);
+    }
+    known.computers.clear();
+    known.here_has_heading = false;
+    let waits = "> false 2 Some(Is(WaitingForApproval))";
+    let list = |choices: &Choices| text(&known, choices);
+    let mut choices = Choices::default();
+    assert_eq!(list(&choices), ["shop (work)", "site", waits, "+"]);
+    // The project of the window stays in sight, and its own row says what happens there.
+    choices.project = Some(PathBuf::from("/old/blog"));
+    let works = "> false 2 Some(Is(Working))";
+    assert_eq!(list(&choices), ["shop (work)", "site", works, "blog*", "+"]);
+    choices.aside_open = true;
+    let open = [
+        "shop (work)",
+        "site",
+        "> true 2 None",
+        "blog*",
+        "shop (old)",
+        "+",
+    ];
+    assert_eq!(list(&choices), open);
+    assert_eq!(list(&search("blo")), ["blog"], "a search needs no folder");
 }

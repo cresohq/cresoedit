@@ -187,6 +187,9 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
         .on_action(cx.listener(CresoWorkspace::on_zoom_reset))
         .on_action(cx.listener(CresoWorkspace::on_open_settings))
         .on_action(cx.listener(CresoWorkspace::on_dismiss_modal))
+        .on_action(cx.listener(|this, _: &ToggleAgentDock, window, cx| {
+            this.with_chat(cx, |chat, cx| chat.toggle_chat_sidebar(window, cx));
+        }))
         .on_action(cx.listener(|_, _: &ReportBug, window, cx| {
             crate::bug_report::open(false, window, cx);
         }))
@@ -202,7 +205,6 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
         NewTab,
         OpenFile,
         QuickOpen,
-        ToggleAgentDock,
         ToggleAgentFullscreen,
         ToggleGitPanel,
         ToggleSidebar,

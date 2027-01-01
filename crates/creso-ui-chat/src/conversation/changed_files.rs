@@ -582,9 +582,7 @@ impl Chat {
         if self.says_file_is_there(&path, cx) {
             return;
         }
-        if self.is_chat_fullscreen() {
-            self.toggle_dock_place(cx);
-        }
+        self.make_room_for_code(cx);
 
         let canonical_cwd = self.bound_agent_cwd(cx);
         let abs_path = if path.is_absolute() {
@@ -655,9 +653,7 @@ impl Chat {
         if self.says_file_is_there(&path, cx) {
             return;
         }
-        if self.is_chat_fullscreen() {
-            self.toggle_dock_place(cx);
-        }
+        self.make_room_for_code(cx);
         self.open_agent_linked_path(path, None, window, cx);
     }
 }

@@ -245,7 +245,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `agent_dock_visible` | `false` | Whether the agent dock is open (`⌘L`). Kept per window. |
+| `agent_dock_visible` | `false` | Whether the chats are open beside the code (`⌘L` in Editor). Kept per window. |
 | `agent_dock_width` | `320.0` | Agent dock width in pixels, 260–780. Kept per window. |
 | `ai_workspace.pull_requests` | `true` | **Pull requests** in the agent view (`⌘I`). Off removes the entry. |
 | `ai_workspace.actions` | `true` | **GitHub Actions** in the agent view. Off removes the entry. |
@@ -254,7 +254,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `ai_workspace.chat_tabs` | `true` | **Chats as tabs**: while the chat list of the agent view is collapsed, the open chats show as a row of tabs above the chat. |
 | `agent_fullscreen_start` | `false` | What a new window starts with: **Agent** (`true`), the conversation in the middle, or **Editor** (`false`), the code in the middle. Follows your last choice in setup, with **Agent \| Editor**, the status bar, or `⌘I`. Each window remembers its own view. |
 | `agent_fullscreen_split` | `false` | The agent view (`⌘I`) shows two chats side by side. |
-| `agent_rail_collapsed` | `false` | The chat list of the agent view collapses into an edge that opens on hover. Kept per window. |
+| `agent_rail_collapsed` | `false` | The chat list of the agent view collapses into an edge that opens on hover (`⌘L` in Agent). Kept per window. |
 | `agent_rail_width` | `16.0` | Chat list width in rems, 12–30. Drag its inner edge to resize it. The pinned list uses at most 45% of the chat area. Kept per window. |
 
 ## Delegation

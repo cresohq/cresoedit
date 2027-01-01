@@ -11,7 +11,7 @@ use creso_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use creso_kit::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, Hsla, InteractiveElement as _,
     IntoElement as _, ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, WeakEntity, Window, div, prelude::FluentBuilder as _, rems,
+    Styled, WeakEntity, Window, div, prelude::FluentBuilder as _, rems,
 };
 use creso_projects::ProjectEntry;
 use creso_ui_agents::away;
@@ -23,6 +23,8 @@ use crate::app_state;
 use crate::home_path::compact_home_path;
 use crate::workspace::CresoWorkspace;
 
+/// The rows of a group, whose buttons show while the mouse is over the row.
+const ROW_GROUP: &str = "overview-row";
 /// Every row has this height, so that a long list costs only what is on the screen.
 const ROW_REMS: f32 = 1.625;
 /// How far chats and notes stand below their project.
@@ -31,7 +33,7 @@ const INDENT_REMS: f32 = 1.25;
 impl Overview {
     pub(super) fn render_row(&self, index: usize, row: &Row, cx: &Context<'_, Self>) -> AnyElement {
         let key = row.key();
-        let is_selected = key.is_some() && key == self.selected;
+        let is_selected = self.marks_selected && key.is_some() && key == self.selected;
         match row {
             Row::Here { folded } => {
                 let name = tr!("computers.sidebar.local").to_owned();
@@ -72,9 +74,18 @@ impl Overview {
                     cx,
                 )
                 .children(trouble)
-                .child(computer_menu(index, id, name, *can_retry))
+                .child(
+                    row_buttons(is_selected, cx).child(computer_menu(index, id, name, *can_retry)),
+                )
                 .into_any_element()
             }
+            Row::Aside {
+                is_open,
+                count,
+                work,
+            } => Self::render_aside(index, *is_open, *count, *work, is_selected, cx)
+                .into_any_element(),
+            Row::Gap => div().h(rems(ROW_REMS)).into_any_element(),
             Row::Project(project) => self
                 .render_project(index, project, is_selected, cx)
                 .into_any_element(),
@@ -113,11 +124,6 @@ impl Overview {
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let arrow = if project.is_expanded {
-            LucideIcon::ChevronDown
-        } else {
-            LucideIcon::ChevronRight
-        };
         let (toggled, focused) = (project.path.clone(), project.path.clone());
         let tip = crate::actions::shortcut_text(tr_template!("app.projects_panel.click_tip"));
         let tip = format!("{} · {tip}", place(project));
@@ -125,19 +131,22 @@ impl Overview {
             .debug_selector(|| format!("overview-project-{}", project.name))
             .cursor_pointer()
             .when(project.is_active, |row| {
-                row.bg(theme.secondary).font_weight(FontWeight::SEMIBOLD)
+                row.font_weight(FontWeight::SEMIBOLD)
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if crate::actions::is_command_click(event.modifiers()) {
                     app_state::open_project_in_new_window(toggled.clone(), cx);
                 } else {
-                    this.selected = Some(Key::Project(toggled.clone()));
+                    this.clicked(Key::Project(toggled.clone()), cx);
                     this.toggle_expanded(&toggled, cx);
-                    cx.notify();
                 }
             }))
             .tooltip(text_tooltip(tip))
-            .child(Icon::new(arrow).xsmall().text_color(muted))
+            .child(
+                Icon::new(arrow(project.is_expanded))
+                    .xsmall()
+                    .text_color(muted),
+            )
             .child(
                 div()
                     .min_w_0()
@@ -160,37 +169,39 @@ impl Overview {
                 )
             })
             .child(div().flex_1())
-            .children(project.work.map(|work| {
-                dot(work, cx)
-                    .id("work")
-                    .tooltip(text_tooltip(work_text(work).to_owned()))
-            }))
+            .children(project.work.map(|work| work_dot(work, cx)))
             .child(
-                Button::new("focus-project")
-                    .debug_selector(|| format!("overview-focus-{}", project.name))
-                    .ghost()
-                    .xsmall()
-                    .icon(Icon::new(LucideIcon::FolderOpen).xsmall())
-                    .accessibility_label(tr!("app.projects_panel.focus"))
-                    .tooltip(format!(
-                        "{}: {}",
-                        tr!("app.projects_panel.focus"),
-                        tr!("app.projects_panel.focus_tip")
-                    ))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.focus_project(&focused, window, cx);
-                    })),
+                row_buttons(is_selected, cx)
+                    .child(
+                        Button::new("focus-project")
+                            .debug_selector(|| format!("overview-focus-{}", project.name))
+                            .ghost()
+                            .xsmall()
+                            .icon(Icon::new(LucideIcon::FolderOpen).xsmall())
+                            .accessibility_label(tr!("app.projects_panel.focus"))
+                            .tooltip(format!(
+                                "{}: {}",
+                                tr!("app.projects_panel.focus"),
+                                tr!("app.projects_panel.focus_tip")
+                            ))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.focus_project(&focused, window, cx);
+                            })),
+                    )
+                    .child(self.project_menu(project)),
             )
-            .child(self.project_menu(project))
     }
 
     /// Everything else one can do with a project.
     fn project_menu(&self, project: &ProjectRow) -> impl creso_kit::IntoElement + use<> {
         let path = project.path.clone();
         let (is_missing, pinned) = (project.is_missing, project.pinned);
+        let set_aside = project.set_aside;
         let workspace = self.workspace.clone();
+        let name = project.name.clone();
         Button::new("project-actions")
+            .debug_selector(move || format!("overview-menu-{name}"))
             .icon(Icon::new(IconName::Ellipsis))
             .ghost()
             .xsmall()
@@ -211,7 +222,7 @@ impl Overview {
                 };
                 let pinned_remote = (workspace.upgrade())
                     .is_some_and(|ws| ws.read(cx).config.remote.is_project_pinned(&path));
-                local_menu(menu, &on, pinned, pinned_remote, is_missing)
+                local_menu(menu, &on, (pinned, set_aside), pinned_remote, is_missing)
             })
     }
 
@@ -229,13 +240,14 @@ impl Overview {
             .debug_selector(|| format!("overview-chat-{}", chat.id))
             .pl(rems(INDENT_REMS))
             .cursor_pointer()
-            .when(is_active, |row| {
-                row.bg(theme.primary.opacity(0.28))
-                    .font_weight(FontWeight::BOLD)
+            .text_color(if is_active {
+                theme.foreground
+            } else {
+                theme.muted_foreground
             })
+            .when(is_active, |row| row.bg(theme.primary.opacity(0.28)))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.selected = Some(Key::Chat(path.clone(), id.clone()));
-                cx.notify();
+                this.clicked(Key::Chat(path.clone(), id.clone()), cx);
                 this.open_chat(&path, &id, window, cx);
             }))
             .tooltip(text_tooltip(format!(
@@ -251,8 +263,70 @@ impl Overview {
                     .truncate()
                     .child(chat.title.clone()),
             )
-            .child(dot(chat.status, cx))
+            // An idle chat needs no mark, so that the others stand out.
+            .when(chat.status != ChatStatus::Is(AgentRunState::Idle), |row| {
+                row.child(dot(chat.status, cx))
+            })
     }
+
+    /// The folder of the projects that are set aside.
+    fn render_aside(
+        index: usize,
+        is_open: bool,
+        count: usize,
+        work: Option<ChatStatus>,
+        is_selected: bool,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let muted = cx.theme().muted_foreground;
+        line(index, is_selected, cx)
+            .debug_selector(|| "overview-aside".into())
+            .cursor_pointer()
+            .text_color(muted)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.clicked(Key::Aside, cx);
+                this.open_aside(!is_open, cx);
+            }))
+            .tooltip(text_tooltip(tr!("app.projects_panel.aside_tip").to_owned()))
+            .child(Icon::new(arrow(is_open)).xsmall())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(tr!("app.projects_panel.aside")),
+            )
+            .children(work.map(|work| work_dot(work, cx)))
+            .when(!is_open, |row| row.child(count.to_string()))
+    }
+}
+
+const fn arrow(is_open: bool) -> LucideIcon {
+    if is_open {
+        LucideIcon::ChevronDown
+    } else {
+        LucideIcon::ChevronRight
+    }
+}
+
+/// The buttons of a row, over its right end. They show while the mouse is over the row or the arrow
+/// keys chose it, and take no room from the name otherwise.
+fn row_buttons(is_selected: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+    // What the row looks like under the mouse, but opaque: the buttons cover its dot.
+    let hovered = theme.sidebar.blend(theme.sidebar_accent);
+    div()
+        .absolute()
+        .right_0()
+        .top_0()
+        .bottom_0()
+        .flex()
+        .flex_row()
+        .items_center()
+        .rounded_sm()
+        .bg(theme.sidebar)
+        .group_hover(ROW_GROUP, move |buttons| buttons.visible().bg(hovered))
+        .when(!is_selected, Styled::invisible)
 }
 
 /// The frame of every row.
@@ -261,6 +335,8 @@ fn line(index: usize, is_selected: bool, cx: &App) -> Stateful<Div> {
     let hover = theme.sidebar_accent;
     div()
         .id(("overview-row", index))
+        .group(ROW_GROUP)
+        .relative()
         .flex()
         .flex_row()
         .items_center()
@@ -288,11 +364,6 @@ fn heading(
     is_selected: bool,
     cx: &App,
 ) -> Stateful<Div> {
-    let arrow = if is_folded {
-        LucideIcon::ChevronRight
-    } else {
-        LucideIcon::ChevronDown
-    };
     let muted = cx.theme().muted_foreground;
     line(index, is_selected, cx)
         .debug_selector(|| format!("overview-computer-{name}"))
@@ -300,7 +371,7 @@ fn heading(
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(muted)
         .on_click(move |_, _, cx| away::toggle_projects(id.as_deref(), cx))
-        .child(Icon::new(arrow).xsmall())
+        .child(Icon::new(arrow(!is_folded)).xsmall())
         .child(div().flex_1().min_w_0().truncate().child(name))
         .children(count.map(|count| count.to_string()))
 }
@@ -320,6 +391,13 @@ fn dot(status: ChatStatus, cx: &App) -> Div {
         .flex_shrink_0()
         .rounded_full()
         .bg(status.color(cx))
+}
+
+/// What the agents of a project do.
+fn work_dot(work: ChatStatus, cx: &App) -> Stateful<Div> {
+    dot(work, cx)
+        .id("work")
+        .tooltip(text_tooltip(work_text(work).to_owned()))
 }
 
 fn text_tooltip(text: String) -> impl Fn(&mut Window, &mut App) -> creso_kit::AnyView + 'static {
@@ -392,7 +470,7 @@ impl Actions {
 fn local_menu(
     menu: PopupMenu,
     on: &Actions,
-    pinned: bool,
+    (pinned, set_aside): (bool, bool),
     pinned_remote: bool,
     is_missing: bool,
 ) -> PopupMenu {
@@ -401,6 +479,11 @@ fn local_menu(
     } else {
         tr!("app.projects_panel.pin")
     };
+    let aside = if set_aside {
+        tr!("app.projects_panel.bring_back")
+    } else {
+        tr!("app.projects_panel.set_aside")
+    };
     let remote = if pinned_remote {
         tr!("app.projects_panel.always_available_via_remote_companion")
     } else {
@@ -408,6 +491,9 @@ fn local_menu(
     };
     menu.item(on.item(pin, |_, path, _, cx| {
         CresoWorkspace::toggle_project_pin(path, cx);
+    }))
+    .item(on.item(aside, |_, path, _, cx| {
+        app_state::toggle_project_aside(path, cx);
     }))
     .item(on.item(remote, |workspace, path, _, cx| {
         workspace.toggle_remote_pinned_project(path, cx);

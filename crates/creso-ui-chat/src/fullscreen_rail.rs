@@ -303,13 +303,13 @@ impl AgentPanelView {
                 })
                 .xsmall(),
             )
-            .tooltip(if collapsed {
-                tr!("agents.fullscreen_rail.pin_chat_sidebar")
+            .tooltip(creso_ui_shared::actions::shortcut_text(if collapsed {
+                tr_template!("agents.fullscreen_rail.pin_chat_sidebar")
             } else {
-                tr!("agents.fullscreen_rail.collapse_chat_sidebar")
-            })
+                tr_template!("agents.fullscreen_rail.collapse_chat_sidebar")
+            }))
             .on_click(self.workspace_listener(|this, _, window, cx| {
-                this.toggle_agent_rail_collapsed(window, cx);
+                this.toggle_chat_sidebar(window, cx);
             }))
     }
 

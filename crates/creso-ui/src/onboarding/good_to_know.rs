@@ -216,9 +216,7 @@ fn run_action(
             ws.set_info(tr!("onboarding.good_to_know.agent_help_is_on_new_chats"));
         }
         GoodToKnowAction::AskAgent => {
-            if !ws.chat().places().has_chat() {
-                ws.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
-            }
+            ws.with_chat(cx, |chat, cx| chat.open_chat_panel(window, cx));
         }
         GoodToKnowAction::OpenCresoPilot => {
             crate::workspace::pull_requests::open_pilot_view(ws, window, cx);

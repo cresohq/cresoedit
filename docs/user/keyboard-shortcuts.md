@@ -104,7 +104,7 @@ The tables below are generated from the app's shortcut list. **Id** is the actio
 |---|---|---|---|
 | Toggle Sidebar | `toggle_sidebar` | `⌘B` | `Ctrl+B` |
 | Switch Sidebar Side | `toggle_sidebar_position` | — | — |
-| Toggle AI Agent Dock | `toggle_agent_dock` | `⌘L` | `Ctrl+L` |
+| Toggle Chat Sidebar | `toggle_agent_dock` | `⌘L` | `Ctrl+L` |
 | Switch Between Agent and Editor | `toggle_agent_fullscreen` | `⌘I` | `Ctrl+I` |
 | Open Creso Pilot | `open_creso_pilot` | `⌘⌥P` | `Ctrl+Alt+P` |
 | Attach File / Selection to AI Agent | `attach_selection_to_agent` | `⌘⇧L` | `Ctrl+Shift+L` |

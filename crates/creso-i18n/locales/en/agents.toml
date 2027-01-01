@@ -237,7 +237,7 @@ archive_2 = "Archive ({archived_count})"
 archive_chat = "Archive chat"
 clis_updates_accounts = "CLIs, Updates & Accounts"
 enable_a_provider_in_settings = "Enable a provider in Settings → Providers to start a chat."
-hide_agent_dock = "Hide Agent Dock ({toggle_agent_dock})"
+hide_agent_dock = "Hide the chats ({toggle_agent_dock})"
 install_coding_agents_directly_from = "Install coding agents directly from CresoEdit."
 installed = "Installed"
 new_chat = "New {provider} chat"
@@ -295,8 +295,8 @@ tool_calls = { one = "{count} tool call", other = "{count} tool calls" }
 
 [fullscreen_rail]
 chats = "CHATS"
-collapse_chat_sidebar = "Collapse chat sidebar"
-pin_chat_sidebar = "Pin chat sidebar (hover the edge to peek)"
+collapse_chat_sidebar = "Collapse chat sidebar ({toggle_agent_dock})"
+pin_chat_sidebar = "Pin chat sidebar ({toggle_agent_dock}; hover the edge to peek)"
 start_an_agent_above_to_begin = "Start an agent above to begin."
 
 [general]

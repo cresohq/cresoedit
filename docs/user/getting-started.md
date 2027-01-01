@@ -41,7 +41,9 @@ On the Project step it also lists existing local project folders found in Claude
 - **Click a project** to see its open chats. The window stays with its current project. A dot shows that an agent works there or waits for your approval.
 - **Click a chat** to open it. The files, tabs, Git, terminal, and status bar of the window change to its project. In Agent, the list stays open; in Editor, the chat opens beside the code.
 - **Focus project** (the folder button) shows only this project, with the chat you used last. **All projects** brings the list back as you left it.
-- **`⌘`-click a project**, or choose **Open in new window** in its **…** menu, to keep the current window as it is. The menu also pins a project to the top, renames it, imports its chats, and removes it from the list.
+- **`⌘`-click a project**, or choose **Open in new window** in its **…** menu, to keep the current window as it is. The menu also pins a project to the top, sets it aside, renames it, imports its chats, and removes it from the list.
+- **Set aside** projects you rarely need with the **…** menu. They wait in a folder below your other projects, which opens with a click. Search still finds them, and the project of the window always stays in sight. **Move back to the other projects** or pinning brings one back.
+- The **folder** and **…** buttons show while the mouse is over a project.
 - **Type to search** by name or path. With the keyboard, `↑` and `↓` choose a row, `→` and `←` expand and collapse a project, `Enter` opens the chosen chat or focuses the project, and `Esc` goes back.
 
 When you come back to a project, its tabs, split view, cursor positions, previews, expanded folders, terminals, unsaved text, and message drafts are as you left them. CresoEdit asks before it leaves a project only for changes that it cannot back up.
@@ -53,7 +55,7 @@ Hover over the search icon in the sidebar to see the project search shortcut. In
 - **Editor** in the middle, with tabs and an optional split view (`⌘\`).
 - **App menu:** in the menu bar on macOS. On Linux and Windows, the menu button in the top-left corner of the window opens it (**File**, **Edit**, **View**, **Window**, **Help**, and **Settings…**). There is no separate title bar: drag the window by the empty space next to the tabs or above a side panel, and double-click there to maximize or restore it. The buttons to minimize, maximize, and close are in the top-right corner. Tiling window managers and desktops that draw their own title bar get none.
 - **Sidebar** (`⌘B`) with the Explorer, Git (`⌘⇧G`), Outline (`⌘⇧E`), Extensions, and project search (`⌘⇧F`). It docks right by default; the agent dock sits on the other side. Project search says below the search fields how many files or folders it could not read, and Replace All lists every file it could not change with the reason, for example a file that is read-only or not UTF-8 text.
-- **Agent dock** (`⌘L`) with your agent chats next to the code, or the conversation in the middle with **Agent** (`⌘I`), where you also find Creso Pilot, Routines, Pull requests, and Actions (see the `agents` topic).
+- **Chat sidebar** (`⌘L`) with your agent chats next to the code. `⌘L` hides and shows it in both views, and it comes back with what it showed. **Agent** (`⌘I`) puts the conversation in the middle; there you also find Creso Pilot, Routines, Pull requests, and Actions (see the `agents` topic).
 - **Terminal panel** (`⌘Y`, `Ctrl+J` on Linux) with tabs and saved tasks (`⌘⌥R`).
 - **Status bar** with the Git branch, commit identity, environment, and optional items. Right-click it to choose items.
 

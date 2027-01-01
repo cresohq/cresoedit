@@ -99,6 +99,9 @@ pub struct ProjectEntry {
     /// Whether the project is pinned as a favorite at the top of the list.
     #[serde(default)]
     pub pinned: bool,
+    /// Whether the user rarely needs the project, so that lists keep it out of the way.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub set_aside: bool,
     /// Optional user-defined tags for filtering.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -459,6 +462,7 @@ impl ProjectStore {
                 name: default_project_name(&canonical),
                 root_path: canonical,
                 pinned: false,
+                set_aside: false,
                 tags: Vec::new(),
                 last_opened_unix: unix_secs(),
                 open_files: Vec::new(),
@@ -474,15 +478,33 @@ impl ProjectStore {
         Ok((entry, is_new))
     }
 
-    /// Toggles the pinned/favorite status of the project at `root_path`.
+    /// Toggles the pinned/favorite status of the project at `root_path`. A pinned project is not
+    /// set aside any more.
     pub fn toggle_pin(&mut self, root_path: &Path) -> bool {
+        self.change(root_path, |entry| {
+            entry.pinned = !entry.pinned;
+            entry.set_aside &= !entry.pinned;
+        })
+    }
+
+    /// Sets the project at `root_path` aside, or brings it back. Set aside, it is not pinned any
+    /// more.
+    pub fn toggle_set_aside(&mut self, root_path: &Path) -> bool {
+        self.change(root_path, |entry| {
+            entry.set_aside = !entry.set_aside;
+            entry.pinned &= !entry.set_aside;
+        })
+    }
+
+    /// Changes the saved project at `root_path`, returning `true` if there is one.
+    fn change(&mut self, root_path: &Path, change: impl FnOnce(&mut ProjectEntry)) -> bool {
         let normalized = canonicalize_or_owned(root_path);
         if let Some(entry) = self
             .projects
             .iter_mut()
             .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
         {
-            entry.pinned = !entry.pinned;
+            change(entry);
             return true;
         }
         false

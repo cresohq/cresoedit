@@ -237,7 +237,7 @@ archive_2 = "归档（{archived_count}）"
 archive_chat = "归档对话"
 clis_updates_accounts = "CLI、更新与账号"
 enable_a_provider_in_settings = "在“设置 → 提供商”中启用提供商即可开始对话。"
-hide_agent_dock = "隐藏智能体面板（{toggle_agent_dock}）"
+hide_agent_dock = "隐藏对话（{toggle_agent_dock}）"
 install_coding_agents_directly_from = "直接从 CresoEdit 安装编程智能体。"
 installed = "已安装"
 new_chat = "新建 {provider} 对话"
@@ -295,8 +295,8 @@ tool_calls = { other = "{count} 次工具调用" }
 
 [fullscreen_rail]
 chats = "对话"
-collapse_chat_sidebar = "折叠对话侧边栏"
-pin_chat_sidebar = "固定对话侧边栏（悬停在边缘可临时显示）"
+collapse_chat_sidebar = "折叠对话侧边栏（{toggle_agent_dock}）"
+pin_chat_sidebar = "固定对话侧边栏（{toggle_agent_dock}；悬停在边缘可临时显示）"
 start_an_agent_above_to_begin = "从上方启动智能体即可开始。"
 
 [general]

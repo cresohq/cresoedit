@@ -7,6 +7,9 @@ use creso_kit::{TestAppContext, VisualTestContext};
 use super::super::fixture::{Harness, OpenFile, check, swipe};
 use crate::app_state;
 
+/// From the middle of the menu button to the middle of the third item of its menu.
+const MENU_ITEM_Y: f32 = 87.0;
+
 /// Saves `count` more projects beside the one of `harness`.
 #[expect(clippy::disallowed_methods, reason = "test: writes a fixture")]
 fn add_projects(harness: &Harness, count: usize, cx: &TestAppContext) -> Vec<PathBuf> {
@@ -54,6 +57,21 @@ pub(super) fn shown(harness: &Harness, cx: &TestAppContext) -> (PathBuf, bool, b
     })
 }
 
+/// Its button shows while the mouse is over the project.
+fn click_focus_button(harness: &Harness, cx: &TestAppContext) {
+    let button = "overview-focus-other-000";
+    assert!(
+        origin(harness, button, cx).is_none(),
+        "shown without a mouse"
+    );
+    let mut view = VisualTestContext::from_window(harness.window, cx);
+    let row = view.debug_bounds("overview-project-other-000");
+    let over = row.unwrap_or_default().center();
+    view.simulate_mouse_move(over, None, creso_kit::Modifiers::default());
+    view.run_until_parked();
+    harness.click(cx, button);
+}
+
 /// Where the first element with `selector` is.
 fn origin(harness: &Harness, selector: &'static str, cx: &TestAppContext) -> Option<(f32, f32)> {
     let mut view = VisualTestContext::from_window(harness.window, cx);
@@ -79,7 +97,7 @@ fn the_overview_stays_when_the_view_changes(cx: &mut TestAppContext) {
     assert!(origin(&harness, "overview-project-other-000", cx).is_some());
 
     // The button shows the project in the view of the window, and only then the window changes.
-    harness.click(cx, "overview-focus-other-000");
+    click_focus_button(&harness, cx);
     cx.run_until_parked();
     let other = others.first().cloned().unwrap_or_default();
     assert_eq!(shown(&harness, cx), (other.clone(), true, false, true));
@@ -97,12 +115,126 @@ fn the_overview_stays_when_the_view_changes(cx: &mut TestAppContext) {
     assert!(overview);
 
     // Focusing the project that is shown already leads back to its chat.
-    harness.click(cx, "overview-focus-other-000");
+    click_focus_button(&harness, cx);
     cx.run_until_parked();
     assert_eq!(
         (shown(&harness, cx).2, shown(&harness, cx).3),
         (false, true)
     );
+}
+
+/// The chat sidebar hides and comes back with what it showed. The view stays.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn the_chat_sidebar_hides_and_comes_back_as_it_was(cx: &mut TestAppContext) {
+    let harness = Harness::boot("focus_sidebar", OpenFile::Main, cx);
+    add_projects(&harness, 1, cx);
+    let press = |keys: &str, cx: &mut TestAppContext| {
+        cx.simulate_keystrokes(harness.window, keys);
+        cx.run_until_parked();
+    };
+    // Whether the agent shows, and whether the switch of the sidebar and its list do.
+    let state = |cx: &TestAppContext| {
+        (
+            shown(&harness, cx).1,
+            origin(&harness, "navigation-header", cx).is_some(),
+            origin(&harness, "overview-project-other-000", cx).is_some(),
+        )
+    };
+    assert_eq!(state(cx), (false, true, false));
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (false, false, false));
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (false, true, false));
+    open_overview(&harness, cx);
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (false, false, false), "all projects hide too");
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (false, true, true), "and come back");
+    open_overview(&harness, cx);
+
+    press("secondary-i", cx);
+    let list = |cx: &TestAppContext| origin(&harness, "ai-full-rail-active-list", cx).is_some();
+    assert!(list(cx));
+    press("secondary-l", cx);
+    // The switch moves to the bar at the top.
+    assert_eq!(state(cx), (true, true, false));
+    assert!(!list(cx));
+    open_overview(&harness, cx);
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (true, true, false));
+    assert!(
+        !overview_has_focus(&harness, cx),
+        "keys must not go to a hidden field"
+    );
+    press("secondary-l", cx);
+    assert_eq!(state(cx), (true, true, true));
+    open_overview(&harness, cx);
+    assert!(list(cx), "the chats are below");
+}
+
+/// A project that is set aside waits in a closed folder, and a search still finds it.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn a_project_can_be_set_aside(cx: &mut TestAppContext) {
+    let harness = Harness::boot("focus_aside", OpenFile::Main, cx);
+    let others = add_projects(&harness, 2, cx);
+    open_overview(&harness, cx);
+    let rows = |cx: &TestAppContext| {
+        [
+            "overview-project-other-000",
+            "overview-project-other-001",
+            "overview-aside",
+        ]
+        .map(|row| origin(&harness, row, cx).is_some())
+    };
+    assert_eq!(rows(cx), [true, true, false]);
+    let other = others.first().cloned().unwrap_or_default();
+    assert!(cx.update(|cx| app_state::toggle_project_aside(&other, cx)));
+    cx.run_until_parked();
+    assert_eq!(rows(cx), [false, true, true]);
+    harness.click(cx, "overview-aside");
+    cx.run_until_parked();
+    assert_eq!(rows(cx), [true, true, true]);
+    harness.click(cx, "overview-aside");
+    cx.run_until_parked();
+    assert_eq!(rows(cx), [false, true, true]);
+    cx.simulate_input(harness.window, "other-000");
+    cx.run_until_parked();
+    assert_eq!(rows(cx), [true, false, false]);
+}
+
+/// The menu of a project stays open while the mouse goes from its row to an item over other rows.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn the_menu_of_a_project_outlives_the_hover(cx: &mut TestAppContext) {
+    let harness = Harness::boot("focus_menu", OpenFile::Main, cx);
+    let others = add_projects(&harness, 6, cx);
+    open_overview(&harness, cx);
+    let other = others.last().cloned().unwrap_or_default();
+    let mut view = VisualTestContext::from_window(harness.window, cx);
+    view.update(|window, _| window.refresh());
+    view.run_until_parked();
+    let none = creso_kit::Modifiers::default();
+    let row = view.debug_bounds("overview-project-other-005");
+    view.simulate_mouse_move(row.unwrap_or_default().center(), None, none);
+    view.run_until_parked();
+    harness.click(cx, "overview-menu-other-005");
+    let button = view.debug_bounds("overview-menu-other-005");
+    let button = button.unwrap_or_default();
+    // The third item: open in a new window, pin, set aside.
+    let item = button.center() + creso_kit::point(creso_kit::px(30.0), creso_kit::px(MENU_ITEM_Y));
+    view.simulate_mouse_move(item, None, none);
+    view.run_until_parked();
+    view.update(|window, _| window.refresh());
+    view.run_until_parked();
+    view.simulate_click(item, none);
+    view.run_until_parked();
+    let is_aside = cx.update(|cx| {
+        let entry = app_state::project_store(cx).get(&other).cloned();
+        entry.is_some_and(|entry| entry.set_aside)
+    });
+    assert!(is_aside, "the menu was gone");
 }
 
 /// The last choice counts, also when it is the project that is still shown.

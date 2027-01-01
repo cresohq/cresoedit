@@ -19,6 +19,8 @@ type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
 pub(crate) struct WindowNavigation {
     pub(crate) overview: Entity<Overview>,
     pub(crate) overview_open: bool,
+    /// It was open when the user hid the navigation.
+    pub(crate) overview_hidden: bool,
     /// The user wants the conversation in the middle. A file or a terminal covers it for the time
     /// being.
     pub(super) prefers_agent: bool,
@@ -99,6 +101,7 @@ impl WindowNavigation {
         Self {
             overview,
             overview_open: start.overview,
+            overview_hidden: false,
             prefers_agent: start.agent,
             before_away: is_away.then_some(BeforeAway {
                 agent: start.agent,
@@ -150,6 +153,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn set_overview_open(&mut self, open: bool, cx: &mut App) {
+        self.navigation.overview_hidden = false;
         if self.navigation.overview_open != open {
             self.navigation.overview_open = open;
             show_overview(&self.navigation.overview, open, cx);
@@ -172,6 +176,12 @@ impl CresoWorkspace {
         }
         self.sync_window_session(window, cx);
         cx.notify();
+    }
+
+    /// The user hid or showed the navigation: moves the panel, and remembers it for a restart.
+    pub(crate) fn keep_navigation(&mut self, window: &Window, cx: &mut WorkspaceCx<'_>) {
+        self.mount_agent_panel(window.is_fullscreen(), cx);
+        self.sync_window_session(window, cx);
     }
 
     /// Shows the overview to somebody who asked for the projects.

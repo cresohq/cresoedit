@@ -197,6 +197,18 @@ impl ChatHost for CresoWorkspace {
         Self::set_overview_open(self, open, cx);
     }
 
+    fn is_overview_hidden(&self) -> bool {
+        self.navigation.overview_hidden
+    }
+
+    fn set_overview_hidden(&mut self, hidden: bool) {
+        self.navigation.overview_hidden = hidden;
+    }
+
+    fn navigation_changed(&mut self, window: &Window, cx: &mut App) {
+        self.with_cx(cx, |ws, cx| ws.keep_navigation(window, cx));
+    }
+
     fn toggle_overview(&mut self, window: &mut Window, cx: &mut App) {
         self.with_cx(cx, |ws, cx| ws.toggle_overview(window, cx));
     }

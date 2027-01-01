@@ -76,7 +76,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_toggle_sidebar))
             .on_action(cx.listener(Self::on_toggle_sidebar_position))
             .on_action(cx.listener(|this, _: &ToggleAgentDock, window, cx| {
-                this.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
+                this.with_chat(cx, |chat, cx| chat.toggle_chat_sidebar(window, cx));
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentFullscreen, window, cx| {
                 this.with_chat(cx, |chat, cx| chat.switch_workspace_view(window, cx));

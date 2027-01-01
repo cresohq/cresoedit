@@ -36,7 +36,7 @@ use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use dialogs::pair_again;
-use rows::{Chat, Chats, Choices, Key, Known, Project, Row, keep_order, rows, step};
+use rows::{Chat, Chats, Choices, Key, Known, Project, Row, is_hidden, keep_order, rows, step};
 
 /// What is wrong with the connection to `computer`, in a few words.
 pub(crate) fn trouble(computer: &Computer) -> Option<String> {
@@ -66,8 +66,10 @@ pub(crate) struct Overview {
     order: Vec<PathBuf>,
     /// What the list shows.
     rows: Vec<Row>,
-    /// The row the arrow keys chose.
+    /// The row the user chose last.
     selected: Option<Key>,
+    /// The arrow keys chose it, so it is marked. A click needs no mark.
+    marks_selected: bool,
     was_shown: bool,
     /// What can change the list. Empty while it is hidden.
     sources: Vec<Subscription>,
@@ -111,6 +113,7 @@ impl Overview {
                 order: Vec::new(),
                 rows: Vec::new(),
                 selected: None,
+                marks_selected: false,
                 was_shown: false,
                 sources: Vec::new(),
                 _filter_events: filter_events,
@@ -198,6 +201,7 @@ impl Overview {
         keep_order(&mut known.here, &mut self.order);
         let listed = (known.here.iter())
             .filter(|project| !project.is_missing && self.choices.expanded.contains(&project.path))
+            .filter(|project| !is_hidden(project, &self.choices))
             .map(|project| project.path.clone())
             .collect();
         chats::list_projects(listed, self.window_id, cx);
@@ -234,6 +238,7 @@ impl Overview {
             path: entry.root_path.clone(),
             name: entry.name.clone(),
             pinned: entry.pinned,
+            set_aside: entry.set_aside,
             is_missing: self.exists.get(&entry.root_path) == Some(&false),
             work,
             chats,
@@ -250,6 +255,7 @@ impl Overview {
                     path: project.path.clone(),
                     name: project.name.clone(),
                     pinned: false,
+                    set_aside: false,
                     is_missing: false,
                     work,
                     chats,
@@ -322,8 +328,21 @@ impl Overview {
         if let Some((index, key)) = step(&self.rows, self.selected.as_ref(), by) {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
             self.selected = Some(key);
+            self.marks_selected = true;
             cx.notify();
         }
+    }
+
+    /// Starts from `key` when the arrow keys are used next.
+    fn clicked(&mut self, key: Key, cx: &mut Context<'_, Self>) {
+        self.selected = Some(key);
+        self.marks_selected = false;
+        cx.notify();
+    }
+
+    fn open_aside(&mut self, open: bool, cx: &mut Context<'_, Self>) {
+        self.choices.aside_open = open;
+        self.refresh(cx);
     }
 
     /// Unfolds or folds the chosen row. Returns whether the key was for the list: with a search,
@@ -334,6 +353,7 @@ impl Overview {
         }
         match self.selected.clone() {
             Some(Key::Project(project)) => self.set_expanded(&project, unfold, cx),
+            Some(Key::Aside) => self.open_aside(unfold, cx),
             Some(Key::Chat(project, _)) if !unfold => {
                 self.selected = Some(Key::Project(project));
                 cx.notify();
@@ -349,17 +369,16 @@ impl Overview {
 
     /// Enter: what a click on the chosen row does, and for a project what its button does. A
     /// search chooses its first project by itself.
-    fn choose_selected(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let first = || {
-            let is_project = |key: &Key| matches!(key, Key::Project(_));
-            self.rows.iter().filter_map(Row::key).find(is_project)
-        };
+    fn choose_selected(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let is_project = |key: &Key| matches!(key, Key::Project(_));
+        let first = || self.rows.iter().filter_map(Row::key).find(is_project);
         let searches = !self.choices.query.trim().is_empty();
         let chosen = self.selected.clone();
         match chosen.or_else(|| searches.then(first).flatten()) {
             Some(Key::Project(project)) => self.focus_project(&project, window, cx),
             Some(Key::Chat(project, chat)) => self.open_chat(&project, &chat, window, cx),
             Some(Key::Computer(id)) => away::toggle_projects(id.as_deref(), cx),
+            Some(Key::Aside) => self.open_aside(!self.choices.aside_open, cx),
             Some(Key::Connect) => dialogs::connect(window, cx),
             None => {}
         }

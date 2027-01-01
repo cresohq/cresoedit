@@ -201,8 +201,21 @@ pub(crate) fn update_project_session(
 
 /// Toggles favorite/pinned state of a saved project and refreshes all open windows.
 pub(crate) fn toggle_project_pin(root_path: &Path, cx: &mut App) -> bool {
+    change_projects(cx, |store| store.toggle_pin(root_path))
+}
+
+/// Sets a saved project aside, or brings it back, and refreshes all open windows.
+pub(crate) fn toggle_project_aside(root_path: &Path, cx: &mut App) -> bool {
+    change_projects(cx, |store| store.toggle_set_aside(root_path))
+}
+
+/// Saves the projects and refreshes all open windows if `change` says that it changed something.
+fn change_projects(
+    cx: &mut App,
+    change: impl FnOnce(&mut creso_projects::ProjectStore) -> bool,
+) -> bool {
     let changed = cx.update_global::<AppState, _>(|state, _| {
-        let changed = state.project_store.toggle_pin(root_path);
+        let changed = change(&mut state.project_store);
         if changed {
             persist_project_store(state);
         }
@@ -216,17 +229,7 @@ pub(crate) fn toggle_project_pin(root_path: &Path, cx: &mut App) -> bool {
 
 /// Removes a project from the shared [`ProjectStore`] and refreshes all open windows.
 pub(crate) fn remove_saved_project(root_path: &Path, cx: &mut App) -> bool {
-    let changed = cx.update_global::<AppState, _>(|state, _| {
-        let changed = state.project_store.remove(root_path);
-        if changed {
-            persist_project_store(state);
-        }
-        changed
-    });
-    if changed {
-        notify_all_windows_async(cx);
-    }
-    changed
+    change_projects(cx, |store| store.remove(root_path))
 }
 
 /// Points the saved projects to their new paths after a project folder was renamed.

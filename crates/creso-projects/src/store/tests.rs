@@ -500,3 +500,34 @@ fn add_or_open_with_status_reports_new_only_on_first_add() -> Result<(), Box<dyn
     assert_eq!(second.root_path, first.root_path);
     Ok(())
 }
+
+#[test]
+fn a_project_is_pinned_or_set_aside_and_stays_so() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    let project = temp.path().join("shop");
+    std::fs::create_dir_all(&project)?;
+    let mut store = ProjectStore::load(store_path.clone())?;
+    store.add(&project)?;
+    let marks = |store: &ProjectStore| {
+        let entry = store.get(&project);
+        entry.map(|entry| (entry.pinned, entry.set_aside))
+    };
+    assert!(store.toggle_pin(&project));
+    assert!(store.toggle_set_aside(&project));
+    assert_eq!(marks(&store), Some((false, true)));
+    store.save()?;
+    let mut store = ProjectStore::load(store_path)?;
+    store.add_or_open(&project)?;
+    assert_eq!(
+        marks(&store),
+        Some((false, true)),
+        "opening it keeps it aside"
+    );
+    assert!(store.toggle_pin(&project));
+    assert_eq!(marks(&store), Some((true, false)));
+    assert!(store.toggle_set_aside(&project) && store.toggle_set_aside(&project));
+    assert_eq!(marks(&store), Some((false, false)));
+    assert!(!store.toggle_set_aside(&temp.path().join("unknown")));
+    Ok(())
+}

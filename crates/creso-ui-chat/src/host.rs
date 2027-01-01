@@ -100,6 +100,12 @@ pub trait ChatHost: 'static {
     /// Whether the navigation lists all projects instead of the chats of this one.
     fn is_overview_open(&self) -> bool;
     fn set_overview_open(&mut self, open: bool, cx: &mut App);
+    /// Whether the navigation was hidden while it listed all projects. Opening or closing the list
+    /// forgets that.
+    fn is_overview_hidden(&self) -> bool;
+    fn set_overview_hidden(&mut self, hidden: bool);
+    /// The user hid or showed the navigation.
+    fn navigation_changed(&mut self, window: &Window, cx: &mut App);
     /// Shows the list of all projects to somebody who asked for it, or goes back.
     fn toggle_overview(&mut self, window: &mut Window, cx: &mut App);
     /// The user switched between the agent and the editor, other than to look at a file.

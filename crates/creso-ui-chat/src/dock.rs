@@ -322,7 +322,7 @@ impl AgentPanelView {
                 "agents.dock.hide_agent_dock"
             )))
             .on_click(self.workspace_listener(|this, _, window, cx| {
-                this.close_agent_dock(window, cx);
+                this.toggle_chat_sidebar(window, cx);
             }))
     }
 

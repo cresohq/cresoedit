@@ -38,9 +38,7 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        if !self.places().has_chat() {
-            self.toggle_agent_dock(window, cx);
-        }
+        self.open_chat_panel(window, cx);
         self.show_agent_chat(chat_id, window, cx);
     }
 

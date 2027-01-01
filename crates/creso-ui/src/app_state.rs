@@ -41,7 +41,7 @@ pub(crate) use session::{record_window_closing, update_window_snapshot};
 pub(crate) use shared::{
     add_or_open_project_with_status, add_saved_project, config, follow_folder_move, project_store,
     reapply_keybindings, remember_git_commit_message, remove_saved_project, replace_custom_themes,
-    replace_package_themes, take_startup_notice, themes, toggle_project_pin,
+    replace_package_themes, take_startup_notice, themes, toggle_project_aside, toggle_project_pin,
     update_and_persist_config, update_project_session,
 };
 

@@ -125,7 +125,7 @@ impl StatusBarView {
                 .text_color(ai_color)
                 .hover(move |s| s.bg(hover_surface).text_color(active_text))
                 .on_click(self.listener(|this, _, window, cx| {
-                    this.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
+                    this.with_chat(cx, |chat, cx| chat.toggle_chat_sidebar(window, cx));
                 }))
                 .child(ai_status_label),
         );

@@ -2,10 +2,10 @@
 //!
 //! Everything here is plain data, so a changed chat costs one comparison of the lists.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_agents::ProviderId;
+use creso_agents::{AgentRunState, ProviderId};
 use creso_ui_chat::ChatStatus;
 
 /// What the overview knows at one moment.
@@ -38,6 +38,8 @@ pub(super) struct Project {
     pub(super) path: PathBuf,
     pub(super) name: String,
     pub(super) pinned: bool,
+    /// It is rarely needed and has its place in the folder below the others.
+    pub(super) set_aside: bool,
     pub(super) is_missing: bool,
     pub(super) work: Option<ChatStatus>,
     pub(super) chats: Chats,
@@ -65,6 +67,8 @@ pub(super) struct Chat {
 pub(super) struct Choices {
     pub(super) query: String,
     pub(super) expanded: BTreeSet<PathBuf>,
+    /// The folder of the projects that are set aside is open.
+    pub(super) aside_open: bool,
     /// The project and the chat the window shows.
     pub(super) project: Option<PathBuf>,
     pub(super) chat: Option<String>,
@@ -75,6 +79,8 @@ pub(super) struct Choices {
 pub(super) enum Key {
     /// `None` is this computer.
     Computer(Option<String>),
+    /// The folder of the projects that are set aside.
+    Aside,
     Project(PathBuf),
     Chat(PathBuf, String),
     Connect,
@@ -94,6 +100,13 @@ pub(super) enum Row {
         trouble: Option<String>,
         can_retry: bool,
     },
+    /// The folder of the projects that are set aside.
+    Aside {
+        is_open: bool,
+        count: usize,
+        /// What the agents do in the projects it hides.
+        work: Option<ChatStatus>,
+    },
     Project(ProjectRow),
     Chat {
         project: PathBuf,
@@ -104,6 +117,8 @@ pub(super) enum Row {
         note: Note,
         indented: bool,
     },
+    /// Room between two parts of the list.
+    Gap,
     Connect,
 }
 
@@ -118,6 +133,7 @@ pub(super) struct ProjectRow {
     /// Where it is, when another project of its computer has the same name.
     pub(super) hint: Option<String>,
     pub(super) pinned: bool,
+    pub(super) set_aside: bool,
     pub(super) is_missing: bool,
     pub(super) is_active: bool,
     pub(super) is_expanded: bool,
@@ -144,7 +160,8 @@ impl Row {
             Self::Computer { id, .. } => Key::Computer(Some(id.clone())),
             Self::Project(project) => Key::Project(project.path.clone()),
             Self::Chat { project, chat, .. } => Key::Chat(project.clone(), chat.id.clone()),
-            Self::Note { .. } => return None,
+            Self::Aside { .. } => Key::Aside,
+            Self::Note { .. } | Self::Gap => return None,
             Self::Connect => Key::Connect,
         })
     }
@@ -182,7 +199,7 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
     }
     if !is_folded {
         found |= !here.is_empty();
-        add_projects(&here, choices, &mut rows);
+        add_projects_here(&here, choices, searches, &mut rows);
         if known.here.is_empty() && !searches {
             rows.push(note(Note::NoProjects, false));
         }
@@ -197,6 +214,9 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
             continue;
         }
         found = true;
+        if !searches {
+            rows.push(Row::Gap);
+        }
         let is_folded = computer.folded && !searches;
         rows.push(Row::Computer {
             id: computer.id.clone(),
@@ -212,7 +232,8 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
         if matching.is_empty() && computer.is_connected {
             rows.push(note(Note::NoProjectsOn(computer.name.clone()), false));
         }
-        add_projects(&matching, choices, &mut rows);
+        let twice = names_twice(&matching);
+        add_projects(&matching, &twice, choices, &mut rows);
     }
 
     if let Some(error) = &known.broken {
@@ -222,6 +243,7 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
         rows.push(note(Note::NoMatches, false));
     }
     if !searches {
+        rows.push(Row::Gap);
         rows.push(Row::Connect);
     }
     rows
@@ -237,20 +259,70 @@ fn is_match(project: &Project, query: &str, with_path: bool) -> bool {
     project.name.to_lowercase().contains(query) || (with_path && path().contains(query))
 }
 
-fn add_projects(projects: &[&Project], choices: &Choices, rows: &mut Vec<Row>) {
-    let mut names: HashMap<&str, usize> = HashMap::new();
-    for project in projects {
-        *names.entry(&project.name).or_default() += 1;
+/// Lists the projects of this computer, and those that are set aside in a folder below the others. A
+/// search finds both alike.
+fn add_projects_here(here: &[&Project], choices: &Choices, searches: bool, rows: &mut Vec<Row>) {
+    let twice = names_twice(here);
+    let (aside, others): (Vec<&Project>, Vec<&Project>) = here
+        .iter()
+        .partition(|project| project.set_aside && !searches);
+    add_projects(&others, &twice, choices, rows);
+    if aside.is_empty() {
+        return;
     }
+    let (shown, hidden): (Vec<&Project>, Vec<&Project>) =
+        (aside.iter()).partition(|project| !is_hidden(project, choices));
+    rows.push(Row::Aside {
+        is_open: choices.aside_open,
+        count: aside.len(),
+        work: hidden
+            .iter()
+            .filter_map(|project| project.work)
+            .min_by_key(|work| urgency(*work)),
+    });
+    add_projects(&shown, &twice, choices, rows);
+}
+
+/// Whether the closed folder hides `project`. The one the window shows stays in sight.
+pub(super) fn is_hidden(project: &Project, choices: &Choices) -> bool {
+    project.set_aside
+        && !choices.aside_open
+        && choices.query.trim().is_empty()
+        && choices.project.as_deref() != Some(&*project.path)
+}
+
+/// Sorts what agents do by how much it is the user's turn.
+const fn urgency(work: ChatStatus) -> u8 {
+    match work {
+        ChatStatus::Is(AgentRunState::WaitingForApproval) => 0,
+        ChatStatus::Is(_) => 1,
+        ChatStatus::Background | ChatStatus::WaitsForLimit => 2,
+    }
+}
+
+/// The names that more than one of `projects` has.
+fn names_twice<'a>(projects: &[&'a Project]) -> HashSet<&'a str> {
+    let mut seen = HashSet::new();
+    let names = projects.iter().map(|project| project.name.as_str());
+    names.filter(|name| !seen.insert(*name)).collect()
+}
+
+fn add_projects(
+    projects: &[&Project],
+    twice: &HashSet<&str>,
+    choices: &Choices,
+    rows: &mut Vec<Row>,
+) {
     for project in projects {
         let is_expanded = choices.expanded.contains(&project.path);
         let is_active = choices.project.as_deref() == Some(&*project.path);
-        let is_twice = names.get(&*project.name).is_some_and(|count| *count > 1);
+        let is_twice = twice.contains(&*project.name);
         rows.push(Row::Project(ProjectRow {
             path: project.path.clone(),
             name: project.name.clone(),
             hint: is_twice.then(|| parent_folder(&project.path)).flatten(),
             pinned: project.pinned,
+            set_aside: project.set_aside,
             is_missing: project.is_missing,
             is_active,
             is_expanded,

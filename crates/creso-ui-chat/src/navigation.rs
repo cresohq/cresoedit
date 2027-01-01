@@ -21,6 +21,10 @@ const HEADER_REMS: f32 = 1.75;
 
 /// What a window shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each view keeps its own sidebar, so these are independent"
+)]
 pub struct Places {
     /// The conversation is in the middle instead of the code.
     pub agent: bool,
@@ -28,9 +32,18 @@ pub struct Places {
     pub overview: bool,
     /// The chat is beside the code, when that is in the middle.
     pub dock: bool,
+    /// The chats are beside the conversation, when that is in the middle.
+    pub rail: bool,
+    /// The sidebar was hidden while it showed all projects, and shows them again.
+    pub hidden_overview: bool,
 }
 
 impl Places {
+    /// Whether the sidebar with the chats is on the screen, whatever it lists.
+    const fn has_sidebar(self) -> bool {
+        self.overview || if self.agent { self.rail } else { self.dock }
+    }
+
     /// Whether the space beside the code is taken. The overview takes it also while the chat is
     /// hidden.
     pub const fn has_dock(self) -> bool {
@@ -42,20 +55,28 @@ impl Places {
         self.agent || (self.dock && !self.overview)
     }
 
-    /// The Agent Dock shortcut: the chat beside the code, or nothing when it is there already.
-    const fn toggle_dock(self) -> Self {
+    /// Hides the sidebar with whatever it shows, or brings it back with that. What is in the middle
+    /// stays there.
+    const fn toggle_sidebar(self) -> Self {
+        let show = !self.has_sidebar();
         Self {
-            agent: false,
-            overview: false,
-            dock: self.agent || self.overview || !self.dock,
+            overview: show && self.hidden_overview,
+            hidden_overview: !show && self.overview,
+            dock: if self.agent { self.dock } else { show },
+            rail: if self.agent { show } else { self.rail },
+            ..self
         }
     }
 
-    /// The close button of the dock hides whatever it shows.
-    const fn close_dock(self) -> Self {
+    /// The code goes to the middle, and the conversation beside it.
+    const fn show_code(self) -> Self {
+        if !self.agent {
+            return self;
+        }
         Self {
+            agent: false,
             overview: false,
-            dock: false,
+            dock: true,
             ..self
         }
     }
@@ -80,28 +101,38 @@ impl Chat {
             agent: self.is_chat_fullscreen(),
             overview: self.is_overview_open(),
             dock: self.config().agent_dock_visible,
+            rail: !self.config().agent_rail_collapsed,
+            hidden_overview: self.is_overview_hidden(),
         }
     }
 
     fn set_places(&mut self, places: Places, cx: &mut ChatContext<'_>) {
         self.set_chat_fullscreen(places.agent);
         self.set_overview_open(places.overview, cx);
-        if self.config().agent_dock_visible != places.dock {
-            self.config_mut().agent_dock_visible = places.dock;
+        self.set_overview_hidden(places.hidden_overview);
+        let config = self.config();
+        if (config.agent_dock_visible, config.agent_rail_collapsed) != (places.dock, !places.rail) {
+            let config = self.config_mut();
+            config.agent_dock_visible = places.dock;
+            config.agent_rail_collapsed = !places.rail;
             self.save_config(cx);
         }
         cx.notify();
     }
 
-    /// Switches the dock with its shortcut. Returns whether it shows the chat now.
-    pub(super) fn toggle_dock_place(&mut self, cx: &mut ChatContext<'_>) -> bool {
-        let places = self.places().toggle_dock();
+    /// Hides or shows the sidebar with the chats. Returns what the window shows now.
+    pub(super) fn toggle_sidebar_place(&mut self, cx: &mut ChatContext<'_>) -> Places {
+        let places = self.places().toggle_sidebar();
         self.set_places(places, cx);
-        places.dock
+        places
     }
 
-    pub(super) fn close_dock_place(&mut self, cx: &mut ChatContext<'_>) {
-        self.set_places(self.places().close_dock(), cx);
+    /// An agent window shows the code for the time being.
+    pub(super) fn make_room_for_code(&mut self, cx: &mut ChatContext<'_>) {
+        let places = self.places().show_code();
+        if places != self.places() {
+            self.set_places(places, cx);
+        }
     }
 
     /// Makes room for the chat unless it is on the screen.
@@ -194,44 +225,51 @@ impl AgentPanelView {
 mod tests {
     use super::Places;
 
-    /// What is set of agent, overview, and dock.
+    /// What is set of agent, overview, dock, rail, and hidden overview.
     fn places(text: &str) -> Places {
         Places {
             agent: text.contains('a'),
             overview: text.contains('o'),
             dock: text.contains('d'),
+            rail: text.contains('r'),
+            hidden_overview: text.contains('h'),
         }
     }
 
     #[test]
     fn shortcuts_and_clicks_lead_to_the_expected_view() {
         type Step = fn(Places) -> Places;
-        let (toggle, close, chat): (Step, Step, Step) =
-            (Places::toggle_dock, Places::close_dock, Places::show_chat);
+        let (toggle, chat, code): (Step, Step, Step) =
+            (Places::toggle_sidebar, Places::show_chat, Places::show_code);
         for (name, step, from, to) in [
             ("the dock opens", toggle, "", "d"),
             ("the dock closes", toggle, "d", ""),
+            ("the list of the agent closes", toggle, "ar", "a"),
+            ("the list of the agent opens", toggle, "a", "ar"),
+            ("the dock is not the agent's", toggle, "adr", "ad"),
+            ("the agent's list is not the dock's", toggle, "dr", "r"),
+            ("all projects close beside the code", toggle, "od", "h"),
+            ("and over a hidden chat", toggle, "o", "h"),
+            ("all projects come back beside the code", toggle, "h", "od"),
+            ("all projects close beside the agent", toggle, "aor", "ah"),
+            ("and over a hidden list", toggle, "ao", "ah"),
             (
-                "from the agent to the chat beside the code",
+                "all projects come back beside the agent",
                 toggle,
-                "a",
-                "d",
+                "ah",
+                "aor",
             ),
-            ("from the agent with a visible dock", toggle, "ad", "d"),
-            ("from the overview to the chat", toggle, "o", "d"),
-            ("from the overview over the chat", toggle, "od", "d"),
-            ("from the agent's overview", toggle, "ao", "d"),
-            ("closing the chat", close, "d", ""),
-            ("closing the overview hides both", close, "od", ""),
             ("a chat opens beside the code", chat, "", "d"),
             (
-                "a chat replaces the overview beside the code",
+                "a chat replaces all projects beside the code",
                 chat,
                 "o",
                 "d",
             ),
-            ("the agent keeps the overview", chat, "ao", "ao"),
+            ("the agent keeps all projects", chat, "ao", "ao"),
             ("the agent keeps its chats", chat, "a", "a"),
+            ("a file covers the agent", code, "aor", "dr"),
+            ("a file in the editor changes nothing", code, "o", "o"),
         ] {
             assert_eq!(step(places(from)), places(to), "{name}");
         }

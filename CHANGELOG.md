@@ -14,6 +14,10 @@ announcement start with these bullets.
 
 - **All projects** (`⌘⇧P`, `Ctrl+Shift+P`) lists your projects, those of connected computers, and the chats of each, next to the conversation or the code. Look at the chats of another project without leaving yours, open one, or focus a single project. It replaces the Projects tab of the sidebar.
 
+- Set aside projects you rarely need: in **All projects**, they move to a folder below the others. Use the **…** menu of a project.
+
+- `⌘L` (`Ctrl+L`) hides and shows the chat sidebar in both views and brings it back with what it showed. It no longer leaves Agent; `⌘I` (`Ctrl+I`) switches the view.
+
 - Projects of another computer open in the same window. Your own project then comes back with its tabs, split view, and terminal.
 
 - Switching projects keeps message drafts and Markdown previews with their project.
