@@ -22,8 +22,12 @@ use crate::{
 /// Devices connected at the same time, each with one or a few connections.
 const MOST_CONNECTIONS: usize = 16;
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(15);
-/// A paired device gets a new one each time it connects. The relay itself ends earlier.
-const TICKET_LASTS: Duration = Duration::from_hours(14 * 24);
+/// A paired device gets a new one each time it connects. Long enough for one that is rarely used: without a
+/// ticket, it reaches this computer in the local network only. Access ends when the computer revokes it, not here.
+const TICKET_LASTS: Duration = Duration::from_hours(180 * 24);
+/// The ticket of this computer for itself. It works only together with its key, and iroh keeps the one it started with
+/// for as long as the connection to the relay lasts.
+const OWN_TICKET_LASTS: Duration = Duration::from_hours(10 * 365 * 24);
 /// For clocks that are not exactly right. The code of the Companion ends on time.
 const INVITATION_LASTS_LONGER: Duration = Duration::from_mins(1);
 /// How often a connection that is not paired yet is looked at. Those of paired devices need no clock.
@@ -223,7 +227,7 @@ pub fn read_key(text: &str) -> Option<SecretKey> {
 }
 
 fn own_ticket(secret: &SecretKey) -> Ticket {
-    Ticket::sign(secret, Some(secret.public()), expires_in(TICKET_LASTS))
+    Ticket::sign(secret, Some(secret.public()), expires_in(OWN_TICKET_LASTS))
 }
 
 /// The address this computer reaches other networks with. Asks the system only: nothing is sent.

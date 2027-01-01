@@ -73,6 +73,8 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(mobile.app_files(app + other + iphone, iphone=True), app + iphone)
         licenses = ["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]
         self.assertEqual(mobile.app_files(licenses, iphone=False), licenses[:2])
+        native = ["crates/creso-smart/src/line.rs", "crates/creso-smart/tests/relay.rs", "crates/creso-core/src/lib.rs"]
+        self.assertEqual(mobile.app_files(native, iphone=False), native[:1])
 
     def test_the_iphone_app_counts_from_its_first_release(self):
         self.assertEqual(mobile.iphone_releases("# none yet\n\n"), [])

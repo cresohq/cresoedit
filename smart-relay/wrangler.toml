@@ -12,10 +12,6 @@ routes = [{ pattern = "relay.creso.dev", custom_domain = true }]
 [assets]
 directory = "./public"
 
-# "yes" refuses everybody, without taking the address away.
-[vars]
-CLOSED = "no"
-
 # No logs at all: they would have IP addresses and the IDs of devices.
 [observability]
 enabled = false

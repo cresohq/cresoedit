@@ -291,12 +291,12 @@ Without an editor the phone shows the projects that were reachable last, and aft
 
 ## Smart Connect (beta)
 
-Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. Otherwise our relay `relay.creso.dev` passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It runs at Cloudflare and stores only how much each computer sent on the day. Smart Connect is off until you turn it on.
+Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. For that, CresoEdit may ask your router to open a port (UPnP, NAT-PMP, or PCP), behind which it answers paired devices only. Otherwise our relay `relay.creso.dev` passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It runs at Cloudflare and stores only how much each computer sent on the day. Smart Connect is off until you turn it on.
 
 It works between computers and with the Android app. The iPhone app does not have it yet: use the local network or [Tailscale](#using-it-away-from-home) there.
 
 1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**. The line below says when the relay is connected.
-2. Click **Pair Device**. Scan the QR code with the Android app, or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
+2. Click **Pair Device**. Scan the QR code with the Android app (the iPhone app reads the same code and uses the local network), or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
 
 Devices you paired before keep using the address. Pair them again to reach the computer from elsewhere.
 

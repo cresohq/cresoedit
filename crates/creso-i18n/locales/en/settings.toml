@@ -690,7 +690,7 @@ type_in_chat_to_see_saved = "Type / in chat to see saved skills. Press Enter to 
 [smart]
 title = "Smart Connect (beta)"
 turn_on = "Use Smart Connect"
-explained = "Connects paired devices also when they are in different networks: straight where that works, otherwise through a relay. The relay carries encrypted data that it cannot read, but it sees the IP addresses of your devices, when they are connected, and how much they send. Off means that nothing is sent to it."
+explained = "Connects paired devices also when they are in different networks: straight where that works, otherwise through a relay. The relay carries encrypted data that it cannot read, but it sees the IP addresses of your devices, when they are connected, and how much they send. CresoEdit may ask your router to open a port for the straight way. Off means none of this happens."
 relay = "Your own relay"
 relay_explained = "Leave this empty to use the relay of CresoEdit at Cloudflare."
 off = "Smart Connect is off. Nothing is sent to a relay."

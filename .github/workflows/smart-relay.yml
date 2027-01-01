@@ -8,6 +8,9 @@ on:
       - 'smart-relay/**'
       # Its tickets and its protocol have to fit.
       - 'crates/creso-smart/**'
+      # The native library of the Android app has a lock file of its own.
+      - 'mobile/smart-connect/**'
+      - 'Cargo.toml'
       - '.github/workflows/smart-relay.yml'
   pull_request:
     paths: *paths
@@ -49,3 +52,4 @@ jobs:
         working-directory: smart-relay
       - run: npm run test:app
         working-directory: smart-relay
+      - run: cargo metadata --locked --format-version 1 --manifest-path mobile/smart-connect/Cargo.toml > /dev/null

@@ -19,7 +19,7 @@ use creso_core::RemoteAccessConfig;
 use creso_kit::{App, BorrowAppContext, Global, Task, WeakEntity};
 use creso_remote::{
     GitOverviewDto, PairedDeviceInfo, PilotStatusDto, QrMatrix, RemoteBridge, RemoteServerStatus,
-    RoutineDto, SmartStatus, build_pairing_url, git_overview_from_summary,
+    RoutineDto, SmartStatus, build_pairing_qr_text, build_pairing_url, git_overview_from_summary,
 };
 use creso_ui_agents::chats;
 use creso_ui_agents::phone::{self, Phones};
@@ -266,9 +266,8 @@ impl RemoteService {
             return None;
         }
         let pairing_url = build_pairing_url(access_url, &pairing.code);
-        // The phone app reads both. An invitation also leads here from another network.
-        let shown = pairing.invitation.as_deref().unwrap_or(&pairing_url);
-        let qr = QrMatrix::encode(shown).ok()?;
+        let shown = build_pairing_qr_text(&pairing_url, pairing.invitation.as_deref());
+        let qr = QrMatrix::encode(&shown).ok()?;
         Some((pairing.clone(), pairing_url, qr))
     }
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { deriveKey } from "../src/blake3.js";
 import { toHex } from "../src/bytes.js";
-import { Budget, DAY_LIMITS, Pace, belongTogether } from "../src/limits.js";
+import { Budget, DAY_LIMITS, DEVICE_LIMITS, Pace, belongTogether, fitsIn, isOver, nameOf, senderOf } from "../src/limits.js";
 import { canonicalUrl, forwardFrame, readAuth, readFrame } from "../src/protocol.js";
 import { readTicket } from "../src/ticket.js";
 
@@ -123,6 +123,41 @@ test("the traffic of a day and of a connection has an end", () => {
   assert.ok(pace.take(4 * 1024 * 1024, 0));
   assert.ok(!pace.take(1, 0));
   assert.ok(pace.take(1024 * 1024, 1000));
+});
+
+test("a device uses up its own share only", () => {
+  const budget = new Budget({ kv: { get: () => undefined, put: () => {} }, setAlarm: () => {} });
+  for (let sent = 0; sent < DEVICE_LIMITS.messages; sent += 1) assert.ok(budget.take(9, NOW, "phone"));
+  assert.ok(!budget.take(9, NOW, "phone"));
+  assert.ok(budget.take(9, NOW, "laptop"));
+  assert.ok(budget.take(9, NOW, null), "the computer");
+  assert.ok(budget.has(NOW + 86_400, "phone"), "the next day");
+});
+
+test("devices leave a place for their computer, and invitations for the devices", () => {
+  const [desk, ...others] = Array.from({ length: 20 }, (_, at) => new Uint8Array(32).fill(at + 1));
+  const own = { host: desk, device: desk };
+  const device = (id) => ({ host: desk, device: id });
+  const invited = { host: desk, device: null };
+  assert.deepEqual([nameOf(own), nameOf(invited)], [null, "invited"]);
+  const many = others.slice(0, 15).map(device);
+  assert.ok(fitsIn(device(others[15]), [own, ...many.slice(1)]));
+  assert.ok(!fitsIn(device(others[15]), many));
+  assert.ok(fitsIn(own, many));
+  const pairing = Array(4).fill(invited);
+  assert.ok(!fitsIn(invited, pairing));
+  assert.ok(fitsIn(device(others[0]), pairing));
+  assert.ok(isOver({ ...own, expires: NOW }, NOW));
+  assert.ok(!isOver({ ...invited, expires: NOW }, NOW), "it is pairing");
+  assert.ok(isOver({ ...invited, expires: NOW - 300 }, NOW));
+});
+
+test("all addresses of one IPv6 line count as one sender", () => {
+  const line = senderOf("2001:db8:1:2::1");
+  assert.equal(senderOf("2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd"), line);
+  assert.notEqual(senderOf("2001:db8:1:3::1"), line);
+  assert.equal(senderOf("2001:db8::1"), "2001:db8:0:0");
+  assert.equal(senderOf("192.0.2.1"), "192.0.2.1");
 });
 
 test("a device has to do with its computer only", () => {

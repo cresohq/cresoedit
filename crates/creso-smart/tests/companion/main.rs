@@ -25,6 +25,11 @@ fn an_invitation_pairs_one_device_which_then_connects_until_it_is_removed() -> T
     let computer = Computer::new(NO_RELAY, None)?;
     let invitation = computer.invites()?;
     assert!(is_invitation(&invitation));
+    let scanned = creso_remote::build_pairing_qr_text(
+        "http://192.168.1.20:4789/?pair=ABCD-EFGH-JKLM",
+        Some(&invitation),
+    );
+    assert!(is_invitation(&scanned));
     let (address, admission) = pair_invited(&invitation, &visitor("Laptop"))?;
     let token = admission.token;
     assert!(address.is_smart());

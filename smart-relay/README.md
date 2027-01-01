@@ -11,23 +11,27 @@ It is a Cloudflare Worker at `relay.creso.dev`, with one Durable Object for each
 
 Everybody, without an account. A connection needs a ticket that a computer signed with its key:
 
-- An invitation has one that works for a few minutes. A paired device gets one of its own that lasts two weeks and is renewed
+- An invitation has one that works for a few minutes. A paired device gets one of its own that lasts half a year and is renewed
   while it is connected. Without a valid ticket the answer is `401`.
 - A ticket opens only the object of the computer that signed it. There a device reaches that computer and nobody
   else. Two devices never reach each other.
 - A device that was revoked is refused by the computer itself. Its ticket may still open a connection to the relay until
-  it ends, but nobody answers there.
+  it ends, but nobody answers there, and it can use up only its own share of the day.
 
 ## Limits
 
 | Limit | Value |
 |---|---|
-| Connections at the same time | 16 for each computer with its devices |
-| Messages | 200,000 a day for each computer with its devices |
-| Data | 1 GiB a day for each computer with its devices, and 1 MiB/s with 4 MiB at once for each connection |
-| New connections | 60 a minute from one IP address |
+| Connections at the same time | The computer and 15 devices, 4 of them still pairing |
+| Messages | 200,000 a day for each computer with its devices, 50,000 of them from one device |
+| Data | 1 GiB a day for each computer with its devices, 256 MiB of it from one device, and 1 MiB/s with 4 MiB at once for each connection |
+| New connections | 60 a minute from one IP address (IPv6: from one /64) |
 
 A day ends at midnight UTC.
+
+**They do not stop an attacker.** Anybody can make keys and play many computers, and about ten of them use up what the account
+has in a day. The relay then refuses everybody until midnight UTC, and nothing costs money. Whoever needs more
+runs a relay of their own.
 
 ### The account has limits too
 
@@ -91,11 +95,11 @@ under **Settings → Remote → Smart Connect → Your own relay**.
 In an emergency, for example when it is abused or the push server gets no requests any more:
 
 ```bash
-npx wrangler deploy --var CLOSED:yes
+npm run remove
 ```
 
-It then answers `410` to everybody and closes what is open. Straight connections go on. `npm run deploy` opens it again.
-`npm run remove` deletes the Worker with everything it stores; released apps then find no relay at all.
+It deletes the Worker with everything it stores, and its address. Requests then do not reach the account any more, which a
+Worker that refuses them could not do. Straight connections go on, and `npm run deploy` opens it again.
 
 ## Work on it
 

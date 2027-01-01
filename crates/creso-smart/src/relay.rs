@@ -125,7 +125,7 @@ const PAUSES: [Duration; 4] = [
     Duration::from_mins(60),
 ];
 
-/// iroh tries a relay four times a minute for ever. One whose week is over, or whose account has no requests left,
+/// iroh tries a relay four times a minute for ever. One whose account has no requests left,
 /// must not hear from every device all day, so this takes it away for a while. Another network is a new chance.
 /// `ticket` makes one for each attempt.
 pub(crate) async fn keep_relay(

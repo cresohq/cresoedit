@@ -3,6 +3,7 @@
 // `public/ping`: files cost no request of the account.
 
 import { toHex } from "./bytes.js";
+import { senderOf } from "./limits.js";
 import { PROTOCOL } from "./protocol.js";
 import { readTicket } from "./ticket.js";
 
@@ -13,8 +14,6 @@ const answer = (status) => new Response(null, { status, headers: { "Cache-Contro
 
 export default {
   async fetch(request, env) {
-    // The switch for an emergency: everybody is refused, and nothing reaches an object.
-    if (env.CLOSED === "yes") return answer(410);
     const { pathname } = new URL(request.url);
     if (request.method !== "GET" || pathname !== "/relay") return answer(404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return answer(426);
@@ -23,8 +22,8 @@ export default {
     const bearer = /^Bearer (\S{1,256})$/.exec(request.headers.get("Authorization") ?? "");
     const ticket = bearer && (await readTicket(bearer[1], nowSecs()));
     if (!ticket) return answer(401);
-    const sender = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (env.PER_SENDER && !(await env.PER_SENDER.limit({ key: sender })).success) return answer(429);
+    const sender = senderOf(request.headers.get("CF-Connecting-IP") ?? "unknown");
+    if (!(await env.PER_SENDER.limit({ key: sender })).success) return answer(429);
     // Each computer has an object of its own, with its devices. Nobody else is in it or uses up its limits.
     return env.RELAY.get(env.RELAY.idFromName(toHex(ticket.host))).fetch(request);
   },

@@ -690,7 +690,7 @@ type_in_chat_to_see_saved = "在对话中输入 / 可查看已保存的技能。
 [smart]
 title = "Smart Connect（测试版）"
 turn_on = "使用 Smart Connect"
-explained = "让已配对的设备在不同网络中也能连接：可行时直接连接，否则通过中继。中继只转发它无法读取的加密数据，但会看到设备的 IP 地址、连接时间和数据量。关闭后不会向它发送任何内容。"
+explained = "让已配对的设备在不同网络中也能连接：可行时直接连接，否则通过中继。中继只转发它无法读取的加密数据，但会看到设备的 IP 地址、连接时间和数据量。CresoEdit 可能会请求路由器开放一个端口用于直接连接。关闭后不会发生以上任何情况。"
 relay = "自己的中继"
 relay_explained = "留空则使用 CresoEdit 在 Cloudflare 上的中继。"
 off = "Smart Connect 已关闭。不会向中继发送任何内容。"
