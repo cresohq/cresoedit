@@ -1,4 +1,4 @@
-//! "Pull requests" view of the fullscreen AI workspace: list, detail, actions, and agent reviews
+//! "Pull requests" view of the agent view: list, detail, actions, and agent reviews
 //! through the `gh` CLI.
 
 mod detail;

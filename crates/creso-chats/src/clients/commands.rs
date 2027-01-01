@@ -1,6 +1,6 @@
 //! Carrying out what a client asks for.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AccountLogin, LocalSessionId};
@@ -59,6 +59,28 @@ pub(super) fn find(
         .ok_or(ChatError::ChatNotOpen)
 }
 
+/// The overview of a window lists the chats of `projects` from now on, and of no other project.
+fn list_projects(id: ClientId, viewer: u64, projects: &[PathBuf], cx: &mut Cx<'_>) {
+    let listed = projects.iter().map(|path| normalize_workspace_path(path));
+    let listed: BTreeSet<PathBuf> = listed.collect();
+    let Some(client) = client(id, cx) else {
+        return;
+    };
+    let before = if listed.is_empty() {
+        client.lists.remove(&viewer)
+    } else {
+        client.lists.insert(viewer, listed.clone())
+    };
+    let before = before.unwrap_or_default();
+    let viewer = viewer_id(id, viewer);
+    for project in listed.difference(&before) {
+        AgentRegistry::list_project(project, viewer, cx);
+    }
+    for project in before.difference(&listed) {
+        AgentRegistry::unlist_project(project, viewer, cx);
+    }
+}
+
 #[expect(clippy::too_many_lines, reason = "one arm per command")]
 fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
     match command {
@@ -90,6 +112,9 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
                 }
             }
             late::end_closed_once(asker.client, cx);
+        }
+        Command::ListProjects { projects, viewer } => {
+            list_projects(asker.client, viewer, &projects, cx);
         }
         Command::RetryStore { project } => {
             AgentRegistry::retry_store(&normalize_workspace_path(&project), cx);

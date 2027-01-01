@@ -41,13 +41,17 @@ async fn show(link: &ChatLink, cx: &AsyncApp) {
 }
 
 /// Whether the chat is shown now.
-fn try_show(link: &ChatLink, cx: &mut App) -> bool {
+pub(crate) fn try_show(link: &ChatLink, cx: &mut App) -> bool {
     if chats::chat_by_id(&link.project, &link.chat_id, cx).is_none() {
         return false;
     }
     let Some(window) = window_of(link, cx) else {
         return false;
     };
+    // The overview of another window knows the chats before this one shows their project.
+    if window.1.read(cx).shown_project() != Some(&*link.project) {
+        return false;
+    }
     update_workspace(Some(&window), cx, |workspace, window, cx| {
         workspace.with_chat(cx, |chat, cx| {
             chat.reveal_agent_chat(&link.chat_id, window, cx);

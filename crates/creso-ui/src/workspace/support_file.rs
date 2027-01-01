@@ -25,7 +25,7 @@ pub(crate) fn open<E: std::fmt::Display + Send + 'static>(
             match prepared {
                 Ok(path) => {
                     ws.git.clear_active_diff();
-                    // Opening it as the active tab leaves the fullscreen AI workspace (e.g.
+                    // Opening it as the active tab leaves the agent view (e.g.
                     // Creso Pilot) and focuses the editor; a failed load keeps the view and
                     // reports the error in the status bar.
                     let restore = RestoredTabs::plain(vec![path.clone()], Some(path));

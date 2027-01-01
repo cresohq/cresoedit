@@ -7,7 +7,7 @@ use creso_chats_client::copy::{Applied, Touched};
 use creso_kit::{Focusable, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile};
-use crate::actions::{ToggleProjectManager, ToggleSidebar};
+use crate::actions::{FocusProjectSearch, ToggleSidebar};
 use crate::workspace::CresoWorkspace;
 
 /// Whether the active editor holds the focus.
@@ -39,11 +39,11 @@ fn sidebar_has_focus(harness: &Harness, cx: &TestAppContext) -> bool {
 #[ignore = "run through scripts/perf-check.sh"]
 fn hiding_the_focused_sidebar_focuses_the_editor(cx: &mut TestAppContext) {
     let harness = Harness::boot("hiding_the_focused_sidebar", OpenFile::Main, cx);
-    cx.dispatch_action(harness.window, ToggleProjectManager);
+    cx.dispatch_action(harness.window, FocusProjectSearch);
     cx.run_until_parked();
     assert!(
         sidebar_has_focus(&harness, cx),
-        "the project filter did not take the focus"
+        "the search field did not take the focus"
     );
 
     cx.simulate_keystrokes(harness.window, "secondary-b");
@@ -84,11 +84,11 @@ fn hiding_the_sidebar_keeps_the_focus_outside_it(cx: &mut TestAppContext) {
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_removed_focused_element_hands_the_focus_to_the_workspace(cx: &mut TestAppContext) {
     let harness = Harness::boot("removed_focused_element", OpenFile::Main, cx);
-    cx.dispatch_action(harness.window, ToggleProjectManager);
+    cx.dispatch_action(harness.window, FocusProjectSearch);
     cx.run_until_parked();
     assert!(
         sidebar_has_focus(&harness, cx),
-        "the project filter did not take the focus"
+        "the search field did not take the focus"
     );
 
     // Hide the sidebar without going through `toggle_sidebar`, like a future panel might.

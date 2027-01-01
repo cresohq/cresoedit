@@ -43,6 +43,8 @@ mod delegation;
 #[cfg(not(target_os = "linux"))]
 mod dictation;
 mod dock_resize;
+// What stays with a project the window leaves; checks state, not render counts.
+mod left_project;
 // A layout check without render counts.
 mod diff_header_fit;
 // The top row of the agent dock; a layout check without render counts.
@@ -98,7 +100,10 @@ mod pilot_manual_tests;
 // Settings → Creso Pilot; checks state, not render counts.
 mod pilot_settings;
 // Next-message suggestions in the agent composer; checks state, takeover, and typing renders.
+mod project_focus;
 mod prompt_suggestions;
+// Checks state, not render counts.
+mod project_switch;
 mod quick_open_list;
 mod remote_files;
 mod session_restore;

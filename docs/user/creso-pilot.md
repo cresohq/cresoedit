@@ -8,7 +8,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) while you do some
 - A project that is a clone of a GitHub repository with `origin` on GitHub.
 - At least one agent CLI (see **Settings → Providers**).
 
-Nothing runs while the Pilot is not playing: no polling, no timers. If you do not use it, turn it off under **Settings → Agents → AI workspace → Creso Pilot** (`ai_workspace.pilot`): that removes it from the app and stops a running Pilot like **Stop**.
+Nothing runs while the Pilot is not playing: no polling, no timers. If you do not use it, turn it off under **Settings → Agents → Agent view → Creso Pilot** (`ai_workspace.pilot`): that removes it from the app and stops a running Pilot like **Stop**.
 
 ## Quick start
 

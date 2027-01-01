@@ -1,6 +1,6 @@
 # Pull requests and Creso Pilot
 
-CresoEdit works with GitHub in two places of the fullscreen AI workspace (⌘I). Both entries sit at the top of the left rail, above your chats:
+CresoEdit works with GitHub in two places of the agent view (⌘I). Both entries sit at the top of the left rail, above your chats:
 
 - **Pull requests** lists the repository's open pull requests. You can review, comment, merge, and check them out, or hand them to an agent.
 - **Creso Pilot** works through the repository's agent-ready issues on its own, one at a time, while you do something else.
@@ -20,7 +20,7 @@ For the Pilot and for agent reviews you also need at least one agent CLI (Codex,
 
 ## Pull requests
 
-Open the AI workspace (⌘I) and choose **Pull requests**. The list loads when the view opens and when you press **Refresh**. Each row shows the title, number, author, branches, update date, and badges for draft, checks, and review state.
+Open the agent view (⌘I) and choose **Pull requests**. The list loads when the view opens and when you press **Refresh**. Each row shows the title, number, author, branches, update date, and badges for draft, checks, and review state.
 
 Click a pull request to open it:
 

@@ -227,7 +227,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
 | `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
 | `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
-| `import_chats_on_add` | `true` | **Import chats when adding a project**: automatically search for and import earlier chats from Claude Code, Codex, and Antigravity when adding a new local project. Controls automatic import only; the **Import chats** button in the Projects sidebar and first-run setup always work. |
+| `import_chats_on_add` | `true` | **Import chats when adding a project**: automatically search for and import earlier chats from Claude Code, Codex, and Antigravity when adding a new local project. Controls automatic import only; **Import chats…** in the menu of a project and first-run setup always work. |
 | `notify_agent_questions` | `true` | **Notify when an agent asks**: a system notification when an agent needs your answer and no program shows its chats, neither CresoEdit nor [`cresocli`](cli.md) (macOS and Linux). In CresoEdit's notification, a click opens the chat; the one of `cresocli` names the command that does. |
 | `confirm_quit_with_agents` | `true` | **Ask before quitting while agents work**: agents [go on after you quit](agents.md#agents-go-on-while-cresoedit-is-closed) (macOS and Linux); the question lets you stop them instead. |
 | `agent_lower_priority` | `true` | **Run agents with lower priority**: agents, and the builds and tests they run, start with a slightly lower CPU priority than CresoEdit, so the window and the Remote Companion keep responding when the processor is busy. Applies to agents started from then on, not to agents on an SSH host. |
@@ -247,14 +247,14 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 |---|---|---|
 | `agent_dock_visible` | `false` | Whether the agent dock is open (`⌘L`). Kept per window. |
 | `agent_dock_width` | `320.0` | Agent dock width in pixels, 260–780. Kept per window. |
-| `ai_workspace.pull_requests` | `true` | **Pull requests** in the full-window AI workspace (`⌘I`). Off removes the entry. |
-| `ai_workspace.actions` | `true` | **GitHub Actions** in the AI workspace. Off removes the entry. |
-| `ai_workspace.pilot` | `true` | **Creso Pilot**. Off removes it from the AI workspace, the dock, and Quick Open, and stops a running Pilot. |
-| `ai_workspace.chat_width` | `"normal"` | **Chat width**: how wide a chat gets in the AI workspace: `"narrow"`, `"normal"`, `"wide"`, or `"full"`. |
-| `ai_workspace.chat_tabs` | `true` | **Chats as tabs**: while the AI workspace's chat list is collapsed, the open chats show as a row of tabs above the chat. |
-| `agent_fullscreen_start` | `false` | Simple mode (`true`) starts in full-window chat and returns there after the last editor tab closes. Full mode (`false`) starts in the editor. Choose a mode in setup or switch with the status bar or `⌘I`. Kept per window. |
-| `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
-| `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
+| `ai_workspace.pull_requests` | `true` | **Pull requests** in the agent view (`⌘I`). Off removes the entry. |
+| `ai_workspace.actions` | `true` | **GitHub Actions** in the agent view. Off removes the entry. |
+| `ai_workspace.pilot` | `true` | **Creso Pilot**. Off removes it from the agent view, the dock, and Quick Open, and stops a running Pilot. |
+| `ai_workspace.chat_width` | `"normal"` | **Chat width**: how wide a chat gets in the agent view: `"narrow"`, `"normal"`, `"wide"`, or `"full"`. |
+| `ai_workspace.chat_tabs` | `true` | **Chats as tabs**: while the chat list of the agent view is collapsed, the open chats show as a row of tabs above the chat. |
+| `agent_fullscreen_start` | `false` | What a new window starts with: **Agent** (`true`), the conversation in the middle, or **Editor** (`false`), the code in the middle. Follows your last choice in setup, with **Agent \| Editor**, the status bar, or `⌘I`. Each window remembers its own view. |
+| `agent_fullscreen_split` | `false` | The agent view (`⌘I`) shows two chats side by side. |
+| `agent_rail_collapsed` | `false` | The chat list of the agent view collapses into an edge that opens on hover. Kept per window. |
 | `agent_rail_width` | `16.0` | Chat list width in rems, 12–30. Drag its inner edge to resize it. The pinned list uses at most 45% of the chat area. Kept per window. |
 
 ## Delegation

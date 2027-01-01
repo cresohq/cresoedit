@@ -7,7 +7,7 @@ use crate::AGENT_BAR_REMS;
 use crate::dock_row::{ACTION_WIDTH_REMS, DockRow, DockRowContent, EDGE_REMS, GRAB_REMS};
 use crate::provider_icon::{new_chat_button_content, new_chat_button_size_rems};
 use crate::settings_view::DETECTING_LABEL;
-use crate::{AgentPanelView, surface::AgentPanelEvent};
+use crate::{AgentPanelView, fullscreen_rail::overview_slot};
 use creso_agents::{CliStatus, ProviderId};
 use creso_core::SidebarPosition;
 use creso_kit::assets::IconName as LucideIcon;
@@ -75,6 +75,9 @@ impl AgentPanelView {
         };
 
         container = container.child(self.render_dock_header(window_fullscreen, rem, cx));
+        if let Some(overview) = self.overview() {
+            return container.child(overview.clone().cached(overview_slot()));
+        }
         let visible_sessions = self.visible_agent_sessions(cx);
         if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));
@@ -121,11 +124,17 @@ impl AgentPanelView {
         } else {
             0.0
         };
+        // All projects have no buttons of one project.
+        let overview = self.overview().is_some();
         let fitting = DockRow::fitting(DockRowContent {
             width: self.dock_width.get() - DOCK_BORDER,
             rem: rem.into(),
             corner: corner_width,
-            new_chats: self.state.chat_profiles(cx).enabled_providers().count(),
+            new_chats: if overview {
+                0
+            } else {
+                self.state.chat_profiles(cx).enabled_providers().count()
+            },
             actions: self.dock_action_count(),
         });
         let (left, right) = match side {
@@ -145,7 +154,7 @@ impl AgentPanelView {
             .when(left.is_none(), |row| row.pl(rems(EDGE_REMS)))
             .when(right.is_none(), |row| row.pr(rems(EDGE_REMS)))
             .children(left)
-            .when(fitting == DockRow::Everything, |row| {
+            .when(fitting == DockRow::Everything && !overview, |row| {
                 row.child(
                     self.render_new_agent_buttons(cx)
                         .gap_0()
@@ -167,7 +176,16 @@ impl AgentPanelView {
             })
             .children(right);
 
-        let header = div().flex().flex_col().flex_shrink_0().child(row);
+        // The gap below the row is the one the sidebar of an agent window has there.
+        let header = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .child(row)
+            .child(self.render_navigation_header(cx).mt_2());
+        if overview && fitting != DockRow::Corner {
+            return header;
+        }
         match fitting {
             DockRow::Everything => header,
             DockRow::Actions => header.child(self.render_new_agent_buttons(cx).gap_0()),
@@ -177,13 +195,15 @@ impl AgentPanelView {
                     .flex_row()
                     .flex_wrap()
                     .items_center()
-                    .child(self.render_new_agent_buttons(cx).gap_0())
+                    .when(!overview, |row| {
+                        row.child(self.render_new_agent_buttons(cx).gap_0())
+                    })
                     .child(self.render_dock_header_actions(cx).ml_auto()),
             ),
         }
     }
 
-    /// One small button per provider that starts a chat with it (dock and AI workspace).
+    /// One small button per provider that starts a chat with it (dock and agent view).
     pub(super) fn render_new_agent_buttons(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let mut row = div()
@@ -222,10 +242,19 @@ impl AgentPanelView {
 
     /// The number of buttons [`Self::render_dock_header_actions`] draws.
     const fn dock_action_count(&self) -> usize {
-        if self.state.config.areas.pilot { 5 } else { 4 }
+        if self.overview().is_some() {
+            1
+        } else if self.state.config.areas.pilot {
+            4
+        } else {
+            3
+        }
     }
 
     fn render_dock_header_actions(&self, cx: &Context<'_, Self>) -> Div {
+        if self.overview().is_some() {
+            return div().flex_shrink_0().child(self.render_dock_close_button());
+        }
         let archived_count = self.visible_archived_chats(cx).len();
         let archive_tooltip = if archived_count > 0 {
             tr!("agents.dock.archive_2", archived_count)
@@ -271,18 +300,6 @@ impl AgentPanelView {
                     })),
             )
             .child(
-                Button::new("agent-dock-fullscreen-btn")
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
-                        "agents.dock.open_fullscreen_ai_workspace"
-                    )))
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        cx.emit(AgentPanelEvent::ToggleFullscreen);
-                    })),
-            )
-            .child(
                 Button::new("agent-dock-settings-btn")
                     .xsmall()
                     .ghost()
@@ -292,19 +309,21 @@ impl AgentPanelView {
                         this.open_provider_settings(window, cx);
                     })),
             )
-            .child(
-                Button::new("agent-dock-close-btn")
-                    .xsmall()
-                    .ghost()
-                    .label("×")
-                    .w(rems(ACTION_WIDTH_REMS))
-                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
-                        "agents.dock.hide_agent_dock"
-                    )))
-                    .on_click(self.workspace_listener(|this, _, window, cx| {
-                        this.toggle_agent_dock(window, cx);
-                    })),
-            )
+            .child(self.render_dock_close_button())
+    }
+
+    fn render_dock_close_button(&self) -> Button {
+        Button::new("agent-dock-close-btn")
+            .xsmall()
+            .ghost()
+            .label("×")
+            .w(rems(ACTION_WIDTH_REMS))
+            .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
+                "agents.dock.hide_agent_dock"
+            )))
+            .on_click(self.workspace_listener(|this, _, window, cx| {
+                this.close_agent_dock(window, cx);
+            }))
     }
 
     /// The chat tab strip under the header. Compact view is a fixed-height row, cached so a

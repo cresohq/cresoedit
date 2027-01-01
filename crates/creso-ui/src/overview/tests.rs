@@ -1,0 +1,309 @@
+use std::path::{Path, PathBuf};
+
+use creso_agents::{AgentRunState, ProviderId};
+use creso_ui_chat::ChatStatus;
+
+use super::rows::{
+    Chat, Chats, Choices, Computer, Key, Known, Note, Project, Row, keep_order, rows, step,
+};
+
+fn project(path: &str, chats: Option<&[&str]>) -> Project {
+    Project {
+        path: PathBuf::from(path),
+        name: path.rsplit('/').next().unwrap_or_default().to_owned(),
+        pinned: false,
+        is_missing: false,
+        work: None,
+        chats: chats.map_or(Chats::Unknown, |chats| {
+            Chats::Known(chats.iter().map(|title| chat(title)).collect())
+        }),
+    }
+}
+
+fn chat(title: &str) -> Chat {
+    Chat {
+        id: format!("id-{title}"),
+        title: title.to_owned(),
+        provider: ProviderId::Codex,
+        status: ChatStatus::Is(AgentRunState::Idle),
+    }
+}
+
+fn computer(name: &str, projects: Option<Vec<Project>>) -> Computer {
+    Computer {
+        id: format!("id-{name}"),
+        name: name.to_owned(),
+        folded: false,
+        trouble: None,
+        is_connected: true,
+        can_retry: false,
+        projects,
+    }
+}
+
+fn expanded(paths: &[&str]) -> Choices {
+    Choices {
+        expanded: paths.iter().map(PathBuf::from).collect(),
+        ..Choices::default()
+    }
+}
+
+fn search(query: &str) -> Choices {
+    Choices {
+        query: query.to_owned(),
+        ..Choices::default()
+    }
+}
+
+/// The list as a user reads it.
+fn text(known: &Known, choices: &Choices) -> Vec<String> {
+    let line = |row: Row| match row {
+        Row::Here { folded } => format!("# here {folded:?}"),
+        Row::Computer { name, count, .. } => format!("# {name} {count:?}"),
+        Row::Project(project) => {
+            let hint = project.hint.map(|hint| format!(" ({hint})"));
+            let active = if project.is_active { "*" } else { "" };
+            format!("{}{}{active}", project.name, hint.unwrap_or_default())
+        }
+        Row::Chat {
+            chat, is_active, ..
+        } => format!("- {}{}", chat.title, if is_active { "*" } else { "" }),
+        Row::Note { note, .. } => format!("{note:?}"),
+        Row::Connect => String::from("+"),
+    };
+    rows(known, choices).into_iter().map(line).collect()
+}
+
+fn two_computers() -> Known {
+    Known {
+        here: vec![
+            project("/work/shop", Some(&["new", "old"])),
+            project("/work/site", None),
+        ],
+        computers: vec![computer(
+            "Studio",
+            Some(vec![project(
+                "computer://a1/home/me/shop",
+                Some(&["there"]),
+            )]),
+        )],
+        here_has_heading: true,
+        ..Known::default()
+    }
+}
+
+#[test]
+fn an_expanded_project_lists_its_chats_below_it() {
+    let known = two_computers();
+    let mut choices = expanded(&["/work/shop", "/work/site"]);
+    choices.project = Some(PathBuf::from("/work/shop"));
+    choices.chat = Some(String::from("id-old"));
+    assert_eq!(
+        text(&known, &choices),
+        [
+            "# here None",
+            "shop*",
+            "- new",
+            "- old*",
+            "site",
+            "LoadingChats",
+            "# Studio None",
+            "shop",
+            "+"
+        ]
+    );
+}
+
+#[test]
+fn a_chat_is_active_only_in_the_project_the_window_shows() {
+    let mut known = two_computers();
+    if let Some(here) = known.here.first_mut() {
+        here.chats = Chats::Known(vec![chat("same")]);
+    }
+    if let Some(there) =
+        (known.computers.first_mut()).and_then(|computer| computer.projects.as_mut()?.first_mut())
+    {
+        there.chats = Chats::Known(vec![chat("same")]);
+    }
+    let mut choices = expanded(&["/work/shop", "computer://a1/home/me/shop"]);
+    choices.project = Some(PathBuf::from("computer://a1/home/me/shop"));
+    choices.chat = Some(String::from("id-same"));
+    assert_eq!(
+        text(&known, &choices),
+        [
+            "# here None",
+            "shop",
+            "- same",
+            "site",
+            "# Studio None",
+            "shop*",
+            "- same*",
+            "+"
+        ]
+    );
+}
+
+#[test]
+fn projects_of_one_computer_with_the_same_name_tell_where_they_are() {
+    let known = Known {
+        here: vec![
+            project("/work/shop", None),
+            project("/old/shop", None),
+            project("/old/site", None),
+        ],
+        ..Known::default()
+    };
+    assert_eq!(
+        text(&known, &Choices::default()),
+        ["shop (work)", "shop (old)", "site", "+"]
+    );
+}
+
+#[test]
+fn a_search_finds_projects_everywhere_and_ignores_what_is_folded() {
+    let mut known = two_computers();
+    known.here_folded = true;
+    for computer in &mut known.computers {
+        computer.folded = true;
+    }
+    for (query, expected) in [
+        ("", &["# here Some(2)", "# Studio Some(1)", "+"][..]),
+        ("SHO", &["# here None", "shop", "# Studio None", "shop"]),
+        ("site", &["# here None", "site"]),
+        // The folder counts only here: nobody knows those of other computers by heart.
+        ("work", &["# here None", "shop", "site"]),
+        ("home", &["NoMatches"]),
+    ] {
+        assert_eq!(text(&known, &search(query)), expected, "{query}");
+    }
+}
+
+#[test]
+fn a_computer_without_projects_says_so_only_while_it_is_connected() {
+    let mut known = Known {
+        computers: vec![computer("Studio", Some(Vec::new()))],
+        here: vec![project("/work/shop", None)],
+        ..Known::default()
+    };
+    assert_eq!(
+        text(&known, &Choices::default()),
+        ["shop", "# Studio None", "NoProjectsOn(\"Studio\")", "+"]
+    );
+    for computer in &mut known.computers {
+        computer.is_connected = false;
+        computer.trouble = Some(String::from("Not reachable"));
+    }
+    assert_eq!(
+        text(&known, &Choices::default()),
+        ["shop", "# Studio None", "+"]
+    );
+}
+
+#[test]
+fn nothing_to_list_is_explained() {
+    let empty = Known::default();
+    assert_eq!(text(&empty, &Choices::default()), ["NoProjects", "+"]);
+    assert_eq!(text(&empty, &search("shop")), ["NoMatches"]);
+    let broken = Known {
+        broken: Some(String::from("damaged")),
+        ..Known::default()
+    };
+    assert_eq!(
+        text(&broken, &Choices::default()),
+        ["NoProjects", "ComputersUnreadable(\"damaged\")", "+"]
+    );
+
+    let mut gone = project("/work/gone", None);
+    gone.is_missing = true;
+    let mut unreadable = project("/work/damaged", None);
+    unreadable.chats = Chats::Unreadable;
+    let known = Known {
+        here: vec![gone, unreadable, project("/work/new", Some(&[]))],
+        ..Known::default()
+    };
+    assert_eq!(
+        text(
+            &known,
+            &expanded(&["/work/gone", "/work/damaged", "/work/new"])
+        ),
+        [
+            "gone",
+            "NoChats",
+            "damaged",
+            "ChatsUnreadable",
+            "new",
+            "NoChats",
+            "+"
+        ]
+    );
+}
+
+#[test]
+fn the_arrow_keys_skip_what_cannot_be_chosen() {
+    let known = Known {
+        here: vec![project("/work/shop", None)],
+        ..Known::default()
+    };
+    let list = rows(&known, &expanded(&["/work/shop"]));
+    assert!(matches!(
+        list.get(1),
+        Some(Row::Note {
+            note: Note::LoadingChats,
+            ..
+        })
+    ));
+    let shop = Key::Project(PathBuf::from("/work/shop"));
+    let gone = Key::Project(PathBuf::from("/work/gone"));
+    for (name, from, by, expected) in [
+        ("first", None, 1, (0, shop.clone())),
+        ("last", None, -1, (2, Key::Connect)),
+        ("over the note", Some(&shop), 1, (2, Key::Connect)),
+        (
+            "back over the note",
+            Some(&Key::Connect),
+            -1,
+            (0, shop.clone()),
+        ),
+        ("not beyond the start", Some(&shop), -1, (0, shop.clone())),
+        (
+            "not beyond the end",
+            Some(&Key::Connect),
+            1,
+            (2, Key::Connect),
+        ),
+        ("the row is gone", Some(&gone), 1, (0, shop.clone())),
+    ] {
+        assert_eq!(step(&list, from, by), Some(expected), "{name}");
+    }
+    assert_eq!(step(&[], None, 1), None);
+}
+
+#[test]
+fn projects_stay_where_they_are_while_the_list_is_open() {
+    let mut order = Vec::new();
+    for (name, now, pinned, expected) in [
+        ("opened", "/a /b /c", "", "/a /b /c"),
+        (
+            "another project is the most recent",
+            "/c /a /b",
+            "",
+            "/a /b /c",
+        ),
+        (
+            "a new project comes first",
+            "/d /c /a /b",
+            "",
+            "/d /a /b /c",
+        ),
+        ("a pinned one goes up", "/c /d /a /b", "/c", "/c /d /a /b"),
+        ("one is gone", "/c /a /b", "/c", "/c /a /b"),
+    ] {
+        let mut projects: Vec<Project> = now.split(' ').map(|path| project(path, None)).collect();
+        for project in &mut projects {
+            project.pinned = project.path.as_path() == Path::new(pinned);
+        }
+        keep_order(&mut projects, &mut order);
+        let shown: Vec<_> = projects.iter().map(|p| p.path.to_string_lossy()).collect();
+        assert_eq!(shown.join(" "), expected, "{name}");
+    }
+}

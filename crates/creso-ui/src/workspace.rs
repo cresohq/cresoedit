@@ -66,6 +66,7 @@ mod mono_width;
 pub(crate) mod navigation;
 mod path_clipboard;
 mod project;
+mod project_focus;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
 pub(crate) mod quick_open_index;
@@ -95,7 +96,7 @@ use creso_kit::component::ActiveTheme;
 use creso_kit::component::input::InputState;
 use creso_kit::{
     App, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render, Styled,
-    Subscription, Task, Window, WindowId,
+    Subscription, Window, WindowId,
 };
 use creso_projects::FsSnapshot;
 
@@ -196,6 +197,8 @@ pub(crate) struct CresoWorkspace {
     pub(crate) terminal_open: bool,
     pub(crate) terminal: Entity<TerminalView>,
     pub(crate) agent_fullscreen_open: bool,
+    /// Which project the window shows, and what its navigation shows of it.
+    pub(crate) navigation: project_focus::WindowNavigation,
     pub(crate) chat_wiring: ChatWiring,
     pub(crate) agent_panel: Entity<AgentPanelView>,
     pub(crate) status: status_bar::WorkspaceStatus,
@@ -205,7 +208,6 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git: GitWorkspaceState,
     pub(crate) tab_bar: TabBarUiState,
     pending_project_path: Option<PathBuf>,
-    project_open_task: Option<Task<()>>,
     /// Tabs of the last session while they are still opening, and launch files that wait for them.
     pending_restore: launch_files::PendingRestore,
     pub(crate) symbols: crate::symbol_navigation::SymbolIndexState,

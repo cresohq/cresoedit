@@ -147,7 +147,8 @@ fn finish_rename_project(
                     ws.set_error(tr!("app.project_rename.renamed_with_data_left", name));
                 }
             }
-            CresoWorkspace::refresh_project_existence_async(window, cx);
+            let overview = ws.navigation.overview.clone();
+            overview.update(cx, |_, cx| crate::overview::Overview::look_up_folders(cx));
         }
     }
     cx.notify();

@@ -145,8 +145,8 @@ fn toggle_git_panel_with_hidden_sidebar_opens_git_instead_of_files() {
 }
 
 #[test]
-fn toggle_panel_decision_is_shared_for_projects_and_outline() {
-    for target in [SidebarTab::Projects, SidebarTab::Git, SidebarTab::Outline] {
+fn toggle_panel_decision_is_shared_for_git_and_outline() {
+    for target in [SidebarTab::Git, SidebarTab::Outline] {
         assert_eq!(
             sidebar_panel_toggle_action(false, target, target),
             SidebarToggleAction::OpenTarget

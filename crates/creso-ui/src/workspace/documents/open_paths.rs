@@ -2,7 +2,7 @@
 //! for the project that opens.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, Document, DocumentId, RestoredBuffer, RestoredDocument};
 use creso_kit::{Context, Window};
@@ -13,6 +13,7 @@ use crate::unsaved_backups::{Adopted, UnsavedBackups};
 use crate::workspace::CresoWorkspace;
 use crate::workspace::custom_editor::binary::open_binary_file;
 use crate::workspace::custom_editor::workspace::{self as custom_editor, Load};
+use crate::workspace::project_focus::still_wanted;
 use crate::workspace::session::{RestoredTabs, editor_state};
 
 /// A tab to open: a file from disk, or an unsaved buffer from a backup.
@@ -112,10 +113,12 @@ pub(in crate::workspace) enum OpenKind {
 /// saved split layout puts them back into their panes, and saved positions move each editor's
 /// caret and scroll. A file that a launch asked for but that does not exist yet opens as an
 /// empty tab (see [`new_files`]). With `unsaved`, the backed-up unsaved tabs open too.
+/// `window_project` is what the window shows now.
 pub(in crate::workspace) fn open_paths(
     restore: RestoredTabs,
     kind: OpenKind,
     unsaved: Option<async_channel::Receiver<Adopted>>,
+    window_project: Option<PathBuf>,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
 ) {
@@ -128,6 +131,8 @@ pub(in crate::workspace) fn open_paths(
     let restore_agent_focus = kind == OpenKind::Session && !paths.is_empty();
     let releaser = unsaved.as_ref().and_then(|_| UnsavedBackups::releaser(cx));
     let new = new_files::among(&paths, cx);
+    // Without a project, its tabs move into the one that opens meanwhile.
+    let loads_for = window_project;
     cx.spawn_in(window, async move |this, cx| {
         let adopted = match unsaved {
             Some(answer) => answer.recv().await.unwrap_or_default(),
@@ -147,6 +152,15 @@ pub(in crate::workspace) fn open_paths(
 
         let adopted_slots = slots.clone();
         let opened = this.update_in(cx, |ws, window, cx| {
+            if !still_wanted(loads_for.as_deref(), ws.shown_project()) {
+                // The window shows another project by now, and the files belong to this one.
+                new_files::forget(&new, cx);
+                return false;
+            }
+            if kind == OpenKind::Session {
+                // They open now, each of them or none.
+                ws.pending_restore.tabs.clear();
+            }
             let mut opened_tab = false;
             let mut active_doc_id = None;
             let (mut restored, mut changed_on_disk) = (0, 0);
@@ -177,16 +191,7 @@ pub(in crate::workspace) fn open_paths(
                         }
                     }
                     Err(err) => {
-                        let path = item.path.unwrap_or_default();
-                        if open_binary_file(ws, &path, &err, Load::OPEN, window, cx) {
-                            continue;
-                        }
-                        error!(?path, ?err, "Failed to load file");
-                        ws.set_error(tr!(
-                            "workspace.open_paths.could_not_open",
-                            path = path.display(),
-                            err
-                        ));
+                        open_other_or_report(ws, &item.path.unwrap_or_default(), &err, window, cx);
                     }
                 }
             }
@@ -204,15 +209,35 @@ pub(in crate::workspace) fn open_paths(
                 ws.finish_session_restore(window, cx);
             }
             cx.notify();
+            true
         });
-        if opened.is_err()
+        if !matches!(opened, Ok(true))
             && let Some(releaser) = releaser
         {
-            // The window closed first: the backups wait for the next window of the project.
+            // The window closed or left the project first: the backups wait for the next window of the project.
             releaser.release(adopted_slots);
         }
     })
     .detach();
+}
+
+/// Opens a file that is no text in the viewer for it, or says why it could not be opened.
+fn open_other_or_report(
+    ws: &mut CresoWorkspace,
+    path: &Path,
+    err: &CoreError,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    if open_binary_file(ws, path, err, Load::OPEN, window, cx) {
+        return;
+    }
+    error!(?path, ?err, "Failed to load file");
+    ws.set_error(tr!(
+        "workspace.open_paths.could_not_open",
+        path = path.display(),
+        err
+    ));
 }
 
 /// Restoring a saved tab should not pull the user out of Chat. Opening a file should.
@@ -232,11 +257,13 @@ fn restore_layout(
     {
         ws.activate_open_tab(doc_id, window, cx);
     }
-    ws.pending_restore.tabs.clear();
     ws.modal.pending_close = None;
     if !editor.is_empty() {
         // The tabs above were saved one by one before their panes and positions came back.
         ws.save_active_project_session(cx);
+    }
+    if kind == OpenKind::Session {
+        ws.restore_previews(window, cx);
     }
     if kind == OpenKind::Session && keep_chat {
         ws.agent_fullscreen_open = true;

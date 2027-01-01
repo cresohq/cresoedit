@@ -1,16 +1,15 @@
-//! A window that shows a project of another computer.
+//! A window while it shows a project of another computer.
 //!
-//! It has no project of its own as far as files are concerned: no file tree, no tabs, no terminal,
-//! and no Git. The chat panel fills it, and commands that need local files say where the files are.
-//! Its sidebar has only the project list: the way to every other project, also when this is the
-//! only window.
+//! As far as files are concerned, it has no project then: no file tree, no tabs, no terminal, and no
+//! Git. The chat panel fills it, commands that need local files say where the files are, and there
+//! is no sidebar. Its navigation leads back to every other project.
 
 use std::path::{Path, PathBuf};
 
 use creso_chats_client::away;
 use creso_chats_client::words::ChatError;
 use creso_core::{StatusBarItems, WindowSession};
-use creso_kit::{App, Context, Div, InteractiveElement as _, Subscription, Window};
+use creso_kit::{App, Context, Div, InteractiveElement as _, Window};
 use creso_ui_agents::away::{Computer, Computers, computer_of};
 
 use super::CresoWorkspace;
@@ -18,9 +17,8 @@ use crate::actions::{
     ArchiveAgentChat, FocusProjectSearch, MinimizeWindow, ModalSelectNext, ModalSelectPrev, NewTab,
     OpenCresoPilot, OpenFile, OpenFolder, OpenThemePicker, QuickOpen, RenameAgentChat, ReportBug,
     ToggleAgentChatMark, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleGitPanel,
-    ToggleTerminal, ZoomWindow,
+    ToggleSidebar, ToggleSidebarPosition, ToggleTerminal, ZoomWindow,
 };
-use crate::git_panel::SidebarTab;
 use crate::user_error::{ErrorDomain, user_message};
 
 /// The project of another computer that `session` shows.
@@ -72,7 +70,7 @@ pub(super) fn status(ws: &CresoWorkspace, cx: &App) -> Option<AwayStatus> {
     let computer = computer_of(ws.explorer.away.as_deref()?, cx)?;
     Some(AwayStatus {
         name: computer.name.clone(),
-        trouble: crate::computers_panel::trouble(computer),
+        trouble: crate::overview::trouble(computer),
     })
 }
 
@@ -129,12 +127,15 @@ pub(super) const fn keep_chat_in_front(ws: &mut CresoWorkspace) {
     }
 }
 
-/// Draws the window again when something changes about the other computers.
+/// Draws the window again when something changes about the other computers while it shows one.
 pub(super) fn follow_computers(window: &Window, cx: &mut Context<'_, CresoWorkspace>) {
     cx.observe_global_in::<Computers>(window, |ws, window, cx| {
+        if !ws.is_away() {
+            return;
+        }
         // A computer that was removed takes its chats along.
         ws.agent_panel
-            .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+            .update(cx, creso_ui_chat::AgentPanelView::reconcile_visible_chats);
         if status(ws, cx).is_some_and(|status| status.trouble.is_none()) {
             let refused = ChatError::ComputerNotReachable.text();
             ws.take_back_error(&user_message(ErrorDomain::Agent, refused));
@@ -144,15 +145,6 @@ pub(super) fn follow_computers(window: &Window, cx: &mut Context<'_, CresoWorksp
     })
     .detach();
     cx.defer_in(window, |ws, window, cx| ws.update_window_title(window, cx));
-}
-
-/// Draws a window with files again when its project list shows the computers that changed.
-pub(super) fn follow_listed_computers(cx: &mut Context<'_, CresoWorkspace>) -> Subscription {
-    cx.observe_global::<Computers>(|ws, cx| {
-        if ws.config.sidebar_visible && ws.sidebar_tab == SidebarTab::Projects {
-            cx.notify();
-        }
-    })
 }
 
 /// The commands of a window without files. The others are not registered, so their menu
@@ -170,8 +162,6 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
             CresoWorkspace::open_folder_dialog(window, cx);
         }))
         .on_action(cx.listener(CresoWorkspace::on_toggle_theme))
-        .on_action(cx.listener(CresoWorkspace::on_toggle_sidebar))
-        .on_action(cx.listener(CresoWorkspace::on_toggle_sidebar_position))
         .on_action(cx.listener(CresoWorkspace::on_toggle_project_manager))
         .on_action(cx.listener(|this, _: &OpenThemePicker, window, cx| {
             this.open_theme_picker(window, cx);
@@ -215,6 +205,8 @@ pub(super) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
         ToggleAgentDock,
         ToggleAgentFullscreen,
         ToggleGitPanel,
+        ToggleSidebar,
+        ToggleSidebarPosition,
         ToggleTerminal,
     );
     CresoWorkspace::attach_status_bar_actions(root, cx)

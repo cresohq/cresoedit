@@ -1,4 +1,4 @@
-use creso_core::{AppConfig, SidebarPosition};
+use creso_core::SidebarPosition;
 use creso_kit::{Decorations, Tiling, WindowButton, WindowControls};
 
 use super::{
@@ -6,34 +6,21 @@ use super::{
     supported_buttons,
 };
 
-fn rows(sidebar: Option<SidebarPosition>, dock: bool, agent_fullscreen: bool) -> CornerRows {
-    let config = AppConfig {
-        sidebar_visible: sidebar.is_some(),
-        sidebar_position: sidebar.unwrap_or(SidebarPosition::Left),
-        agent_dock_visible: dock,
-        ..AppConfig::default()
-    };
-    CornerRows::of(&config, agent_fullscreen)
-}
-
 #[test]
 fn panels_hold_the_corner_on_their_side() {
     use SidebarPosition::{Left, Right};
     use TopRow::{Center, Dock, Sidebar};
     let cases = [
-        (rows(None, false, false), Center, Center),
-        (rows(Some(Left), false, false), Sidebar, Center),
-        (rows(Some(Right), false, false), Center, Sidebar),
-        // The dock is always opposite the sidebar, also while the sidebar is hidden.
-        (rows(Some(Left), true, false), Sidebar, Dock),
-        (rows(Some(Right), true, false), Dock, Sidebar),
-        (rows(None, true, false), Center, Dock),
-        // The agent panel in the center area replaces the dock.
-        (rows(Some(Left), true, true), Sidebar, Center),
-        (rows(Some(Right), true, true), Center, Sidebar),
-        (rows(None, true, true), Center, Center),
+        (None, None, Center, Center),
+        (Some(Left), None, Sidebar, Center),
+        (Some(Right), None, Center, Sidebar),
+        (Some(Left), Some(Right), Sidebar, Dock),
+        (Some(Right), Some(Left), Dock, Sidebar),
+        (None, Some(Right), Center, Dock),
+        (None, Some(Left), Dock, Center),
     ];
-    for (index, (rows, left, right)) in cases.into_iter().enumerate() {
+    for (index, (sidebar, dock, left, right)) in cases.into_iter().enumerate() {
+        let rows = CornerRows::of(sidebar, dock);
         assert_eq!(rows, CornerRows { left, right }, "case {index}");
         assert_eq!(
             rows.center(),

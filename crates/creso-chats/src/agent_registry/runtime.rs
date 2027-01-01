@@ -33,6 +33,9 @@ pub struct WorkspaceAgentRuntime {
     pub chat_seq: u64,
     /// Open `WindowId::as_u64()` values currently viewing this workspace.
     pub attached_windows: HashSet<u64>,
+    /// The windows whose overview lists the chats of this workspace. They keep it loaded, but do
+    /// not count as showing it.
+    pub listed_by: HashSet<u64>,
     /// Whether this workspace is pinned in `config.remote.pinned_projects`.
     pub pinned_for_remote: bool,
     /// Cached lightweight Git overview for headless Remote Companion access.
@@ -79,6 +82,7 @@ impl WorkspaceAgentRuntime {
             restoring_chats: HashSet::new(),
             chat_seq: 1,
             attached_windows: HashSet::new(),
+            listed_by: HashSet::new(),
             pinned_for_remote,
             git_cache: None,
             git_refreshing: false,
@@ -193,6 +197,7 @@ impl WorkspaceAgentRuntime {
     pub fn should_evict(&self, now: SystemTime) -> bool {
         !self.pinned_for_remote
             && self.attached_windows.is_empty()
+            && self.listed_by.is_empty()
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()

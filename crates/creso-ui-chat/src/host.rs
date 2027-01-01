@@ -94,9 +94,16 @@ pub trait ChatHost: 'static {
 
     // Layout, focus, and dialogs.
 
-    /// Whether the chat fills the window as the AI workspace.
+    /// Whether the chat fills the window as the agent view.
     fn is_chat_fullscreen(&self) -> bool;
     fn set_chat_fullscreen(&mut self, fullscreen: bool);
+    /// Whether the navigation lists all projects instead of the chats of this one.
+    fn is_overview_open(&self) -> bool;
+    fn set_overview_open(&mut self, open: bool, cx: &mut App);
+    /// Shows the list of all projects to somebody who asked for it, or goes back.
+    fn toggle_overview(&mut self, window: &mut Window, cx: &mut App);
+    /// The user switched between the agent and the editor, other than to look at a file.
+    fn view_chosen(&mut self, window: &Window, cx: &mut App);
     fn focus_handle(&self) -> FocusHandle;
     fn focus_editor(&self, window: &mut Window, cx: &mut App);
     /// Focuses the diff in the center area, or else the editor.

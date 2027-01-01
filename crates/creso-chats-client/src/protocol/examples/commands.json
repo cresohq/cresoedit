@@ -187,6 +187,16 @@
       }
     }
   ],
+  "list_projects": [
+    {
+      "list_projects": {
+        "projects": [
+          "/work/example"
+        ],
+        "viewer": 1
+      }
+    }
+  ],
   "load": [
     {
       "load": {

@@ -44,7 +44,7 @@ fn next_paste() -> u64 {
 }
 
 mod content;
-mod drafts;
+pub(crate) mod drafts;
 mod queue;
 mod scheduled;
 
@@ -370,6 +370,8 @@ impl Chat {
         let follows = !session.run_state.is_busy()
             || (session.run_state == AgentRunState::Connecting && session.prompt_queue.is_empty());
         let draft = Draft {
+            project: agents.draft_project.clone(),
+            chat_id: session.chat_id.clone(),
             content,
             inline_attachments: agents.inline_attachments.clone(),
             attachments: session.attachments.clone(),
@@ -517,10 +519,7 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) -> Option<ChatKey> {
-        if !self.config().agent_dock_visible && !self.is_chat_fullscreen() {
-            self.config_mut().agent_dock_visible = true;
-            self.save_config(cx);
-        }
+        self.make_chat_visible(cx);
         self.chat_for_composer(window, cx)
     }
 

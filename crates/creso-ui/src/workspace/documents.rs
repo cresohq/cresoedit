@@ -533,7 +533,15 @@ impl CresoWorkspace {
             super::away::refuse_files_soon(cx);
             return;
         }
-        open_paths::open_paths(restore, open_paths::OpenKind::Tabs, None, window, cx);
+        let project = self.explorer.root_path().map(PathBuf::from);
+        open_paths::open_paths(
+            restore,
+            open_paths::OpenKind::Tabs,
+            None,
+            project,
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn request_close_tab_in_pane(
@@ -638,7 +646,7 @@ impl CresoWorkspace {
             self.tabs.select_by_id(active);
         }
         self.save_active_project_session(cx);
-        if self.config.agent_fullscreen_start && self.tabs.documents().is_empty() {
+        if self.navigation.prefers_agent && self.tabs.documents().is_empty() {
             if !self.agent_fullscreen_open {
                 self.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
             }

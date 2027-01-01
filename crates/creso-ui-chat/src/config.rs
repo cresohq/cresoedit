@@ -6,7 +6,7 @@ use creso_core::{AppConfig, SidebarPosition, prompt_skills::PromptSkills};
 pub(super) struct AgentPanelConfig {
     pub(super) prompt_skills: PromptSkills,
     pub(super) planned_messages_enabled: bool,
-    /// Areas and chat width of the fullscreen AI workspace.
+    /// Areas and chat width of the agent view.
     pub(super) areas: AiWorkspaceSettings,
     /// Whether the Routines entry shows in the fullscreen rail.
     pub(super) routines: RoutinesEntry,

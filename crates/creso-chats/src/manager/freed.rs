@@ -18,6 +18,7 @@ pub(super) const fn needs_much(message: &ToLogic) -> bool {
         ToLogic::Request {
             command: Command::OpenProject { .. }
                 | Command::CloseProject { .. }
+                | Command::ListProjects { .. }
                 | Command::ReadChats { .. }
                 | Command::Archive { .. }
                 | Command::DeleteArchived { .. },

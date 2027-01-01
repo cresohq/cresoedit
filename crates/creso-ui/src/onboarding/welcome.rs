@@ -51,9 +51,10 @@ pub(super) fn mode_card(
         })
         .cursor_pointer()
         .when(!selected, |card| card.hover(|s| s.bg(theme.secondary)))
-        .on_click(cx.listener(move |ws, _, _, cx| {
+        .on_click(cx.listener(move |ws, _, window, cx| {
             ws.config.agent_fullscreen_start = simple;
             ws.agent_fullscreen_open = simple || ws.is_away();
+            ws.choose_view(simple, window, cx);
             cx.notify();
         }))
         .child(

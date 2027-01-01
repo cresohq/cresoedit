@@ -536,7 +536,7 @@ impl ActionsView {
         .detach();
     }
 
-    /// `true` while the fullscreen AI workspace shows this view (read outside `render`).
+    /// `true` while the agent view shows this view (read outside `render`).
     fn is_visible(&self, cx: &creso_kit::App) -> bool {
         self.host.shows_actions(cx)
     }

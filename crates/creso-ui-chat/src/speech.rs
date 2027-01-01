@@ -1,5 +1,7 @@
 //! Dictation.
 
+use std::path::Path;
+
 use creso_chats_client::copy::ChatKey;
 use creso_kit::component::speech::{SpeechEvent, SpeechState};
 use creso_kit::{AppContext, Entity, Subscription, Window};
@@ -186,6 +188,7 @@ impl Chat {
             }
             // Whisper only commits on stop; keep the prompt stable while recording.
             SpeechEvent::Partial(_) => return,
+            SpeechEvent::Final(text) if self.keep_left_dictation(text.as_ref(), cx) => {}
             SpeechEvent::Final(text) => {
                 self.apply_dictation_text(text.as_ref(), window, cx);
                 if let Some(session_id) =
@@ -195,7 +198,7 @@ impl Chat {
                 }
             }
             SpeechEvent::Cancelled => {
-                self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
+                self.forget_dictation_target(cx);
                 let mode = self.update_agent_state(cx, |agents| {
                     std::mem::take(&mut agents.speech_cancel_mode)
                 });
@@ -204,11 +207,51 @@ impl Chat {
                 }
             }
             SpeechEvent::Error(err) => {
-                self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
+                self.forget_dictation_target(cx);
                 self.set_error(tr!("agents.speech.dictation_failed", err));
             }
         }
         cx.notify();
+    }
+
+    fn forget_dictation_target(&self, cx: &mut ChatContext<'_>) {
+        self.update_agent_state(cx, |agents| {
+            agents.speech_send_after_final = None;
+            agents.dictation_project = None;
+        });
+    }
+
+    /// The window leaves `project` while the user dictates for it: what was said so far goes to the
+    /// draft there, and nothing is sent.
+    pub(super) fn leave_dictation(&self, project: &Path, cx: &mut ChatContext<'_>) {
+        let speech = self.agent_state(cx).speech_state.clone();
+        let status = speech.read(cx).status();
+        if !status.is_active() {
+            return;
+        }
+        self.update_agent_state(cx, |agents| {
+            agents.speech_send_after_final = None;
+            let target = &mut agents.dictation_project;
+            target.get_or_insert_with(|| project.to_path_buf());
+        });
+        if status.is_capturing() {
+            speech.update(cx, SpeechState::stop);
+        }
+    }
+
+    /// Adds a transcript to the draft of the project it was dictated for. Returns `false` when the
+    /// composer holds that draft.
+    fn keep_left_dictation(&self, text: &str, cx: &mut ChatContext<'_>) -> bool {
+        self.update_agent_state(cx, |agents| {
+            let Some(project) = agents.dictation_project.take() else {
+                return false;
+            };
+            if agents.draft_project.as_ref() == Some(&project) {
+                return false;
+            }
+            agents.add_to_left_draft(project, text);
+            true
+        })
     }
 
     fn apply_dictation_text(&mut self, text: &str, window: &mut Window, cx: &mut ChatContext<'_>) {

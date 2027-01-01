@@ -6,7 +6,7 @@ use tempfile::tempdir;
 
 use super::{
     AppSession, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, SCHEMA_VERSION, WindowGeometry, WindowMode,
-    WindowSession,
+    WindowSession, WindowView,
 };
 
 #[test]
@@ -435,5 +435,40 @@ fn non_utf8_paths_are_left_out_and_the_rest_of_the_session_is_saved() -> Result<
         .map(|view| (view.path.clone(), view.line))
         .collect();
     assert_eq!(lines, vec![(good_file, 9)]);
+    Ok(())
+}
+
+#[test]
+fn the_view_of_a_window_is_saved_and_an_unknown_one_costs_nothing_else()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    let window = WindowSession {
+        project_path: Some(PathBuf::from("/tmp/project")),
+        ..WindowSession::default()
+    };
+    let changed = WindowSession {
+        view: Some(WindowView::Agent),
+        overview: true,
+        ..window.clone()
+    };
+    assert!(window.differs_from(&changed, false));
+    let session = AppSession {
+        windows: vec![changed],
+        ..AppSession::default()
+    };
+    session.save_to(&path)?;
+    assert_eq!(AppSession::load(&path)?, session);
+
+    let text = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, text.replace("\"agent\"", "\"something_newer\""))?;
+    let reloaded = AppSession::load(&path)?;
+    let window = reloaded.windows.first().ok_or("missing window")?;
+    assert_eq!(window.view, None);
+    assert!(window.overview);
+    assert_eq!(
+        window.project_path.as_deref(),
+        Some("/tmp/project".as_ref())
+    );
     Ok(())
 }

@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use creso_kit::component::input::TextareaState;
+use creso_kit::component::input::{InputContent, TextareaState};
 use creso_kit::{Context, Window};
 
 /// Inserts `transcript` after the text in `input` as one undo step. Inline tokens stay.
@@ -26,6 +26,21 @@ pub(super) fn insert_transcript(
     if let Some(caret) = caret {
         input.set_selected_range(caret..caret, cx);
     }
+}
+
+/// A draft that is not in the composer, with `transcript` at its end.
+pub(super) fn with_transcript(content: &InputContent, transcript: &str) -> InputContent {
+    let Some(addition) = transcript_addition(content.text(), transcript) else {
+        return content.clone();
+    };
+    let text = InputContent::new(format!("{}{addition}", content.text()));
+    let tokens = content.tokens().iter();
+    tokens.fold(text, |text, span| {
+        // The text before the addition is the same, so every token fits. Without it, its text
+        // would still be there.
+        let with_token = text.clone().with_token(span.range(), span.token().clone());
+        with_token.unwrap_or(text)
+    })
 }
 
 /// What to append to `existing` for `transcript`, or `None` when nothing was said.

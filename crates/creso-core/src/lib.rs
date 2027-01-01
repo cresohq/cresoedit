@@ -146,6 +146,7 @@ pub use ropey::Rope;
 pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
+    WindowView,
 };
 pub use settings_lock::with_settings_lock;
 pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};

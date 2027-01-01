@@ -1,5 +1,5 @@
 //! Creso Pilot in the UI: one runner entity per project ([`PilotProject`]), the Pilot view of
-//! the fullscreen AI workspace, and the sidebar indicator.
+//! the agent view, and the sidebar indicator.
 
 mod actions;
 mod agent_run;

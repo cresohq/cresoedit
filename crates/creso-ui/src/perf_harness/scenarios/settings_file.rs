@@ -1,4 +1,4 @@
-//! Settings → Open config.toml in editor shows the file even while the fullscreen AI workspace
+//! Settings → Open config.toml in editor shows the file even while the agent view
 //! covers the editor (#121).
 //!
 //! These replay the button in a real workspace window and check what is shown; they do not
@@ -33,10 +33,7 @@ fn assert_editor_shows_config(harness: &Harness, cx: &TestAppContext) {
                     .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window)),
             )
         });
-    assert!(
-        !ai_workspace,
-        "the fullscreen AI workspace still covers the editor"
-    );
+    assert!(!ai_workspace, "the agent view still covers the editor");
     assert!(!modal, "the Settings modal is still open");
     assert!(config_active, "config.toml is not the active tab");
     assert!(editor_focused, "the editor does not hold the focus");

@@ -7,7 +7,7 @@
 
 use std::rc::Rc;
 
-use creso_core::{AppConfig, SidebarPosition};
+use creso_core::SidebarPosition;
 use creso_kit::{
     App, AppContext as _, Context, Decorations, Entity, MAX_BUTTONS_PER_SIDE, Pixels, Point,
     Subscription, Window, WindowButton, WindowControls,
@@ -42,12 +42,8 @@ pub struct CornerRows {
 }
 
 impl CornerRows {
-    /// The rows of a window that shows its side panels as `config` says. The agent dock is
-    /// hidden while the agent panel fills the center area.
-    pub fn of(config: &AppConfig, agent_fullscreen: bool) -> Self {
-        let sidebar = config.sidebar_visible.then_some(config.sidebar_position);
-        let dock =
-            (config.agent_dock_visible && !agent_fullscreen).then(|| config.agent_dock_position());
+    /// The rows of a window with these side panels, each on its side.
+    pub fn of(sidebar: Option<SidebarPosition>, dock: Option<SidebarPosition>) -> Self {
         let row = |side: SidebarPosition| {
             if sidebar == Some(side) {
                 TopRow::Sidebar

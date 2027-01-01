@@ -53,7 +53,7 @@ pub(crate) fn show_parsed_diff(
 ) {
     let diff_mode = ws.git.diff_mode;
     let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-    // Leave the AI workspace so the diff is visible (like `present_active_diff`).
+    // Leave the agent view so the diff is visible (like `present_active_diff`).
     ws.agent_fullscreen_open = false;
     ws.git.diff_request.invalidate();
     ws.git.active_diff = Some(ActiveDiffView {
@@ -139,7 +139,7 @@ pub(crate) fn run_gh_auth_login(
     );
 }
 
-/// Opens the fullscreen AI workspace on Creso Pilot (command palette).
+/// Opens the agent view on Creso Pilot (command palette).
 pub(crate) fn open_pilot_view(
     ws: &mut CresoWorkspace,
     window: &mut Window,
@@ -148,7 +148,7 @@ pub(crate) fn open_pilot_view(
     ws.with_chat(cx, |chat, cx| chat.open_pilot_view(window, cx));
 }
 
-/// Opens the fullscreen AI workspace on Routines (command palette, only while Routines is on).
+/// Opens the agent view on Routines (command palette, only while Routines is on).
 pub(crate) fn open_routines_view(
     ws: &mut CresoWorkspace,
     window: &mut Window,

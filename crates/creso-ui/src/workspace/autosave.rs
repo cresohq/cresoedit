@@ -452,11 +452,12 @@ impl CresoWorkspace {
         self.unload_workspace_editor_tabs();
         self.reopen_carried_buffers(carried, window, cx);
         let unsaved = UnsavedBackups::adopt(Some(root.to_path_buf()), cx);
+        self.pending_restore.tabs = restore.clone();
         if restore.is_empty() {
-            self.pending_restore.tabs.clear();
             self.reveal_active_document_in_sidebar(cx);
         }
-        open_paths(restore, OpenKind::Session, unsaved, window, cx);
+        let project = self.explorer.root_path().map(Path::to_path_buf);
+        open_paths(restore, OpenKind::Session, unsaved, project, window, cx);
     }
 }
 

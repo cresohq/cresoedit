@@ -26,7 +26,7 @@ mod prompt_placement;
 
 pub(crate) use prompt_placement::{InlinePromptPlacement, inline_prompt_placement};
 
-/// What toggling a sidebar panel (`Projects`, `Git`, `Outline`) should do.
+/// What toggling a sidebar panel (`Git`, `Outline`) should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::workspace) enum SidebarToggleAction {
     /// The target tab is already visible: switch back to the Files tab.
@@ -35,7 +35,7 @@ pub(in crate::workspace) enum SidebarToggleAction {
     OpenTarget,
 }
 
-/// Pure decision for sidebar panel toggles shared by Projects, Git, and Outline shortcuts.
+/// Pure decision for sidebar panel toggles shared by the Git and Outline shortcuts.
 #[must_use]
 pub(in crate::workspace) fn sidebar_panel_toggle_action(
     sidebar_visible: bool,
@@ -71,16 +71,6 @@ impl CresoWorkspace {
             SidebarPosition::Left => tr!("explorer.sidebar.sidebar_position_left"),
         });
         cx.notify();
-    }
-
-    /// The tab the sidebar shows. A window without files has only the project list, whatever
-    /// else picked a tab.
-    pub(crate) const fn shown_sidebar_tab(&self) -> SidebarTab {
-        if self.is_away() {
-            SidebarTab::Projects
-        } else {
-            self.sidebar_tab
-        }
     }
 
     /// Whether the focused element of the last drawn frame is inside the sidebar.

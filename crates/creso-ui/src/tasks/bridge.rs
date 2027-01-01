@@ -73,7 +73,7 @@ pub(crate) fn open_run_task_picker(
 }
 
 /// Runs a one-off command (e.g. `gh auth login`) in its own terminal tab of the built-in
-/// terminal, leaving the fullscreen AI workspace so the terminal is visible.
+/// terminal, leaving the agent view so the terminal is visible.
 pub(crate) fn run_command_in_terminal(
     ws: &mut CresoWorkspace,
     name: &str,

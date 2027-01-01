@@ -14,7 +14,7 @@ fn sidebar_cursor_icons_are_embedded() -> creso_kit::Result<()> {
         "icons/list-collapse.svg",
         "icons/regex.svg",
         "icons/whole-word.svg",
-        // The areas and the archive of the AI workspace's chat sidebar.
+        // The areas and the archive of the agent view's chat sidebar.
         "icons/git-pull-request.svg",
         "icons/workflow.svg",
         "icons/play.svg",

@@ -1,10 +1,47 @@
 //! Hooks that fill the agent chats for the scenarios of every platform (`perf_harness`).
 
 use creso_kit::component::text::TextViewState;
-use creso_kit::{App, Context, WeakEntity};
+use std::collections::HashMap;
+use std::path::Path;
+
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::words::ChatError;
+use creso_kit::component::input::InputContent;
+use creso_kit::{App, Context, WeakEntity, Window};
 use creso_ui_agents::test_support;
 
 use super::AgentPanelView;
+use crate::input::drafts::Draft;
+use crate::{Chat, ChatContext};
+
+/// What a computer or a microphone would do, which the scenarios do not have.
+impl Chat {
+    /// The message `text`, written for `chat` of `project`, could not be sent.
+    pub fn refuse_prompt_for_perf(
+        &mut self,
+        project: &Path,
+        chat: (ChatKey, &str),
+        text: &str,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        let draft = Draft {
+            project: Some(project.to_path_buf()),
+            chat_id: chat.1.to_owned(),
+            content: InputContent::new(text.to_owned()),
+            inline_attachments: HashMap::new(),
+            attachments: Vec::new(),
+        };
+        self.take_back_prompt(chat.0, draft, &ChatError::ComputerNotReachable, window, cx);
+    }
+
+    /// The running dictation was begun in `project`, which the window left.
+    pub fn dictate_for_perf(&self, project: &Path, cx: &mut ChatContext<'_>) {
+        self.update_agent_state(cx, |agents| {
+            agents.dictation_project = Some(project.to_path_buf());
+        });
+    }
+}
 
 impl AgentPanelView {
     /// Adds `count` idle, disconnected chats to this window's project, with the first selected.

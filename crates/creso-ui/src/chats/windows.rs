@@ -29,6 +29,13 @@ pub(crate) fn chats_applied(applied: &Applied, cx: &mut App) {
             show_changes(&window, touched, cx);
         }
     }
+    if applied
+        .projects
+        .iter()
+        .any(|(_, touched)| touched.chats || touched.loaded)
+    {
+        crate::overview::chats_changed(cx);
+    }
     for news in &applied.news {
         match news {
             News::Cli { success, message } => show_notice(open_windows(cx), *success, message, cx),
@@ -51,7 +58,7 @@ fn show_changes(window: &OpenWindow, touched: &Touched, cx: &mut App) {
     };
     let panel = workspace.read(cx).agent_panel.clone();
     if touched.chats || touched.loaded {
-        panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+        panel.update(cx, AgentPanelView::reconcile_visible_chats);
     }
     if touched.archive {
         AgentPanelView::refresh_chat_search(&panel, cx);

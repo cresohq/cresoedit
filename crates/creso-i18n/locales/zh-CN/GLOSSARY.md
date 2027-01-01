@@ -31,7 +31,8 @@ EditorConfig, Whisper, Fish, theme names, model names.
 | add-on, extension | 扩展 |
 | agent | 智能体 |
 | agent dock / agent panel | 智能体面板 |
-| AI workspace | AI 工作区 |
+| agent view / editor view (the two views of a window) | 智能体视图 / 编辑器视图 |
+| all projects (the overview) | 所有项目 |
 | appearance | 外观 |
 | approve, approval | 批准 |
 | archive (chat) | 归档 |

@@ -8,7 +8,7 @@ use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window, WindowHandle,
 };
 
-use super::{caret_to_keep, insert_transcript, transcript_addition};
+use super::{caret_to_keep, insert_transcript, transcript_addition, with_transcript};
 
 #[test]
 fn separates_the_transcript_from_the_text_before_it() {
@@ -97,4 +97,15 @@ fn attachments_survive_a_dictation_and_undoing_it(cx: &mut TestAppContext) {
         input.undo_edit(window, cx);
         assert_eq!(input.content(), content);
     });
+}
+
+#[test]
+fn a_draft_outside_the_field_keeps_its_tokens() {
+    let content = InputContent::new("See @main.rs")
+        .with_token(4..12, InlineToken::new("file", "@main.rs"))
+        .unwrap();
+    let longer = with_transcript(&content, " please ");
+    assert_eq!(longer.text().as_ref(), "See @main.rs please");
+    assert_eq!(longer.tokens(), content.tokens());
+    assert_eq!(with_transcript(&content, " "), content);
 }

@@ -4,8 +4,8 @@ use crate::settings_modal::SettingsModalState;
 use creso_core::DocumentId;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
 use creso_kit::component::diff::DiffMode;
-use creso_kit::component::input::{InputState, TextareaState};
-use creso_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{Entity, FocusHandle, Task, UniformListScrollHandle};
 use creso_projects::{ExplorerTree, ProjectFile, ProjectWatcher, TextSearchResult};
 use std::{
     collections::{HashMap, HashSet},
@@ -182,8 +182,6 @@ impl Drop for GitWorkspaceState {
 pub(crate) struct SearchWorkspaceState {
     pub(crate) inputs: ProjectSearchInputs,
     pub(super) task: Option<Task<()>>,
-    pub(crate) project_filter_input: Entity<InputState>,
-    pub(super) _project_filter_sub: Subscription,
     pub(crate) prefs: search::ProjectSearchPrefs,
     pub(crate) results: Option<Result<TextSearchResult, String>>,
     /// Why the query is not a valid regex, shown under the query field instead of results.
@@ -196,8 +194,6 @@ pub(crate) struct SearchWorkspaceState {
     pub(crate) replace_failures: Option<search::ReplaceFailures>,
     /// Find in File ↑/↓ history of the project, shared by every file's find bar.
     pub(crate) file_find_history: crate::file_find::FileFindHistory,
-    /// Cached off-thread `Path::is_dir` status for saved projects shown in the Projects panel.
-    pub(crate) project_exists: HashMap<PathBuf, bool>,
 }
 
 pub(crate) struct ExplorerWorkspaceState {
@@ -241,7 +237,7 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) snippets: crate::snippets::SnippetLibraryHandle,
     /// SSH connection of a remote project; empty for local projects.
     pub(crate) remote: super::remote_project::RemoteProjectState,
-    /// The project of another computer this window shows, for good ([`super::away`]). There is no
+    /// The project of another computer this window shows now ([`super::away`]). There is no
     /// `tree` then.
     pub(crate) away: Option<PathBuf>,
 }

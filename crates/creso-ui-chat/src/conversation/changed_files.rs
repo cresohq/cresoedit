@@ -583,9 +583,7 @@ impl Chat {
             return;
         }
         if self.is_chat_fullscreen() {
-            self.set_chat_fullscreen(false);
-            self.config_mut().agent_dock_visible = true;
-            cx.notify();
+            self.toggle_dock_place(cx);
         }
 
         let canonical_cwd = self.bound_agent_cwd(cx);
@@ -658,9 +656,7 @@ impl Chat {
             return;
         }
         if self.is_chat_fullscreen() {
-            self.set_chat_fullscreen(false);
-            self.config_mut().agent_dock_visible = true;
-            cx.notify();
+            self.toggle_dock_place(cx);
         }
         self.open_agent_linked_path(path, None, window, cx);
     }

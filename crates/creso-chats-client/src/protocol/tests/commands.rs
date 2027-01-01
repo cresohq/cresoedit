@@ -68,7 +68,7 @@ fn unattended() -> UnattendedChat {
 #[expect(clippy::too_many_lines, reason = "one example for each command")]
 fn commands() -> TestResult {
     let kinds = kinds!(Command:
-        OpenProject CloseProject RetryStore ReadChats Transcripts Chat Start LastUsed ReserveId Archive Restore CancelRestore
+        OpenProject CloseProject ListProjects RetryStore ReadChats Transcripts Chat Start LastUsed ReserveId Archive Restore CancelRestore
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits StopWork DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
@@ -82,6 +82,10 @@ fn commands() -> TestResult {
         },
         Command::CloseProject {
             project: project(),
+            viewer: 1,
+        },
+        Command::ListProjects {
+            projects: vec![project()],
             viewer: 1,
         },
         Command::RetryStore { project: project() },

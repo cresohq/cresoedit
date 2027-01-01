@@ -441,6 +441,24 @@ pub fn close_project(project: PathBuf, window: WindowId, cx: &mut App) {
     tell(Command::CloseProject { project, viewer }, cx);
 }
 
+/// The overview of `window` lists the chats of exactly these projects of this computer from now
+/// on, so they are loaded. That does not open them.
+pub fn list_projects(projects: Vec<PathBuf>, window: WindowId, cx: &mut App) {
+    let viewer = window.as_u64();
+    if cx.has_global::<Link>() {
+        let lists = &mut cx.global_mut::<Link>().lists;
+        let before = if projects.is_empty() {
+            lists.remove(&viewer)
+        } else {
+            lists.insert(viewer, projects.clone())
+        };
+        if before.unwrap_or_default() == projects {
+            return;
+        }
+    }
+    tell(Command::ListProjects { projects, viewer }, cx);
+}
+
 /// Whether a window or the Remote Companion wants the project at `path`, which is normalized. It
 /// may not be loaded yet.
 #[must_use]

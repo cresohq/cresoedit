@@ -16,7 +16,7 @@ use creso_ui_chat::AgentPanelView;
 /// Longer than a window waits after the last scroll.
 const IDLE: Duration = Duration::from_secs(4);
 
-/// Opens a chat with the replies `fill` adds in the AI workspace.
+/// Opens a chat with the replies `fill` adds in the agent view.
 fn boot(
     scenario: &str,
     cx: &mut TestAppContext,
@@ -48,7 +48,7 @@ fn scroll_up(steps: usize, distance: f32, window: &mut VisualTestContext) {
     }
 }
 
-/// Opens a chat with long replies in the AI workspace and scrolls up through a part of it.
+/// Opens a chat with long replies in the agent view and scrolls up through a part of it.
 fn boot_and_scroll(scenario: &str, cx: &mut TestAppContext) -> (Harness, VisualTestContext) {
     let (harness, mut window) = boot(scenario, cx, |panel, cx| {
         panel.add_replies_to_chats_for_perf(40, cx);

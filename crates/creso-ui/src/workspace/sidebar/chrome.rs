@@ -14,8 +14,6 @@ use crate::workspace::CresoWorkspace;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct SidebarChrome {
     pub(super) tab: SidebarTab,
-    /// Whether there is a switcher. A window without files has only its project list.
-    pub(super) switcher: bool,
     pub(super) position: SidebarPosition,
     /// Width in pixels at the window's interface zoom.
     pub(super) width: f32,
@@ -39,7 +37,7 @@ pub(super) struct ExtensionButton {
 impl SidebarChrome {
     pub(super) fn from_workspace(ws: &CresoWorkspace) -> Self {
         let chrome = Self::new(
-            ws.shown_sidebar_tab(),
+            ws.sidebar_tab,
             ws.config.sidebar_position,
             ws.config.sidebar_width * ws.config.ui_scale,
             ws.total_git_changes(),
@@ -49,7 +47,6 @@ impl SidebarChrome {
         )
         .with_tree_views(ws);
         Self {
-            switcher: !ws.is_away(),
             extension_updates: crate::workspace::extensions::update_count(ws),
             ..chrome
         }
@@ -94,7 +91,6 @@ impl SidebarChrome {
             .collect();
         Self {
             tab,
-            switcher: true,
             extension_updates: 0,
             position,
             width,

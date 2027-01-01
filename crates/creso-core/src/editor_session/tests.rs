@@ -62,6 +62,8 @@ fn path_of(id: DocumentId) -> Option<PathBuf> {
 fn window_session_round_trips_the_editor_layout() -> Result<(), Box<dyn Error>> {
     let session = AppSession {
         windows: vec![WindowSession {
+            view: None,
+            overview: false,
             project_path: Some(PathBuf::from("/project")),
             open_files: vec![path("a.rs"), path("b.rs"), path("c.rs")],
             active_file: Some(path("a.rs")),
@@ -112,6 +114,8 @@ fn session_with_a_layout_reads_in_the_older_schema() -> Result<(), Box<dyn Error
     }
     let session = AppSession {
         windows: vec![WindowSession {
+            view: None,
+            overview: false,
             open_files: vec![path("a.rs")],
             active_file: Some(path("a.rs")),
             editor: sample(),
