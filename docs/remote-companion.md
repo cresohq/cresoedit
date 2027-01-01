@@ -151,6 +151,10 @@ CresoEdit on another computer does not use `/api/v1`. It pairs with the same one
 - **Revoking** a device closes its connection at once with code `4401`.
 - The client connects only after a computer was added, waits longer after each failed attempt, and sends nothing while idle except the answers to the pings of the server.
 
+### Smart Connect (test builds)
+
+With the Cargo feature `smart-connect`, paired devices also reach the Companion over an encrypted line of iroh, straight or through a private relay. The same routes, tokens, and limits apply there, and only the pairing is open to a device that is not paired yet. It adds `/api/smart/v1/way`, which only exists on that line and renews what a device needs to find the computer again. See [Smart Connect test builds](smart-connect.md).
+
 ### Routines
 
 `/me` reports `manage_routines: true` when these endpoints exist (older versions only have the list), and `time_zone`, the name of the computer's time zone if it is known, with `utc_offset_secs`, how far its clock is ahead of UTC now. All paths start with `/api/v1/workspaces/{workspace_id}`:

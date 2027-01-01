@@ -70,6 +70,7 @@ impl Other {
             bind_addr: "127.0.0.1".into(),
             port: self.port,
             public_url: None,
+            smart_relay: None,
         };
         let server = RemoteServerHandle::start(&config, self.bridge.clone())?;
         self.port = server.bound_addr().port();
@@ -160,7 +161,7 @@ fn state(events: &Receiver<ComputerEvent>) -> TestResult<(ComputerState, Vec<Set
         match next(events)? {
             ComputerEvent::State(state) => return Ok((state, settled)),
             ComputerEvent::Settled(requests) => settled.extend(requests),
-            ComputerEvent::Said(_) => {}
+            ComputerEvent::Said(_) | ComputerEvent::Path(_) | ComputerEvent::Renewed(_) => {}
         }
     }
 }
@@ -185,7 +186,7 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
         Err(PairError::WrongCode)
     );
     let token = pair(&address, &code, &laptop())?.token;
-    assert!(!format!("{token:?}").contains(token.expose()));
+    assert!(!format!("{token:?}").contains(&token.expose()));
     assert_eq!(pair(&address, &code, &laptop()), Err(PairError::WrongCode));
     let devices = other.bridge.list_devices();
     let [device] = devices.as_slice() else {
@@ -229,7 +230,7 @@ fn answered(events: &Receiver<ComputerEvent>, count: usize) -> TestResult<Vec<u6
                 answers.extend(batch.replies.into_iter().map(|reply| reply.request));
             }
             ComputerEvent::Settled(settled) => return Err(format!("{settled:?}").into()),
-            ComputerEvent::State(_) => {}
+            ComputerEvent::State(_) | ComputerEvent::Path(_) | ComputerEvent::Renewed(_) => {}
         }
     }
     Ok(answers)

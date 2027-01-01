@@ -95,6 +95,7 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
         bind_addr: String::from("127.0.0.1"),
         port: 0,
         public_url: None,
+        smart_relay: None,
     };
     let handle = RemoteServerHandle::start(&cfg, bridge.clone())?;
     let addr = handle.bound_addr();

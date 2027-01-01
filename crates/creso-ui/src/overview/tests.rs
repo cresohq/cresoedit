@@ -1,11 +1,15 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AgentRunState, ProviderId};
+use creso_chats_client::computers::{AddressError, ComputerState, PairingLink, Path as Taken};
+use creso_ui_agents::away::Computer as Reached;
 use creso_ui_chat::ChatStatus;
 
 use super::rows::{
     Chat, Chats, Choices, Computer, Key, Known, Note, Project, Row, keep_order, rows, step,
 };
+use super::{trouble, way};
 
 fn project(path: &str, chats: Option<&[&str]>) -> Project {
     Project {
@@ -37,6 +41,8 @@ fn computer(name: &str, projects: Option<Vec<Project>>) -> Computer {
         name: name.to_owned(),
         folded: false,
         trouble: None,
+        way: None,
+        only_relay: None,
         is_connected: true,
         can_retry: false,
         projects,
@@ -107,6 +113,55 @@ fn two_computers() -> Known {
         here_has_heading: true,
         ..Known::default()
     }
+}
+
+/// One as the connections know it.
+fn reached(state: ComputerState, path: Option<Taken>) -> Result<Reached, AddressError> {
+    Ok(Reached {
+        id: "desk".into(),
+        name: "Desk".into(),
+        address: PairingLink::read("10.1.2.3")?.address,
+        state,
+        about: None,
+        path,
+        only_relay: None,
+    })
+}
+
+#[test]
+fn the_way_to_a_computer_shows_only_what_is_known_and_never_next_to_trouble()
+-> Result<(), AddressError> {
+    let relay = || Some(Taken::Relay("relay.example.com".into()));
+    let mut labels = BTreeSet::new();
+    for path in [
+        Some(Taken::Lan),
+        Some(Taken::Tailscale),
+        Some(Taken::Address),
+        Some(Taken::Direct),
+        Some(Taken::Internet),
+        relay(),
+    ] {
+        let computer = reached(ComputerState::Connected, path)?;
+        let way = way(&computer).map(|way| (way.label, way.explained));
+        assert!(way.is_some(), "{:?}", computer.path);
+        labels.extend(way);
+    }
+    assert_eq!(labels.len(), 6, "{labels:#?}");
+    let of = |part: &str| labels.iter().any(|(_, explained)| explained.contains(part));
+    assert!(of("relay.example.com") && of("10.1.2.3"), "{labels:#?}");
+
+    assert_eq!(way(&reached(ComputerState::Connected, None)?), None);
+    for state in [
+        ComputerState::Connecting,
+        ComputerState::NotReachable("no answer".into()),
+        ComputerState::Revoked,
+        ComputerState::SmartOff,
+    ] {
+        let computer = reached(state, relay())?;
+        assert_eq!(way(&computer), None, "{:?}", computer.state);
+        assert!(trouble(&computer).is_some(), "{:?}", computer.state);
+    }
+    Ok(())
 }
 
 #[test]

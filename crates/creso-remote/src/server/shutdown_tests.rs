@@ -31,6 +31,7 @@ fn local_config() -> RemoteServerConfig {
         bind_addr: String::from("127.0.0.1"),
         port: 0,
         public_url: None,
+        smart_relay: None,
     }
 }
 

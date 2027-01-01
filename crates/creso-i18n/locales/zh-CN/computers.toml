@@ -16,6 +16,24 @@ rename = "重命名…"
 remove = "移除…"
 pair_again = "重新配对…"
 try_now = "立即重试"
+smart_off = "Smart Connect 已关闭"
+way = "连接方式"
+only_relay = "仅使用中继（测试）"
+
+# 连接其他计算机的路径，显示在名称旁。仅在带有 Smart Connect 的测试版本中显示。
+[way]
+lan = "局域网"
+lan_explained = "在同一网络中直接连接到另一台计算机。"
+tailscale = "Tailscale"
+tailscale_explained = "通过 Tailscale 直接连接到另一台计算机。"
+address = "地址"
+address_explained = "通过你输入的地址连接：{address}"
+direct = "直连"
+direct_explained = "通过其他网络（例如 VPN）直接连接到另一台计算机。"
+internet = "互联网"
+internet_explained = "通过互联网直接连接到另一台计算机，全程端到端加密。"
+relay = "中继"
+relay_explained = "通过中继 {relay} 连接。它只转发加密数据，无法读取内容。"
 
 [dialog]
 connect_title = "连接到其他计算机"
@@ -40,6 +58,10 @@ no_cresoedit = "此地址上没有可以连接的 CresoEdit。如果地址正确
 unreachable = "此地址没有响应。请检查另一台计算机是否已开机，并且已启用 Remote Companion。"
 not_saved = "无法保存连接：{error}"
 list_broken = "无法读取计算机列表"
+address_or_invitation = "地址或邀请"
+explain_invitation = "如果另一台计算机在其他网络中，请改为在此粘贴邀请。在那里启用 Smart Connect 后会显示“复制邀请”。"
+damaged_invitation = "邀请不完整。请在另一台计算机上通过“复制邀请”重新复制。"
+smart_off = "这是 Smart Connect 的邀请。请先在“设置 → 远程”中启用 Smart Connect。"
 
 [window]
 on_computer = "在 {name} 上"
@@ -64,6 +86,7 @@ attach_unknown = "无法附加 {name}：只能把文本和图片发送到另一�
 attach_empty = "{name} 是空的。"
 attach_unreadable = "无法读取 {name}。"
 time_zone = "所有时间均为 {name} 的时间：那里现在是 {time}。"
+smart_off = "{name} 只能通过 Smart Connect 访问，而它已在“设置 → 远程”中关闭。"
 
 [pilot]
 not_there = "{name} 上的 Creso Pilot 仍在加载，或已在那里关闭。"

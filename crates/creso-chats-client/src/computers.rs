@@ -8,11 +8,13 @@ mod introductions;
 mod line;
 mod pairing;
 mod removed;
+mod smart;
 mod store;
 
 pub use address::{Address, AddressError, PairingLink};
 pub use introductions::{join, take_offer};
-pub use line::{ComputerEvent, ComputerLine, ComputerState, connect, unique_name};
+pub use line::{ComputerEvent, ComputerLine, ComputerState, Path, connect, unique_name};
 pub use pairing::{Admission, PairError, Token, Visitor, host_id_at, pair, sign_out};
 pub use removed::Removed;
+pub use smart::{is_invitation, pair_invited};
 pub use store::{ComputerStore, Folds, Saved, SavedComputer, StoreFailure, WaitingOffer};

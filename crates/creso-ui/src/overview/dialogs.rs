@@ -1,6 +1,6 @@
 //! The dialogs that connect, rename, and remove another computer.
 
-use creso_chats_client::computers::PairError;
+use creso_chats_client::computers::{PairError, is_invitation};
 use creso_kit::component::button::{Button, ButtonVariants as _};
 use creso_kit::component::dialog::DialogFooter;
 use creso_kit::component::input::{Input, InputEvent, InputState};
@@ -12,6 +12,7 @@ use creso_kit::{
 use creso_ui_agents::away::{self, AddError};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
+use super::rows::Way;
 use crate::modals::ConfirmDialog;
 
 /// Asks for the address and the one-time code of another computer.
@@ -26,7 +27,12 @@ pub(crate) fn pair_again(id: &str, window: &mut Window, cx: &mut App) {
     let known = known.map(|computer| Known {
         id: computer.id.clone(),
         name: computer.name.clone(),
-        address: computer.address.to_string(),
+        // One of Smart Connect has none that anybody could enter.
+        address: if computer.address.is_smart() {
+            String::new()
+        } else {
+            computer.address.to_string()
+        },
     });
     if known.is_some() {
         open_pairing(known, window, cx);
@@ -76,6 +82,9 @@ struct Pairing {
     _subscriptions: [Subscription; 2],
 }
 
+/// Whether the address field also takes an invitation.
+const INVITATIONS: bool = creso_remote::SMART_CONNECT;
+
 impl Pairing {
     fn new(known: Option<Known>, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let address = cx.new(|cx| {
@@ -116,7 +125,7 @@ impl Pairing {
 
     /// Puts the cursor where something is missing.
     fn focus(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let first = if self.known.is_some() {
+        let first = if self.known.is_some() && !self.address.read(cx).value().is_empty() {
             &self.code
         } else {
             &self.address
@@ -162,6 +171,8 @@ fn error_text(error: &AddError) -> String {
     let text = match error {
         AddError::Address => tr!("computers.dialog.wrong_address"),
         AddError::Pairing(PairError::WrongCode) => tr!("computers.dialog.wrong_code"),
+        AddError::Pairing(PairError::Damaged) => tr!("computers.dialog.damaged_invitation"),
+        AddError::SmartOff => tr!("computers.dialog.smart_off"),
         AddError::Pairing(PairError::TooOften) => tr!("computers.dialog.too_often"),
         AddError::Pairing(PairError::NoCresoEdit) => tr!("computers.dialog.no_cresoedit"),
         AddError::Pairing(PairError::NotReachable(reason)) => {
@@ -193,6 +204,12 @@ impl Render for Pairing {
                 )
         };
         let is_filled = !self.address.read(cx).value().trim().is_empty();
+        let is_invitation = is_invitation(&self.address.read(cx).value());
+        let address = if INVITATIONS {
+            tr!("computers.dialog.address_or_invitation")
+        } else {
+            tr!("computers.dialog.address")
+        };
         let label = if self.connecting {
             tr!("computers.dialog.connecting")
         } else {
@@ -208,8 +225,18 @@ impl Render for Pairing {
                     .text_color(theme.muted_foreground)
                     .child(tr!("computers.dialog.explain")),
             )
-            .child(field(tr!("computers.dialog.address"), &self.address))
-            .child(field(tr!("computers.dialog.code"), &self.code))
+            .when(INVITATIONS, |form| {
+                form.child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(tr!("computers.dialog.explain_invitation")),
+                )
+            })
+            .child(field(address, &self.address))
+            .when(!is_invitation, |form| {
+                form.child(field(tr!("computers.dialog.code"), &self.code))
+            })
             .when_some(self.error.clone(), |form, error| {
                 form.child(div().text_sm().text_color(theme.danger).child(error))
             })
@@ -287,6 +314,19 @@ pub(super) fn rename(id: &str, name: &str, window: &mut Window, cx: &mut App) {
     input.update(cx, |input, cx| input.focus(window, cx));
 }
 
+/// Says how a computer is connected.
+pub(super) fn explain_way(way: &Way, window: &mut Window, cx: &mut App) {
+    // There is nothing to decide.
+    let closed = ConfirmDialog::new("explain-way", way.label.clone())
+        .detail(way.explained.clone())
+        .primary(tr!("common.close"))
+        .open(window, cx);
+    cx.spawn(async move |_| {
+        let _closed = closed.await;
+    })
+    .detach();
+}
+
 pub(super) fn remove(id: &str, name: &str, window: &mut Window, cx: &mut App) {
     let answer = ConfirmDialog::new(
         "remove-computer",
@@ -316,6 +356,8 @@ mod tests {
             AddError::Address,
             AddError::Pairing(PairError::WrongCode),
             AddError::Pairing(PairError::TooOften),
+            AddError::Pairing(PairError::Damaged),
+            AddError::SmartOff,
             AddError::Pairing(PairError::NoCresoEdit),
             AddError::Pairing(unreachable),
             AddError::ListBroken,

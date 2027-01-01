@@ -206,7 +206,7 @@ struct Computer {
 
 fn pair(bridge: &RemoteBridge) -> Result<String, Box<dyn Error>> {
     let code = bridge.start_pairing()?.code;
-    let paired = bridge.redeem_pairing([127, 0, 0, 1].into(), &code, Some("Phone"));
+    let paired = bridge.redeem_pairing([127, 0, 0, 1].into(), &code, Some("Phone"), None);
     Ok(paired.map_err(|err| format!("{err:?}"))?.0.id)
 }
 
@@ -220,6 +220,7 @@ fn computer(statuses: &'static [u16], kinds: PushKinds) -> Result<Computer, Box<
         bind_addr: String::from("127.0.0.1"),
         port: 0,
         public_url: None,
+        smart_relay: None,
     };
     let running = RemoteServerHandle::start(&config, bridge.clone())?;
     let phone = pair(&bridge)?;

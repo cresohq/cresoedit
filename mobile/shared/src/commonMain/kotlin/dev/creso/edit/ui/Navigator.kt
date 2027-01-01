@@ -11,6 +11,7 @@ import dev.creso.edit.api.QueuedPrompt
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Notice
 import dev.creso.edit.session.AppController
+import dev.creso.edit.session.Computer
 import dev.creso.edit.session.OpenChat
 
 val LocalApp = staticCompositionLocalOf<AppController> { error("No app") }
@@ -84,4 +85,7 @@ class Navigator {
         overlay = null
         pairing = address
     }
+
+    /** Pairs [computer] again. One without an address needs a new invitation. */
+    fun pairAgain(computer: Computer) = pair(if (computer.isSmart) "" else computer.address)
 }

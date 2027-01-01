@@ -17,6 +17,7 @@ pub(super) fn server_config(remote: &RemoteAccessConfig) -> Option<RemoteServerC
         bind_addr: remote.bind_mode.bind_addr().to_owned(),
         port: remote.port,
         public_url: remote.normalized_public_url(),
+        smart_relay: remote.smart_relay().map(str::to_owned),
     })
 }
 

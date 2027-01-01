@@ -16,6 +16,24 @@ rename = "Rename…"
 remove = "Remove…"
 pair_again = "Pair again…"
 try_now = "Try again now"
+smart_off = "Smart Connect is turned off"
+way = "How it is connected"
+only_relay = "Use only the relay (test)"
+
+# The way the data to another computer takes, next to its name. Only test builds with Smart Connect show it.
+[way]
+lan = "LAN"
+lan_explained = "Connected straight to the other computer in the same network."
+tailscale = "Tailscale"
+tailscale_explained = "Connected straight to the other computer through Tailscale."
+address = "Address"
+address_explained = "Connected through the address you entered: {address}"
+direct = "Direct"
+direct_explained = "Connected straight to the other computer through another network, for example a VPN."
+internet = "Internet"
+internet_explained = "Connected straight to the other computer over the internet, encrypted from one to the other."
+relay = "Relay"
+relay_explained = "Connected through the relay {relay}. It passes encrypted data on and cannot read it."
 
 [dialog]
 connect_title = "Connect to another computer"
@@ -40,6 +58,10 @@ no_cresoedit = "No CresoEdit that can be connected answers at this address. If i
 unreachable = "Nothing answers at this address. Check that the other computer is on and Remote Companion is enabled there."
 not_saved = "The connection could not be saved: {error}"
 list_broken = "the list of computers cannot be read"
+address_or_invitation = "Address or invitation"
+explain_invitation = "In another network, paste the invitation here instead. The other computer shows Copy Invitation when Smart Connect is on there."
+damaged_invitation = "The invitation is not complete. Copy it again with Copy Invitation on the other computer."
+smart_off = "This is an invitation of Smart Connect. Turn on Smart Connect in Settings → Remote first."
 
 [window]
 on_computer = "On {name}"
@@ -64,6 +86,7 @@ attach_unknown = "{name} cannot be attached: only texts and images can be sent t
 attach_empty = "{name} is empty."
 attach_unreadable = "{name} could not be read."
 time_zone = "All times are those of {name}: it is {time} there now."
+smart_off = "{name} is only reached with Smart Connect, which is turned off in Settings → Remote."
 
 [pilot]
 not_there = "Creso Pilot is still loading on {name}, or it is turned off there."

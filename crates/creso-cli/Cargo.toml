@@ -14,6 +14,10 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[features]
+# Only for test builds (docs/smart-connect.md).
+smart-connect = ["creso-chats/smart-connect"]
+
 [dependencies]
 creso-agents.workspace = true
 creso-chats.workspace = true

@@ -424,7 +424,17 @@ impl Desk<'_> {
                 // Somebody asked for another code, and only the last one works.
                 (Some(pairing), _) if code(&now) != code(&shown) => {
                     let address = address(status);
-                    self.show_code(&address, &pairing.code)?;
+                    let mut pairing = pairing.clone();
+                    if creso_remote::SMART_CONNECT && self.remote.smart_relay().is_some() {
+                        // It follows when the server has its identity.
+                        line.wait(APPEARS_WITHIN, |status| {
+                            let now = status.pairing.as_ref();
+                            now.is_none_or(|now| now.invitation.is_some())
+                        })?;
+                        let now = line.status().pairing.as_ref();
+                        pairing.invitation = now.and_then(|now| now.invitation.clone());
+                    }
+                    self.show_code(&address, &pairing)?;
                     shown = now;
                 }
                 (None, _) => {
@@ -468,13 +478,21 @@ impl Desk<'_> {
         }
     }
 
-    fn show_code(&mut self, address: &str, code: &str) -> io::Result<()> {
+    fn show_code(&mut self, address: &str, pairing: &PhonePairing) -> io::Result<()> {
+        let code = &pairing.code;
         let link = build_pairing_url(address, code);
         writeln!(
             self.out,
             "\nPair a phone: scan the code in the CresoEdit app, or type the address and the code\n\
              there. Get the app: https://edit.creso.dev/phone/\n\n  Address  {address}\n  Code     {code}\n  Link     {link}\n"
         )?;
+        // Only test builds with Smart Connect have one.
+        if let Some(invitation) = &pairing.invitation {
+            writeln!(
+                self.out,
+                "For another network, paste this invitation instead:\n\n{invitation}\n"
+            )?;
+        }
         if let Some(code) = (self.screen)().and_then(|screen| qr::draw(&link, screen)) {
             writeln!(self.out, "{code}")?;
         }

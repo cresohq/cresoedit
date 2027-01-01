@@ -1,0 +1,21 @@
+# The private relay for a one-week test. Deploy it only with `npm run deploy`, which sets who may use it and when it ends:
+# without that it answers `410` to everything.
+name = "cresoedit-smart-relay-test"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+# A temporary address below workers.dev. No DNS entry, no route, nothing of the website or the push server.
+workers_dev = true
+preview_urls = false
+
+# No logs at all: they would have IP addresses and the IDs of devices.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+# The free plan has only objects with SQLite.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]

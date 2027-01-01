@@ -21,6 +21,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `… /ui` | Screens and navigation |
 | `… /platform` | The interfaces a system has to implement |
 | `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
+| `smart-connect` | The native library of Smart Connect for the Android debug app, in Rust |
 | `androidApp` | Entry point and the Android implementations of `platform` |
 | `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
 | `iosApp/CresoEditShare` | The share extension: CresoEdit in the share sheet of other apps, in Swift |
@@ -59,6 +60,14 @@ adb install -r target/android/CresoEdit-*-android-debug.apk
 
 The debug app has its own ID (`dev.creso.edit.debug`) and installs next to the release app. The
 Android emulator reaches the computer it runs on at `10.0.2.2`, so pair with `10.0.2.2:4789`.
+
+### Smart Connect in the debug app
+
+The debug app can reach a computer in another network, for a private test ([docs/smart-connect.md](../docs/smart-connect.md)).
+`./mobile/smart-connect/build.sh` builds the native library for it before `build-android.sh debug`; without it, the same
+app is built and has no Smart Connect. `smart-connect/` is a Cargo project of its own, outside of the workspace: a thin layer
+over `crates/creso-smart` that Kotlin calls (`androidApp/src/debug/…/NativeSmart.kt`). Shared code only knows
+`platform/SmartConnect.kt`. A release build has neither the library nor that code.
 
 ### Release builds
 

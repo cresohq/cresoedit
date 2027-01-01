@@ -72,6 +72,13 @@ pub struct RemoteAccessConfig {
     /// Project root directories kept reachable in Remote Companion even without an open window.
     #[serde(default)]
     pub pinned_projects: Vec<PathBuf>,
+    /// Smart Connect of test builds: reach paired computers, and be reached, across networks.
+    /// `None` while nobody decided, which is the same as off. Public builds ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart_connect: Option<bool>,
+    /// The address of the relay for it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub smart_connect_relay: String,
 }
 
 impl Default for RemoteAccessConfig {
@@ -85,6 +92,8 @@ impl Default for RemoteAccessConfig {
             public_url: String::new(),
             allow_approvals: true,
             pinned_projects: Vec::new(),
+            smart_connect: None,
+            smart_connect_relay: String::new(),
         }
     }
 }
@@ -114,6 +123,25 @@ impl RemoteAccessConfig {
         } else {
             None
         }
+    }
+
+    /// Whether this computer may use Smart Connect at all.
+    #[must_use]
+    pub fn has_smart_connect(&self) -> bool {
+        self.smart_connect == Some(true)
+    }
+
+    /// Whether the network settings let other devices in only on a way the user named. Smart Connect
+    /// must not open another one then.
+    #[must_use]
+    pub fn names_the_way(&self) -> bool {
+        self.bind_mode != RemoteBindMode::Lan || self.normalized_public_url().is_some()
+    }
+
+    /// The relay, maybe an empty one, when this computer can be reached with Smart Connect.
+    #[must_use]
+    pub fn smart_relay(&self) -> Option<&str> {
+        (self.has_smart_connect() && !self.names_the_way()).then(|| self.smart_connect_relay.trim())
     }
 
     /// Returns `true` if `path` is currently pinned for always-available remote access.
@@ -161,6 +189,7 @@ impl RemoteAccessConfig {
             self.port = DEFAULT_REMOTE_PORT;
         }
         self.public_url = self.public_url.trim().to_owned();
+        self.smart_connect_relay = self.smart_connect_relay.trim().to_owned();
 
         let mut seen = HashSet::new();
         let mut deduped = Vec::with_capacity(self.pinned_projects.len());

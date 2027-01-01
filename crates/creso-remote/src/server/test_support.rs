@@ -20,6 +20,7 @@ where
         bind_addr: String::from("127.0.0.1"),
         port: 0,
         public_url: public_url.map(str::to_owned),
+        smart_relay: None,
     };
     let handle = RemoteServerHandle::start(&config, bridge.clone())?;
     let result = tokio::runtime::Builder::new_current_thread()

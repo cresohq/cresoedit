@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.creso.edit.api.Workspace
 import dev.creso.edit.logic.Address
+import dev.creso.edit.logic.ConnectionPath
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.Computer
 import dev.creso.edit.session.ComputerSession
@@ -63,7 +64,7 @@ fun HomeScreen(modifier: Modifier, sidebar: Boolean) {
     val session = app.session
     val status = app.status(computer)
     Column(modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        TopBar(computer, status, session)
+        TopBar(computer, status, app.way(computer), session)
         UpdateBanner(app.updates)
         when {
             status == ComputerStatus.Revoked -> RevokedState(computer, Modifier.weight(1f))
@@ -79,7 +80,7 @@ fun HomeScreen(modifier: Modifier, sidebar: Boolean) {
 }
 
 @Composable
-private fun TopBar(computer: Computer, status: ComputerStatus, session: ComputerSession?) {
+private fun TopBar(computer: Computer, status: ComputerStatus, way: ConnectionPath?, session: ComputerSession?) {
     val navigator = LocalNavigator.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -95,6 +96,8 @@ private fun TopBar(computer: Computer, status: ComputerStatus, session: Computer
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            // A long name makes room for it. "Computers" explains it.
+            if (way != null) Muted(way.label, maxLines = 1)
             Icon(Icons.Down, null, Modifier.size(18.dp), Creso.colors.muted)
         }
         if (session?.me?.accountUsage == true) IconAction(Icons.Usage, "Usage limits", { navigator.open(Overlay.Usage) })
@@ -157,7 +160,7 @@ internal fun RevokedState(computer: Computer, modifier: Modifier) {
         "${computer.name} no longer accepts this ${app.platform.device.word}. Pair it again from Settings → Remote in CresoEdit.",
         modifier,
     ) {
-        FilledAction("Pair Again", { navigator.pair(computer.address) })
+        FilledAction("Pair Again", { navigator.pairAgain(computer) })
         QuietAction("Remove Computer", { app.remove(computer.id) })
         SwitchComputer(app)
     }

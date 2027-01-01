@@ -14,7 +14,7 @@ mod rows;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use creso_chats_client::computers::ComputerState;
+use creso_chats_client::computers::{ComputerState, Path as Taken};
 use creso_chats_client::copy::ChatKey;
 use creso_chats_client::project::{StatusCounts, StoreLoadState, newest_first};
 use creso_kit::assets::IconName as LucideIcon;
@@ -40,7 +40,9 @@ use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use dialogs::pair_again;
-use rows::{Chat, Chats, Choices, Key, Known, Project, Row, is_hidden, keep_order, rows, step};
+use rows::{
+    Chat, Chats, Choices, Key, Known, Project, Row, Way, is_hidden, keep_order, rows, step,
+};
 
 /// What is wrong with the connection to `computer`, in a few words.
 pub(crate) fn trouble(computer: &Computer) -> Option<String> {
@@ -55,6 +57,47 @@ pub(crate) fn trouble(computer: &Computer) -> Option<String> {
             tr!("computers.sidebar.needs_update_there", name = computer.name)
         }
         ComputerState::Revoked => tr!("computers.sidebar.revoked", name = computer.name),
+        ComputerState::SmartOff => tr!("computers.sidebar.smart_off").into(),
+    })
+}
+
+/// The way the data to `computer` takes, while that is known. What is wrong comes first.
+fn way(computer: &Computer) -> Option<Way> {
+    if computer.state != ComputerState::Connected {
+        return None;
+    }
+    let (label, explained) = match computer.path.as_ref()? {
+        Taken::Lan => (
+            tr!("computers.way.lan"),
+            tr!("computers.way.lan_explained").into(),
+        ),
+        Taken::Tailscale => (
+            tr!("computers.way.tailscale"),
+            tr!("computers.way.tailscale_explained").into(),
+        ),
+        Taken::Address => (
+            tr!("computers.way.address"),
+            tr!(
+                "computers.way.address_explained",
+                address = computer.address
+            ),
+        ),
+        Taken::Direct => (
+            tr!("computers.way.direct"),
+            tr!("computers.way.direct_explained").into(),
+        ),
+        Taken::Internet => (
+            tr!("computers.way.internet"),
+            tr!("computers.way.internet_explained").into(),
+        ),
+        Taken::Relay(name) => (
+            tr!("computers.way.relay"),
+            tr!("computers.way.relay_explained", relay = name),
+        ),
+    };
+    Some(Way {
+        label: label.into(),
+        explained,
     })
 }
 
@@ -288,6 +331,8 @@ impl Overview {
             name: computer.name.clone(),
             folded: away::folded(Some(&computer.id), cx),
             trouble: trouble(computer),
+            way: way(computer),
+            only_relay: computer.only_relay,
             is_connected: computer.state == ComputerState::Connected,
             // An update or another code helps the other states, not another attempt.
             can_retry: matches!(computer.state, ComputerState::NotReachable(_)),

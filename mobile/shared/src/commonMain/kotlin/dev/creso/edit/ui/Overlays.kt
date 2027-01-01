@@ -3,6 +3,7 @@ package dev.creso.edit.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,8 +156,14 @@ private fun ComputerRow(computer: Computer, status: ComputerStatus, selected: Bo
             Dot(statusColor(status), size = 10)
             Column(Modifier.weight(1f)) {
                 Text(computer.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val address = if (computer.isDemo) "Sample chats" else computer.address.substringAfter("://")
+                val way = app.way(computer)
+                val address = when {
+                    computer.isDemo -> "Sample chats"
+                    computer.isSmart -> way?.label ?: "Smart Connect"
+                    else -> computer.address.substringAfter("://")
+                }
                 Muted("${statusText(status)} · $address")
+                if (way != null) Muted(way.explained)
             }
             IconAction(Icons.Edit, "Rename ${computer.name}", { navigator.open(Overlay.Rename(computer.id)) })
             IconAction(Icons.Trash, "Remove ${computer.name}", {
@@ -171,7 +178,15 @@ private fun ComputerRow(computer: Computer, status: ComputerStatus, selected: Bo
             })
         }
         if (status == ComputerStatus.Revoked) {
-            QuietAction("Pair Again", { navigator.pair(computer.address) }, Modifier.padding(start = 12.dp, bottom = 8.dp))
+            QuietAction("Pair Again", { navigator.pairAgain(computer) }, Modifier.padding(start = 12.dp, bottom = 8.dp))
+        } else if (selected) {
+            app.ways.onlyRelay(computer)?.let { onlyRelay ->
+                Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                    SwitchRow("Use Only the Relay (Test)", "Takes no other way, even when a better one is there.", onlyRelay) {
+                        app.ways.useOnlyRelay(computer, it)
+                    }
+                }
+            }
         }
     }
 }

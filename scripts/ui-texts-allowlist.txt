@@ -112,6 +112,7 @@ crates/creso-ui/src/settings_modal/custom_servers/status.rs	OpenCode
 crates/creso-ui/src/settings_modal/delegation/roles.rs	audit
 crates/creso-ui/src/settings_modal/pilot.rs	Creso Pilot
 crates/creso-ui/src/settings_modal/remote.rs	https://creso.example.com
+crates/creso-ui/src/settings_modal/remote/smart.rs	https://relay.example.workers.dev
 crates/creso-ui/src/settings_modal/skills.rs	review
 crates/creso-ui/src/updater/linux.rs	apt install
 crates/creso-ui/src/updater/linux.rs	pacman -U

@@ -285,6 +285,8 @@ impl Phone {
 
     /// Takes over what the settings show.
     fn refresh_status(cx: &mut Cx<'_>) {
+        // Each invitation is signed again and has another time, so only whether there is one counts.
+        let shows = |pairing: &PhonePairing| (pairing.code.clone(), pairing.invitation.is_some());
         let phone = cx.global::<Self>();
         let status = phone.bridge.as_ref().map_or_default(|bridge| PhoneStatus {
             server: bridge.server_status(),
@@ -292,14 +294,16 @@ impl Phone {
             pairing: bridge.active_pairing().map(|pairing| PhonePairing {
                 expires_at_secs: unix_secs().saturating_add(pairing.remaining_secs()),
                 code: pairing.code,
+                invitation: bridge.invitation(),
             }),
             computers: phone.connections.changes,
+            smart: bridge.smart_status(),
         });
         let unchanged = phone.status.server == status.server
             && phone.status.devices == status.devices
             && phone.status.computers == status.computers
-            && phone.status.pairing.as_ref().map(|pairing| &pairing.code)
-                == status.pairing.as_ref().map(|pairing| &pairing.code);
+            && phone.status.smart == status.smart
+            && phone.status.pairing.as_ref().map(shows) == status.pairing.as_ref().map(shows);
         if !unchanged {
             cx.global_mut::<Self>().status = status;
         }

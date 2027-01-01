@@ -18,7 +18,7 @@ use crate::protocol::{
 };
 use crate::store::{StoreError, StoreProblem};
 use crate::words::ChatError;
-use creso_remote::{PairedDeviceInfo, RemoteServerStatus};
+use creso_remote::{PairedDeviceInfo, RemoteServerStatus, SmartRelay, SmartStatus};
 
 pub(super) fn message() -> ChatMessage {
     ChatMessage {
@@ -166,13 +166,42 @@ fn changes() -> TestResult {
             pairing: Some(PhonePairing {
                 code: "hunter2".into(),
                 expires_at_secs: 1_700_000_300,
+                invitation: None,
             }),
             computers: 1,
+            // Another computer never gets any of this, so Smart Connect changes nothing for it.
+            smart: None,
         }),
     ];
     let logged = format!("{examples:?}");
     assert!(!logged.contains("hunter2"), "{logged}");
     check("changes.json", &examples, &names(&kinds))
+}
+
+#[test]
+fn a_manager_without_smart_connect_is_understood_and_the_invitation_stays_out_of_logs() -> TestResult
+{
+    let older: PhoneStatus = serde_json::from_str(
+        r#"{"server": "stopped", "devices": [], "pairing": {"code": "a", "expires_at_secs": 1}}"#,
+    )?;
+    assert_eq!(older.smart, None);
+    assert_eq!(older.pairing.and_then(|pairing| pairing.invitation), None);
+    let status = PhoneStatus {
+        pairing: Some(PhonePairing {
+            code: "hunter2".into(),
+            expires_at_secs: 1,
+            invitation: Some("swordfish".into()),
+        }),
+        smart: Some(SmartStatus {
+            computer: "f".repeat(64),
+            relay: SmartRelay::Connected,
+        }),
+        ..PhoneStatus::none()
+    };
+    assert!(!format!("{status:?}").contains("swordfish"));
+    let sent: PhoneStatus = serde_json::from_str(&serde_json::to_string(&status)?)?;
+    assert_eq!(sent, status);
+    Ok(())
 }
 
 /// The archive entry of a chat, always the same one.

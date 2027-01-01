@@ -3,10 +3,10 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use creso_agents::MAX_CHAT_TITLE_CHARS;
 use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
@@ -63,7 +63,7 @@ pub(super) fn authenticate(
     bridge.verify_token(extract_bearer_token(headers)?)
 }
 
-fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
+pub(super) fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
     let raw = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let stripped = raw.strip_prefix("Bearer ")?.trim();
     if stripped.is_empty() {
@@ -73,10 +73,15 @@ fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
     }
 }
 
+/// The identity a device proved with its connection (Smart Connect).
+#[derive(Debug, Clone)]
+pub(super) struct ProvenIdentity(pub(super) String);
+
 /// Redeems a one-time pairing code and issues a persistent bearer token.
 pub(super) async fn handle_pair(
     State(state): State<Arc<AppRouterState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    identity: Option<Extension<ProvenIdentity>>,
     headers: HeaderMap,
     Json(req): Json<PairRequest>,
 ) -> Response {
@@ -97,8 +102,9 @@ pub(super) async fn handle_pair(
         label,
         identity: ClientIdentity::new(req.client_id.as_deref(), req.kind),
     };
-
-    match state.bridge.redeem_pairing(client_ip, &req.code, newcomer) {
+    let identity = identity.as_ref().map(|Extension(ProvenIdentity(id))| &**id);
+    let paired = (state.bridge).redeem_pairing(client_ip, &req.code, newcomer, identity);
+    match paired {
         Ok((device, token)) => {
             let body = PairResponse {
                 host_id: state.bridge.computer_id(),

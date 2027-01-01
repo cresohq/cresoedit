@@ -45,6 +45,8 @@ class Platform(
     val canCloseKeyboard: Boolean = true,
     /** Only where Compose does not tell about Enter on a real keyboard by itself. */
     val enterKey: EnterKey? = null,
+    /** Only in the debug build for Android. */
+    val smartConnect: SmartConnect? = null,
 )
 
 /** What the texts call the device: "this [word]", and the [model] where the reason is its system. Buttons use [title]. */

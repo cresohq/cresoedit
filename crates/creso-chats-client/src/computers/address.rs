@@ -8,6 +8,9 @@ use ureq::http::Uri;
 /// The port of the Remote Companion, unless the user changed it.
 const USUAL_PORT: u16 = creso_core::remote_settings::DEFAULT_REMOTE_PORT;
 
+/// The names below it never exist (RFC 2606).
+const SMART_DOMAIN: &str = ".smart-connect.invalid";
+
 /// Where a computer is reached: `http://` or `https://`, a host, and maybe a port and a path.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -68,9 +71,27 @@ impl PairingLink {
 }
 
 impl Address {
+    /// Names a computer of Smart Connect, which has an identity instead of an address. Nothing
+    /// resolves it, so a version without Smart Connect cannot send a token anywhere.
+    #[cfg(feature = "smart-connect")]
+    pub(super) fn of_identity(identity: &str) -> Self {
+        let (first, second) = identity.split_at_checked(32).unwrap_or((identity, ""));
+        Self(format!("https://{first}.{second}{SMART_DOMAIN}"))
+    }
+
+    /// Whether the computer is reached with Smart Connect.
+    #[must_use]
+    pub fn is_smart(&self) -> bool {
+        self.0.ends_with(SMART_DOMAIN)
+    }
+
     /// The host, as a first name for the computer.
     #[must_use]
     pub fn host(&self) -> String {
+        if self.is_smart() {
+            let identity = self.0.strip_prefix("https://").unwrap_or(&self.0);
+            return identity.chars().take(8).collect();
+        }
         let rest = self.0.split_once("://").map_or(&*self.0, |(_, rest)| rest);
         let host = rest.split('/').next().unwrap_or(rest);
         let numbers = host

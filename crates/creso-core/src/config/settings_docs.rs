@@ -51,6 +51,8 @@ fn populated() -> AppConfig {
         },
         ..AppConfig::default()
     };
+    config.remote.smart_connect = Some(false);
+    config.remote.smart_connect_relay = String::from("https://relay.example.com");
     config.keybindings.insert(
         String::from("quick_open"),
         vec![String::from("cmd-t"), String::from("cmd-p")],

@@ -15,6 +15,8 @@ workspace = true
 
 [features]
 profiler = ["creso-ui/profiler"]
+# Only for test builds (docs/smart-connect.md).
+smart-connect = ["creso-chats/smart-connect"]
 
 [dependencies]
 anyhow.workspace = true

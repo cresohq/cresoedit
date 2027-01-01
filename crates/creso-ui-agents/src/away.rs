@@ -15,7 +15,8 @@ use async_channel::Receiver;
 use creso_chats_client::away;
 use creso_chats_client::computers::{
     Address, AddressError, ComputerEvent, ComputerLine, ComputerState, ComputerStore, Folds,
-    PairError, PairingLink, SavedComputer, StoreFailure, Token, Visitor, connect, pair, sign_out,
+    PairError, PairingLink, Path as Way, SavedComputer, StoreFailure, Token, Visitor, connect,
+    is_invitation, pair, pair_invited, sign_out,
 };
 use creso_chats_client::copy::{Accounts, Applied, ChatCopy, ChatKey, ChatsCopy};
 use creso_chats_client::protocol::{AboutComputer, Answer, PhoneCommand, ToLogic};
@@ -28,6 +29,14 @@ use crate::link::Link;
 use crate::phone::{self, Phones};
 use saving::{Looks, Paired, SAVES, keep};
 
+mod folded;
+mod smart;
+
+use folded::folds;
+pub use folded::{folded, toggle_projects};
+use smart::{TOKENS, is_smart_allowed, keep_soon, may_sign_out, set_path};
+pub use smart::{allow_smart, use_only_relay};
+
 /// A computer the user added.
 #[derive(Debug, Clone)]
 pub struct Computer {
@@ -37,6 +46,10 @@ pub struct Computer {
     pub state: ComputerState,
     /// What it told about itself last.
     pub about: Option<Arc<AboutComputer>>,
+    /// The way the data takes now, in test builds with Smart Connect.
+    pub path: Option<Way>,
+    /// Whether only the relay is used, for tests. `None` for a computer with an address.
+    pub only_relay: Option<bool>,
 }
 
 /// All of them, for the views that list them. It changes only when one of them does, not with
@@ -77,6 +90,7 @@ impl Global for Lines {}
 
 struct Line {
     says: ComputerLine,
+    token: Token,
     waiting: HashMap<u64, Waiting>,
     _hears: Task<()>,
 }
@@ -86,6 +100,8 @@ struct Line {
 pub enum AddError {
     Address,
     Pairing(PairError),
+    /// It is an invitation, and the user turned Smart Connect off.
+    SmartOff,
     /// The saved list cannot be read, so nothing may be written over it.
     ListBroken,
     /// The list or the token could not be saved.
@@ -184,11 +200,13 @@ fn take_list(list: Vec<(SavedComputer, Option<Token>)>, folds: Folds, cx: &mut A
 /// Shows a computer and connects to it.
 fn enlist(saved: SavedComputer, token: Option<Token>, cx: &mut App) {
     let id = saved.id.clone();
-    let state = if token.is_some() {
-        ComputerState::Connecting
-    } else {
+    let only_relay = token.as_ref().and_then(Token::only_relay);
+    let token = token.filter(|_| only_relay.is_none() || is_smart_allowed(cx));
+    let state = match (&token, only_relay) {
+        (Some(_), _) => ComputerState::Connecting,
+        (None, Some(_)) => ComputerState::SmartOff,
         // Without a token only pairing again helps.
-        ComputerState::Revoked
+        (None, None) => ComputerState::Revoked,
     };
     let computers = cx.default_global::<Computers>();
     computers.pairings.insert(id.clone(), saved.pairings);
@@ -198,6 +216,8 @@ fn enlist(saved: SavedComputer, token: Option<Token>, cx: &mut App) {
         address: saved.address.clone(),
         state,
         about: None,
+        path: None,
+        only_relay,
     };
     let list = &mut computers.list;
     match list.iter_mut().find(|known| known.id == id) {
@@ -211,11 +231,12 @@ fn enlist(saved: SavedComputer, token: Option<Token>, cx: &mut App) {
     let Some(token) = token else {
         return;
     };
-    match connect(&id, saved.address, token) {
+    match connect(&id, saved.address, token.clone()) {
         Ok((line, events)) => {
             let hears = listen(id.clone(), events, cx);
             let line = Line {
                 says: line,
+                token,
                 waiting: HashMap::new(),
                 _hears: hears,
             };
@@ -231,7 +252,10 @@ fn listen(id: String, events: Receiver<ComputerEvent>, cx: &App) -> Task<()> {
             cx.update(|cx| hear(&id, event, cx));
         }
         // The pairing ended, and nothing is heard any more.
-        cx.update(|cx| disconnect(&id, cx));
+        cx.update(|cx| {
+            disconnect(&id, cx);
+            set_path(&id, None, cx);
+        });
     })
 }
 
@@ -245,6 +269,8 @@ pub fn add(
     then: impl FnOnce(Result<(), AddError>, &mut App) + 'static,
 ) {
     let again = again.map(str::to_owned);
+    let invitation = is_invitation(address).then(|| address.to_owned());
+    let smart = is_smart_allowed(cx);
     let link = PairingLink::read(address);
     let code = Some(code.trim()).filter(|code| !code.is_empty());
     let code = code.map(str::to_owned);
@@ -253,17 +279,31 @@ pub fn add(
         .is_none_or(|computers| computers.broken.is_none());
     let paired = cx.background_executor().spawn(async move {
         let not_saved = |error: &dyn std::fmt::Display| AddError::NotSaved(error.to_string());
-        let link = link?;
-        let code = code.or(link.code).unwrap_or_default();
+        if invitation.is_some() && !smart {
+            return Err(AddError::SmartOff);
+        }
+        let link = if invitation.is_some() {
+            None
+        } else {
+            Some(link?)
+        };
         if !writable {
             return Err(AddError::ListBroken);
         }
         let store = ComputerStore::of_user().map_err(|error| not_saved(&error))?;
         let saved = store.load().map_err(|error| not_saved(&error))?;
-        let admission = pair(&link.address, &code, &Visitor::here()).map_err(AddError::Pairing)?;
-        let computer = saving::entry(&saved, again.as_deref(), &link.address, &admission);
+        let visitor = Visitor::here();
+        let admitted = match (link, invitation) {
+            (Some(link), _) => {
+                let code = code.or(link.code).unwrap_or_default();
+                pair(&link.address, &code, &visitor).map(|admission| (link.address, admission))
+            }
+            (None, invitation) => pair_invited(&invitation.unwrap_or_default(), &visitor),
+        };
+        let (address, admission) = admitted.map_err(AddError::Pairing)?;
+        let computer = saving::entry(&saved, again.as_deref(), &address, &admission);
         let before = saved.computers.iter().find(|known| known.id == computer.id);
-        let before = before.map_or(link.address, |known| known.address.clone());
+        let before = before.map_or(address, |known| known.address.clone());
         let paired = Paired {
             store,
             computer,
@@ -285,7 +325,7 @@ pub fn add(
                 cx.default_global::<Computers>().gone.remove(&id);
                 enlist(paired.computer, Some(paired.token), cx);
                 tell_manager(cx);
-                if let Some(old) = old {
+                if let Some(old) = old.filter(|old| may_sign_out(old, cx)) {
                     let ends = async move {
                         let ended = sign_out(&paired.before, &old);
                         tracing::debug!(ended, "The token from before is not needed any more");
@@ -315,37 +355,12 @@ impl Computers {
     }
 }
 
-/// The saved preference, even while a search reveals the projects. None means this computer.
-#[must_use]
-pub fn folded(id: Option<&str>, cx: &App) -> bool {
-    cx.try_global::<Computers>()
-        .is_some_and(|all| id.map_or(all.folds.local, |id| all.folds.remote.contains(id)))
-}
-
-/// Toggle a Projects section in all windows.
-pub fn toggle_projects(id: Option<&str>, cx: &mut App) {
-    if id.is_some_and(|id| by_id(id, cx).is_none()) {
-        return;
-    }
-    let folds = &mut cx.default_global::<Computers>().folds;
-    if let Some(id) = id {
-        if !folds.remote.remove(id) {
-            folds.remote.insert(id.to_owned());
-        }
-    } else {
-        folds.local = !folds.local;
-    }
-    save(cx);
-}
-
 /// Saves the names and what is folded.
 fn save(cx: &App) {
     let names = computers(cx).iter();
     let looks = Looks {
         names: names.map(|it| (it.id.clone(), it.name.clone())).collect(),
-        folds: cx
-            .try_global::<Computers>()
-            .map_or_default(|all| all.folds.clone()),
+        folds: folds(cx),
     };
     let order = SAVES.next();
     let saves = cx.background_executor().spawn(async move {
@@ -382,6 +397,7 @@ pub fn remove(id: &str, cx: &mut App) {
     computers.forget(id);
     cx.default_global::<Copies>().0.remove(id);
     let id = id.to_owned();
+    let smart_allowed = is_smart_allowed(cx);
     let forget = cx.background_executor().spawn(async move {
         let store = match ComputerStore::of_user() {
             Ok(store) => store,
@@ -394,11 +410,16 @@ pub fn remove(id: &str, cx: &mut App) {
             tracing::error!(%error, "Could not save the list of computers");
         }
         match store.token(&id) {
+            Ok(Some(token)) if token.is_smart() && !smart_allowed => {
+                tracing::info!(
+                    "Smart Connect is off, so the computer is not told that it was removed"
+                );
+            }
             Ok(Some(token)) => drop(sign_out(&address, &token)),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "Could not read the token of a computer"),
         }
-        if let Err(error) = store.forget_token(&id) {
+        if let Err(error) = TOKENS.write(&id, TOKENS.next(), || store.forget_token(&id)) {
             tracing::error!(%error, "Could not delete the token of a computer");
         }
     });
@@ -449,6 +470,16 @@ fn hear(id: &str, event: ComputerEvent, cx: &mut App) {
             set_state(id, state, cx);
             if connected {
                 say_shown(id, cx);
+            }
+        }
+        ComputerEvent::Path(path) => set_path(id, path, cx),
+        ComputerEvent::Renewed(token) => {
+            if let Some(line) = cx.default_global::<Lines>().0.get_mut(id) {
+                // The user may have changed the way meanwhile.
+                let only_relay = line.token.only_relay().unwrap_or_default();
+                line.token = token.with_only_relay(only_relay);
+                let token = line.token.clone();
+                keep_soon(id, token, cx);
             }
         }
         ComputerEvent::Said(batch) => {

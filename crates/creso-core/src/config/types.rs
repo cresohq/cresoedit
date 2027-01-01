@@ -157,7 +157,8 @@ impl LogLevel {
     #[must_use]
     pub fn default_env_filter(self) -> String {
         format!(
-            "creso={},creso_render=off,creso_kit=off,creso-kit=off",
+            // iroh names devices by their identity, and the errors it has are told again by us.
+            "creso={},creso_render=off,creso_kit=off,creso-kit=off,iroh=off",
             self.as_filter_str()
         )
     }
