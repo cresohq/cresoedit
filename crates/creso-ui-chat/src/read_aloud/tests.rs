@@ -163,12 +163,13 @@ fn the_notice_goes_with_the_last_active_reading() {
 fn a_phone_hears_position_marks_and_how_it_ended() -> Result<(), Box<dyn std::error::Error>> {
     let (sender, frames) = async_channel::unbounded();
     let mut phone = Box::new(Phone(sender));
-    phone.at(3, &[40, 20]);
+    phone.at(3, &[40, 20], 75);
     assert_eq!(
         frames.try_recv()?,
         ReadAloudFrame::At(ReadAloudAt {
             at: 3,
             weights: vec![40, 20],
+            tempo: Some(75),
         })
     );
     phone.ended(ReadingEnd::Done);

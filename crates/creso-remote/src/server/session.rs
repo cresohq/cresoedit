@@ -13,7 +13,9 @@ use serde_json::json;
 
 use super::{AppRouterState, forbidden_response, unauthorized_response};
 use crate::auth::{AuthenticatedDevice, ClientIdentity, Newcomer, PairFailure};
-use crate::protocol::{API_VERSION, MeResponse, NotificationsDto, PairRequest, PairResponse};
+use crate::protocol::{
+    API_VERSION, DICTATION_SECONDS, MeResponse, NotificationsDto, PairRequest, PairResponse,
+};
 use crate::state::RemoteBridge;
 
 /// Who is asking, and what this computer supports.
@@ -44,6 +46,7 @@ pub(super) async fn handle_me(
         chat_search: true,
         read_aloud: state.bridge.read_aloud_enabled(),
         dictation: true,
+        dictation_seconds: Some(DICTATION_SECONDS),
         prompt_commands: true,
         file_mentions: state.bridge.file_mentions_enabled(),
         time_zone: system_zone_name(),

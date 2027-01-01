@@ -49,6 +49,9 @@ pub struct ReadAloudAt {
     /// Relative spoken length of each sentence in that passage.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub weights: Vec<usize>,
+    /// How fast the passage is spoken, in percent: tells how much sound it will have, about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo: Option<u16>,
 }
 
 /// What the desktop sends to the phone.

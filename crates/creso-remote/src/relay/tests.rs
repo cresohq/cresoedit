@@ -103,6 +103,7 @@ fn a_reply_that_is_read_stops_when_the_phone_leaves() -> Outcome {
     let at = ReadAloudFrame::At(ReadAloudAt {
         at: 2,
         weights: vec![10, 20],
+        tempo: Some(100),
     });
     caller.outgoing.try_send(at.clone())?;
     assert!(reach.take(heard(&line)?));

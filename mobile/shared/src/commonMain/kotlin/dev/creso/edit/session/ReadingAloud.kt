@@ -33,6 +33,8 @@ data class ReadingState(
     val playing: Boolean,
     /** 0-based sentence index to resume from. */
     val sentence: Int = 0,
+    /** Whether resuming starts over, because the computer is too old to say where its sound is in the reply. */
+    val startsOver: Boolean = false,
 )
 
 /**
@@ -54,6 +56,8 @@ class ReadingAloud(
             val hasEarlierNotes: Boolean,
             val from: Int,
             val byItself: Boolean,
+            /** Goes on after a pause: a problem must not lose the place. */
+            val resumes: Boolean = false,
         ) : Item
 
         /** A short sound. */
@@ -72,6 +76,9 @@ class ReadingAloud(
 
     private var job: Job? = null
     private var activeSound: ReplySound? = null
+
+    /** What was heard of the last sound when it was closed, because it does not know that any more. */
+    private var heardBytes = 0L
     private var progress = PlaybackProgress()
 
     /** What follows. Every [job] has its own list. */
@@ -87,16 +94,15 @@ class ReadingAloud(
         }
     }
 
-    /** Starts reading [reply] from sentence [from]. */
+    /** Starts reading [reply] from its beginning. */
     fun read(
         api: CompanionApi,
         reply: Reply,
         onlyAnswer: Boolean = true,
         hasEarlierNotes: Boolean = false,
-        from: Int = 0,
     ) {
         stop()
-        add(Item.Read(api, reply.copy(), onlyAnswer, hasEarlierNotes, from.coerceAtLeast(0), byItself = false))
+        add(Item.Read(api, reply.copy(), onlyAnswer, hasEarlierNotes, from = 0, byItself = false))
     }
 
     /** Reads the answer in [reply] after what is read now. */
@@ -116,26 +122,30 @@ class ReadingAloud(
     /** Stops sound and the computer, but keeps the sentence position so the user can continue. */
     fun pause() {
         val active = state?.takeIf { it.playing }
-        val resumeAt = active?.let { currentSentence(it.sentence) }
+        val paused = active?.let(::pausedNow)
         next = ArrayDeque()
         job?.cancel()
         job = null
         activeSound = null
-        if (active != null) {
-            state = active.copy(playing = false, sentence = resumeAt ?: active.sentence)
-        }
+        if (paused != null) state = paused
     }
 
     /** Resumes a paused reading from its saved sentence. */
     fun resume(api: CompanionApi) {
         val paused = state?.takeIf { !it.playing } ?: return
-        read(api, paused.reply, paused.onlyAnswer, paused.hasEarlierNotes, paused.sentence)
+        if (paused.startsOver) toasts.show(STARTS_OVER)
+        stop()
+        add(
+            Item.Read(
+                api, paused.reply.copy(), paused.onlyAnswer, paused.hasEarlierNotes, paused.sentence, byItself = false, resumes = true,
+            ),
+        )
     }
 
     /** Switches between reading only the final answer and the whole reply, restarting from sentence 0. */
     fun setOnlyAnswer(api: CompanionApi, onlyAnswer: Boolean) {
         val existing = state ?: return
-        read(api, existing.reply, onlyAnswer, existing.hasEarlierNotes, from = 0)
+        read(api, existing.reply, onlyAnswer, existing.hasEarlierNotes)
     }
 
     fun stop() {
@@ -153,9 +163,13 @@ class ReadingAloud(
         stopped?.join()
     }
 
-    private fun currentSentence(fallback: Int): Int {
-        val played = activeSound?.playedBytes ?: 0L
-        return progress.sentenceAt(played) ?: fallback
+    private fun pausedNow(reading: ReadingState): ReadingState {
+        val heard = activeSound?.playedBytes ?: heardBytes
+        return reading.copy(
+            playing = false,
+            sentence = progress.sentenceAt(heard) ?: reading.sentence,
+            startsOver = heard > 0 && !progress.isKnown,
+        )
     }
 
     private fun add(item: Item) {
@@ -177,6 +191,7 @@ class ReadingAloud(
                 // Tells this reading from a later one of the same reply.
                 val wanted = item.reply
                 progress = PlaybackProgress()
+                heardBytes = 0
                 state = ReadingState(wanted, item.onlyAnswer, item.hasEarlierNotes, playing = true, sentence = item.from)
                 val problem = readItem(item)
                 if (current !== wanted) return
@@ -185,9 +200,8 @@ class ReadingAloud(
                         state = null
                         if (item.byItself) settings.set(TOLD, null)
                     }
-                    problem.keepPosition -> {
-                        val resumeAt = currentSentence(item.from)
-                        state = state?.copy(playing = false, sentence = resumeAt)
+                    problem.keepPosition || item.resumes -> {
+                        state = state?.let(::pausedNow)
                         if (problem.text.isNotEmpty()) toasts.error(problem.text)
                     }
                     else -> {
@@ -236,7 +250,7 @@ class ReadingAloud(
         try {
             while (true) {
                 when (val event = connection.receive()) {
-                    is ReadAloudEvent.At -> progress.mark(event.at, event.weights)
+                    is ReadAloudEvent.At -> progress.mark(event.at, event.weights, event.tempo)
                     // Music goes on until there is something to hear.
                     is ReadAloudEvent.Sound -> {
                         val open = sound ?: audio.start { if (current === wanted) pause() }.also {
@@ -262,7 +276,10 @@ class ReadingAloud(
                 }
             }
         } finally {
-            if (activeSound === sound) activeSound = null
+            if (sound != null && activeSound === sound) {
+                heardBytes = sound.playedBytes
+                activeSound = null
+            }
             sound?.close()
             connection.close()
         }
@@ -270,6 +287,7 @@ class ReadingAloud(
 
     companion object {
         const val LOST = "The connection to the computer broke while it was reading."
+        const val STARTS_OVER = "Reading starts over. To go on where you paused, update CresoEdit on the computer."
         private const val FAILED = "The computer could not read this reply aloud."
 
         /** What [tellOnce] said last. */

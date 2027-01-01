@@ -63,6 +63,10 @@ internal class FakeComputer(val name: String) {
 
     /** Requests (`METHOD /path`) that arrive although their answer is lost, that many times. */
     val lostAnswers = mutableMapOf<String, Int>()
+
+    /** Longest recording it says to take; `null` from an older one. */
+    var dictationSeconds: Int? = 600
+
     /** How long each answer takes. */
     var answerMillis = 0L
     var chatText = "Hel"
@@ -155,7 +159,7 @@ internal class FakeComputer(val name: String) {
     }
 
     private fun answer(path: String, token: String?): String = when {
-        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true,"chat_search":$searches$me${host?.me(token).orEmpty()}}"""
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true,"dictation_seconds":$dictationSeconds,"chat_search":$searches$me${host?.me(token).orEmpty()}}"""
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""

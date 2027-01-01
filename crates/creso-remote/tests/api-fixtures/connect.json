@@ -36,6 +36,7 @@
         "device_id": "device_id",
         "device_label": "Phone",
         "dictation": true,
+        "dictation_seconds": 600,
         "file_mentions": true,
         "host_id": "host_id",
         "host_name": "host_name",

@@ -59,6 +59,7 @@ announcement start with these bullets.
 - Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
 - CresoEdit no longer offers an update for OpenCode when the newest version is already installed.
 - **Open Markdown Preview** opens at the place you are at in the file. Before, the preview of a longer file started at its end.
+- The computer writes down dictated messages of up to ten minutes from the phone app. It was five.
 
 ## 5.1.0
 

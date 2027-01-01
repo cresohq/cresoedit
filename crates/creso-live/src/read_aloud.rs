@@ -59,8 +59,9 @@ pub trait Listener: Send {
     }
 
     /// Called just before sending the sound of a passage starting at `sentence` (0-based),
-    /// with the relative spoken length of each sentence in that passage.
-    fn at(&mut self, _sentence: usize, _weights: &[usize]) {}
+    /// with the relative spoken length of each sentence in that passage, and how fast it is
+    /// spoken in percent.
+    fn at(&mut self, _sentence: usize, _weights: &[usize], _tempo: u16) {}
 
     /// Plays more sound: [`SAMPLE_RATE`], 16-bit little-endian, mono.
     ///
@@ -211,8 +212,8 @@ impl Listener for Holding {
         self.listener.is_wanted()
     }
 
-    fn at(&mut self, sentence: usize, weights: &[usize]) {
-        self.listener.at(sentence, weights);
+    fn at(&mut self, sentence: usize, weights: &[usize], tempo: u16) {
+        self.listener.at(sentence, weights, tempo);
     }
 
     fn sound(&mut self, pcm: Vec<u8>) -> Result<(), String> {
@@ -287,12 +288,13 @@ fn read(
         }
         let mut end = None;
         let mut marked = false;
+        let tempo = speech.tempo();
         let said = speech.say(&passage, language, |pcm| {
             if !listener.is_wanted() || !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
                 end = Some(ReadingEnd::Stopped);
             } else if !pcm.is_empty() {
                 if !marked {
-                    listener.at(start_index, &weights);
+                    listener.at(start_index, &weights, tempo);
                     marked = true;
                 }
                 if let Err(problem) = listener.sound(pcm) {

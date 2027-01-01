@@ -136,6 +136,7 @@ fn api_fixtures_of_calls_are_current() -> TestResult {
     let at = ReadAloudAt {
         at: 2,
         weights: vec![40, 25],
+        tempo: Some(100),
     };
     calls.insert(String::from("read_aloud_at"), json!(at));
     check("calls.json", &json!(calls))

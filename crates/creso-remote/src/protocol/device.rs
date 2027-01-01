@@ -51,6 +51,10 @@ pub struct MeResponse {
     /// it still needs for that, such as a Whisper model, the request says.
     #[serde(default)]
     pub dictation: bool,
+    /// Longest recording in seconds the host writes down at once (absent on older hosts, which take
+    /// 310).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dictation_seconds: Option<usize>,
     /// Whether the host searches chats at `/api/v1/workspaces/{id}/search` (absent on older hosts).
     #[serde(default)]
     pub chat_search: bool,
