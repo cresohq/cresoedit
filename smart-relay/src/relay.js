@@ -4,10 +4,11 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { isSame } from "./bytes.js";
-import { Budget, Pace, belongTogether, fitsIn, isOver, nameOf } from "./limits.js";
+import { Budget, Pace, belongTogether, fitsIn, isBetter, isOver, isSilent, nameOf } from "./limits.js";
 import {
   MOST_FRAME_BYTES,
   PROTOCOL,
+  STATUS_HEALTHY,
   STATUS_REPLACED,
   STATUS_TOO_FAST,
   canonicalUrl,
@@ -24,6 +25,8 @@ import { readTicket } from "./ticket.js";
 
 /** A connection that has not said who it is by then makes room for others. */
 const HANDSHAKE_SECS = 10;
+/** How exactly it is known when a connection said something last. */
+const SEEN_EVERY_SECS = 10;
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
 export class Relay extends DurableObject {
@@ -40,6 +43,7 @@ export class Relay extends DurableObject {
     const ticket = await readTicket(request.headers.get("Authorization").slice(7), now);
     if (!ticket) return new Response(null, { status: 401 });
     if (!this.budget.has(now, nameOf(ticket))) return new Response(null, { status: 429, headers: { "Retry-After": "3600" } });
+    if (!fitsIn(ticket, this.open())) this.dropSilent(now);
     if (!fitsIn(ticket, this.open())) return new Response(null, { status: 503 });
 
     const [client, server] = Object.values(new WebSocketPair());
@@ -48,7 +52,7 @@ export class Relay extends DurableObject {
     server.serializeAttachment({
       challenge,
       url: canonicalUrl(request.url),
-      since: now,
+      seen: now,
       host: ticket.host,
       device: ticket.device,
       expires: ticket.expires,
@@ -65,6 +69,7 @@ export class Relay extends DurableObject {
     }
     const bytes = new Uint8Array(message);
     if (!about.id) return this.shakeHands(socket, about, bytes, now);
+    if (about.seen + SEEN_EVERY_SECS <= now) socket.serializeAttachment({ ...about, seen: now });
     const said = readFrame(bytes);
     if (!said) return this.end(socket, 1008);
     if (isOver(about, now)) return this.end(socket, 1008);
@@ -79,7 +84,7 @@ export class Relay extends DurableObject {
     }
     if (said.pong) return send(socket, said.pong);
     if (!said.to) return undefined;
-    const other = this.find(said.to);
+    const other = this.find(said.to, now);
     // A device reaches its computer only, and a computer only its devices.
     if (!other || !belongTogether(other.about, about)) return undefined;
     return send(other.socket, forwardFrame(bytes, about.id));
@@ -91,13 +96,13 @@ export class Relay extends DurableObject {
       send(socket, deniesFrame("This device has no access to the relay."));
       return this.end(socket, 1008);
     }
-    const before = this.find(id);
-    if (before) {
-      send(before.socket, statusFrame(STATUS_REPLACED));
-      this.end(before.socket, 1000);
-    }
+    // The one before stays and waits, as in the relay of iroh. Its client would come back at once when it is ended, and
+    // two with the same key, as after a copy of the state folder, would throw each other out for ever.
+    const before = this.find(id, now);
+    if (before) send(before.socket, statusFrame(STATUS_REPLACED));
+    const order = 1 + Math.max(0, ...this.allOf(id).map((same) => same.about.order));
     // An invitation says nothing about who it is. Only its own ticket makes a computer one.
-    socket.serializeAttachment({ id, host: about.host, device: about.device, expires: about.expires });
+    socket.serializeAttachment({ id, host: about.host, device: about.device, expires: about.expires, seen: now, order });
     return send(socket, confirmsFrame());
   }
 
@@ -113,8 +118,11 @@ export class Relay extends DurableObject {
     const about = socket.deserializeAttachment();
     this.budget.save();
     if (!about?.id) return;
-    const same = this.find(about.id, socket);
-    if (same) return;
+    const next = this.find(about.id, nowSecs(), socket);
+    if (next) {
+      if (next.about.order < about.order) send(next.socket, statusFrame(STATUS_HEALTHY));
+      return;
+    }
     for (const other of this.ctx.getWebSockets()) {
       const them = other.deserializeAttachment();
       if (other !== socket && them?.id && belongTogether(them, about)) send(other, goneFrame(about.id));
@@ -126,13 +134,17 @@ export class Relay extends DurableObject {
     await this.ctx.storage.deleteAll();
   }
 
-  find(id, except) {
-    for (const socket of this.ctx.getWebSockets()) {
-      if (socket === except || socket.readyState !== WebSocket.OPEN) continue;
-      const about = socket.deserializeAttachment();
-      if (about?.id && isSame(about.id, id)) return { socket, about };
-    }
-    return null;
+  /** The connections that proved this ID. */
+  allOf(id, except) {
+    const sockets = this.ctx.getWebSockets().filter((socket) => socket !== except && socket.readyState === WebSocket.OPEN);
+    const all = sockets.map((socket) => ({ socket, about: socket.deserializeAttachment() }));
+    return all.filter(({ about }) => about?.id && isSame(about.id, id));
+  }
+
+  /** The one of them that gets what is sent to this ID. */
+  find(id, now, except) {
+    const better = (best, one) => (best && !isBetter(one.about, best.about, now) ? best : one);
+    return this.allOf(id, except).reduce(better, null);
   }
 
   /** What is known about each connection that is not ending. */
@@ -144,8 +156,15 @@ export class Relay extends DurableObject {
   dropStale(now) {
     for (const socket of this.ctx.getWebSockets()) {
       const about = socket.deserializeAttachment();
-      const isLate = !about?.id && (about?.since ?? 0) + HANDSHAKE_SECS < now;
+      const isLate = !about?.id && (about?.seen ?? 0) + HANDSHAKE_SECS < now;
       if (isLate || isOver(about, now)) this.end(socket, 1008);
+    }
+  }
+
+  /** Makes room. Who is still there only comes back later. */
+  dropSilent(now) {
+    for (const socket of this.ctx.getWebSockets()) {
+      if (isSilent(socket.deserializeAttachment(), now)) this.end(socket, 1001);
     }
   }
 

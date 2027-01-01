@@ -5,12 +5,14 @@ import { isSame, toHex } from "./bytes.js";
 
 export const DAY_LIMITS = { messages: 200_000, bytes: 1024 * 1024 * 1024 };
 /** One device cannot take the relay away from its computer and the other devices. */
-export const DEVICE_LIMITS = { messages: 50_000, bytes: 256 * 1024 * 1024 };
-const SAVE_EVERY = 500;
+export const DEVICE_LIMITS = { messages: 80_000, bytes: 256 * 1024 * 1024 };
+/** Each saving is one of the 100,000 rows that all computers together may write in a day. */
+const SAVE_EVERY = 100;
 const nothing = () => ({ messages: 0, bytes: 0 });
 const isBelow = (used, limits) => used.messages < limits.messages && used.bytes < limits.bytes;
 
-/** The traffic of one day (UTC, like the limits of Cloudflare). Loses at most a few hundred messages when it sleeps. */
+/** The traffic of one day (UTC, like the limits of Cloudflare). Forgets what is not saved when the object sleeps: after
+ * ten seconds without a message. While a device is connected, there is one more often. */
 export class Budget {
   constructor(storage) {
     this.storage = storage;
@@ -68,16 +70,33 @@ const INVITED_SECS = 300;
 export const isOver = ({ device, expires }, now) => expires + (device ? 0 : INVITED_SECS) <= now;
 
 const MOST_DEVICES = 15;
-const MOST_INVITED = 4;
+/** For the computer, for each device, and for all that pair. One is not enough: who comes from another network leaves a
+ * connection behind for a while, and the chat manager asks a computer something while the editor is connected to it. */
+const MOST_OF_ONE = 4;
 
-/** Whether one more connection with this ticket fits in beside `others`. There is always a place for the computer. */
+/** Whether one more connection with this ticket fits in beside `others`. There is always a place for the computer, and
+ * a device needs only one for all its connections. */
 export function fitsIn(ticket, others) {
   const name = nameOf(ticket);
-  if (name === null) return true;
-  const names = others.map(nameOf).filter((other) => other !== null);
-  if (name === "invited" && names.filter((other) => other === name).length >= MOST_INVITED) return false;
-  return names.length < MOST_DEVICES;
+  const names = others.map(nameOf);
+  const same = names.filter((other) => other === name).length;
+  if (same >= MOST_OF_ONE) return false;
+  if (name === null || (same > 0 && name !== "invited")) return true;
+  const invited = names.filter((other) => other === "invited").length;
+  const devices = new Set(names.filter((other) => other !== null && other !== "invited"));
+  return devices.size + invited < MOST_DEVICES;
 }
+
+const SILENT_SECS = 45;
+
+/** Whether a connection is gone without a word, as when a computer changes its network or sleeps: iroh sends a ping
+ * every 15 seconds. */
+export const isSilent = ({ seen }, now) => seen + SILENT_SECS < now;
+
+/** Which of two connections with the same ID gets what is sent to it: the newer one, unless only the other one still
+ * says something. */
+export const isBetter = (one, other, now) =>
+  isSilent(one, now) === isSilent(other, now) ? one.order > other.order : isSilent(other, now);
 
 /** One line has a whole /64 of IPv6 addresses, so they count as one. */
 export function senderOf(ip) {
