@@ -354,6 +354,7 @@ impl TextViewState {
                 Ok(content) => {
                     self.prepare_document(&content.document, self.revision, false);
                     self.parsed_content = content;
+                    self.scroll_to_target(cx);
                     self.parsed_error = None;
                     self.block_heights.borrow_mut().clear();
                     if !self.is_selecting {
@@ -416,6 +417,7 @@ impl TextViewState {
                     self.block_heights.borrow_mut().clear();
                 }
                 self.parsed_content = content;
+                self.scroll_to_target(cx);
                 self.parsed_error = None;
                 self.compatible_layout_update = parsed_update.selection_compatible;
             }
@@ -557,9 +559,7 @@ impl TextViewState {
     /// the current document was committed was that document the current one,
     /// so only then do the blocks before its last stay unchanged.
     fn prepare_document(&mut self, new: &ParsedDocument, revision: usize, append: bool) {
-        if let Some(list) = &self.block_list {
-            list.sync(new.blocks.len());
-        }
+        self.sync_block_list(new.blocks.len());
         let tail_only = append && self.full_update_revision <= self.committed_revision;
         self.committed_revision = revision;
         self.rendered_index = Arc::default();

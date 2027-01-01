@@ -48,8 +48,8 @@ use sum_tree::{Bias, SumTree};
 use crate::geometry::Along as _;
 use crate::{
     App, AvailableSpace, Axis, Bounds, Count, Edges, ListItem, ListItemSummary,
-    ListMeasuringBehavior, ListOffset, PendingScroll, Pixels, RenderItemFn, StateInner, Window, px,
-    size,
+    ListMeasuringBehavior, ListOffset, ListState, PendingScroll, Pixels, RenderItemFn, StateInner,
+    Window, px, size,
 };
 
 /// How long a frame may spend measuring the items of a `measure_all` list that
@@ -173,6 +173,24 @@ pub(crate) fn end_prepaint(state: &mut StateInner, window: &mut Window) {
 /// deferred measurement.
 pub(crate) fn end_deferred(state: &mut StateInner) {
     state.fast_measure.next = None;
+}
+
+impl ListState {
+    /// Scrolls to `fraction` (0 to 1) of the height of item `ix`, which may not be measured yet.
+    pub fn scroll_to_fraction(&self, ix: usize, fraction: f32) {
+        self.scroll_to(ListOffset {
+            item_ix: ix,
+            offset_in_item: px(0.),
+        });
+        // Only an item that is laid out again takes the fraction of its height.
+        self.remeasure_items(ix..ix.saturating_add(1).min(self.item_count()).max(ix));
+        let state = &mut *self.0.borrow_mut();
+        if ix < state.items.summary().count
+            && let Some(anchor) = &mut state.scroll_anchor
+        {
+            anchor.pending = Some(PendingScroll::Proportional(fraction.clamp(0., 1.)));
+        }
+    }
 }
 
 /// Called where the list's items or its scroll position change: a reveal still

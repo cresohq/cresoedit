@@ -52,6 +52,7 @@ announcement start with these bullets.
 - The voice now spells out file extensions such as `.rs` and `.tsx` in English and German.
 - Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
 - CresoEdit no longer offers an update for OpenCode when the newest version is already installed.
+- **Open Markdown Preview** opens at the place you are at in the file. Before, the preview of a longer file started at its end.
 
 ## 5.1.0
 

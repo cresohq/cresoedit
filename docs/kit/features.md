@@ -253,7 +253,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 
 | Feature | How to check | Sources |
 |---|---|---|
-| Markdown | Right-click → Open Markdown Preview: headings, lists, tasks, tables, code with colors, images, links. Follows the text while typing. | |
+| Markdown | Right-click → Open Markdown Preview: headings, lists, tasks, tables, code with colors, images, links. Opens where the editor is, also in a long list. Follows the text while typing. | |
 | Images and SVG | Zoom at the pointer, drag, fit, toolbar above or below, SVG as code. | `setting:image_toolbar_position` [Previews and extension editors](../user/settings.md#previews-and-extension-editors) |
 | Video and sound | Play, seek bar, mute, keys, another tab pauses the video, the offer to install FFmpeg. | [Videos and sound files](../user/getting-started.md#videos-and-sound-files) `setting:autoplay_videos` |
 | PDF, tables, hex, image editor | With the official extensions: scroll, zoom, edit a cell, save, undo; the text field over a cell sits exactly on it. | [Official extensions](../user/extensions.md#official-extensions) `setting:extension_editor_recovery` |

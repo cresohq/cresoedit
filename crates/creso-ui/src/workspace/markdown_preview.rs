@@ -1,5 +1,6 @@
 //! Read-only Markdown previews for open files and generated content.
 
+use crate::editor_urls::visible_editor_byte_range;
 use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, LanguageId, PaneId};
 use creso_kit::component::ActiveTheme;
@@ -134,6 +135,7 @@ impl CresoWorkspace {
                     .is_some_and(|pane| pane.contains(preview_id))
             })
         {
+            self.scroll_preview_to_editor(preview_id, source_id, cx);
             self.select_tab_in_pane(preview_pane, preview_id, window, cx);
             return;
         }
@@ -145,9 +147,32 @@ impl CresoWorkspace {
         let text = source.text();
         let preview_id = self.tabs.open_scratch(name, LanguageId::Markdown, "");
         self.insert_markdown_preview(preview_id, source_id, &text, cx);
+        self.scroll_preview_to_editor(preview_id, source_id, cx);
         self.pin_edited_preview(source_id, cx);
         self.layout.open_in_pane(pane_id, preview_id);
         self.select_tab_in_pane(pane_id, preview_id, window, cx);
+    }
+
+    /// Shows in the preview what is at the top of the editor of `source_id`.
+    fn scroll_preview_to_editor(
+        &self,
+        preview_id: DocumentId,
+        source_id: DocumentId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // An editor that was not drawn yet has no position.
+        let Some(visible) = self
+            .editors
+            .get(&source_id)
+            .and_then(|slot| visible_editor_byte_range(slot.state.read(cx)))
+        else {
+            return;
+        };
+        if let Some(preview) = self.markdown_previews.get(&preview_id) {
+            preview.view.update(cx, |view, cx| {
+                view.scroll_to_source(visible.start, cx);
+            });
+        }
     }
 
     fn insert_markdown_preview(
@@ -179,6 +204,19 @@ impl CresoWorkspace {
         let preview = self.markdown_preview_for_source(source_id)?;
         let view = &self.markdown_previews.get(&preview)?.view;
         Some(view.read(cx).rendered_text().as_str().to_owned())
+    }
+
+    /// The line of `source_id` its open preview starts with.
+    #[cfg(test)]
+    pub(crate) fn previewed_line(
+        &self,
+        source_id: DocumentId,
+        cx: &creso_kit::App,
+    ) -> Option<usize> {
+        let preview = self.markdown_preview_for_source(source_id)?;
+        let top = self.markdown_previews.get(&preview)?.view.read(cx);
+        let text = self.tabs.document(source_id)?.text();
+        Some(text.get(..top.source_at_top()?)?.lines().count())
     }
 
     fn markdown_preview_for_source(&self, source_id: DocumentId) -> Option<DocumentId> {

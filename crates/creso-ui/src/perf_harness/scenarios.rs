@@ -49,6 +49,8 @@ mod left_project;
 mod diff_header_fit;
 // The top row of the agent dock; a layout check without render counts.
 mod dock_row;
+// Where Open Markdown Preview starts; checks the text, not render counts.
+mod markdown_position;
 mod markdown_resize;
 // Environment Manager entry points; checks state, not render counts.
 mod environments;
