@@ -3,6 +3,7 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+mod connects;
 mod on_demand;
 
 use std::io::{Read as _, Write as _};
@@ -34,7 +35,7 @@ fn an_invitation_pairs_one_device_which_then_connects_until_it_is_removed() -> T
     let token = admission.token;
     assert!(address.is_smart());
     assert_eq!(admission.host_id, computer.bridge.computer_id());
-    assert!(!admission.introduces, "an invitation is for one device");
+    assert!(!admission.introduces, "automatic connections are off there");
     let devices = computer.bridge.list_devices();
     let [device] = devices.as_slice() else {
         return Err(format!("{devices:?}").into());

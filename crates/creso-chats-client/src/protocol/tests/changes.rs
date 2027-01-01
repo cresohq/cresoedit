@@ -162,6 +162,7 @@ fn changes() -> TestResult {
                 created_at_secs: 1_690_000_000,
                 last_seen_at_secs: 1_700_000_000,
                 via: Some("Tablet".into()),
+                is_smart: true,
             }],
             pairing: Some(PhonePairing {
                 code: "hunter2".into(),

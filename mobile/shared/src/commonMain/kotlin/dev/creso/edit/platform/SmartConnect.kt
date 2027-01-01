@@ -10,15 +10,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 /**
- * Reaches a computer in another network, without an address. Only the Android debug build has it
+ * Reaches a computer in another network, without an address. Only the Android app has it
  * (`docs/smart-connect.md`). An access is the secret that such a pairing leaves: it takes the place of the token.
  */
 interface SmartConnect {
     /** The name of the relay in an invitation, or `null` when [text] is no invitation. */
     fun relayOf(text: String): String?
 
-    /** Pairs this phone. The code in the invitation is sent only to the computer that made it. */
-    suspend fun pair(invitation: String, deviceName: String): SmartPairing
+    /** Pairs this phone, which calls itself [clientId]. The code is sent only to the computer that made the invitation. */
+    suspend fun pair(invitation: String, deviceName: String, clientId: String?): SmartPairing
 
     /** Ends the pairing of an access and returns whether the computer knows. */
     suspend fun signOut(access: String): Boolean
@@ -56,7 +56,13 @@ data class SmartState(val path: ConnectionPath?, val onlyRelay: Boolean)
 class RenewedAccess(val address: String, val access: String)
 
 sealed interface SmartPairing {
-    class Paired(val address: String, val access: String) : SmartPairing
+    /** [hostId] is what the computer calls itself. With [connects], this phone may bring other devices along. */
+    class Paired(
+        val address: String,
+        val access: String,
+        val hostId: String? = null,
+        val connects: Boolean = false,
+    ) : SmartPairing
 
     enum class Problem : SmartPairing { Damaged, Used, TooOften, NotUnderstood, NotReachable }
 }

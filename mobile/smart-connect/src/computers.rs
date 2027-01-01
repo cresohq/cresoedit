@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
 use creso_smart::{
-    Access, Event, Invitation, Invited, LineError, OnDemand, PairingError, Path, classify_address,
+    Access, Event, Invitation, Invited, LineError, Newcomer, OnDemand, PairingError, Path, classify_address,
     networks,
 };
 use serde_json::{Value, json};
@@ -114,16 +114,29 @@ async fn is_gone(gone: &watch::Sender<bool>) {
     let _known = gone.wait_for(|gone| *gone).await;
 }
 
-/// Pairs the phone. The answer is `{"access", "computer"}`, or `{"problem"}`.
-pub fn pair(invitation: &str, label: &str) -> Result<String, Error> {
+/// Pairs the phone, which calls itself `client_id` everywhere. The answer is
+/// `{"access", "computer", "host_id", "connects"}`, or `{"problem"}`.
+pub fn pair(invitation: &str, label: &str, client_id: Option<&str>) -> Result<String, Error> {
     let paired = runtime()?.block_on(async {
         let invitation = Invitation::read(invitation)?;
-        Access::pair(&invitation, label).await
+        let newcomer = Newcomer {
+            label,
+            client_id,
+            kind: "phone",
+        };
+        Access::pair(&invitation, newcomer).await
     });
     Ok(match paired {
-        Ok(Invited { access, .. }) => {
-            json!({ "access": access.expose(), "computer": access.computer() })
-        }
+        Ok(Invited {
+            access,
+            host_id,
+            connects,
+        }) => json!({
+            "access": access.expose(),
+            "computer": access.computer(),
+            "host_id": host_id,
+            "connects": connects,
+        }),
         Err(error) => {
             let problem = match &error {
                 PairingError::Invitation(_) => "damaged",

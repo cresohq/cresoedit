@@ -217,6 +217,7 @@ fn with_device(id: &str, label: &str) -> PhoneStatus {
             created_at_secs: 1,
             last_seen_at_secs: 1,
             via: None,
+            is_smart: false,
         }],
         ..running()
     }

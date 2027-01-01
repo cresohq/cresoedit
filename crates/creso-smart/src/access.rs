@@ -7,7 +7,9 @@ use iroh::SecretKey;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
-use crate::{Invitation, InvitationError, Line, LineError, Reach, RelayAddress, Ticket, request};
+use crate::{
+    Answer, Invitation, InvitationError, Line, LineError, Reach, RelayAddress, Ticket, request,
+};
 
 /// The route that only a connection of Smart Connect has. The computer names there how it is reached from now on.
 pub const WAY_ROUTE: &str = "/api/smart/v1/way";
@@ -90,10 +92,24 @@ fn unreadable(error: &serde_json::Error) {
     warn!(kind = ?error.classify(), at = error.column(), "Smart Connect does not understand something");
 }
 
+/// Who pairs.
+#[derive(Debug, Clone, Copy)]
+pub struct Newcomer<'a> {
+    /// What the computer lists it as.
+    pub label: &'a str,
+    /// Names it in every program, also when it pairs again. Not secret.
+    pub client_id: Option<&'a str>,
+    /// `phone` or `computer`.
+    pub kind: &'a str,
+}
+
 #[derive(Serialize)]
 struct Asks<'a> {
     code: &'a str,
     device_label: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<&'a str>,
+    kind: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +117,8 @@ struct Paired {
     token: String,
     #[serde(default)]
     host_id: Option<String>,
+    #[serde(default)]
+    connects: bool,
 }
 
 /// What a computer gave the device it invited.
@@ -109,21 +127,25 @@ pub struct Invited {
     pub access: Access,
     /// What the computer calls itself in every program.
     pub host_id: Option<String>,
+    /// Whether this device may bring others along there.
+    pub connects: bool,
 }
 
 impl Access {
-    /// Pairs this device, which the computer lists as `label`. The code leaves it only after the computer of the
-    /// invitation proved who it is.
+    /// Pairs this device. The code leaves it only after the computer of the invitation proved who it is.
     ///
     /// # Errors
     /// See [`PairingError`]. Nothing is kept then.
-    pub async fn pair(invitation: &Invitation, label: &str) -> Result<Invited, PairingError> {
+    pub async fn pair(
+        invitation: &Invitation,
+        newcomer: Newcomer<'_>,
+    ) -> Result<Invited, PairingError> {
         if invitation.is_over() {
             return Err(PairingError::Used);
         }
         let reach = Reach::invited(invitation)?;
         let line = Line::open(&reach).await?;
-        let paired = Self::pair_over(&line, &reach, invitation, label).await;
+        let paired = Self::pair_over(&line, &reach, invitation, newcomer).await;
         line.close().await;
         paired
     }
@@ -132,7 +154,7 @@ impl Access {
         line: &Line,
         reach: &Reach,
         invitation: &Invitation,
-        label: &str,
+        newcomer: Newcomer<'_>,
     ) -> Result<Invited, PairingError> {
         let broke = |error: &dyn fmt::Display| {
             if line.is_refused() {
@@ -143,7 +165,9 @@ impl Access {
         };
         let asks = Asks {
             code: &invitation.code,
-            device_label: label,
+            device_label: newcomer.label,
+            client_id: newcomer.client_id,
+            kind: newcomer.kind,
         };
         let asks = serde_json::to_vec(&asks).inspect_err(unreadable);
         let asks = asks.map_err(|_| PairingError::Answer)?;
@@ -170,8 +194,11 @@ impl Access {
         match invited.ask_way(line).await {
             Ok(way) => {
                 let access = invited.with(&way).ok_or(PairingError::Answer)?;
-                let host_id = paired.host_id;
-                Ok(Invited { access, host_id })
+                Ok(Invited {
+                    access,
+                    host_id: paired.host_id,
+                    connects: paired.connects,
+                })
             }
             Err(error) => {
                 // Nobody has the token now, so the computer should not list this device.
@@ -217,6 +244,25 @@ impl Access {
         let way =
             way.inspect_err(|error| debug!(%error, "The computer does not say how it is reached"));
         self.with(&way.ok()?).filter(|renewed| renewed != self)
+    }
+
+    /// Sends one request to the computer over a connection of its own: a `POST` with `json`, or a `GET` without.
+    ///
+    /// # Errors
+    /// When the computer cannot be reached, or removed this device.
+    pub async fn ask(&self, route: &str, json: Option<Vec<u8>>) -> Result<Answer, LineError> {
+        let reach = self
+            .reach()
+            .map_err(|error| LineError::Network(error.to_string()))?;
+        let line = Line::open(&reach).await?;
+        let answer = match line.stream().await {
+            Ok(stream) => request(stream, route, Some(&self.token), json)
+                .await
+                .map_err(|error| LineError::Network(error.to_string())),
+            Err(error) => Err(error),
+        };
+        line.close().await;
+        answer
     }
 
     /// Ends the pairing. Returns whether the computer knows.

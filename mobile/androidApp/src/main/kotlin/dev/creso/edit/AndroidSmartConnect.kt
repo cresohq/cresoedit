@@ -46,14 +46,23 @@ internal class AndroidSmartConnect(private val context: Context) : SmartConnect 
 
     override fun relayOf(text: String): String? = NativeSmart.relayOf(text)
 
-    override suspend fun pair(invitation: String, deviceName: String): SmartPairing = withContext(Dispatchers.IO) {
+    override suspend fun pair(
+        invitation: String,
+        deviceName: String,
+        clientId: String?,
+    ): SmartPairing = withContext(Dispatchers.IO) {
         val answer = try {
-            JSONObject(NativeSmart.pair(invitation, deviceName))
+            JSONObject(NativeSmart.pair(invitation, deviceName, clientId.orEmpty()))
         } catch (_: IOException) {
             return@withContext SmartPairing.Problem.NotReachable
         }
         when (answer.optString("problem")) {
-            "" -> SmartPairing.Paired(SmartConnect.SCHEME + answer.getString("computer"), answer.getString("access"))
+            "" -> SmartPairing.Paired(
+                SmartConnect.SCHEME + answer.getString("computer"),
+                answer.getString("access"),
+                hostId = answer.optString("host_id").takeIf { it.isNotEmpty() && !answer.isNull("host_id") },
+                connects = answer.optBoolean("connects"),
+            )
             "damaged" -> SmartPairing.Problem.Damaged
             "used" -> SmartPairing.Problem.Used
             "too_often" -> SmartPairing.Problem.TooOften

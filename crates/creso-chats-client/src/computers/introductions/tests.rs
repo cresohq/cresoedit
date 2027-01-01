@@ -113,11 +113,23 @@ impl Desk {
             name: "Studio".into(),
             addresses: vec![other.address()],
             ticket: ticket.ticket,
+            invitation: ticket.invitation,
+            scanned_ago_secs: None,
         })
     }
 
     fn take(&self, offer: &IntroductionDto) -> Result<bool, ConnectError> {
-        take_offer(&self.store, &self.visitor(), offer, || true)
+        self.take_scanned(offer, unix_secs())
+    }
+
+    /// The user scanned the code for it at `scanned_at_secs`.
+    fn take_scanned(
+        &self,
+        offer: &IntroductionDto,
+        scanned_at_secs: u64,
+    ) -> Result<bool, ConnectError> {
+        let waits = waits(offer, scanned_at_secs);
+        take_offer(&self.store, &self.visitor(), &waits, false, || true)
     }
 
     fn list(&self) -> TestResult<Vec<SavedComputer>> {
@@ -131,6 +143,14 @@ impl Desk {
         kinds
             .filter(|client: &ClientIdentity| client.kind == DeviceKind::Computer)
             .count()
+    }
+}
+
+fn waits(offer: &IntroductionDto, scanned_at_secs: u64) -> WaitingOffer {
+    WaitingOffer {
+        offer: offer.clone(),
+        until_secs: u64::MAX,
+        scanned_at_secs,
     }
 }
 
@@ -161,7 +181,7 @@ fn two_computers_with_one_name_connect_and_bring_a_tablet_along() -> TestResult 
 
     // The phones are gone; A brings the tablet to B.
     let b_id = b.bridge.computer_id().ok_or("no ID")?;
-    let introduction = join(&a.store, TABLET, &b_id)?;
+    let introduction = join(&a.store, TABLET, 0, &b_id, false)?;
     assert_eq!(introduction.addresses, [b.address()]);
     let own = a.list()?.first().ok_or("no computer")?.id.clone();
     let own = a.store.token(&own)?.ok_or("no token")?;
@@ -170,7 +190,7 @@ fn two_computers_with_one_name_connect_and_bring_a_tablet_along() -> TestResult 
     assert_ne!(tablet.token, own.expose());
     assert_eq!(tablet.ask_ticket("another-computer-01")?.0, 403);
     assert_eq!(
-        join(&a.store, TABLET, "nobody-00000000001"),
+        join(&a.store, TABLET, 0, "nobody-00000000001", false),
         Err(ConnectError::Unknown)
     );
 
@@ -179,7 +199,10 @@ fn two_computers_with_one_name_connect_and_bring_a_tablet_along() -> TestResult 
     let listed = devices.last().ok_or("no tablet")?;
     assert_eq!(listed.via.as_deref(), Some("Studio"));
     b.bridge.revoke_device(&listed.id)?;
-    assert_eq!(join(&a.store, TABLET, &b_id), Err(ConnectError::Refused));
+    assert_eq!(
+        join(&a.store, TABLET, 0, &b_id, false),
+        Err(ConnectError::Refused)
+    );
     Ok(())
 }
 
@@ -196,7 +219,7 @@ fn an_offer_waits_for_a_computer_that_is_off() -> TestResult {
     let b_id = b.bridge.computer_id().ok_or("no ID")?;
     drop(b.server.take());
     assert_eq!(
-        join(&a.store, TABLET, &b_id),
+        join(&a.store, TABLET, 0, &b_id, false),
         Err(ConnectError::NotReachable)
     );
     Ok(())
@@ -231,7 +254,7 @@ fn what_the_user_removed_or_turned_off_stays_so() -> TestResult {
     let (a, b) = (Desk::new()?, Desk::new()?);
     let phone = b.phone()?;
     let offer = a.offer_of(&b, &phone)?;
-    let stopped = take_offer(&a.store, &a.visitor(), &offer, || false);
+    let stopped = take_offer(&a.store, &a.visitor(), &waits(&offer, 0), false, || false);
     assert_eq!(stopped, Err(ConnectError::Refused));
     assert_eq!((a.list()?.len(), b.computers()), (0, 0));
 
@@ -287,7 +310,7 @@ fn a_connection_that_cannot_be_saved_keeps_the_one_from_before() -> TestResult {
     let token = a.store.token(&known.id)?.ok_or("no token")?;
     let offer = a.offer_of(&b, &phone)?;
     // The user removes it in this moment, so the new access is not kept.
-    let removed = take_offer(&a.store, &a.visitor(), &offer, || {
+    let removed = take_offer(&a.store, &a.visitor(), &waits(&offer, 0), false, || {
         a.store
             .change(|saved| drop(saved.remove(&known.id)))
             .is_ok()
@@ -343,9 +366,9 @@ fn a_computer_that_moved_to_a_new_machine_stays_the_same_entry() -> TestResult {
     assert_eq!(a.list()?, before);
 
     moved()?;
-    let old = join(&a.store, TABLET, "the-old-machine-01");
+    let old = join(&a.store, TABLET, 0, "the-old-machine-01", false);
     assert_eq!(old, Err(ConnectError::Unknown));
     assert_eq!(a.list()?, before);
-    assert!(join(&a.store, TABLET, &b_id).is_ok());
+    assert!(join(&a.store, TABLET, 0, &b_id, false).is_ok());
     Ok(())
 }

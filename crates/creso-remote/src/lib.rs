@@ -32,7 +32,8 @@ mod ws;
 
 pub use auth::{
     ActivePairing, AuthManager, AuthenticatedDevice, ClientIdentity, ConnectError, DeviceKind,
-    Newcomer, PAIRING_CODE_TTL, PairFailure, PairedDeviceInfo, computer_id,
+    Introducer, NewTicket, Newcomer, PAIRING_CODE_TTL, PairFailure, PairedDeviceInfo, computer_id,
+    is_scan_newer,
 };
 pub use computer::{
     COMPUTER_ROUTE, ComputerCaller, MOST_COMPUTER_BYTES, MOST_PART_BYTES, MessageParts, PartError,

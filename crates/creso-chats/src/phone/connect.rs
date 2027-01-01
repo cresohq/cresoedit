@@ -8,12 +8,10 @@
 use std::sync::Arc;
 
 use creso_chats_client::computers::{
-    ComputerStore, StoreFailure, Visitor, WaitingOffer, join, take_offer,
+    ComputerStore, EndedBy, StoreFailure, Visitor, WaitingOffer, end_with, join, take_offer,
 };
 use creso_core::clock::unix_secs;
-use creso_remote::{
-    ConnectCall, ConnectError, IntroductionDto, KnownComputerDto, RemoteBridge, resolve_host_name,
-};
+use creso_remote::{ConnectCall, ConnectError, KnownComputerDto, RemoteBridge, resolve_host_name};
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 
@@ -39,6 +37,8 @@ pub(super) struct Connections {
 struct Desk {
     store: ComputerStore,
     bridge: RemoteBridge,
+    /// The user lets this computer use Smart Connect.
+    smart: bool,
 }
 
 fn desk(cx: &Cx<'_>) -> Option<(Desk, Arc<Mutex<()>>)> {
@@ -46,6 +46,9 @@ fn desk(cx: &Cx<'_>) -> Option<(Desk, Arc<Mutex<()>>)> {
     let desk = Desk {
         store: phone.connections.store.clone()?,
         bridge: phone.bridge.clone()?,
+        smart: cx
+            .settings()
+            .is_some_and(|settings| settings.remote.has_smart_connect()),
     };
     Some((desk, Arc::clone(&phone.connections.one)))
 }
@@ -57,19 +60,33 @@ pub(super) fn use_store(store: ComputerStore, cx: &mut Cx<'_>) {
 
 /// Does what a phone asks for.
 pub(super) fn run(call: ConnectCall, cx: &Cx<'_>) {
+    let call = match call {
+        ConnectCall::Left { host_id } => return end(vec![host_id], EndedBy::Other, cx),
+        call => call,
+    };
     let Some((desk, one)) = desk(cx) else {
         match call {
             ConnectCall::Offer { reply, .. } => reply.respond(Err(ConnectError::NotSaved)),
             ConnectCall::Join { reply, .. } => reply.respond(Err(ConnectError::NotSaved)),
+            ConnectCall::Left { .. } => {}
         }
         return;
     };
     let task = cx.spawn(async move |cx| {
         let background = cx.background_executor().clone();
         match call {
-            ConnectCall::Offer { offer, reply } => {
+            ConnectCall::Offer {
+                offer,
+                scanned_at_secs,
+                reply,
+            } => {
+                let waits = WaitingOffer {
+                    until_secs: unix_secs().saturating_add(WAITS_SECS),
+                    scanned_at_secs,
+                    offer,
+                };
                 let turn = one.lock().await;
-                let taken = background.spawn(async move { desk.take_new(offer) }).await;
+                let taken = background.spawn(async move { desk.take_new(&waits) }).await;
                 drop(turn);
                 if taken == Ok(true) {
                     cx.update(list_changed);
@@ -78,11 +95,19 @@ pub(super) fn run(call: ConnectCall, cx: &Cx<'_>) {
             }
             ConnectCall::Join {
                 client_id,
+                paired_at_secs,
                 host_id,
                 reply,
             } => {
-                let joined =
-                    background.spawn(async move { join(&desk.store, &client_id, &host_id) });
+                let joined = background.spawn(async move {
+                    join(
+                        &desk.store,
+                        &client_id,
+                        paired_at_secs,
+                        &host_id,
+                        desk.smart,
+                    )
+                });
                 let joined = joined.await;
                 if joined == Err(ConnectError::Unknown) {
                     // It may have another ID now.
@@ -90,6 +115,32 @@ pub(super) fn run(call: ConnectCall, cx: &Cx<'_>) {
                 }
                 reply.respond(joined);
             }
+            ConnectCall::Left { .. } => {}
+        }
+    });
+    task.detach();
+}
+
+/// The pairing with the computers `host_ids` ended, so they leave the list of other computers.
+pub(super) fn end(host_ids: Vec<String>, by: EndedBy, cx: &Cx<'_>) {
+    let Some((desk, one)) = desk(cx).filter(|_| !host_ids.is_empty()) else {
+        return;
+    };
+    let task = cx.spawn(async move |cx| {
+        let _turn = one.lock().await;
+        let ended = cx.background_executor().spawn(async move {
+            let mut changed = false;
+            for host_id in host_ids {
+                match end_with(&desk.store, &host_id, by, desk.smart) {
+                    Ok(ended) => changed |= ended,
+                    Err(error) => warn!(%error, "Could not take a computer off the list"),
+                }
+            }
+            changed
+        });
+        if ended.await {
+            info!(?by, "The connection with another computer ended");
+            cx.update(list_changed);
         }
     });
     task.detach();
@@ -146,7 +197,7 @@ pub(super) fn read_list(cx: &Cx<'_>) {
 }
 
 impl Desk {
-    fn take(&self, offer: &IntroductionDto) -> Result<bool, ConnectError> {
+    fn take(&self, waits: &WaitingOffer) -> Result<bool, ConnectError> {
         if !self.bridge.connects_devices() {
             return Err(ConnectError::Off);
         }
@@ -154,7 +205,7 @@ impl Desk {
             label: format!("CresoEdit – {}", resolve_host_name()),
             id: self.bridge.computer_id(),
         };
-        let taken = take_offer(&self.store, &visitor, offer, || {
+        let taken = take_offer(&self.store, &visitor, waits, self.smart, || {
             self.bridge.connects_devices()
         });
         match &taken {
@@ -167,11 +218,7 @@ impl Desk {
 
     /// Takes an introduction a phone brings. It is kept first, because this program may end while
     /// the other computer does not answer.
-    fn take_new(&self, offer: IntroductionDto) -> Result<bool, ConnectError> {
-        let waits = WaitingOffer {
-            until_secs: unix_secs().saturating_add(WAITS_SECS),
-            offer,
-        };
+    fn take_new(&self, waits: &WaitingOffer) -> Result<bool, ConnectError> {
         let not_saved = |error: StoreFailure| {
             warn!(%error, "Could not keep an introduction");
             ConnectError::NotSaved
@@ -183,7 +230,7 @@ impl Desk {
         waiting.retain(|other| other.offer.host_id != waits.offer.host_id);
         waiting.push(waits.clone());
         self.store.keep_waiting(&waiting).map_err(not_saved)?;
-        let taken = self.take(&waits.offer);
+        let taken = self.take(waits);
         if taken != Err(ConnectError::NotReachable) {
             waiting.pop();
             self.store.keep_waiting(&waiting).map_err(not_saved)?;
@@ -205,7 +252,7 @@ impl Desk {
             if !is_meant {
                 return true;
             }
-            let taken = self.take(&waits.offer);
+            let taken = self.take(waits);
             changed |= taken == Ok(true);
             taken == Err(ConnectError::NotReachable)
         });

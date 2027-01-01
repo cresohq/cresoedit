@@ -14,8 +14,8 @@ internal object NativeSmart {
     /** Once per process, with the application. */
     external fun start(context: Any)
 
-    /** Waits. Answers with JSON: `access` and `computer`, or `problem`. */
-    external fun pair(invitation: String, label: String): String
+    /** Waits. Answers with JSON: `access`, `computer`, `host_id`, and `connects`, or `problem`. [clientId] may be empty. */
+    external fun pair(invitation: String, label: String, clientId: String): String
 
     external fun relayOf(invitation: String): String?
 

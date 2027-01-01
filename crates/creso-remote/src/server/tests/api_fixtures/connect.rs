@@ -16,6 +16,8 @@ fn other() -> IntroductionDto {
         name: "Studio".into(),
         addresses: vec!["http://studio:4789".into(), "http://10.0.0.9:4789".into()],
         ticket: "ticket".into(),
+        invitation: Some("CRESO-CONNECT-1.invitation".into()),
+        scanned_ago_secs: None,
     }
 }
 
@@ -48,7 +50,10 @@ fn api_fixtures_of_connections_are_current() -> TestResult {
         let managed = tokio::spawn(manage(desk.bridge.command_receiver()));
         let code = desk.bridge.start_pairing()?.code;
         let pair = json!({"code": "ABCD-EFGH-JKLM", "device_label": "Phone", "client_id": PHONE, "kind": "phone"});
-        let offer = json!(other());
+        let offer = json!(IntroductionDto {
+            scanned_ago_secs: Some(20),
+            ..other()
+        });
         let join = json!({"host_id": OTHER});
         let mut token = String::new();
         let mut exchanges = Vec::new();
@@ -58,7 +63,7 @@ fn api_fixtures_of_connections_are_current() -> TestResult {
             (
                 "POST",
                 "/api/v1/connect/tickets",
-                json!({"client_id": OTHER}),
+                json!({"client_id": OTHER, "scanned_ago_secs": 20}),
             ),
             ("POST", "/api/v1/connect/offers", offer.clone()),
             ("POST", "/api/v1/connect/offers", offer.clone()),

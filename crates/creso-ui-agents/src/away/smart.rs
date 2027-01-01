@@ -59,6 +59,7 @@ fn saved(computer: &Computer, cx: &App) -> SavedComputer {
         host_id: None,
         introduces: false,
         pairings: pairings.unwrap_or_default(),
+        paired_at_secs: 0,
     }
 }
 

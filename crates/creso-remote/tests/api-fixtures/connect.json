@@ -81,7 +81,8 @@
         "ticket": "ticket"
       },
       "body": {
-        "client_id": "0123456789abcdef0123456789abcdef"
+        "client_id": "0123456789abcdef0123456789abcdef",
+        "scanned_ago_secs": 20
       },
       "method": "POST",
       "path": "/api/v1/connect/tickets",
@@ -97,7 +98,9 @@
           "http://10.0.0.9:4789"
         ],
         "host_id": "0123456789abcdef0123456789abcdef",
+        "invitation": "CRESO-CONNECT-1.invitation",
         "name": "Studio",
+        "scanned_ago_secs": 20,
         "ticket": "ticket"
       },
       "method": "POST",
@@ -114,7 +117,9 @@
           "http://10.0.0.9:4789"
         ],
         "host_id": "0123456789abcdef0123456789abcdef",
+        "invitation": "CRESO-CONNECT-1.invitation",
         "name": "Studio",
+        "scanned_ago_secs": 20,
         "ticket": "ticket"
       },
       "method": "POST",
@@ -124,7 +129,7 @@
     {
       "answer": {
         "code": "removed",
-        "error": "The device was removed on this computer. Pair it again with a code."
+        "error": "The device was removed on this computer. Pair it again."
       },
       "body": {
         "addresses": [
@@ -132,7 +137,9 @@
           "http://10.0.0.9:4789"
         ],
         "host_id": "0123456789abcdef0123456789abcdef",
+        "invitation": "CRESO-CONNECT-1.invitation",
         "name": "Studio",
+        "scanned_ago_secs": 20,
         "ticket": "ticket"
       },
       "method": "POST",
@@ -146,6 +153,7 @@
           "http://10.0.0.9:4789"
         ],
         "host_id": "0123456789abcdef0123456789abcdef",
+        "invitation": "CRESO-CONNECT-1.invitation",
         "name": "Studio",
         "ticket": "ticket"
       },

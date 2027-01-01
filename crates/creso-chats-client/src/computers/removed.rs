@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use creso_core::clock::unix_secs;
+use creso_remote::is_scan_newer;
 use serde::{Deserialize, Serialize};
 
 use super::{Address, Saved, SavedComputer};
@@ -17,6 +18,9 @@ pub struct Removed {
     /// What they call themselves.
     #[serde(default)]
     ids: BTreeSet<String>,
+    /// When they were removed, in Unix time. Earlier versions did not write it down.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    at: BTreeMap<String, u64>,
     /// The addresses of those that never said it, and when they were removed in Unix time.
     #[serde(default)]
     addresses: BTreeMap<String, u64>,
@@ -33,29 +37,58 @@ impl Removed {
         self.ids.contains(host_id)
     }
 
-    /// Whether a computer that never said what it calls itself was removed at one of `addresses`.
-    pub(super) fn has_address(&self, addresses: &[Address]) -> bool {
+    /// Whether the user removed the computer `host_id` and did not scan anything for it since. The
+    /// last scan was at `scanned_at`, in Unix time.
+    pub(super) fn keeps_away(&self, host_id: &str, scanned_at: u64) -> bool {
+        let removed_at = self.at.get(host_id).copied().unwrap_or_default();
+        self.has(host_id) && !is_scan_newer(scanned_at, removed_at)
+    }
+
+    /// The same for a computer that never said what it calls itself and was removed at one of
+    /// `addresses`.
+    pub(super) fn keeps_address_away(&self, addresses: &[Address], scanned_at: u64) -> bool {
         let now = unix_secs();
         addresses.iter().any(|address| {
             let removed = self.addresses.get(&address.to_string());
-            removed.is_some_and(|at| now.saturating_sub(*at) < ADDRESS_COUNTS_SECS)
+            removed.is_some_and(|at| {
+                now.saturating_sub(*at) < ADDRESS_COUNTS_SECS && !is_scan_newer(scanned_at, *at)
+            })
         })
+    }
+
+    fn add(&mut self, host_id: String) {
+        self.at.insert(host_id.clone(), unix_secs());
+        self.ids.insert(host_id);
+    }
+
+    /// The computer `host_id` at `address` is wanted again.
+    pub(super) fn forget(&mut self, host_id: Option<&String>, address: &Address) {
+        if let Some(host_id) = host_id {
+            self.ids.remove(host_id);
+            self.at.remove(host_id);
+        }
+        self.addresses.remove(&address.to_string());
     }
 }
 
 impl Saved {
     /// Takes the computer `id` off the list, and keeps it from coming back by itself.
     pub fn remove(&mut self, id: &str) -> Option<SavedComputer> {
-        let at = self.computers.iter().position(|known| known.id == id)?;
-        let gone = self.computers.remove(at);
-        self.folds.remote.remove(id);
+        let gone = self.take(id)?;
         if let Some(host_id) = &gone.host_id {
-            self.removed.ids.insert(host_id.clone());
+            self.removed.add(host_id.clone());
         } else {
             let address = gone.address.to_string();
             self.removed.addresses.insert(address, unix_secs());
         }
         Some(gone)
+    }
+
+    /// Takes the computer `id` off the list. Nothing keeps it from coming back.
+    pub fn take(&mut self, id: &str) -> Option<SavedComputer> {
+        let at = self.computers.iter().position(|known| known.id == id)?;
+        self.folds.remote.remove(id);
+        Some(self.computers.remove(at))
     }
 
     /// The computer removed at `address` calls itself `host_id`. The user may have added it again
@@ -64,16 +97,14 @@ impl Saved {
         self.removed.addresses.remove(&address.to_string());
         let is_back = |known: &SavedComputer| known.host_id.as_ref() == Some(&host_id);
         if !self.computers.iter().any(is_back) {
-            self.removed.ids.insert(host_id);
+            self.removed.add(host_id);
         }
     }
 
     /// The user wants `computer`, whatever happened before.
     pub fn put(&mut self, computer: SavedComputer) {
-        if let Some(host_id) = &computer.host_id {
-            self.removed.ids.remove(host_id);
-        }
-        self.removed.addresses.remove(&computer.address.to_string());
+        self.removed
+            .forget(computer.host_id.as_ref(), &computer.address);
         match self.computers.iter_mut().find(|it| it.id == computer.id) {
             Some(known) => *known = computer,
             None => self.computers.push(computer),
@@ -95,17 +126,18 @@ mod tests {
         let mut saved = Saved::default();
         saved.put(desk.clone());
         assert!(saved.remove(&desk.id).is_some());
-        assert!(saved.removed.has_address(&at));
+        assert!(saved.removed.keeps_address_away(&at, 0));
 
         let mut later = saved.clone();
         for removed_at in later.removed.addresses.values_mut() {
             *removed_at -= ADDRESS_COUNTS_SECS;
         }
-        assert!(!later.removed.has_address(&at));
+        assert!(!later.removed.keeps_address_away(&at, 0));
+        assert!(!saved.removed.keeps_address_away(&at, unix_secs() + 10));
 
         let mut named = saved.clone();
         named.name_removed(&address, "d".into());
-        assert!(named.removed.has("d") && !named.removed.has_address(&at));
+        assert!(named.removed.has("d") && !named.removed.keeps_address_away(&at, 0));
 
         // Added again with a code before its name was known.
         saved.put(SavedComputer {

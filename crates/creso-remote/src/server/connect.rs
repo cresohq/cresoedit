@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
+use creso_core::clock::unix_secs;
 use serde_json::json;
 
 use super::{
@@ -54,7 +55,8 @@ async fn handle_ticket(
     let Some(device) = authenticate(&state.bridge, &headers) else {
         return unauthorized_response();
     };
-    match state.bridge.introduce(&device.id, &request.client_id) {
+    let scanned_ago = request.scanned_ago_secs;
+    match (state.bridge).introduce(&device.id, &request.client_id, scanned_ago) {
         Ok(ticket) => Json(ticket).into_response(),
         Err(error) => refusal(error),
     }
@@ -68,12 +70,22 @@ async fn handle_offer(
     let Some(device) = authenticate(&state.bridge, &headers) else {
         return unauthorized_response();
     };
-    if let Err(error) = state.bridge.introducing_phone(&device.id) {
-        return refusal(error);
-    }
+    let phone = match state.bridge.introducing_phone(&device.id) {
+        Ok(phone) => phone,
+        Err(error) => return refusal(error),
+    };
     offer.addresses.truncate(MOST_ADDRESSES);
+    // Older phones do not say when it was.
+    let scanned_at_secs = offer
+        .scanned_ago_secs
+        .map_or(phone.paired_at_secs, |ago| unix_secs().saturating_sub(ago));
     let (reply, answer) = Reply::new();
-    let answer = ask(&state, ConnectCall::Offer { offer, reply }, answer).await;
+    let call = ConnectCall::Offer {
+        offer,
+        scanned_at_secs,
+        reply,
+    };
+    let answer = ask(&state, call, answer).await;
     match answer {
         Ok(Ok(connected)) => Json(OfferResponse { connected }).into_response(),
         // It goes on without the phone.
@@ -93,13 +105,14 @@ async fn handle_join(
     let Some(device) = authenticate(&state.bridge, &headers) else {
         return unauthorized_response();
     };
-    let client_id = match state.bridge.introducing_phone(&device.id) {
-        Ok(client_id) => client_id,
+    let phone = match state.bridge.introducing_phone(&device.id) {
+        Ok(phone) => phone,
         Err(error) => return refusal(error),
     };
     let (reply, answer) = Reply::new();
     let call = ConnectCall::Join {
-        client_id,
+        client_id: phone.client.id,
+        paired_at_secs: phone.paired_at_secs,
         host_id: request.host_id,
         reply,
     };

@@ -1,5 +1,6 @@
 package dev.creso.edit.session
 
+import dev.creso.edit.api.ApiRequest
 import dev.creso.edit.logic.ConnectionPath
 import dev.creso.edit.platform.RenewedAccess
 import dev.creso.edit.platform.SmartConnect
@@ -14,12 +15,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 private const val DESK = "smart://d1"
 private const val INVITATION = "INVITE-desk"
@@ -33,8 +40,22 @@ private class FakeSmart : SmartConnect {
     override val states = MutableStateFlow(emptyMap<String, SmartState>())
     override val renewed = MutableSharedFlow<RenewedAccess>(extraBufferCapacity = 4)
 
-    override fun relayOf(text: String): String? = "relay.example.com".takeIf { text.trim() == INVITATION }
-    override suspend fun pair(invitation: String, deviceName: String): SmartPairing = answer
+    override fun relayOf(text: String): String? =
+        "relay.example.com".takeIf { text.trim() == INVITATION || hosts.any { it.codeIn(text) != null } }
+
+    /** Computers that answer like real ones. */
+    val hosts = mutableListOf<FakeHost>()
+
+    override suspend fun pair(invitation: String, deviceName: String, clientId: String?): SmartPairing {
+        val host = hosts.find { it.codeIn(invitation) != null } ?: return answer
+        val body = mapOf("code" to host.codeIn(invitation), "client_id" to clientId).mapValues { JsonPrimitive(it.value) }
+        val paired = host.answer(ApiRequest("POST", "/api/v1/pair", JsonObject(body)), null)
+        if (paired.status != 200) return SmartPairing.Problem.Used
+        val said = Json.parseToJsonElement(paired.body).jsonObject
+        fun text(key: String) = said.getValue(key).jsonPrimitive.content
+        return SmartPairing.Paired(host.smart!!, text("token"), text("host_id"), text("connects").toBoolean())
+    }
+
     override suspend fun signOut(access: String): Boolean = signedOut.add(access)
     override fun client(address: String, access: String): HttpClient = error("the test has its own way")
     override fun useOnlyRelay(address: String, onlyRelay: Boolean) {
@@ -78,7 +99,7 @@ class SmartConnectTest {
         assertNull(phone.app.pair(" $INVITATION ", "", ""))
         runCurrent()
         assertEquals("Desk", phone.app.selected?.name)
-        assertEquals(listOf(FakeSmart.access("one")), phone.secrets.values.values.toList())
+        assertEquals(listOf(FakeSmart.access("one")), phone.tokens())
         assertTrue(phone.settings.values.values.none { "secret" in it })
         assertNull(phone.way(), "nobody knows it yet")
         for (path in listOf(ConnectionPath.Relay("relay.example.com"), ConnectionPath.Internet, null, ConnectionPath.LocalNetwork)) {
@@ -120,7 +141,7 @@ class SmartConnectTest {
         val renewed = """{"token":"one","secret":"s","relay":"https://new.example.com"}"""
         smart.renewed.emit(RenewedAccess(DESK, renewed))
         runCurrent()
-        assertEquals(listOf(renewed), phone.secrets.values.values.toList())
+        assertEquals(listOf(renewed), phone.tokens())
         phone.app.ways.useOnlyRelay(assertNotNull(phone.app.selected), true)
         assertEquals(listOf(DESK to true), smart.forced)
 
@@ -130,7 +151,7 @@ class SmartConnectTest {
         assertEquals(listOf(DESK), smart.forgotten)
         smart.renewed.emit(RenewedAccess(DESK, renewed))
         runCurrent()
-        assertEquals(emptyMap(), phone.secrets.values)
+        assertEquals(emptyList(), phone.tokens())
     }
 
     @Test
@@ -151,37 +172,66 @@ class SmartConnectTest {
         assertEquals(listOf(FakeSmart.access("one")), smart.signedOut)
     }
 
-    /** Like devices that connect with each other by themselves. */
+    /** Two computers that only Smart Connect reaches. */
+    private fun smartHosts(phone: TestApp, smart: FakeSmart) = listOf("desk", "laptop").map { name ->
+        val host = FakeHost(FakeComputer(name), "http://$name:4789", smart.hosts)
+        host.computer.host = host
+        host.smart = "smart://$name"
+        smart.hosts += host
+        phone.computers["smart://$name"] = host.computer
+        host
+    }
+
     @Test
-    fun aComputerIsListedOnceAndAnInvitationConnectsNoOtherDevices() = test { phone, smart ->
-        val hosts = mutableListOf<FakeHost>()
-        val (desk, laptop) = listOf("desk", "laptop").map { name ->
-            val host = FakeHost(FakeComputer(name), "http://$name:4789", hosts)
-            host.computer.host = host
-            hosts += host
-            phone.computers[host.address] = host.computer
-            host
-        }
-        phone.computers[DESK] = desk.computer
-        desk.computer.tokens += FakeSmart.access("one")
-        suspend fun scan(host: FakeHost) {
-            assertNull(phone.app.pair(host.address, host.computer.code, ""))
+    fun twoInvitationsConnectTwoComputersAndListEachOnce() = test { phone, smart ->
+        val (desk, laptop) = smartHosts(phone, smart)
+        phone.computers[desk.address] = desk.computer
+        assertNull(phone.app.pair(desk.address, desk.computer.code, ""))
+        runCurrent()
+        val byAddress = desk.clients.values.single()
+        for (host in listOf(desk, laptop)) {
+            assertNull(phone.app.pair(host.invitation(), "", ""))
             runCurrent()
         }
-        scan(desk)
-        val byAddress = desk.clients.values.single()
-        assertNull(phone.app.pair(INVITATION, "", ""))
-        runCurrent()
-        assertEquals(listOf(DESK), phone.app.computers.map { it.address })
+        assertEquals(listOf("smart://desk", "smart://laptop"), phone.app.computers.map { it.address })
         assertTrue(byAddress !in desk.computer.tokens, "nobody needs it any more")
-        scan(laptop)
+        assertTrue(phone.app.computers.all { it.connects })
         assertEquals(emptyList(), phone.app.connections.apart)
-        assertTrue(desk.id !in laptop.clients && laptop.id !in desk.clients)
+        assertTrue(desk.id in laptop.clients && laptop.id in desk.clients)
+    }
 
-        scan(desk)
-        assertEquals(listOf(desk.address, laptop.address), phone.app.computers.map { it.address })
-        assertEquals(listOf(FakeSmart.access("one")), smart.signedOut)
-        assertEquals(listOf(DESK), smart.forgotten)
+    @Test
+    fun aComputerBringsThisDeviceToAnotherOneInAnyNetwork() = test { phone, smart ->
+        val (desk, laptop) = smartHosts(phone, smart)
+        // Another phone connected them.
+        desk.clients[laptop.id] = "d"
+        laptop.clients[desk.id] = "l"
+        assertNull(phone.app.pair(desk.invitation(), "", ""))
+        runCurrent()
+        assertEquals(listOf("smart://desk", "smart://laptop"), phone.app.computers.map { it.address })
+        assertEquals(listOf(true, false), phone.app.computers.map { it.connects })
+        assertEquals("desk", phone.app.selected?.name)
+
+        // It stays away after the user removed it, until the next scan.
+        phone.app.remove(phone.app.computers.last().id)
+        phone.clock.at += 1.minutes
+        phone.app.visibilityChanged(false)
+        phone.show()
+        assertEquals(1, phone.app.computers.size)
+        assertNull(phone.app.pair(desk.invitation(), "", ""))
+        runCurrent()
+        assertEquals(2, phone.app.computers.size)
+    }
+
+    @Test
+    fun aScanBringsBackAComputerThatTheOtherOneRemoved() = test { phone, smart ->
+        val (desk, laptop) = smartHosts(phone, smart)
+        desk.blocked += laptop.id
+        desk.removedAgo = 60
+        for (host in listOf(desk, laptop)) {
+            assertNull(phone.app.pair(host.invitation(), "", ""))
+            runCurrent()
+        }
         assertTrue(desk.id in laptop.clients && laptop.id in desk.clients)
     }
 

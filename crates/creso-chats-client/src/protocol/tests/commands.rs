@@ -126,6 +126,10 @@ fn commands() -> TestResult {
         Command::Phone(PhoneCommand::Revoke {
             device_id: "device-1".into(),
         }),
+        Command::Phone(PhoneCommand::RemoveComputer {
+            host_id: "0123456789abcdef".into(),
+            blocks: true,
+        }),
         Command::Phone(PhoneCommand::Follow {
             remote: Box::new(RemoteAccessConfig {
                 enabled: true,

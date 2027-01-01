@@ -19,16 +19,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::Receiver;
+use creso_chats_client::computers::{ComputerStore, EndedBy};
 use creso_chats_client::project::display_name;
 use creso_chats_client::protocol::{Answer, EditorAnswer, PhoneCommand, PhonePairing, PhoneStatus};
 use creso_core::clock::unix_secs;
 use creso_remote::{
-    RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus, WorkspaceSnapshot,
-    workspace_id_for_path,
+    DeviceKind, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerStatus,
+    WorkspaceSnapshot, workspace_id_for_path,
 };
 use futures_util::StreamExt as _;
 use futures_util::stream::FuturesUnordered;
 use tokio::sync::Notify;
+use tracing::warn;
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::clients::ClientId;
@@ -74,6 +76,15 @@ pub struct Phone {
     connections: connect::Connections,
     /// The messages the phones sent to the manager before this one.
     sent_before: Vec<String>,
+}
+
+/// What the paired computers call themselves: all of them, or the one that is the device `device_id`.
+fn computers_of(bridge: &RemoteBridge, device_id: Option<&str>) -> Vec<String> {
+    let devices = bridge.list_devices().into_iter();
+    let meant = devices.filter(|device| device_id.is_none_or(|id| id == device.id));
+    let clients = meant.filter_map(|device| bridge.device_identity(&device.id));
+    let computers = clients.filter(|client| client.kind == DeviceKind::Computer);
+    computers.map(|client| client.id).collect()
 }
 
 /// Something changed: the phones may show it.
@@ -339,6 +350,10 @@ impl Phone {
             let read = read.await;
             cx.update(|cx| {
                 if cx.global::<Self>().bridge.is_none() {
+                    match ComputerStore::of_user() {
+                        Ok(store) => connect::use_store(store, cx),
+                        Err(error) => warn!(%error, "The list of other computers is not there"),
+                    }
                     Self::use_bridge(&read, cx);
                 }
                 let bridge = cx.global::<Self>().bridge.clone().unwrap_or(read);
@@ -365,14 +380,31 @@ impl Phone {
             }
             PhoneCommand::CancelPairing => bridge.cancel_pairing(),
             PhoneCommand::Revoke { device_id } if own => {
+                let computers = computers_of(bridge, Some(&device_id));
                 revoked = bridge.revoke_device(&device_id).map(|_| ());
+                connect::end(computers, EndedBy::User, cx);
             }
-            PhoneCommand::RevokeAll if own => revoked = bridge.revoke_all_devices(),
+            PhoneCommand::RevokeAll if own => {
+                let computers = computers_of(bridge, None);
+                revoked = bridge.revoke_all_devices();
+                connect::end(computers, EndedBy::User, cx);
+            }
+            PhoneCommand::RemoveComputer { host_id, blocks } if own => {
+                revoked = bridge.remove_computer(&host_id, blocks);
+                let by = if blocks {
+                    EndedBy::User
+                } else {
+                    EndedBy::Other
+                };
+                connect::end(vec![host_id], by, cx);
+                connect::read_list(cx);
+            }
             // The editor asks for this also when it changed the list of computers.
             PhoneCommand::Look => connect::read_list(cx),
             PhoneCommand::Restart
             | PhoneCommand::Follow { .. }
             | PhoneCommand::Revoke { .. }
+            | PhoneCommand::RemoveComputer { .. }
             | PhoneCommand::RevokeAll => {}
         }
         Self::refresh_status(cx);

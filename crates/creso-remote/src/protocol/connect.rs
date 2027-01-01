@@ -30,6 +30,10 @@ pub struct KnownComputerDto {
 pub struct TicketRequest {
     /// The client that may use the ticket.
     pub client_id: String,
+    /// How many seconds ago the user scanned the code that made the phone ask. Older phones do not
+    /// say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scanned_ago_secs: Option<u64>,
 }
 
 /// Response payload for `POST /api/v1/connect/tickets`.
@@ -44,6 +48,10 @@ pub struct TicketResponse {
     /// Where it believes to be reachable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// The same ticket as an invitation of Smart Connect, which works from any network. Only where
+    /// Smart Connect runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invitation: Option<String>,
 }
 
 /// A computer that lets another device in: request payload for `POST /api/v1/connect/offers` and
@@ -58,6 +66,12 @@ pub struct IntroductionDto {
     pub addresses: Vec<String>,
     /// Its one-time ticket.
     pub ticket: String,
+    /// The same ticket as an invitation of Smart Connect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invitation: Option<String>,
+    /// How many seconds ago the user scanned the code that made the phone say this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scanned_ago_secs: Option<u64>,
 }
 
 impl std::fmt::Debug for TicketResponse {
@@ -100,6 +114,8 @@ pub enum ConnectCall {
     Offer {
         /// The other computer with its ticket for this one.
         offer: IntroductionDto,
+        /// When the user scanned the code that led to this, in Unix time.
+        scanned_at_secs: u64,
         /// Pending HTTP response.
         reply: Reply<Result<bool, ConnectError>>,
     },
@@ -107,9 +123,16 @@ pub enum ConnectCall {
     Join {
         /// The ID of the phone.
         client_id: String,
+        /// When the user paired it here, in Unix time.
+        paired_at_secs: u64,
         /// The other computer.
         host_id: String,
         /// Pending HTTP response.
         reply: Reply<Result<IntroductionDto, ConnectError>>,
+    },
+    /// Another computer signed out of this one: its user removed this one there.
+    Left {
+        /// The ID of that computer.
+        host_id: String,
     },
 }

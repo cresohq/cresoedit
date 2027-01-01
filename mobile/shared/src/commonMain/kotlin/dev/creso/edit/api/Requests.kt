@@ -16,9 +16,9 @@ data class PairRequest(
     @EncodeDefault(NEVER) val kind: String? = null,
 )
 
-/** Asks a computer to let in [clientId], which is another computer. */
+/** Asks a computer to let in [clientId], which is another computer. The user scanned a code [scannedAgoSecs] ago. */
 @Serializable
-data class TicketRequest(val clientId: String)
+data class TicketRequest(val clientId: String, val scannedAgoSecs: Long? = null)
 
 /** Asks a computer to bring this phone to another one it knows. */
 @Serializable

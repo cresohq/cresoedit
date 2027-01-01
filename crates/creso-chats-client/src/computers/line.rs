@@ -87,7 +87,7 @@ pub enum ComputerState {
         /// The release of the other program, if it names one.
         release: Option<String>,
     },
-    /// The other computer does not list this one any more. Only pairing again helps.
+    /// Whoever answers at the address does not list this computer. Only pairing again helps.
     Revoked,
     /// It is only reached with Smart Connect, which the user turned off here.
     SmartOff,
@@ -102,6 +102,9 @@ pub enum ComputerEvent {
     Settled(Vec<(u64, Result<(), ChatError>)>),
     /// The connection takes another way, or none is known any more.
     Path(Option<Path>),
+    /// The computer itself ended the pairing, which [`ComputerState::Revoked`] alone does not say:
+    /// another one may have its address by now.
+    Ended,
     /// The computer is reached in another way from now on. It has to be kept instead of the one
     /// before.
     Renewed(Token),
@@ -305,6 +308,11 @@ impl Runner {
                     info!("Another computer ended the pairing");
                     self.tell(ComputerEvent::State(ComputerState::Revoked));
                     self.settle(self.open.all(), &ChatError::ComputerNotReachable);
+                    // Who answers with Smart Connect has proved who it is, and so has one that took
+                    // the token before.
+                    if was_there || self.token.is_smart() {
+                        self.tell(ComputerEvent::Ended);
+                    }
                     return;
                 }
                 End::NeedsUpdate { this, release } => ComputerState::NeedsUpdate { this, release },

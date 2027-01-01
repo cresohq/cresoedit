@@ -61,19 +61,29 @@ fn a_phone_gets_tickets_and_hands_over_offers() -> TestResult {
 
         let commands = bridge.command_receiver();
         let offer = json!({"host_id": OTHER, "name": "Desk", "addresses": ["http://desk:4789"], "ticket": "t"});
-        for (answer, expected) in [
-            (Ok(true), (200, None)),
-            (Err(ConnectError::NotReachable), (200, None)),
-            (Err(ConnectError::Removed), (403, Some("removed"))),
+        for (answer, expected, ago) in [
+            (Ok(true), (200, None), Some(600)),
+            (Err(ConnectError::NotReachable), (200, None), None),
+            (Err(ConnectError::Removed), (403, Some("removed")), None),
         ] {
+            let mut offer = offer.clone();
+            if let (Some(ago), Some(offer)) = (ago, offer.as_object_mut()) {
+                offer.insert("scanned_ago_secs".into(), json!(ago));
+            }
             let asked = post(addr, &token, "connect/offers", &offer);
             let answers = async {
-                let Ok(RemoteCommand::Connect(ConnectCall::Offer { offer, reply })) =
-                    commands.recv().await
+                let Ok(RemoteCommand::Connect(ConnectCall::Offer {
+                    offer,
+                    scanned_at_secs,
+                    reply,
+                })) = commands.recv().await
                 else {
                     return Err("no offer");
                 };
                 assert_eq!(offer.host_id, OTHER);
+                // Without a word about it, the pairing of the phone counts, which was just now.
+                let since = creso_core::clock::unix_secs().saturating_sub(scanned_at_secs);
+                assert_eq!(since >= 600, ago.is_some(), "{since}");
                 reply.respond(answer);
                 Ok(())
             };
@@ -101,6 +111,8 @@ fn a_phone_gets_tickets_and_hands_over_offers() -> TestResult {
                 name: "Desk".to_owned(),
                 addresses: vec!["http://desk:4789".to_owned()],
                 ticket: "t".to_owned(),
+                invitation: None,
+                scanned_ago_secs: None,
             }));
             Ok(())
         };

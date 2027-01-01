@@ -102,6 +102,12 @@ pub enum PhoneCommand {
         device_id: String,
     },
     RevokeAll,
+    /// The computer `host_id` is not in the list of other computers any more, so it is no paired
+    /// device either. `blocks` keeps it away until the user scans it again.
+    RemoveComputer {
+        host_id: String,
+        blocks: bool,
+    },
     /// The user turned the Companion on or off in a terminal and it says so in the settings
     /// file. An open editor follows the file by itself, and its settings win.
     Follow {

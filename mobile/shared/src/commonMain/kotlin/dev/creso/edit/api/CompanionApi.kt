@@ -33,7 +33,8 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         post("/api/v1/pair", PairRequest(code, deviceLabel, clientId, clientId?.let { "phone" }))
 
     /** A ticket with which the computer [clientId] may connect to this one. */
-    suspend fun ticketFor(clientId: String): Ticket = post("/api/v1/connect/tickets", TicketRequest(clientId))
+    suspend fun ticketFor(clientId: String, scannedAgoSecs: Long): Ticket =
+        post("/api/v1/connect/tickets", TicketRequest(clientId, scannedAgoSecs))
 
     /** Lets this computer connect to another one. */
     suspend fun offer(computer: ComputerOffer): OfferAnswer = post("/api/v1/connect/offers", computer)

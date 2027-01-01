@@ -37,22 +37,32 @@ impl RemoteBridge {
     /// The text that a new device pairs with from anywhere, while there is a code and Smart Connect
     /// runs.
     #[must_use]
+    pub fn invitation(&self) -> Option<String> {
+        let pairing = self.active_pairing()?;
+        let lasts = pairing
+            .expires_at
+            .checked_duration_since(std::time::Instant::now())?;
+        self.invitation_with(&pairing.code, lasts)
+    }
+
+    /// An invitation with the one-time `code` or ticket, which is good for `lasts`. `None` while
+    /// Smart Connect does not run.
     #[cfg_attr(
         not(feature = "smart-connect"),
-        expect(clippy::missing_const_for_fn, reason = "does more with Smart Connect")
+        expect(
+            clippy::missing_const_for_fn,
+            clippy::unused_self,
+            reason = "does more with Smart Connect"
+        )
     )]
-    pub fn invitation(&self) -> Option<String> {
+    pub(crate) fn invitation_with(&self, code: &str, lasts: std::time::Duration) -> Option<String> {
         #[cfg(feature = "smart-connect")]
-        {
-            let pairing = self.active_pairing()?;
-            let lasts = pairing
-                .expires_at
-                .checked_duration_since(std::time::Instant::now())?;
-            let host = self.smart_host()?;
-            Some(host.invitation(&pairing.code, lasts).to_string())
-        }
+        return Some(self.smart_host()?.invitation(code, lasts).to_string());
         #[cfg(not(feature = "smart-connect"))]
-        None
+        {
+            let _ = (code, lasts);
+            None
+        }
     }
 }
 
@@ -75,7 +85,7 @@ impl RemoteBridge {
         let auth = auth.unwrap_or_else(PoisonError::into_inner);
         if auth.knows_identity(identity) {
             creso_smart::Admit::Paired
-        } else if auth.active_pairing().is_some() {
+        } else if auth.active_pairing().is_some() || auth.expects_guests() {
             creso_smart::Admit::Invited
         } else {
             creso_smart::Admit::No
