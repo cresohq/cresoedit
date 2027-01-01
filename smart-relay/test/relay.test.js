@@ -3,7 +3,19 @@ import { test } from "node:test";
 
 import { deriveKey } from "../src/blake3.js";
 import { toHex } from "../src/bytes.js";
-import { Budget, DAY_LIMITS, DEVICE_LIMITS, Pace, belongTogether, fitsIn, isOver, nameOf, senderOf } from "../src/limits.js";
+import {
+  Budget,
+  DAY_LIMITS,
+  DEVICE_LIMITS,
+  Pace,
+  belongTogether,
+  fitsIn,
+  isBetter,
+  isOver,
+  isSilent,
+  nameOf,
+  senderOf,
+} from "../src/limits.js";
 import { canonicalUrl, forwardFrame, readAuth, readFrame } from "../src/protocol.js";
 import { readTicket } from "../src/ticket.js";
 
@@ -147,9 +159,34 @@ test("devices leave a place for their computer, and invitations for the devices"
   const pairing = Array(4).fill(invited);
   assert.ok(!fitsIn(invited, pairing));
   assert.ok(fitsIn(device(others[0]), pairing));
+  // One that was removed still has its ticket for months, and may not take the places of the others.
+  const greedy = Array(4).fill(device(others[0]));
+  assert.ok(!fitsIn(device(others[0]), greedy));
+  assert.ok(fitsIn(device(others[0]), [...many.slice(1), greedy[0]]), "it has a place");
+  assert.ok(fitsIn(device(others[15]), [...greedy, ...many.slice(1, 14)]), "it has only one");
+  assert.ok(!fitsIn(invited, many), "pairing needs a place as well");
+  assert.ok(!fitsIn(own, Array(4).fill(own)));
   assert.ok(isOver({ ...own, expires: NOW }, NOW));
   assert.ok(!isOver({ ...invited, expires: NOW }, NOW), "it is pairing");
   assert.ok(isOver({ ...invited, expires: NOW - 300 }, NOW));
+});
+
+test("of two connections with the same ID, the newer one counts while it says something", () => {
+  const [older, newer] = [1, 2].map((order) => ({ order, seen: NOW }));
+  const pick = (one, other, now) => [isBetter(one, other, now), isBetter(other, one, now)];
+  assert.deepEqual(pick(newer, older, NOW), [true, false]);
+  const later = NOW + 46;
+  assert.ok(isSilent(newer, later) && !isSilent(newer, NOW + 45));
+  assert.deepEqual(pick(newer, { ...older, seen: later }, later), [false, true], "the newer one is gone");
+  assert.deepEqual(pick(newer, older, later), [true, false], "nobody else is there");
+});
+
+test("what is counted is stored soon, because the object sleeps without a word", () => {
+  const stored = [];
+  const storage = { kv: { get: () => undefined, put: (_, value) => stored.push(structuredClone(value)) }, setAlarm: () => {} };
+  const budget = new Budget(storage);
+  for (let sent = 0; sent < 250; sent += 1) budget.take(1, NOW, "phone");
+  assert.deepEqual(stored.map((used) => [used.messages, used.devices.phone.messages]), [[100, 100], [200, 200]]);
 });
 
 test("all addresses of one IPv6 line count as one sender", () => {

@@ -7,6 +7,9 @@ use common::{Computer, Program, TestResult, next, until};
 use creso_chats_client::computers::{ComputerEvent, ComputerState, Path};
 use creso_chats_client::protocol::{Answer, Batch, Command, Outcome, Reply, ToComputer, ToLogic};
 use creso_remote::SmartRelay;
+use creso_smart::{
+    Admit, Host, HostOptions, Line, LineError, Reach, RelayAddress, RelayState, SecretKey,
+};
 
 #[test]
 #[ignore = "needs the relay: npm run test:app in smart-relay/"]
@@ -17,6 +20,7 @@ fn a_reply_comes_through_the_relay_alone_until_the_relay_is_gone() -> TestResult
         .with_test_writer()
         .try_init();
     let relay = std::env::var("CRESO_TEST_RELAY")?;
+    two_with_the_same_key_leave_each_other_alone(&relay)?;
     let key = std::env::var("CRESO_TEST_KEY")?;
     let computer = Computer::new(&relay, Some(&key))?;
     until("the relay", || {
@@ -89,6 +93,46 @@ fn a_reply_comes_through_the_relay_alone_until_the_relay_is_gone() -> TestResult
             }
         }
     })
+}
+
+/// As after a copy of the state folder. Each one comes back at once when the relay ends its connection, so they would
+/// throw each other out for ever and use up what all users of the relay have in a day.
+#[tokio::main]
+async fn two_with_the_same_key_leave_each_other_alone(relay: &str) -> TestResult {
+    let relay = RelayAddress::read(relay)?;
+    let options = HostOptions {
+        secret: SecretKey::generate(),
+        relay: relay.clone(),
+    };
+    let (older, _older_arrived) = Host::start(options.clone(), |_| Admit::No).await?;
+    let mut older_is = older.relay_state();
+    connected(&mut older_is).await?;
+    let (newer, _newer_arrived) = Host::start(options, |_| Admit::No).await?;
+    connected(&mut newer.relay_state()).await?;
+
+    let secret = SecretKey::generate();
+    let reach = Reach {
+        computer: older.id(),
+        relay,
+        ticket: older.ticket_for(secret.public()),
+        addresses: Vec::new(),
+        secret,
+        only_relay: true,
+    };
+    // Only a computer can say that it does not know a device, so one of the two was reached.
+    let answer = || async { Line::open(&reach).await.err() };
+    assert_eq!(answer().await, Some(LineError::NotPaired), "the newer one");
+    newer.end().await;
+    assert_eq!(answer().await, Some(LineError::NotPaired), "the older one");
+    assert!(!older_is.has_changed()?, "the relay ended its connection");
+    older.end().await;
+    Ok(())
+}
+
+async fn connected(state: &mut tokio::sync::watch::Receiver<RelayState>) -> TestResult {
+    let connected = state.wait_for(|state| *state == RelayState::Connected);
+    tokio::time::timeout(std::time::Duration::from_secs(60), connected).await??;
+    Ok(())
 }
 
 /// The script waits for this file and stops the relay then.

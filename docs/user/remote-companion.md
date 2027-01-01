@@ -291,7 +291,7 @@ Without an editor the phone shows the projects that were reachable last, and aft
 
 ## Smart Connect (beta)
 
-Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. For that, CresoEdit may ask your router to open a port (UPnP, NAT-PMP, or PCP), behind which it answers paired devices only. Otherwise our relay `relay.creso.dev` passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It runs at Cloudflare and stores only how much each computer sent on the day. Smart Connect is off until you turn it on.
+Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. For that, CresoEdit may ask your router to open a port (UPnP, NAT-PMP, or PCP), behind which it answers paired devices only. Otherwise our relay `relay.creso.dev` passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It runs at Cloudflare and stores only how much each computer and each paired device sent on the day. Smart Connect is off until you turn it on.
 
 It works between computers and with the phone app on Android, iPhone, and iPad.
 
@@ -312,7 +312,7 @@ The word next to the name of the computer says how the data gets there, in **All
 | **Tailscale** | Straight, through Tailscale |
 | **Direct** | Straight, through another network such as a VPN |
 | **Internet** | Straight, over the internet |
-| **Relay** | Through the relay |
+| **Relay** | Through the relay. What an agent writes then comes in short steps |
 | **Address** | Through the address you entered, without Smart Connect |
 
 Point at it, or open the list of computers in the phone app, for an explanation. The way can change while you are connected.

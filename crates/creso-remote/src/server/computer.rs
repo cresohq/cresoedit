@@ -1,6 +1,7 @@
 //! The WebSocket of another computer ([`COMPUTER_ROUTE`]). It only moves messages between the
 //! computer and the chat logic, and ends with the device's pairing.
 
+mod outlet;
 #[cfg(test)]
 mod tests;
 
@@ -9,19 +10,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
-use axum::Router;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
+use axum::{Extension, Router};
 use futures_util::future::{Fuse, FusedFuture as _};
-use futures_util::stream::SplitSink;
 use futures_util::{FutureExt as _, StreamExt};
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
-use super::live_call::send;
 use super::session::extract_bearer_token;
 use super::{
     AppRouterState, authenticate, forbidden_response, origin_allowed, unauthorized_response,
@@ -33,6 +32,8 @@ use crate::computer::{
 };
 use crate::protocol::RemoteCommand;
 use crate::ws::{ComputerGuard, close_revoked};
+use outlet::Outlet;
+pub(super) use outlet::Relayed;
 
 const PING_INTERVAL: Duration = Duration::from_secs(10);
 /// A computer that says nothing for this long, not even an answer to a ping, is gone.
@@ -44,6 +45,7 @@ pub(super) fn routes() -> Router<Arc<AppRouterState>> {
 
 async fn handle_computer(
     State(state): State<Arc<AppRouterState>>,
+    relayed: Option<Extension<Relayed>>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -58,12 +60,18 @@ async fn handle_computer(
         }
         return unauthorized_response();
     };
+    let relayed = relayed.map(|Extension(relayed)| relayed);
     ws.max_message_size(MOST_PART_BYTES)
         .max_frame_size(MOST_PART_BYTES)
-        .on_upgrade(move |socket| run(socket, state, device))
+        .on_upgrade(move |socket| run(socket, relayed, state, device))
 }
 
-async fn run(socket: WebSocket, state: Arc<AppRouterState>, device: AuthenticatedDevice) {
+async fn run(
+    socket: WebSocket,
+    relayed: Option<Relayed>,
+    state: Arc<AppRouterState>,
+    device: AuthenticatedDevice,
+) {
     // When the logic or the line is behind, the other one waits instead of filling the memory.
     let (says, incoming) = async_channel::bounded(2);
     let (outgoing, hears) = async_channel::bounded(1);
@@ -81,18 +89,20 @@ async fn run(socket: WebSocket, state: Arc<AppRouterState>, device: Authenticate
         return;
     }
     debug!(device_id = %device.id, "A computer connected");
-    serve(socket, &state, &device, &says, &hears).await;
+    serve(socket, relayed, &state, &device, &says, &hears).await;
     debug!(device_id = %device.id, "A computer disconnected");
 }
 
 async fn serve(
     socket: WebSocket,
+    relayed: Option<Relayed>,
     state: &AppRouterState,
     device: &AuthenticatedDevice,
     says: &Sender<String>,
     hears: &Receiver<String>,
 ) {
-    let (mut tx, mut rx) = socket.split();
+    let (tx, mut rx) = socket.split();
+    let mut outlet = Outlet::new(tx, relayed);
     let mut revoked = state.bridge.subscribe_revocations();
     // It may have been revoked since the token was checked.
     revoked.mark_changed();
@@ -109,15 +119,13 @@ async fn serve(
             () = state.wait_for_shutdown() => break,
             changed = revoked.changed() => {
                 if changed.is_err() || !state.bridge.is_device_paired(&device.id) {
-                    close_revoked(&mut tx, &mut rx).await;
+                    close_revoked(outlet.sink(), &mut rx).await;
                     return;
                 }
             }
             _ = ping.tick() => {
                 let is_silent = passing.is_terminated() && last_heard.elapsed() > SILENCE_LIMIT;
-                if is_silent
-                    || !send(&mut tx, Message::Ping(Vec::new().into())).await
-                {
+                if is_silent || !outlet.ping().await {
                     return;
                 }
             }
@@ -142,17 +150,22 @@ async fn serve(
                     Some(Ok(Message::Binary(_) | Message::Close(_)) | Err(_)) | None => break,
                 }
             }
+            () = outlet::until(outlet.due()) => {
+                if !outlet.flush().await {
+                    return;
+                }
+            }
             part = next_part(&mut leaving, hears) => {
                 let Some(part) = part else {
                     break;
                 };
-                if !send(&mut tx, Message::Text(part.into())).await {
+                if !outlet.add(part).await {
                     return;
                 }
             }
         }
     }
-    close(&mut tx).await;
+    outlet.close().await;
 }
 
 /// The next part to send. `None` when nothing follows. Nothing is lost when it is not awaited to
@@ -167,10 +180,4 @@ async fn next_part(
     let message = hears.recv().await.ok()?;
     *leaving = message_parts(&message).into_iter();
     leaving.next()
-}
-
-async fn close(tx: &mut SplitSink<WebSocket, Message>) {
-    use futures_util::SinkExt as _;
-    // The computer notices the end without it as well.
-    let _ = tokio::time::timeout(Duration::from_millis(500), tx.close()).await;
 }

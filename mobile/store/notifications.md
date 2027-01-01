@@ -46,9 +46,9 @@ For the first version with Smart Connect, add to the privacy policy:
 > computer also from other networks. Where no straight connection is possible, our server `relay.creso.dev` passes the data on. It
 > is encrypted between your devices, and we cannot read it. Our server processes the IP addresses of your devices,
 > their public keys, the time, and the amount of data. It needs them to make the connection and to stop abuse (Art. 6(1)(b)
-> and (f) GDPR). It stores only how much was sent for each computer on the day and deletes that the next day. The server
-> runs at Cloudflare, Inc., which processes the data for us. To end this, turn Smart Connect off or remove the computer in
-> the app.
+> and (f) GDPR). It stores only how much each computer and each paired device sent on the day, with its public key, and
+> deletes that the next day. Backups at Cloudflare can have it for up to 30 days more. The server runs at Cloudflare, Inc.,
+> which processes the data for us. To end this, turn Smart Connect off or remove the computer in the app.
 
 The app brings the encryption of Smart Connect along (TLS 1.3 in rustls and ring) instead of using the one of iOS. It is a
 standard algorithm. Apple asks for a French encryption declaration for such an app when it is offered in France, and for no

@@ -25,6 +25,7 @@ const ID = 32;
 const SIGNATURE = 64;
 const CHALLENGE_CONTEXT = "iroh-relay handshake v3 challenge signature";
 
+export const STATUS_HEALTHY = 0;
 export const STATUS_REPLACED = 1;
 export const STATUS_TOO_FAST = 2;
 

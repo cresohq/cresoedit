@@ -94,15 +94,29 @@ pub async fn networks() -> Vec<(IpAddr, u8)> {
 }
 
 /// `None` while no path is chosen.
+fn chosen(connection: &Connection) -> Option<TransportAddr> {
+    let paths = connection.paths();
+    let chosen = paths.iter().find(iroh::endpoint::Path::is_selected);
+    chosen.map(|path| path.remote_addr().clone())
+}
+
+/// `None` while no path is chosen.
 pub(crate) async fn selected(connection: &Connection) -> Option<Path> {
-    let chosen = {
-        let paths = connection.paths();
-        let chosen = paths.iter().find(iroh::endpoint::Path::is_selected);
-        chosen.map(|path| path.remote_addr().clone())?
-    };
-    match chosen {
+    match chosen(connection)? {
         TransportAddr::Relay(url) => Some(Path::Relay(relay_name(&url))),
         TransportAddr::Ip(address) => Some(classify_address(address.ip(), &networks().await)),
         _ => None,
+    }
+}
+
+/// The connection of a device, to ask which way it takes now.
+#[derive(Debug, Clone)]
+pub struct Route(pub(crate) Connection);
+
+impl Route {
+    /// Whether everything goes through the relay at the moment.
+    #[must_use]
+    pub fn is_relayed(&self) -> bool {
+        matches!(chosen(&self.0), Some(TransportAddr::Relay(_)))
     }
 }

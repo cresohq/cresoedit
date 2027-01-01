@@ -15,8 +15,8 @@ use tracing::{debug, warn};
 use crate::relay::{builder, keep_relay};
 use crate::ticket::expires_in;
 use crate::{
-    ALPN, CLOSE_BUSY, CLOSE_NOT_PAIRED, Invitation, LineError, RelayAddress, RelayState, Stream,
-    Ticket,
+    ALPN, CLOSE_BUSY, CLOSE_NOT_PAIRED, Invitation, LineError, RelayAddress, RelayState, Route,
+    Stream, Ticket,
 };
 
 /// Devices connected at the same time, each with one or a few connections.
@@ -63,6 +63,7 @@ pub struct Peer(pub EndpointId);
 pub struct Arrived {
     pub peer: Peer,
     pub stream: Stream,
+    pub route: Route,
 }
 
 /// Dropping it ends all connections.
@@ -369,6 +370,7 @@ async fn serve(
         let arrived = Arrived {
             peer: Peer(peer),
             stream: tokio::io::join(receive, send),
+            route: Route(connection.clone()),
         };
         if says.send(arrived).await.is_err() {
             warn!("Nobody takes the connections of devices any more");

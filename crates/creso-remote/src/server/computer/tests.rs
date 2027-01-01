@@ -1,10 +1,14 @@
 //! The connection of a computer against a running server; the test plays the chat logic.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
+use axum::Extension;
 use futures_util::{SinkExt, StreamExt};
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
+use super::{Relayed, outlet};
 use crate::RemoteBridge;
 use crate::computer::{COMPUTER_ROUTE, ComputerCaller, MessageParts, message_parts};
 use crate::protocol::RemoteCommand;
@@ -82,6 +86,47 @@ fn only_a_paired_computer_gets_in_and_revoking_it_ends_the_connection() -> TestR
         bridge.revoke_device(&caller.device_id)?;
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
         assert!(caller.incoming.recv().await.is_err());
+        Ok(())
+    })
+}
+
+#[test]
+fn through_a_relay_it_leaves_in_steps_and_the_end_waits_for_nothing() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(folder.path().join("devices.json"), true);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let (_runs, shutdown) = tokio::sync::watch::channel(false);
+        let router = crate::server::build_router(crate::server::AppRouterState {
+            bridge: bridge.clone(),
+            public_origin: None,
+            shutdown,
+        });
+        let router = router.layer(Extension(Relayed(Arc::new(|| true))));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, service).await });
+
+        let start = Instant::now();
+        let (mut socket, caller) = call(addr, &bridge).await?;
+        // What was collected leaves with a ping. The next one is far away.
+        let first = tokio::time::timeout(WAIT, socket.next()).await?;
+        assert!(matches!(first, Some(Ok(Message::Ping(_)))), "{first:?}");
+        for text in ["one", "two", "three"] {
+            caller.outgoing.send(text.into()).await?;
+        }
+        assert_eq!(next(&mut socket).await?, Message::text(".one"));
+        assert_eq!(next(&mut socket).await?, Message::text(".two"));
+        assert!(start.elapsed() >= outlet::STEP, "it waits for what follows");
+        assert_eq!(next(&mut socket).await?, Message::text(".three"));
+
+        caller.outgoing.send("four".into()).await?;
+        caller.outgoing.close();
+        assert_eq!(next(&mut socket).await?, Message::text(".four"));
+        assert!(matches!(next(&mut socket).await?, Message::Close(_)));
         Ok(())
     })
 }

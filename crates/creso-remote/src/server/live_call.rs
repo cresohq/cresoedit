@@ -35,7 +35,7 @@ const PING_INTERVAL: Duration = Duration::from_secs(10);
 /// A phone that answers no ping for this long is gone, even if the connection looks open.
 const SILENCE_LIMIT: Duration = Duration::from_secs(35);
 /// How long sending one message may take. A dead connection otherwise blocks for minutes.
-const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 /// Largest message taken from the phone; spoken sentences are far shorter.
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
