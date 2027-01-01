@@ -48,6 +48,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.creso.edit.logic.Appearance
 import dev.creso.edit.logic.Palette
+import dev.creso.edit.logic.sidebarWidth
 import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.ComputerSession
@@ -133,7 +134,8 @@ private fun Screens(app: AppController, navigator: Navigator) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val twoPanes = maxWidth >= 840.dp && maxHeight >= 480.dp
+        val windowWidth = maxWidth
+        val twoPanes = windowWidth >= 840.dp && maxHeight >= 480.dp
         val session = app.session
         val chat = session?.openChat
         val sidebar = remember(chat) { Sidebar() }
@@ -142,7 +144,7 @@ private fun Screens(app: AppController, navigator: Navigator) {
                 val state = rememberSaveableStateHolder()
                 if (sidebar.visible) {
                     state.SaveableStateProvider("sidebar") {
-                        home(Modifier.width(380.dp).fillMaxHeight(), true)
+                        home(Modifier.width(sidebarWidth(app.platform.device, windowWidth)).fillMaxHeight(), true)
                     }
                     VerticalDivider(color = Creso.colors.border)
                 }

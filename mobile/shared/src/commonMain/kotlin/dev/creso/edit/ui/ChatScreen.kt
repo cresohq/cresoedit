@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.creso.edit.api.ChatDetail
 import dev.creso.edit.api.ChatHead
 import dev.creso.edit.api.ChatSummary
 import dev.creso.edit.logic.ChatSwitch
@@ -63,6 +66,7 @@ internal fun ChatScreen(session: ComputerSession, chat: OpenChat, sidebar: Sideb
     val app = LocalApp.current
     val actions = remember(session) { ChatActions(session) }
     val follow = remember(chat) { FollowState(following = chat.jumpTo == null) }
+    val list = rememberLazyListState(chat.jumpTo ?: 0)
     val suggestions = remember(session, chat) { Suggestions(session, chat) }
     val detail = chat.detail
     val status = app.selected?.let(app::status)
@@ -73,17 +77,20 @@ internal fun ChatScreen(session: ComputerSession, chat: OpenChat, sidebar: Sideb
         val picks = suggestions.isOpen
         val crowded = tight || picks && maxHeight < LIST_NEEDS_HEIGHT
         Column(Modifier.fillMaxSize()) {
-            if (!tight || !picks) ChatTopBar(session, chat, actions, sidebar)
+            if (!tight || !picks) ChatTopBar(session, chat, actions, sidebar) {
+                // The bar below has it otherwise. The list for `/` and `@` leaves no room for messages to read.
+                if (tight && detail != null) ReadShortcut(session, chat, detail.messages, list)
+            }
             if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
             if (detail == null) {
                 ChatLoading(session, chat, Modifier.weight(1f))
                 return@Column
             }
-            if (!crowded) InfoBar(chat, detail.head)
+            if (!crowded) InfoBar(session, chat, detail, list)
             HorizontalDivider(color = Creso.colors.border)
             // The message field below gets its height first, so that the strips never push it off the screen.
             Column(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).closesKeyboard(onDrag = true)) { Timeline(session, chat, detail, actions, follow, session.allowsApprovals) }
+                Box(Modifier.weight(1f).closesKeyboard(onDrag = true)) { Timeline(chat, detail, actions, list, follow, session.allowsApprovals) }
                 ChatStrips(session, chat, detail.head, actions, follow)
             }
             if (detail.summary.archived) {
@@ -119,7 +126,13 @@ private fun ChatLoading(session: ComputerSession, chat: OpenChat, modifier: Modi
 }
 
 @Composable
-private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatActions, sidebar: Sidebar?) {
+private fun ChatTopBar(
+    session: ComputerSession,
+    chat: OpenChat,
+    actions: ChatActions,
+    sidebar: Sidebar?,
+    readShortcut: @Composable () -> Unit,
+) {
     val navigator = LocalNavigator.current
     val summary = chat.summary
     Row(
@@ -140,6 +153,7 @@ private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatAc
             val sub = listOfNotNull(summary?.providerLabel?.ifEmpty { null }, summary?.selectedModel).joinToString(" · ")
             if (sub.isNotEmpty()) Muted(sub, maxLines = 1)
         }
+        readShortcut()
         if (summary == null || summary.archived) return@Row
         LiveButton(session, chat)
         if (chat.detail != null) IconAction(Icons.Sliders, "Model and options", { navigator.open(Overlay.Options(chat)) })
@@ -194,12 +208,25 @@ private fun MarkButton(chat: OpenChat, summary: ChatSummary, actions: ChatAction
     )
 }
 
+/** The state of the chat, and at its right edge the button that reads a reply. */
+@Composable
+private fun InfoBar(session: ComputerSession, chat: OpenChat, detail: ChatDetail, list: LazyListState) {
+    // As high as the button also without it, so that the messages do not move when it comes or goes.
+    val height = if (session.me?.readAloud == true) READ_SHORTCUT_SIZE else 36.dp
+    Row(Modifier.fillMaxWidth().heightIn(min = height), verticalAlignment = Alignment.CenterVertically) {
+        ChatInfo(chat, detail.head, Modifier.weight(1f))
+        // What is drawn ends where the messages do.
+        val end = LocalChatInset.current - (READ_SHORTCUT_SIZE - READ_CIRCLE_SIZE) / 2
+        ReadShortcut(session, chat, detail.messages, list, Modifier.padding(end = end))
+    }
+}
+
 /** Status, usage limit, provider, and account; scrolls sideways when the screen is narrow. */
 @Composable
-private fun InfoBar(chat: OpenChat, head: ChatHead) {
+private fun ChatInfo(chat: OpenChat, head: ChatHead, modifier: Modifier) {
     val navigator = LocalNavigator.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 36.dp).horizontalScroll(rememberScrollState()).padding(horizontal = LocalChatInset.current),
+        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = LocalChatInset.current),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {

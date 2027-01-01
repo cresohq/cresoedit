@@ -132,7 +132,7 @@ Needs a Whisper model and, for the answer, **Read replies aloud** and the voice,
 Do sections 1 to 4 on the iPad as well, then:
 
 1. Turn the iPad all four ways. The chat list is next to the open chat; an iPad with a small screen held upright shows one of
-   them at a time. Nothing is cut off.
+   them at a time. Nothing is cut off. In a wide window the chat keeps the larger part.
 2. Open a chat, scroll up a little, and type a few words without sending them. Put the app next to another one, make it narrow,
    and then wide again. The chat, your words, and the place you scrolled to are still there.
 3. Leave the other app next to CresoEdit and scan a pairing code. The camera works, or the app says that it is not available
