@@ -268,14 +268,12 @@ pub(super) fn normalize_version_token(raw: &str) -> Option<&str> {
     if trimmed.is_empty() {
         return None;
     }
-    let without_prefix = trimmed
-        .strip_prefix("rust-v")
-        .or_else(|| trimmed.strip_prefix("v"))
-        .unwrap_or(trimmed);
-    let candidate = without_prefix
+    // The `v` can follow a name (`opencode v2.7.0`), so it goes from each word.
+    let candidate = trimmed
         .split_whitespace()
-        .find(|part| part.chars().next().is_some_and(|c| c.is_ascii_digit()))
-        .unwrap_or(without_prefix)
+        .map(strip_version_prefix)
+        .find(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or_else(|| strip_version_prefix(trimmed))
         .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_')
         // Sentence punctuation after the version (`GitHub Copilot CLI 1.0.123.`).
         .trim_end_matches(['.', '-', '_']);
@@ -283,6 +281,21 @@ pub(super) fn normalize_version_token(raw: &str) -> Option<&str> {
         None
     } else {
         Some(candidate)
+    }
+}
+
+fn strip_version_prefix(text: &str) -> &str {
+    text.strip_prefix("rust-v")
+        .or_else(|| text.strip_prefix('v'))
+        .unwrap_or(text)
+}
+
+/// The version to show for a `--version` line: without the name of the program when the line
+/// contains a version number, otherwise the line as it is.
+pub(super) fn displayed_version(line: String) -> String {
+    match normalize_version_token(&line) {
+        Some(version) if version.starts_with(|c: char| c.is_ascii_digit()) => version.to_owned(),
+        _ => line,
     }
 }
 

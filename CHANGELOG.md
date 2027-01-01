@@ -49,6 +49,7 @@ announcement start with these bullets.
 - Use the floating speaker button to listen to a reply, pause, and resume from the current sentence. You hear the final answer by default. Choose **Full reply** to include progress updates.
 - The voice now spells out file extensions such as `.rs` and `.tsx` in English and German.
 - Language packs can supply file icons for tabs and the Explorer. Blood 1.0.1 includes the red drop and highlights tagged strings.
+- CresoEdit no longer offers an update for OpenCode when the newest version is already installed.
 
 ## 5.1.0
 

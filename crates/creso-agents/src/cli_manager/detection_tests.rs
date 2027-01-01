@@ -1,4 +1,4 @@
-use super::update_check::{normalize_version_token, version_is_newer};
+use super::update_check::{displayed_version, normalize_version_token, version_is_newer};
 use super::{ProviderId, probe_detected_cli};
 
 #[test]
@@ -27,6 +27,23 @@ fn normalizes_and_compares_cli_versions() {
     );
     assert!(!version_is_newer("1.0.123", "GitHub Copilot CLI 1.0.123."));
     assert!(version_is_newer("1.0.124", "GitHub Copilot CLI 1.0.123."));
+
+    // OpenCode puts its name before the `v`.
+    assert_eq!(normalize_version_token("opencode v2.7.0"), Some("2.7.0"));
+    assert!(!version_is_newer("2.7.0", "opencode v2.7.0"));
+    assert!(version_is_newer("2.7.1", "opencode v2.7.0"));
+}
+
+#[test]
+fn shows_the_version_without_the_program_name() {
+    for (line, shown) in [
+        ("opencode v2.7.0", "2.7.0"),
+        ("GitHub Copilot CLI 1.0.123.", "1.0.123"),
+        ("2026.11.22-e9042b2", "2026.11.22-e9042b2"),
+        ("version unknown", "version unknown"),
+    ] {
+        assert_eq!(displayed_version(line.to_owned()), shown, "{line}");
+    }
 }
 
 #[test]

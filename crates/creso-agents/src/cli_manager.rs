@@ -98,7 +98,7 @@ fn probe_detected_cli(
                 .as_deref()
                 .and_then(|line| binary_identity::foreign_version_detail(provider, line));
             foreign.map_or_else(
-                || (version, true, None),
+                || (version.map(displayed_version), true, None),
                 |foreign| (None, false, Some(foreign.to_owned())),
             )
         }
@@ -157,7 +157,7 @@ use claude_install::is_direct_claude_cli;
 use probe::{run_probe_command, run_probe_with_exit};
 use task_command::TaskCommand;
 use task_runner::{spawn_command_or_explain, spawn_streaming_task};
-use update_check::enrich_update_availability;
+use update_check::{displayed_version, enrich_update_availability};
 
 pub use claude_install::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION};
 pub(crate) use claude_install::release::{claude_acp_release_page, claude_acp_version};
