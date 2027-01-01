@@ -6,7 +6,7 @@
 
 A routine is a prompt an agent runs on a schedule, for example "Every weekday at 08:00: triage new issues". Each run starts a new chat in **Full Auto** mode.
 
-- Open the full-window AI workspace (`⌘I`) → **Routines**. Routines are on by default; turn them off under **Settings → Agents → Routines** (`routines_enabled`). Turning them off also stops a running routine.
+- Switch to **Agent** (`⌘I`) → **Routines**. Routines are on by default; turn them off under **Settings → Agents → Routines** (`routines_enabled`). Turning them off also stops a running routine.
 - **New routine** asks for:
   - **Name** and **Prompt**.
   - **Schedule**: daily, every weekday, weekly on a day, or **Custom…** with **Repeat every** (for example every two weeks on Monday and Thursday), a start date, and **Ends** (never, on a date, or after a number of runs).

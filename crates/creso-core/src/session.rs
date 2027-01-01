@@ -112,6 +112,28 @@ pub struct WindowSession {
         skip_serializing_if = "EditorSession::is_empty"
     )]
     pub editor: EditorSession,
+    /// What fills the middle of the window. Without it, the setting for new windows counts.
+    #[serde(
+        deserialize_with = "crate::lenient::value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub view: Option<WindowView>,
+    /// The navigation lists all computers and projects instead of the chats of this project.
+    #[serde(
+        deserialize_with = "crate::lenient::value",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub overview: bool,
+}
+
+/// What fills the middle of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowView {
+    /// The conversation with an agent.
+    Agent,
+    /// The code.
+    Editor,
 }
 
 impl WindowSession {
@@ -140,6 +162,8 @@ impl WindowSession {
             || self.open_files != next.open_files
             || self.active_file != next.active_file
             || self.geometry != next.geometry
+            || self.view != next.view
+            || self.overview != next.overview
             || !self.editor.same_layout(&next.editor)
     }
 

@@ -47,7 +47,7 @@ impl ChatWiring {
     }
 }
 
-/// The parts of the window that the AI workspace's areas act on.
+/// The parts of the window that the agent view's areas act on.
 pub(crate) fn chat_services(cx: &Context<'_, CresoWorkspace>) -> ChatServices {
     ChatServices {
         github: Rc::new(crate::pull_requests::WorkspaceGitHubHost(cx.weak_entity())),
@@ -187,6 +187,23 @@ impl ChatHost for CresoWorkspace {
 
     fn set_chat_fullscreen(&mut self, fullscreen: bool) {
         self.agent_fullscreen_open = fullscreen || self.is_away();
+    }
+
+    fn is_overview_open(&self) -> bool {
+        self.navigation.overview_open
+    }
+
+    fn set_overview_open(&mut self, open: bool, cx: &mut App) {
+        Self::set_overview_open(self, open, cx);
+    }
+
+    fn toggle_overview(&mut self, window: &mut Window, cx: &mut App) {
+        self.with_cx(cx, |ws, cx| ws.toggle_overview(window, cx));
+    }
+
+    fn view_chosen(&mut self, window: &Window, cx: &mut App) {
+        let agent = self.agent_fullscreen_open;
+        self.with_cx(cx, |ws, cx| ws.choose_view(agent, window, cx));
     }
 
     fn focus_handle(&self) -> FocusHandle {
@@ -420,7 +437,7 @@ impl ChatHost for CresoWorkspace {
     }
 
     fn pair_computer_again(&mut self, id: &str, window: &mut Window, cx: &mut App) {
-        crate::computers_panel::pair_again(id, window, cx);
+        crate::overview::pair_again(id, window, cx);
     }
 
     fn attach_pilot_indicator(&self, pilot: Entity<PilotProject>, cx: &mut App) {

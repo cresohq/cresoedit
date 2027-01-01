@@ -20,7 +20,10 @@ use creso_ui_shared::resize_handle::{ResizeCallbacks, resize_handle, resized};
 
 impl CresoWorkspace {
     fn corner_rows(&self) -> CornerRows {
-        CornerRows::of(&self.config, self.agent_fullscreen_open)
+        CornerRows::of(
+            self.shows_sidebar().then_some(self.config.sidebar_position),
+            (self.chat().places().has_dock()).then(|| self.config.agent_dock_position()),
+        )
     }
 
     /// The upper window corners the bar above the center area holds: those no side panel covers.
@@ -166,17 +169,21 @@ impl CresoWorkspace {
         center_column
     }
 
-    pub(in crate::workspace) fn render_main_horizontal_area(
+    /// Tells the agent panel where it is and what it shows. Every frame does; whoever focuses
+    /// something in the panel does so before, so that the next frame has it already.
+    pub(in crate::workspace) fn mount_agent_panel(
         &mut self,
         is_fullscreen: bool,
         cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement {
-        let show_agent_dock = self.config.agent_dock_visible && !self.agent_fullscreen_open;
-        let agent_dock_side = self.config.agent_dock_position();
-        let corners = self.center_corners(is_fullscreen);
-        let agent_layout = if self.agent_fullscreen_open {
+    ) {
+        let places = self.chat().places();
+        let overview = places
+            .overview
+            .then(|| creso_kit::AnyView::from(self.navigation.overview.clone()));
+        let layout = if places.agent {
             Some(AgentPanelLayout::Fullscreen {
-                corners,
+                corners: self.center_corners(is_fullscreen),
+                overview,
                 terminal: self.terminal_open.then(|| {
                     (
                         self.terminal.clone().into(),
@@ -184,17 +191,31 @@ impl CresoWorkspace {
                     )
                 }),
             })
-        } else if show_agent_dock {
+        } else if places.has_dock() {
             Some(AgentPanelLayout::Dock {
                 window_fullscreen: is_fullscreen,
+                overview,
             })
         } else {
             None
         };
-        let agent_dock_width = self.config.agent_dock_width * self.config.ui_scale;
+        let dock_width = self.config.agent_dock_width * self.config.ui_scale;
         self.with_chat(cx, |chat, cx| {
-            chat.mount_agent_panel(agent_layout, agent_dock_width, cx);
+            chat.mount_agent_panel(layout, dock_width, cx);
         });
+    }
+
+    pub(in crate::workspace) fn render_main_horizontal_area(
+        &mut self,
+        is_fullscreen: bool,
+        cx: &mut Context<'_, Self>,
+    ) -> impl IntoElement {
+        let show_agent_dock = self.chat().places().has_dock();
+        let show_sidebar = self.shows_sidebar();
+        let agent_dock_side = self.config.agent_dock_position();
+        let corners = self.center_corners(is_fullscreen);
+        let agent_dock_width = self.config.agent_dock_width * self.config.ui_scale;
+        self.mount_agent_panel(is_fullscreen, cx);
         let center_column = self.render_center_column(corners, cx);
 
         let mut main_row = Self::render_workspace_row();
@@ -213,7 +234,7 @@ impl CresoWorkspace {
         };
 
         // Mount left-side panel first (either Sidebar or mirrored Agent Dock).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Left {
+        if show_sidebar && self.config.sidebar_position == SidebarPosition::Left {
             main_row = main_row
                 .child(self.mounted_sidebar())
                 .child(Self::render_dock_resizer(
@@ -238,7 +259,7 @@ impl CresoWorkspace {
         main_row = main_row.child(center_column);
 
         // Mount right-side panel last (always opposite the left panel).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Right {
+        if show_sidebar && self.config.sidebar_position == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
                     ResizablePanel::Sidebar,

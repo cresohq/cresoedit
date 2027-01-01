@@ -89,19 +89,19 @@ quit_on = "智能体工作时退出前询问：开"
 
 [ai_workspace]
 actions = "GitHub Actions"
-actions_info = "在全屏 AI 工作区中显示项目的工作流运行（默认开启）"
+actions_info = "在智能体视图中显示项目的工作流运行（默认开启）"
 chat_tabs = "以标签页显示对话"
-chat_tabs_info = "AI 工作区的对话侧边栏折叠时，在对话上方以标签页显示打开的对话（默认开启）"
+chat_tabs_info = "智能体视图的对话侧边栏折叠时，在对话上方以标签页显示打开的对话（默认开启）"
 chat_width = "对话宽度"
-chat_width_info = "对话在全屏 AI 工作区中的最大宽度"
+chat_width_info = "对话在智能体视图中的最大宽度"
 full = "全宽"
 narrow = "窄"
 normal = "标准"
 pilot = "Creso Pilot"
 pilot_info = "自动处理 GitHub Issue（默认开启）。关闭后会停止正在运行的 Pilot。"
 pull_requests = "拉取请求"
-pull_requests_info = "在全屏 AI 工作区中显示项目的 GitHub 拉取请求（默认开启）"
-title = "AI 工作区"
+pull_requests_info = "在智能体视图中显示项目的 GitHub 拉取请求（默认开启）"
+title = "智能体视图"
 wide = "宽"
 
 [appearance]
@@ -377,7 +377,7 @@ uniform = "统一"
 use_a_single_folder_icon_or = "使用统一的文件夹图标，或按文件夹名称匹配图标"
 
 [import_chats]
-controls_automatic_import_only = "仅控制添加新本地项目时的自动导入。项目侧边栏中的按钮和首次设置始终可用。"
+controls_automatic_import_only = "仅控制添加新本地项目时的自动导入。项目菜单中的“导入对话”和首次设置始终可用。"
 import_on_add_off = "添加项目时导入对话：关"
 import_on_add_on = "添加项目时导入对话：开"
 search_and_import_earlier_chats_when = "添加新的本地项目时，自动从 Claude Code、Codex 和 Antigravity 导入之前的对话（默认开启）"
@@ -491,7 +491,7 @@ one_time_code_expires_in_s = "一次性配对码：{pairing}（{remaining} 秒�
 pair_a_device = "配对手机或计算机"
 pair_device = "配对设备"
 pair_new_devices_in_the_cresoedit = "请在提供 Remote Companion 服务的 CresoEdit 窗口中配对新设备。"
-scan_with_your_phone_camera = "使用 CresoEdit 手机应用扫描。在另一台计算机上：项目侧边栏 → 连接到其他计算机"
+scan_with_your_phone_camera = "使用 CresoEdit 手机应用扫描。在另一台计算机上：所有项目 → 连接到其他计算机"
 
 [pilot]
 open = "打开…"
@@ -563,7 +563,7 @@ up_to_roles_per_agent = "每个智能体最多 {max_roles} 个角色"
 routines_off = "例行任务：关"
 routines_on = "例行任务：开"
 run_saved_prompts_on_a_schedule = "按计划运行已保存的提示词，每次运行都使用新对话（默认开启）"
-save_prompts_an_agent_runs_on = "保存提示词，在 CresoEdit 打开期间由智能体按计划运行。会在全屏 AI 工作区中添加“例行任务”入口。"
+save_prompts_an_agent_runs_on = "保存提示词，在 CresoEdit 打开期间由智能体按计划运行。会在智能体视图中添加“例行任务”入口。"
 
 [saved]
 always_available_projects = "始终可用的项目"

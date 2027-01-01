@@ -144,6 +144,8 @@ struct Client {
     reads: BTreeMap<PathBuf, Vec<String>>,
     /// The projects its windows show.
     open: BTreeSet<(PathBuf, u64)>,
+    /// The projects whose chats the overviews of its windows list.
+    lists: BTreeMap<u64, BTreeSet<PathBuf>>,
     /// The project of its last window, once that is closed.
     closed_last: Option<PathBuf>,
     waiting: Waiting,
@@ -338,6 +340,7 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     let held = std::mem::take(&mut client.held);
     let late = std::mem::take(&mut client.late);
     let open = std::mem::take(&mut client.open);
+    let lists = std::mem::take(&mut client.lists);
     let targets = std::mem::take(&mut client.targets);
     let clients = Holds::<Clients>::state_mut(cx);
     clients.list.remove(&id);
@@ -359,17 +362,31 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     for (project, viewer) in open {
         AgentRegistry::detach_window(&project, commands::viewer_id(id, viewer), cx);
     }
+    for (viewer, projects) in lists {
+        for project in projects {
+            AgentRegistry::unlist_project(&project, commands::viewer_id(id, viewer), cx);
+        }
+    }
 }
 
-/// The project was unloaded and loaded again: the windows that show it still do.
+/// The project was unloaded and loaded again: the windows that show or list it still do.
 fn attach_windows(project: &Path, cx: &mut Cx<'_>) {
     let mut windows = Vec::new();
+    let mut overviews = Vec::new();
     for (id, client) in &Holds::<Clients>::state_mut(cx).list {
         let open = client.open.iter().filter(|(open, _)| open == project);
         windows.extend(open.map(|(_, viewer)| commands::viewer_id(*id, *viewer)));
+        let lists = client
+            .lists
+            .iter()
+            .filter(|(_, list)| list.contains(project));
+        overviews.extend(lists.map(|(viewer, _)| commands::viewer_id(*id, *viewer)));
     }
     for window in windows {
         AgentRegistry::attach_window(project, window, cx);
+    }
+    for window in overviews {
+        AgentRegistry::list_project(project, window, cx);
     }
 }
 

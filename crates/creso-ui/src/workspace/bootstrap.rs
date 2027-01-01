@@ -1,11 +1,9 @@
+use super::launch_files::PendingRestore;
 use super::{
     CresoWorkspace, ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState,
     SearchWorkspaceState, StatusNotice, TabBarUiState,
 };
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-
-use super::launch_files::PendingRestore;
-use super::{explorer, extensions, search};
+use super::{explorer, extensions, project_focus, search};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::chat_host::{ChatWiring, chat_services};
 use crate::git_panel::SidebarTab;
@@ -14,56 +12,12 @@ use crate::language_addons::LanguageAddons;
 use crate::theme::ThemeCatalog;
 use crate::window_frame::WindowFrame;
 use creso_core::{AppConfig, AppMetadata, SplitTree, TabManager, WindowSession};
-use creso_kit::component::input::{InputEvent, InputState};
-use creso_kit::{
-    AppContext, Context, Entity, FocusHandle, Subscription, UniformListScrollHandle, Window,
-};
+use creso_kit::{AppContext, Context, FocusHandle, Subscription, UniformListScrollHandle, Window};
 use creso_ui_chat::{Chat, ChatContext};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-const fn initial_sidebar_tab(has_pending_project: bool, has_saved_projects: bool) -> SidebarTab {
-    if !has_pending_project && has_saved_projects {
-        SidebarTab::Projects
-    } else {
-        SidebarTab::Files
-    }
-}
-
 impl CresoWorkspace {
-    fn create_project_filter_input(
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> (Entity<InputState>, Subscription) {
-        let input = cx.new(|cx| {
-            InputState::new(window, cx).localized_placeholder(
-                || tr!("workspace.bootstrap.filter_projects"),
-                window,
-                cx,
-            )
-        });
-        let sub = cx.subscribe_in(
-            &input,
-            window,
-            |this, state, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => cx.notify(),
-                InputEvent::PressEnter { .. } => {
-                    let query = state.read(cx).value().to_string();
-                    if let Some(root) = app_state::project_store(cx)
-                        .filter_projects(&query)
-                        .first()
-                        .map(|entry| entry.root_path.clone())
-                    {
-                        this.sidebar_tab = SidebarTab::Files;
-                        this.open_project_async(&root, window, cx);
-                    }
-                }
-                InputEvent::Focus | InputEvent::Blur => {}
-            },
-        );
-        (input, sub)
-    }
-
     fn initialize_appearance(
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -133,14 +87,17 @@ impl CresoWorkspace {
         let away_project = super::away::project_of(initial_session);
         let is_away = away_project.is_some();
         let (pending_project_path, pending_restore) = if is_away {
-            super::away::follow_computers(window, cx);
             (None, PendingRestore::default())
         } else {
-            window_subscriptions.push(super::away::follow_listed_computers(cx));
             Self::schedule_initial_restore(initial_session, window, cx)
         };
-        let initial_sidebar_tab =
-            initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
+        super::away::follow_computers(window, cx);
+        let start = project_focus::start(
+            initial_session,
+            config.agent_fullscreen_start,
+            has_saved_projects,
+        );
+        let navigation = project_focus::WindowNavigation::new(start, is_away, window, cx);
         let onboarding_completed = config.onboarding_completed || is_away;
         super::install_view_syncs(&mut window_subscriptions, window, cx);
         Self {
@@ -152,7 +109,8 @@ impl CresoWorkspace {
                     .with_language_icons(cx.global::<LanguageAddons>().icons()),
             ),
             _window_subscriptions: window_subscriptions,
-            agent_fullscreen_open: is_away || config.agent_fullscreen_start,
+            agent_fullscreen_open: is_away || start.agent,
+            navigation,
             chat_wiring,
             agent_panel,
             config,
@@ -189,10 +147,9 @@ impl CresoWorkspace {
             },
             tab_bar: TabBarUiState::default(),
             pending_project_path,
-            project_open_task: None,
             pending_restore,
             symbols: crate::symbol_navigation::SymbolIndexState::default(),
-            sidebar_tab: initial_sidebar_tab,
+            sidebar_tab: SidebarTab::Files,
             extensions: extensions::ExtensionSidebar::new(window, cx),
         }
     }
@@ -241,13 +198,9 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> SearchWorkspaceState {
         let inputs = Self::create_search_inputs(window, cx);
-        let (project_filter_input, project_filter_sub) =
-            Self::create_project_filter_input(window, cx);
         SearchWorkspaceState {
             inputs,
             task: None,
-            project_filter_input,
-            _project_filter_sub: project_filter_sub,
             prefs: search::ProjectSearchPrefs::default(),
             results: None,
             pattern_error: None,
@@ -255,7 +208,6 @@ impl CresoWorkspace {
             pending_replace: None,
             replace_failures: None,
             file_find_history: crate::file_find::FileFindHistory::default(),
-            project_exists: HashMap::new(),
         }
     }
 

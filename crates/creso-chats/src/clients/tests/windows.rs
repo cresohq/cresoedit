@@ -66,6 +66,62 @@ fn a_chat_stays_read_until_the_last_window_of_its_project_closes() -> TestResult
     Ok(())
 }
 
+/// An overview shows the chats of a project that no window has open. Paired devices must not see
+/// the project because of that.
+#[test]
+fn listed_projects_are_loaded_but_not_open() -> TestResult {
+    let stage = Stage::new()?;
+    let other = stage.project.join("other");
+    std::fs::create_dir(&other)?;
+    let (id, chat_id) = stage.working_in(&other)?;
+    end_turn(&stage, id)?;
+    let load_state = || {
+        stage.host.update(|cx| {
+            let registry = cx.global::<AgentRegistry>();
+            let runtime = registry.workspaces.get(&other)?;
+            Some((
+                runtime.is_window_open(),
+                runtime.listed_in_companion(cx.time()),
+            ))
+        })
+    };
+    let mut client = stage.connect()?;
+    let list = |client: &TestClient, projects: &[&PathBuf], viewer| {
+        let projects = projects.iter().map(|path| (*path).clone()).collect();
+        stage
+            .host
+            .update(|cx| client.ask(Command::ListProjects { projects, viewer }, cx))
+    };
+    // The chat is saved and its project forgotten, as after a start of the program.
+    stage
+        .host
+        .update(|cx| AgentRegistry::evict_if_unused(&other, cx));
+    stage.exchange(&mut [&mut client])?;
+    assert_eq!(load_state(), None);
+
+    for viewer in [1, 2] {
+        list(&client, &[&other], viewer)?;
+    }
+    stage.exchange(&mut [&mut client])?;
+    assert_eq!(load_state(), Some((false, false)));
+    assert!(client.chat(&other, &chat_id).is_some());
+
+    // Each window lists for itself, and the last one that stops puts the chats away.
+    list(&client, &[], 1)?;
+    assert!(load_state().is_some(), "window 2 still lists it");
+    list(&client, &[&stage.project], 2)?;
+    stage.exchange(&mut [&mut client])?;
+    assert_eq!(load_state(), None);
+
+    // A program that is gone lists nothing.
+    list(&client, &[&other], 1)?;
+    assert!(load_state().is_some());
+    stage.host.run_until_parked();
+    stage.host.update(|cx| disconnect(client.id, cx));
+    assert_eq!(load_state(), None);
+    Ok(())
+}
+
 #[test]
 fn every_window_holds_back_the_message_it_edits() -> TestResult {
     let stage = Stage::new()?;

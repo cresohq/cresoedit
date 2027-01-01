@@ -15,9 +15,9 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), 
 
 ## First start
 
-Choose **Simple** to start with a full-window AI chat or **Full** (the default) to start with the code editor. Both modes include all features. Click the current mode at the bottom right or press `⌘I` (`Ctrl+I` with Linux or Windows shortcuts) to switch and remember your choice. In Simple mode, opening a file shows the editor temporarily. Closing the last editor tab brings back the full-window chat. Saved tabs remain available when you restart in Simple mode.
+Choose **Agent** to start with the conversation in the middle of the window, or **Editor** (the default) to start with the code in the middle and your agents beside it. Both have all features. Switch at any time with **Agent | Editor** at the top of the chat list, with the current view at the bottom right, or with `⌘I` (`Ctrl+I` with Linux or Windows shortcuts). Each window remembers its view, and new windows start with the one you chose last. In Agent, opening a file shows the editor for the time being, and closing the last editor tab brings the conversation back. Saved tabs stay available when you restart in Agent.
 
-In full-window chat, the terminal opens directly below the conversation. The chat list and archive keep their full height. Collapse the chat list to give both the conversation and the terminal more room.
+In Agent, the terminal opens directly below the conversation. The chat list and archive keep their full height. Collapse the chat list to give both the conversation and the terminal more room.
 
 The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. Select the coding agents to enable, install missing tools, and choose what agents can read or suggest. Sign in under **Settings → Providers**. Setup also covers Git identity, extensions, dictation and reading replies aloud.
 
@@ -29,10 +29,22 @@ On the Project step it also lists existing local project folders found in Claude
 
 - **Open a folder** with `⌘⇧O` (Open Project Folder) or from a terminal with `cresoedit .` or `cresoedit <file or folder>`. On macOS, install the command once with **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command**. `cresoedit --help` lists the options and `cresoedit --version` prints the version; if these bring up the app on macOS instead, install the command again once to update it. On Linux and Windows, a file or folder opened while CresoEdit runs (`cresoedit <path>`, the file manager, or the Explorer) opens in the running app instead of starting a second one; paths with spaces and non-ASCII characters work. On Windows, the running window may only flash in the taskbar instead of coming to the front.
 - **Open a file** with `⌘O`, from the Explorer, or with Quick Open.
-- **New window:** `⌘⇧N`. Each window shows one project. The **Projects** sidebar (`⌘⇧P`) lists recent projects.
-- **Rename a project:** click the pencil next to it in the **Projects** sidebar. This renames the folder on disk, too, and gives the project the same name. Open tabs (with unsaved edits), chats, Local History, Creso Pilot data, environments, and project settings stay with it, and linked Git worktrees keep working. Agents that are running, Creso Pilot, saves, and Git operations have to finish first. Open terminals keep running, but their shell still shows the old path until you change the folder. An agent may start a new session in an older chat; it then gets the earlier conversation from CresoEdit. On Windows, close the project's terminals first, because Windows does not rename a folder a program works in. Projects on an SSH host cannot be renamed here.
-- **Import chats from Claude Code, Codex, and Antigravity:** adding a new local folder imports its earlier chats from those tools into the project's archive in the background (turn this off under **Settings → Agents → Automation → Import chats when adding a project**). A corner notice lists the imported count per tool with **Show** (opens the archive) and **Undo** (removes the imported chats except any you have continued since). You can also click the **Import chats** button next to the rename pencil on any existing local project in the **Projects** sidebar to pick which unimported chats to bring in.
+- **New window:** `⌘⇧N`. Each window shows one project at a time. **All projects** (`⌘⇧P`) lists them all with their chats, see [All projects](#all-projects).
+- **Rename a project:** choose **Rename project and folder…** in the **…** menu of the project under **All projects**. This renames the folder on disk, too, and gives the project the same name. Open tabs (with unsaved edits), chats, Local History, Creso Pilot data, environments, and project settings stay with it, and linked Git worktrees keep working. Agents that are running, Creso Pilot, saves, and Git operations have to finish first. Open terminals keep running, but their shell still shows the old path until you change the folder. An agent may start a new session in an older chat; it then gets the earlier conversation from CresoEdit. On Windows, close the project's terminals first, because Windows does not rename a folder a program works in. Projects on an SSH host cannot be renamed here.
+- **Import chats from Claude Code, Codex, and Antigravity:** adding a new local folder imports its earlier chats from those tools into the project's archive in the background (turn this off under **Settings → Agents → Automation → Import chats when adding a project**). A corner notice lists the imported count per tool with **Show** (opens the archive) and **Undo** (removes the imported chats except any you have continued since). For a project you already have, choose **Import chats…** in its **…** menu under **All projects** to pick which chats to bring in.
 - **Remote folders:** **File → Connect to SSH Host…** (see the `ssh-projects` topic).
+
+## All projects
+
+**All projects** at the top of the chat list (`⌘⇧P`) shows your projects, those of [connected computers](remote-companion.md#open-projects-of-another-computer), and the chats of each. It is the same list in Agent and Editor. In Editor, it takes the place of the chat beside the code, also when the dock is hidden.
+
+- **Click a project** to see its open chats. The window stays with its current project. A dot shows that an agent works there or waits for your approval.
+- **Click a chat** to open it. The files, tabs, Git, terminal, and status bar of the window change to its project. In Agent, the list stays open; in Editor, the chat opens beside the code.
+- **Focus project** (the folder button) shows only this project, with the chat you used last. **All projects** brings the list back as you left it.
+- **`⌘`-click a project**, or choose **Open in new window** in its **…** menu, to keep the current window as it is. The menu also pins a project to the top, renames it, imports its chats, and removes it from the list.
+- **Type to search** by name or path. With the keyboard, `↑` and `↓` choose a row, `→` and `←` expand and collapse a project, `Enter` opens the chosen chat or focuses the project, and `Esc` goes back.
+
+When you come back to a project, its tabs, split view, cursor positions, previews, expanded folders, terminals, unsaved text, and message drafts are as you left them. CresoEdit asks before it leaves a project only for changes that it cannot back up.
 
 ## The window
 
@@ -41,7 +53,7 @@ Hover over the search icon in the sidebar to see the project search shortcut. In
 - **Editor** in the middle, with tabs and an optional split view (`⌘\`).
 - **App menu:** in the menu bar on macOS. On Linux and Windows, the menu button in the top-left corner of the window opens it (**File**, **Edit**, **View**, **Window**, **Help**, and **Settings…**). There is no separate title bar: drag the window by the empty space next to the tabs or above a side panel, and double-click there to maximize or restore it. The buttons to minimize, maximize, and close are in the top-right corner. Tiling window managers and desktops that draw their own title bar get none.
 - **Sidebar** (`⌘B`) with the Explorer, Git (`⌘⇧G`), Outline (`⌘⇧E`), Extensions, and project search (`⌘⇧F`). It docks right by default; the agent dock sits on the other side. Project search says below the search fields how many files or folders it could not read, and Replace All lists every file it could not change with the reason, for example a file that is read-only or not UTF-8 text.
-- **Agent dock** (`⌘L`) with your agent chats next to the code, or the **full-window AI workspace** (`⌘I`) with chats, Creso Pilot, Routines, Pull requests, and Actions (see the `agents` topic).
+- **Agent dock** (`⌘L`) with your agent chats next to the code, or the conversation in the middle with **Agent** (`⌘I`), where you also find Creso Pilot, Routines, Pull requests, and Actions (see the `agents` topic).
 - **Terminal panel** (`⌘Y`, `Ctrl+J` on Linux) with tabs and saved tasks (`⌘⌥R`).
 - **Status bar** with the Git branch, commit identity, environment, and optional items. Right-click it to choose items.
 

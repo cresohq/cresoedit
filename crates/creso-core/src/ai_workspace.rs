@@ -1,9 +1,9 @@
-//! Settings of the full-window AI workspace: which areas its chat sidebar offers and how wide
+//! Settings of the agent view: which areas its chat sidebar offers and how wide
 //! chats get.
 
 use serde::{Deserialize, Serialize};
 
-/// How wide a chat gets in the AI workspace. The chat dock always uses its whole width.
+/// How wide a chat gets in the agent view. The chat dock always uses its whole width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatWidth {
@@ -32,7 +32,7 @@ impl ChatWidth {
     }
 }
 
-/// AI workspace settings (`ai_workspace` in `config.toml`).
+/// Settings of the agent view (`ai_workspace` in `config.toml`).
 ///
 /// An area that is off is gone from the app: no entry, no command, no work in the background.
 /// Routines have their own, older setting

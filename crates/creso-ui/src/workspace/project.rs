@@ -2,11 +2,10 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use creso_core::{Document, SplitTree};
-use creso_kit::{App, Context, UniformListScrollHandle, Window};
+use creso_kit::{App, Context, Window};
 use creso_projects::{
     ChangedPaths, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession, ProjectSession,
     ProjectWatcher, read_explorer_directory,
@@ -17,7 +16,7 @@ pub(crate) mod disk_reload;
 mod reload_filter;
 
 use super::session::RestoredTabs;
-use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState, quick_open_index};
+use super::{CresoWorkspace, TabBarUiState, quick_open_index};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
@@ -62,6 +61,25 @@ const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> boo
     !had_active_project
 }
 
+/// Only this project's tabs, never those the window still has of the one before. The window's own
+/// session wins over the project's when it names tabs.
+fn tabs_to_restore(
+    project_files: Vec<PathBuf>,
+    project_editor: creso_core::EditorSession,
+    window: RestoredTabs,
+) -> RestoredTabs {
+    let editor = if window.files.is_empty() {
+        project_editor
+    } else {
+        window.editor
+    };
+    RestoredTabs {
+        files: choose_restored_files(project_files, window.files),
+        active: window.active,
+        editor,
+    }
+}
+
 impl CresoWorkspace {
     /// Whether this window shows a project of another computer.
     pub(crate) const fn is_away(&self) -> bool {
@@ -86,7 +104,7 @@ impl CresoWorkspace {
             .map(ToOwned::to_owned)
     }
 
-    pub(super) fn open_file_paths(&self) -> Vec<PathBuf> {
+    pub(crate) fn open_file_paths(&self) -> Vec<PathBuf> {
         let mut paths = Vec::new();
         for pane_id in self.layout.all_pane_ids() {
             if let Some(pane) = self.layout.pane(pane_id) {
@@ -159,11 +177,10 @@ impl CresoWorkspace {
 
     /// Opens the Agent Dock (if hidden) and shows the chat archive list.
     pub(crate) fn open_chat_archive(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.config.agent_dock_visible {
-            self.config.agent_dock_visible = true;
-            self.persist_config_async(cx);
-        }
-        self.with_chat(cx, |chat, cx| chat.open_archive(cx));
+        self.with_chat(cx, |chat, cx| {
+            chat.make_chat_visible(cx);
+            chat.open_archive(cx);
+        });
         cx.notify();
     }
 
@@ -174,11 +191,9 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.is_away() {
-            crate::computers_panel::show_project(dir.to_path_buf(), cx);
-            return;
-        }
-        let reveal_explorer = should_reveal_explorer_on_project_open(self.explorer.tree.is_some());
+        self.forget_wanted();
+        let reveal_explorer = !creso_chats_client::away::is_away(dir)
+            && should_reveal_explorer_on_project_open(self.shown_project().is_some());
         self.open_project_with_restore_async(dir, RestoredTabs::default(), window, cx);
         if reveal_explorer {
             self.config.sidebar_visible = true;
@@ -208,12 +223,17 @@ impl CresoWorkspace {
         let Some(restore) = self.ask_before_project_switch(dir, restore, window, cx) else {
             return;
         };
+        if creso_chats_client::away::is_away(dir) {
+            self.enter_away_soon(dir, window, cx);
+            return;
+        }
         let previous_root = self.explorer.root_path().map(Path::to_path_buf);
         self.save_active_project_session(cx);
 
         let (entry, is_new) = match app_state::add_or_open_project_with_status(dir, cx) {
             Ok(added) => added,
             Err(err) => {
+                self.forget_wanted();
                 self.set_error(tr!("workspace.project.could_not_open_project", err));
                 self.finish_session_restore(window, cx);
                 cx.notify();
@@ -234,20 +254,7 @@ impl CresoWorkspace {
             should_replace_editor_tabs_on_project_open(previous_root.as_deref(), &root_path);
         self.pending_project_path = Some(root_path.clone());
         let restored_expanded: HashSet<PathBuf> = entry.expanded_dirs.into_iter().collect();
-        // The window's own session wins over the project's when it names tabs.
-        let RestoredTabs {
-            files: override_files,
-            active: override_active,
-            editor: override_editor,
-        } = restore;
-        let restored_editor = if override_files.is_empty() {
-            entry.editor
-        } else {
-            override_editor
-        };
-        // Per-workspace isolation: restore only this project's tabs (never merge with the
-        // previous project's still-open documents).
-        let restored_files = choose_restored_files(entry.open_files, override_files);
+        let mut tabs = tabs_to_restore(entry.open_files, entry.editor, restore);
         let restored_search = entry.search;
         let project_name = entry.name;
 
@@ -256,25 +263,20 @@ impl CresoWorkspace {
 
         let scan_root = root_path.clone();
         let respect_gitignore = self.config.explorer_respect_gitignore;
-        let new = new_files::among(&restored_files, cx);
-        self.project_open_task = Some(cx.spawn_in(window, async move |this, cx| {
+        let new = new_files::among(&tabs.files, cx);
+        self.navigation.opening = Some(cx.spawn_in(window, async move |this, cx| {
             let (listing, existing_tabs, watcher) = cx
                 .background_executor()
                 .spawn(async move {
                     let watcher = ProjectWatcher::start(&scan_root);
                     let listing = read_explorer_directory(&scan_root, respect_gitignore);
-                    let files = existing_file_paths(restored_files, &new);
-                    let tabs = RestoredTabs {
-                        files,
-                        active: override_active,
-                        editor: restored_editor,
-                    };
+                    tabs.files = existing_file_paths(tabs.files, &new);
                     (listing, tabs, watcher)
                 })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.project_open_task.take();
+                ws.navigation.opening.take();
                 match listing {
                     Ok(entries) => ws.finish_open_project(
                         &root_path,
@@ -290,6 +292,7 @@ impl CresoWorkspace {
                         cx,
                     ),
                     Err(err) => {
+                        ws.forget_wanted();
                         ws.pending_project_path = None;
                         ws.pending_restore.tabs.clear();
                         error!(path = %root_path.display(), ?err, "Failed to list project folder");
@@ -321,23 +324,15 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.pending_project_path = None;
+        if replace_editor_tabs {
+            self.leave_previews();
+        }
+        self.clear_project_state();
         self.explorer.tree = Some(ExplorerTree::new(root_path.to_path_buf(), entries));
-        self.explorer.visible_rows = ExplorerState::default();
-        self.explorer.scroll = UniformListScrollHandle::new();
         self.explorer.expanded_dirs = restored_expanded;
-        self.explorer.quick_open_files = Arc::default();
-        self.explorer.quick_open_unlisted = quick_open_index::UnlistedFiles::default();
-        self.explorer.quick_open_index_task.take();
-        self.symbols = crate::symbol_navigation::SymbolIndexState::default();
-        self.explorer.selected_tree_paths.clear();
-        self.explorer.selection_anchor = None;
-        self.explorer.focused_tree_path = None;
-        self.explorer.undo_stack.clear();
-        self.explorer.redo_stack.clear();
+        self.leave_away(window, cx);
         self.modal.reset_for_project(root_path, cx);
         super::extensions::settings_sync::apply(self, cx);
-        self.git.clear_active_diff();
-        self.git.pending_discard = None;
         self.set_routine_info(tr!("workspace.project.opened", project_name));
         self.update_explorer(cx);
         if respect_gitignore != self.config.explorer_respect_gitignore {
@@ -350,7 +345,7 @@ impl CresoWorkspace {
         self.install_project_watcher(watcher, root_path, window, cx);
         super::remote_project::sync_remote_project(self, root_path, cx);
         self.discover_and_refresh_git(root_path, window, cx);
-        self.with_chat(cx, creso_ui_chat::Chat::sync_workspace_chat_store);
+        self.with_chat(cx, |chat, cx| chat.show_project_chats(window, cx));
         if let Some(target) = self.modal.open_archive_for_project.take()
             && crate::import_chats::same_project_path(root_path, &target)
         {
@@ -364,6 +359,7 @@ impl CresoWorkspace {
         }
         self.update_window_title(window, cx);
         crate::workspace_profiles::apply_assigned(self, root_path, window, cx);
+        self.show_wanted(window, cx);
         // After the profile, which may hide the terminal: shows this project's tabs.
         self.sync_terminal_grid_size(window, cx);
         cx.notify();

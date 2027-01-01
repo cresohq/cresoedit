@@ -67,8 +67,6 @@ pub enum SidebarTab {
     Files,
     /// Project-wide full-text search.
     Search,
-    /// Saved project folders manager.
-    Projects,
     /// Git source control changes & commit panel.
     Git,
     /// Symbols of the active file.
@@ -674,7 +672,6 @@ mod tests {
         for tab in [
             SidebarTab::Files,
             SidebarTab::Search,
-            SidebarTab::Projects,
             SidebarTab::Git,
             SidebarTab::Extensions,
             SidebarTab::Extension,

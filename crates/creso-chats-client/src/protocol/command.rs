@@ -49,6 +49,12 @@ pub enum Command {
         project: PathBuf,
         viewer: u64,
     },
+    /// The overview of `viewer` lists the chats of exactly these projects of this computer: they
+    /// are loaded and stay loaded. Nobody sees more of a project because of that.
+    ListProjects {
+        projects: Vec<PathBuf>,
+        viewer: u64,
+    },
     /// Try again to load the chats of a project that could not be loaded, or to save the ones that
     /// are not saved.
     RetryStore {

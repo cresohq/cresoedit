@@ -31,7 +31,7 @@ pub(crate) fn is_busy(ws: &CresoWorkspace, folder: &Path, cx: &App) -> bool {
             && (ws.has_running_saves()
                 || ws.git.worktree.root.is_some()
                 || ws.git.queue.is_busy()
-                || ws.project_open_task.is_some()
+                || ws.navigation.opening.is_some()
                 || ws.modal.tasks.read(cx).is_working()))
 }
 

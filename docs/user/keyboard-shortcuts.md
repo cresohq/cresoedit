@@ -35,7 +35,7 @@ The tables below are generated from the app's shortcut list. **Id** is the actio
 | Go Back | `go_back` | `⌃-` | `Alt+←` |
 | Go Forward | `go_forward` | `⌃⇧-` | `Alt+→` |
 | Find in Project | `focus_project_search` | `⌘⇧F` | `Ctrl+Shift+F` |
-| Projects Sidebar | `toggle_project_manager` | `⌘⇧P` | `Ctrl+Shift+P` |
+| All Projects | `toggle_project_manager` | `⌘⇧P` | `Ctrl+Shift+P` |
 | Git: Toggle Sidebar | `toggle_git_panel` | `⌘⇧G` | `Ctrl+Shift+G` |
 | Outline: Toggle Sidebar | `toggle_outline_panel` | `⌘⇧E` | `Ctrl+Shift+E` |
 | Problems: Show | `show_problems` | — | — |
@@ -105,7 +105,7 @@ The tables below are generated from the app's shortcut list. **Id** is the actio
 | Toggle Sidebar | `toggle_sidebar` | `⌘B` | `Ctrl+B` |
 | Switch Sidebar Side | `toggle_sidebar_position` | — | — |
 | Toggle AI Agent Dock | `toggle_agent_dock` | `⌘L` | `Ctrl+L` |
-| Toggle Fullscreen AI Workspace | `toggle_agent_fullscreen` | `⌘I` | `Ctrl+I` |
+| Switch Between Agent and Editor | `toggle_agent_fullscreen` | `⌘I` | `Ctrl+I` |
 | Open Creso Pilot | `open_creso_pilot` | `⌘⌥P` | `Ctrl+Alt+P` |
 | Attach File / Selection to AI Agent | `attach_selection_to_agent` | `⌘⇧L` | `Ctrl+Shift+L` |
 | Steer Message into Running Agent Turn | `steer_agent_prompt` | `⌘↩` | `Ctrl+Enter` |

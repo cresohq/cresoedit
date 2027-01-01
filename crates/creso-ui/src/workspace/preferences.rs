@@ -353,7 +353,7 @@ impl CresoWorkspace {
     }
 
     /// The Settings modal's "Open config.toml in editor" button: closes the modal, then opens
-    /// the file as the active tab (leaving the fullscreen AI workspace).
+    /// the file as the active tab (leaving the agent view).
     pub(crate) fn open_settings_file_from_modal(
         &mut self,
         window: &mut Window,

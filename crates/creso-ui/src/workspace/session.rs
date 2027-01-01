@@ -72,6 +72,8 @@ impl CresoWorkspace {
             active_file,
             geometry,
             editor,
+            view: Some(self.navigation.saved_view()),
+            overview: self.navigation.overview_open,
         }
     }
 
@@ -143,6 +145,7 @@ impl CresoWorkspace {
             return;
         }
         let active = files.last().cloned();
+        self.forget_wanted();
         self.open_project_with_restore_async(dir, RestoredTabs::plain(files, active), window, cx);
     }
 

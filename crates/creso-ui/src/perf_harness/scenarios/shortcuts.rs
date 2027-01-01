@@ -52,7 +52,7 @@ fn chat_start_survives_restoring_and_browsing_tabs(cx: &mut TestAppContext) {
     assert_eq!(state(cx), (true, true, 0));
 }
 
-/// Whether the fullscreen AI workspace is open, and whether it shows Creso Pilot.
+/// Whether the agent view is open, and whether it shows Creso Pilot.
 fn pilot_state(harness: &Harness, cx: &TestAppContext) -> (bool, bool) {
     harness.read_workspace(cx, |workspace, cx| {
         (
@@ -73,14 +73,14 @@ fn the_pilot_shortcut_opens_creso_pilot_and_closes_it_again(cx: &mut TestAppCont
     assert_eq!(
         pilot_state(&harness, cx),
         (true, true),
-        "the shortcut did not open Creso Pilot in the fullscreen AI workspace"
+        "the shortcut did not open Creso Pilot in the agent view"
     );
 
     cx.simulate_keystrokes(harness.window, "secondary-alt-p");
     cx.run_until_parked();
     assert!(
         !pilot_state(&harness, cx).0,
-        "pressing it again did not close the fullscreen AI workspace"
+        "pressing it again did not close the agent view"
     );
 }
 

@@ -218,7 +218,7 @@ impl CresoWorkspace {
                     .text_color(alt_text)
                     .hover(move |s| s.bg(alt_hover))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_project_manager(window, cx);
+                        this.open_overview(window, cx);
                     }))
                     .child(crate::actions::shortcut_text(tr_template!(
                         "workspace.general.project_manager"

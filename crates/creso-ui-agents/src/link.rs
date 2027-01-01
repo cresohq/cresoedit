@@ -99,6 +99,8 @@ pub(crate) struct Link {
     pub(crate) pilot_waits: BTreeMap<PathBuf, PilotAccounts>,
     /// The project each window shows, by window.
     pub(crate) open: BTreeMap<u64, PathBuf>,
+    /// The projects of this computer whose chats the overview of each window lists.
+    pub(crate) lists: BTreeMap<u64, Vec<PathBuf>>,
     /// The chat each window shows, by window.
     pub(crate) shown: BTreeMap<u64, Shown>,
 }
@@ -125,6 +127,7 @@ fn prepare(cx: &mut App) -> bool {
         remote_again: true,
         pilot_waits: BTreeMap::new(),
         open: BTreeMap::new(),
+        lists: BTreeMap::new(),
         shown: BTreeMap::new(),
     });
     about::forget(cx);
@@ -236,12 +239,16 @@ fn start_again(cx: &mut App) {
     let waits = link.pilot_waits.clone();
     let mut open = link.open.clone();
     open.retain(|_, project| !creso_chats_client::away::is_away(project));
+    let lists = link.lists.clone();
     let shown = link.shown.values().filter_map(Shown::project);
     let shown: BTreeSet<PathBuf> = shown
         .filter(|project| !creso_chats_client::away::is_away(project))
         .collect();
     for (viewer, project) in open {
         chats::tell(Command::OpenProject { project, viewer }, cx);
+    }
+    for (viewer, projects) in lists {
+        chats::tell(Command::ListProjects { projects, viewer }, cx);
     }
     for project in shown {
         chats::read_shown(project, cx);

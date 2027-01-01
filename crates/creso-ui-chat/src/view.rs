@@ -1,6 +1,6 @@
-//! Fullscreen AI Workspace rendering, window-local session UI state, and plan preview chrome.
+//! Agent view rendering, window-local session UI state, and plan preview chrome.
 
-use crate::{AgentPanelView, surface::AgentPanelEvent};
+use crate::AgentPanelView;
 use creso_chats_client::copy::ChatKey;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -107,7 +107,7 @@ impl std::fmt::Debug for AgentSessionRef<'_> {
 pub const AGENT_BAR_REMS: f32 = 2.1;
 
 impl AgentPanelView {
-    /// Renders the Fullscreen AI Workspace inside the center area when toggled from the tab bar.
+    /// Renders the agent view inside the center area when toggled from the tab bar.
     pub(crate) fn render_agent_fullscreen_view(
         &self,
         corners: HeldCorners,
@@ -145,19 +145,11 @@ impl AgentPanelView {
                 self.rail_on_left()
                     .then(|| self.render_rail_toggle_button()),
             )
-            .children((!is_away).then(|| {
-                Button::new("ai-full-back-files-btn")
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                    .label(tr!("agents.agent_panel.files"))
-                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
-                        "agents.agent_panel.back_to_code_editor"
-                    )))
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        cx.emit(AgentPanelEvent::ToggleFullscreen);
-                    }))
-            }))
+            // Without the sidebar there is no other place for it.
+            .children(
+                self.rail_is_collapsed()
+                    .then(|| self.render_navigation_header(cx)),
+            )
             .child(self.render_new_agent_buttons(cx).flex_nowrap());
 
         // The other computer sets up its own agent CLIs and accounts.
@@ -260,9 +252,8 @@ impl AgentPanelView {
 impl Chat {
     /// Focuses the agent prompt composer when a chat is visible and no modal/overlay is open.
     pub fn focus_agent_prompt_if_visible(&self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        let chat_visible = (self.config().agent_dock_visible
-            && !self.agent_state(cx).show_archive_drawer)
-            || self.is_chat_fullscreen();
+        let chat_visible = self.places().has_chat()
+            && (self.is_chat_fullscreen() || !self.agent_state(cx).show_archive_drawer);
         if chat_visible
             && self.active_agent_session_id(cx).is_some()
             && !self.has_dialog()
@@ -320,13 +311,9 @@ impl Chat {
         if self.is_away(cx) {
             return;
         }
-        self.config_mut().agent_dock_visible = dock_visibility_after_toggle(
-            self.config().agent_dock_visible,
-            self.is_chat_fullscreen(),
-        );
-        self.set_chat_fullscreen(false);
+        let shows_chat = self.toggle_dock_place(cx);
         self.sync_workspace_chat_store(cx);
-        if self.config().agent_dock_visible {
+        if shows_chat {
             self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
             chats::tell(Command::ParkIdle { except: None }, cx);
             if self.active_agent_session_id(cx).is_some() {
@@ -336,8 +323,13 @@ impl Chat {
             chats::tell(Command::ParkIdle { except: None }, cx);
             self.focus_editor(window, cx);
         }
-        self.save_config(cx);
-        cx.notify();
+    }
+
+    /// Hides the dock with whatever it shows.
+    pub(crate) fn close_agent_dock(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.close_dock_place(cx);
+        chats::tell(Command::ParkIdle { except: None }, cx);
+        self.focus_editor(window, cx);
     }
 
     /// Only explicit view switches change the default. Tasks and tools can still
@@ -346,7 +338,11 @@ impl Chat {
         let was_fullscreen = self.is_chat_fullscreen();
         self.toggle_agent_fullscreen(window, cx);
         let fullscreen = self.is_chat_fullscreen();
-        if fullscreen != was_fullscreen && self.config().agent_fullscreen_start != fullscreen {
+        if fullscreen == was_fullscreen {
+            return;
+        }
+        self.view_chosen(window, cx);
+        if self.config().agent_fullscreen_start != fullscreen {
             self.config_mut().agent_fullscreen_start = fullscreen;
             self.save_config(cx);
         }
@@ -367,7 +363,7 @@ impl Chat {
             } else {
                 self.focus_handle().focus(window, cx);
             }
-        } else if self.config().agent_dock_visible
+        } else if self.places().has_chat()
             && !self.agent_state(cx).show_archive_drawer
             && self.active_agent_session_id(cx).is_some()
         {
@@ -378,13 +374,16 @@ impl Chat {
         cx.notify();
     }
 
-    /// Pins or collapses the Fullscreen AI Workspace chat sidebar and saves the choice.
+    /// Pins or collapses the agent view chat sidebar and saves the choice.
     pub(crate) fn toggle_agent_rail_collapsed(
         &mut self,
         _window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        self.config_mut().agent_rail_collapsed = !self.config().agent_rail_collapsed;
+        // The overview keeps a collapsed sidebar open, so collapsing it closes the overview.
+        let collapse = self.is_overview_open() || !self.config().agent_rail_collapsed;
+        self.set_overview_open(false, cx);
+        self.config_mut().agent_rail_collapsed = collapse;
         self.panel().update(cx, |panel, _| panel.rail_peek = false);
         self.save_config(cx);
         cx.notify();
@@ -498,10 +497,6 @@ fn show_plan(plan: &AgentPlan, window: &mut Window, cx: &mut ChatContext<'_>) {
     });
 }
 
-const fn dock_visibility_after_toggle(dock_visible: bool, fullscreen_open: bool) -> bool {
-    fullscreen_open || !dock_visible
-}
-
 fn plan_display_title(plan: &AgentPlan) -> String {
     plan.name
         .as_deref()
@@ -579,14 +574,6 @@ mod tests {
     use creso_agents::{PlanDecision, PlanPhase, PlanTodoStatus};
 
     use super::*;
-
-    #[test]
-    fn dock_toggle_returns_from_fullscreen_regardless_of_saved_visibility() {
-        assert!(dock_visibility_after_toggle(false, true));
-        assert!(dock_visibility_after_toggle(true, true));
-        assert!(dock_visibility_after_toggle(false, false));
-        assert!(!dock_visibility_after_toggle(true, false));
-    }
 
     #[test]
     fn formats_plan_preview_title_sections_and_checkboxes() {

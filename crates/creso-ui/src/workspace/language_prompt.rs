@@ -152,7 +152,7 @@ pub(super) fn render_toast(
     ws: &CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<impl IntoElement + use<>> {
-    // The AI workspace and a diff take the editor's place, so the file is not on screen.
+    // The agent view and a diff take the editor's place, so the file is not on screen.
     let covered = ws.agent_fullscreen_open || ws.git.active_diff.is_some();
     if !ws.config.suggest_language_packs || covered {
         return None;

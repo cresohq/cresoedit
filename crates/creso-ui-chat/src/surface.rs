@@ -10,8 +10,8 @@ use std::time::SystemTime;
 use creso_agents::{ArchivedChat, ProviderId};
 use creso_core::AppConfig;
 use creso_kit::{
-    App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
-    Render, Subscription, Window, WindowId,
+    AnyView, App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle,
+    IntoElement, Render, Subscription, Window, WindowId,
 };
 
 use creso_kit::component::input::{InputEvent, InputState};
@@ -36,9 +36,13 @@ use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 pub enum AgentPanelLayout {
     Dock {
         window_fullscreen: bool,
+        /// The list of all projects, in place of the chat.
+        overview: Option<AnyView>,
     },
     Fullscreen {
         corners: HeldCorners,
+        /// The list of all projects, in place of the chats of this one.
+        overview: Option<AnyView>,
         terminal: Option<(creso_kit::AnyView, creso_kit::Pixels)>,
     },
 }
@@ -87,7 +91,7 @@ impl ChatWindowState {
     }
 }
 
-/// Views and actions of the window that the areas of the AI workspace use.
+/// Views and actions of the window that the areas of the agent view use.
 pub struct ChatServices {
     pub github: Rc<dyn PullRequestHost>,
     pub window_actions: WindowActions,
@@ -333,9 +337,31 @@ impl AgentPanelView {
         self.layout.is_some()
     }
 
-    /// The panel fills the window (the AI workspace) instead of the dock.
+    /// The panel fills the window (the agent view) instead of the dock.
     pub(super) const fn is_fullscreen(&self) -> bool {
         matches!(self.layout, Some(AgentPanelLayout::Fullscreen { .. }))
+    }
+
+    /// The list of all projects, while the navigation shows it.
+    pub(super) const fn overview(&self) -> Option<&AnyView> {
+        match &self.layout {
+            Some(
+                AgentPanelLayout::Dock { overview, .. }
+                | AgentPanelLayout::Fullscreen { overview, .. },
+            ) => overview.as_ref(),
+            None => None,
+        }
+    }
+
+    /// Whether the conversation is on the screen, or would be with one.
+    const fn shows_conversation(&self) -> bool {
+        match &self.layout {
+            Some(AgentPanelLayout::Dock { overview, .. }) => {
+                overview.is_none() && !self.state.show_archive_drawer
+            }
+            Some(AgentPanelLayout::Fullscreen { .. }) => true,
+            None => false,
+        }
     }
 
     pub fn is_attached_to(&self, cwd: &std::path::Path) -> bool {
@@ -344,9 +370,7 @@ impl AgentPanelView {
 
     /// Whether the chat `chat_id` of `project` is on the screen, as far as this panel knows.
     pub fn shows_chat(&self, project: &std::path::Path, chat_id: &str) -> bool {
-        self.is_visible()
-            && !(matches!(self.layout, Some(AgentPanelLayout::Dock { .. }))
-                && self.state.show_archive_drawer)
+        self.shows_conversation()
             && self.is_attached_to(project)
             && self.state.active_chat_id.as_deref() == Some(chat_id)
     }
@@ -357,9 +381,7 @@ impl AgentPanelView {
     }
 
     pub fn shows_live_elapsed(&self, cx: &App) -> bool {
-        self.is_visible()
-            && !(matches!(self.layout, Some(AgentPanelLayout::Dock { .. }))
-                && self.state.show_archive_drawer)
+        self.shows_conversation()
             && self
                 .active_agent_session_id(cx)
                 .and_then(|id| self.runtime(cx)?.chat(id))
@@ -421,6 +443,10 @@ impl AgentPanelView {
         }
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         self.state.reconcile_chats(&ids);
+        if is_loaded {
+            // The saved chats are here, and it is none of them.
+            self.state.wanted_chat = None;
+        }
         self.read_shown_chat(cx);
     }
 
@@ -520,12 +546,14 @@ impl Render for AgentPanelView {
         if self.layout.is_some() {
             self.sync_prompt_placeholder(window, cx);
         }
-        match self.layout {
-            Some(AgentPanelLayout::Dock { window_fullscreen }) => self
-                .render_agent_dock(window_fullscreen, window.rem_size(), cx)
+        match &self.layout {
+            Some(AgentPanelLayout::Dock {
+                window_fullscreen, ..
+            }) => self
+                .render_agent_dock(*window_fullscreen, window.rem_size(), cx)
                 .into_any_element(),
             Some(AgentPanelLayout::Fullscreen { corners, .. }) => self
-                .render_agent_fullscreen_view(corners, window.rem_size(), cx)
+                .render_agent_fullscreen_view(*corners, window.rem_size(), cx)
                 .into_any_element(),
             None => creso_kit::div().into_any_element(),
         }

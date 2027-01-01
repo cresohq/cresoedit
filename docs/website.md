@@ -4,7 +4,7 @@
 
 ## Creso Pilot
 
-**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`, `Ctrl+I` on Linux and Windows) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
+**Label an issue. Press Play. Get a pull request.** Switch to **Agent** (`⌘I`, `Ctrl+I` on Linux and Windows) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
 
 ![The Creso Pilot view while it runs: Claude Code works on one issue, three more wait in the queue, two have an open pull request, and one manual test is left.](media/creso-pilot.webp)
 
@@ -15,7 +15,7 @@
 
 **Review and merge in the same window.** The **Pull requests** view lists the repository's open PRs with checks and review state. Read the description and changed files, comment, approve, or merge. **Review with agent** has any agent review the PR and posts its findings as one review comment. When a merge fails because of conflicts, **Fix and merge with agent** resolves them in a separate worktree, runs the checks, and merges.
 
-![The Pull requests view in the AI workspace listing six open pull requests with their branches, checks, and review state.](media/pull-requests.webp)
+![The Pull requests view listing six open pull requests with their branches, checks, and review state.](media/pull-requests.webp)
 
 **Watch your CI next to the code.** The **Actions** view lists the latest GitHub Actions runs with workflow, branch, commit, and status. Open a run to see its jobs and failed steps, read or copy a job's log, rerun failed jobs, cancel a run, or start a `workflow_dispatch` workflow with its inputs. Every action asks you to confirm first.
 
@@ -27,7 +27,7 @@ Everything goes through the GitHub CLI (`gh`). Pull requests and Actions load on
 
 **Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
-![The full-window AI workspace with a finished Claude Code chat, its tool calls and changed file, two more chats in the list, and buttons for all nine agents along the top.](media/agents.webp)
+![The agent view with a finished Claude Code chat, its tool calls and changed file, two more chats in the list, and buttons for all nine agents along the top.](media/agents.webp)
 
 - **Agents keep working without the window.** On macOS and Linux, you can quit, update, or restart CresoEdit while an agent works, and the chat shows what happened when you are back. On Windows, agents end with the last open CresoEdit or `cresocli`.
 - **One agent can ask another.** Allow agents under **Settings → AI → Delegation** and click the delegation icon in the chat header. A Codex chat can then have Claude Code review its changes, for example.

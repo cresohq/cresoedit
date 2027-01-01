@@ -228,24 +228,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        match super::sidebar::sidebar_panel_toggle_action(
-            self.config.sidebar_visible,
-            self.shown_sidebar_tab(),
-            SidebarTab::Projects,
-        ) {
-            // There is no other tab to go back to.
-            super::sidebar::SidebarToggleAction::ShowFiles if self.is_away() => {
-                self.toggle_sidebar(window, cx);
-            }
-            super::sidebar::SidebarToggleAction::ShowFiles => {
-                self.sidebar_tab = SidebarTab::Files;
-                self.focus_active_editor(window, cx);
-                cx.notify();
-            }
-            super::sidebar::SidebarToggleAction::OpenTarget => {
-                self.open_project_manager(window, cx);
-            }
-        }
+        self.toggle_overview(window, cx);
     }
 
     pub(super) fn on_toggle_git_panel(

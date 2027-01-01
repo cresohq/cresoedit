@@ -456,7 +456,8 @@ impl CresoWorkspace {
             self.pending_restore.tabs.clear();
             self.reveal_active_document_in_sidebar(cx);
         }
-        open_paths(restore, OpenKind::Session, unsaved, window, cx);
+        let project = self.explorer.root_path().map(Path::to_path_buf);
+        open_paths(restore, OpenKind::Session, unsaved, project, window, cx);
     }
 }
 

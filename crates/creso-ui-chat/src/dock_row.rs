@@ -5,7 +5,7 @@
 
 use super::provider_icon::new_chat_button_size_rems;
 
-/// Width of one dock action (Pilot, archive, fullscreen, settings, close).
+/// Width of one dock action (Pilot, archive, settings, close).
 pub(super) const ACTION_WIDTH_REMS: f32 = 1.25;
 /// Space between the buttons and an edge of the dock that has no window corner.
 pub(super) const EDGE_REMS: f32 = 0.375;
@@ -78,7 +78,7 @@ mod tests {
             rem: 16.0 * zoom,
             corner,
             new_chats,
-            actions: 5,
+            actions: 4,
         })
     }
 

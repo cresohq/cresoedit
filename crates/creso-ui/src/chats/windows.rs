@@ -29,6 +29,13 @@ pub(crate) fn chats_applied(applied: &Applied, cx: &mut App) {
             show_changes(&window, touched, cx);
         }
     }
+    if applied
+        .projects
+        .iter()
+        .any(|(_, touched)| touched.chats || touched.loaded)
+    {
+        crate::overview::chats_changed(cx);
+    }
     for news in &applied.news {
         match news {
             News::Cli { success, message } => show_notice(open_windows(cx), *success, message, cx),

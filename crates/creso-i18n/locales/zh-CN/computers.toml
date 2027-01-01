@@ -3,7 +3,6 @@
 [sidebar]
 local = "此计算机"
 connect = "连接到其他计算机…"
-connected = "已连接"
 connecting = "正在连接…"
 not_reachable = "无法访问"
 needs_update_here = "请更新此计算机上的 CresoEdit"

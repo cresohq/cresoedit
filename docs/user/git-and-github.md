@@ -61,7 +61,7 @@ Keep several identities (for example Work and Private) under **Settings → Git 
 
 Needs `gh` installed and signed in (**Settings → Git & GitHub** shows the state; **Install…** and **Sign in…** run the setup in the terminal).
 
-Open the AI workspace (`⌘I`) → **Pull requests**. (**Pull requests** and **Actions** can be turned off under **Settings → Agents → AI workspace**.) The list loads when the view opens and on **Refresh**; each row shows title, number, author, branches, and badges for draft, checks, and review state. Open a pull request to:
+Switch to **Agent** (`⌘I`) → **Pull requests**. (**Pull requests** and **Actions** can be turned off under **Settings → Agents → Agent view**.) The list loads when the view opens and on **Refresh**; each row shows title, number, author, branches, and badges for draft, checks, and review state. Open a pull request to:
 
 - read the description, changed files (click one for its diff), checks, reviews, and comments,
 - **Check out** its branch (`gh pr checkout`),
@@ -76,7 +76,7 @@ When the changes of the files or the comments on the code cannot be loaded, the 
 
 ## Actions
 
-AI workspace → **Actions** lists the latest GitHub Actions runs with workflow, branch, commit, and status. Open a run to see its jobs and failed steps, read or copy a job's log, rerun failed jobs, cancel a run, or start a `workflow_dispatch` workflow with its inputs. Every action asks first.
+**Agent** (`⌘I`) → **Actions** lists the latest GitHub Actions runs with workflow, branch, commit, and status. Open a run to see its jobs and failed steps, read or copy a job's log, rerun failed jobs, cancel a run, or start a `workflow_dispatch` workflow with its inputs. Every action asks first.
 
 Nothing GitHub-related runs while these views are closed.
 

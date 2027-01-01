@@ -1,4 +1,4 @@
-//! One chat as a tab: in the dock's tab strip, above the chat of the AI workspace, and as a row of
+//! One chat as a tab: in the dock's tab strip, above the chat of the agent view, and as a row of
 //! its chat sidebar.
 
 use std::time::SystemTime;
@@ -28,7 +28,7 @@ impl AgentPanelView {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let chat_key = session.chat_key;
-        // In the AI workspace, no chat is highlighted while another area is shown.
+        // In the agent view, no chat is highlighted while another area is shown.
         let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str())
             && (!self.is_fullscreen() || self.stage_views.stage == super::stage::AiStage::Chat);
         let dot_color = session_status_color(session, cx);
@@ -119,16 +119,38 @@ impl AgentPanelView {
     }
 }
 
-/// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
-/// works in the background gets the background accent instead of the muted Ready color.
-pub(crate) fn session_status_color(session: &ChatCopy, cx: &App) -> creso_kit::Hsla {
-    if session.usage_limit_continue.is_some() {
-        cx.theme().warning
-    } else if session.has_background_work(SystemTime::now()) {
-        super::conversation::background_accent(cx)
-    } else {
-        run_state_color(session.run_state, cx)
+/// What a chat does, as the dot beside its title tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatStatus {
+    Is(AgentRunState),
+    /// The agent is idle, but something it started still runs.
+    Background,
+    /// The chat goes on once a usage limit is lifted.
+    WaitsForLimit,
+}
+
+impl ChatStatus {
+    pub fn of(session: &ChatCopy) -> Self {
+        if session.usage_limit_continue.is_some() {
+            Self::WaitsForLimit
+        } else if session.has_background_work(SystemTime::now()) {
+            Self::Background
+        } else {
+            Self::Is(session.run_state)
+        }
     }
+
+    pub fn color(self, cx: &App) -> creso_kit::Hsla {
+        match self {
+            Self::Is(state) => run_state_color(state, cx),
+            Self::Background => super::conversation::background_accent(cx),
+            Self::WaitsForLimit => cx.theme().warning,
+        }
+    }
+}
+
+pub(crate) fn session_status_color(session: &ChatCopy, cx: &App) -> creso_kit::Hsla {
+    ChatStatus::of(session).color(cx)
 }
 
 pub(crate) fn run_state_color(state: AgentRunState, cx: &App) -> creso_kit::Hsla {

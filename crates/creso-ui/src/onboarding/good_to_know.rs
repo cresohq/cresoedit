@@ -216,7 +216,7 @@ fn run_action(
             ws.set_info(tr!("onboarding.good_to_know.agent_help_is_on_new_chats"));
         }
         GoodToKnowAction::AskAgent => {
-            if !ws.config.agent_dock_visible {
+            if !ws.chat().places().has_chat() {
                 ws.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
             }
         }

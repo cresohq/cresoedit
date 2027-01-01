@@ -1,4 +1,4 @@
-//! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
+//! What the agent view shows beside the rail: the active chat, the pull request
 //! view, GitHub Actions, Creso Pilot, or Routines, each only while it is turned on. The feature
 //! views are their own entities, created on first open.
 
@@ -219,7 +219,7 @@ impl AgentPanelView {
         }
     }
 
-    /// Whether the stage shows Creso Pilot (in the fullscreen AI workspace).
+    /// Whether the stage shows Creso Pilot (in the agent view).
     pub fn shows_pilot(&self) -> bool {
         self.stage_views.stage == AiStage::Pilot
     }
@@ -446,9 +446,9 @@ impl AgentPanelView {
     }
 }
 
-/// The AI workspace's areas, opened from the rest of the window.
+/// The agent view's areas, opened from the rest of the window.
 impl Chat {
-    /// Opens the fullscreen AI workspace and one of its views in it with `show`.
+    /// Opens the agent view and one of its views in it with `show`.
     fn show_stage(
         &mut self,
         show: fn(&mut AgentPanelView, &mut Context<'_, AgentPanelView>),
@@ -461,7 +461,7 @@ impl Chat {
         self.panel().update(cx, show);
     }
 
-    /// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click), or says where
+    /// Opens the agent view on Creso Pilot (sidebar indicator click), or says where
     /// to turn it on.
     pub fn open_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         if !self.config().ai_workspace.pilot {
@@ -472,13 +472,13 @@ impl Chat {
         self.show_stage(AgentPanelView::open_pilot, window, cx);
     }
 
-    /// Opens the fullscreen AI workspace on Routines (only while Routines is on).
+    /// Opens the agent view on Routines (only while Routines is on).
     pub fn open_routines_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.show_stage(AgentPanelView::open_routines, window, cx);
     }
 
     /// The Open Creso Pilot shortcut: opens Creso Pilot like `open_pilot_view`, or closes
-    /// the fullscreen AI workspace when it already shows Pilot (like ⌘I).
+    /// the agent view when it already shows Pilot (like ⌘I).
     pub fn toggle_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         if self.is_chat_fullscreen() && self.panel().read(cx).shows_pilot() {
             if self.is_away(cx) {

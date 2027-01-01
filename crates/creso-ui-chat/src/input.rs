@@ -44,7 +44,7 @@ fn next_paste() -> u64 {
 }
 
 mod content;
-mod drafts;
+pub(crate) mod drafts;
 mod queue;
 mod scheduled;
 
@@ -517,10 +517,7 @@ impl Chat {
         window: &Window,
         cx: &mut ChatContext<'_>,
     ) -> Option<ChatKey> {
-        if !self.config().agent_dock_visible && !self.is_chat_fullscreen() {
-            self.config_mut().agent_dock_visible = true;
-            self.save_config(cx);
-        }
+        self.make_chat_visible(cx);
         self.chat_for_composer(window, cx)
     }
 

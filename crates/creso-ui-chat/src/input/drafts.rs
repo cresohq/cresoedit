@@ -20,7 +20,49 @@ pub(crate) struct Draft {
     pub(super) attachments: Vec<ContextAttachment>,
 }
 
+/// What the composer held when the window left a project.
+#[derive(Debug)]
+pub(crate) struct LeftDraft {
+    content: InputContent,
+    inline_attachments: HashMap<String, ContextAttachment>,
+}
+
 impl Chat {
+    /// Shows the chats of this window's project, which may be another one than before. What the
+    /// user was writing stays with the project it was written in. Without one before, it comes
+    /// along.
+    pub fn show_project_chats(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        let next = self.project_root().map(crate::away::project_key);
+        let input = self.agent_state(cx).prompt_input.clone();
+        let previous = self.update_agent_state(cx, |agents| {
+            std::mem::replace(&mut agents.draft_project, next.clone())
+        });
+        let moved = previous.filter(|previous| Some(previous) != next.as_ref());
+        if let Some(previous) = moved {
+            let content = input.read(cx).content();
+            let is_empty = input.read(cx).value().is_empty();
+            let draft = self.update_agent_state(cx, |agents| {
+                let inline_attachments = std::mem::take(&mut agents.inline_attachments);
+                agents.expanded_skill_draft = None;
+                if !is_empty {
+                    let left = LeftDraft {
+                        content,
+                        inline_attachments,
+                    };
+                    agents.left_drafts.insert(previous, left);
+                }
+                let draft = agents.left_drafts.remove(next.as_ref()?)?;
+                agents.inline_attachments = draft.inline_attachments;
+                Some(draft.content)
+            });
+            input.update(cx, |input, cx| match draft {
+                Some(content) => input.set_value(content, window, cx),
+                None => input.set_value("", window, cx),
+            });
+        }
+        self.sync_workspace_chat_store(cx);
+    }
+
     /// Puts a message that was not sent back into the composer, now or once that is free for it.
     pub(super) fn take_back_prompt(
         &mut self,

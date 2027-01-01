@@ -1,4 +1,4 @@
-//! The "Creso Pilot" view of the fullscreen AI workspace.
+//! The "Creso Pilot" view of the agent view.
 
 use super::confirm::{backdrop, question};
 use creso_kit::assets::IconName as LucideIcon;

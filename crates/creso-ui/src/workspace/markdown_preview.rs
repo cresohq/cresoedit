@@ -25,7 +25,7 @@ pub(crate) struct MarkdownPreview {
 
 #[derive(Action, Clone, PartialEq, Eq)]
 #[action(namespace = creso)]
-pub(super) struct OpenMarkdownPreview {
+pub(crate) struct OpenMarkdownPreview {
     pane_id: PaneId,
     source_id: DocumentId,
 }
@@ -98,7 +98,7 @@ impl CresoWorkspace {
     }
 
     /// The Open Markdown Preview action of `source_id` in `pane_id`, when it shows Markdown.
-    pub(super) fn markdown_preview_action(
+    pub(crate) fn markdown_preview_action(
         &self,
         pane_id: PaneId,
         source_id: DocumentId,
@@ -109,7 +109,7 @@ impl CresoWorkspace {
             .then_some(OpenMarkdownPreview { pane_id, source_id })
     }
 
-    pub(super) fn on_open_markdown_preview(
+    pub(crate) fn on_open_markdown_preview(
         &mut self,
         action: &OpenMarkdownPreview,
         window: &mut Window,

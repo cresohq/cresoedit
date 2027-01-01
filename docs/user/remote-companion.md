@@ -201,16 +201,16 @@ All windows share these choices. CresoEdit remembers them across restarts, renam
 ### Connect to a computer
 
 1. On the other computer, open **Settings → Remote**, turn on **Enable Remote Companion**, and click **Pair Device**.
-2. On this computer, open the Projects sidebar (`⌘⇧P`, `Ctrl+Shift+P` on Linux and Windows) and click **Connect to another computer…**.
+2. On this computer, open **All projects** (`⌘⇧P`, `Ctrl+Shift+P` on Linux and Windows) and click **Connect to another computer…**.
 3. Enter the address and the one-time code. The link of **Copy Link** works as well. The addresses are the same as for the phone: `http://` in your network, Tailscale, or `https://` behind a reverse proxy (see [Using it away from home](#using-it-away-from-home)).
 
-You do this once per computer. The sidebar then shows a section for each computer with its name and whether it is connected, connecting, not reachable, or needs an update. The **…** menu renames it, pairs it again, or removes it. Removing it also signs this computer out over there, if the other one can be reached.
+You do this once per computer. The list then shows a section for each computer with its name and whether it is connected, connecting, not reachable, or needs an update. The **…** menu renames it, pairs it again, or removes it. Removing it also signs this computer out over there, if the other one can be reached.
 
 The other computer lists this one under **Paired devices** and can revoke it at any time. The connection then ends at once, and the window says why; **Pair again** connects it with a new code.
 
 ### Work with a project
 
-The section of a computer lists what it makes available to paired devices: projects with an open window and its **Always-Available Projects**. A click opens the project in a window of its own, with the chat in full size. The title and the status bar name the computer. The window has no file tree, no editor, no terminal, and no Git; commands that need files say where the files are. Its sidebar has only the list of projects (`⌘B` or `⌘⇧P`, `Ctrl+B` or `Ctrl+Shift+P` on Linux and Windows, shows and hides it): a click on one of your own projects or on another one of the computer opens it in its own window, or brings that window to the front. The window comes back when you restart CresoEdit.
+The section of a computer lists what it makes available to paired devices: projects with an open window and its **Always-Available Projects**. Click a project to see its chats, and a chat or **Focus project** to open it in the same window. The title and the status bar name the computer. While the window shows such a project, the conversation is in the middle, and there are no files, no editor, no terminal, and no Git; commands that need files say where the files are. **All projects** leads back: a project of this computer then has its tabs and its layout as before. To keep both on the screen, choose **Open in new window** in the **…** menu. The window comes back with the project when you restart CresoEdit.
 
 - **Chats** work as usual: live replies, tool calls, subagents, the queue, planned messages, new chats, provider, account, model, effort, mode, rename, rewind, marks, the archive, search, and usage limits. Accounts, models, and settings are those of the other computer.
 - **Files and images** you attach come from this computer and are sent along: texts up to 1 MiB, images up to 12 MiB, and one message with everything in it up to 64 MiB.
@@ -220,7 +220,7 @@ The section of a computer lists what it makes available to paired devices: proje
 
 If the connection is lost, the chats stay on the screen, and CresoEdit connects again by itself with growing pauses; **Try now** does not wait. You then see what happened meanwhile. A message you could not send stays in the message field, and no message is sent twice.
 
-Both computers may have different versions of CresoEdit. If two versions cannot work together, the sidebar and the window say which computer needs the update.
+Both computers may have different versions of CresoEdit. If two versions cannot work together, the list and the window say which computer needs the update.
 
 ### What works only on the other computer
 

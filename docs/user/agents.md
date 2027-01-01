@@ -2,10 +2,11 @@
 
 CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) in one chat interface. Agents work in your project folder with your user's permissions; you decide how much they may do without asking. Shortcuts are the macOS ones; on Linux and Windows use Ctrl in place of `⌘`.
 
-## Dock and AI workspace
+## Agent and Editor
 
-- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its top row has a **+** button per provider that starts a chat, and on the right Creso Pilot, the archive, the full-window view, the provider settings, and **×** to hide the dock. In a narrow dock, the **+** buttons move below that row. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
-- **Full-window AI workspace** (`⌘I`): the agent gets the whole window. The chat list sits opposite the file sidebar. Drag its inner edge to change its width. The chat sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → AI workspace**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button above the list. Hover over the edge where the list was to peek at it. When collapsed, your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
+- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its top row has a **+** button per provider that starts a chat, and on the right Creso Pilot, the archive, the provider settings, and **×** to hide the dock. In a narrow dock, the **+** buttons move below that row. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
+- **Agent** (`⌘I`): the conversation is in the middle of the window instead of the code. The chat list sits opposite the file sidebar. Drag its inner edge to change its width. The chat sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → Agent view**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button above the list. Hover over the edge where the list was to peek at it. When collapsed, your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
+- **Agent | Editor** and **All projects** are at the top of the chat list and of the dock, always at the same place. Switching keeps the project and the chat. **All projects** (`⌘⇧P`) lists the chats of every project, see [All projects](getting-started.md#all-projects).
 - **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
 - **Several windows and several running editors show the same chats.** What you do in one appears in the others.
@@ -207,7 +208,7 @@ A new version of CresoEdit takes the chats over at once when nothing works. Whil
 
 ## Chats on another computer
 
-CresoEdit can open the projects of another computer that runs CresoEdit too, and show their chats, Creso Pilot, and routines in the normal chat view. Connect it in the Projects sidebar with **Connect to another computer…**. How it works, and what only works on the other computer: [Open projects of another computer](remote-companion.md#open-projects-of-another-computer).
+CresoEdit can open the projects of another computer that runs CresoEdit too, and show their chats, Creso Pilot, and routines in the normal chat view. Connect it under **All projects** (`⌘⇧P`) with **Connect to another computer…**. How it works, and what only works on the other computer: [Open projects of another computer](remote-companion.md#open-projects-of-another-computer).
 
 ## Other agent features
 
@@ -216,7 +217,7 @@ CresoEdit can open the projects of another computer that runs CresoEdit too, and
 - **Resolve with Agent** proposes how to resolve a single merge conflict in the editor (see the `git-and-github` topic).
 - **Pull request reviews** and **Fix and merge with agent** (see the `git-and-github` topic).
 - **Creso Pilot** turns GitHub issues into pull requests (see the `creso-pilot` topic); **Routines** run prompts on a schedule (see the `routines-and-tasks` topic).
-- **Mark a chat** to come back to it: right-click its tab and choose **Mark Chat**. It is highlighted in the dock, the AI workspace, and the Remote Companion until you choose **Remove Mark**, also after a restart or after archiving and restoring it.
+- **Mark a chat** to come back to it: right-click its tab and choose **Mark Chat**. It is highlighted in the dock, the chat list, and the Remote Companion until you choose **Remove Mark**, also after a restart or after archiving and restoring it.
 - **Archive** finished chats; archived chats can be searched and restored.
 - **Import chats from Claude Code, Codex, and Antigravity:** newly added local projects automatically search for earlier chats from those tools and place them in the project's archive with their original title, date, and source-tool label (`import_chats_on_add`, on by default). CresoEdit remembers its own session IDs across projects and deletions so those sessions stay out of imports. A shared notice offers **Show** and **Undo** for all imports it lists. Undo stops the remaining setup imports, includes the project currently finishing, and keeps chats you have continued. If removal fails, use **Undo** again to retry. To import chats later or for an existing project, click **Import chats** next to the rename pencil in the **Projects** sidebar and choose which chats or tools to import. Restoring an imported chat lets you continue with any enabled provider using history handoff; external tool files are only read and never modified.
 - **Message times** next to each message's author: only the time for today, otherwise **Yesterday** or the date. Turn them off under **Settings → Agents → Chat → Message times** (`agent_message_times`). Messages saved before this feature have no time.

@@ -1,4 +1,4 @@
-//! The centered column chats get in the fullscreen AI workspace, so their lines stay readable on a
+//! The centered column chats get in the agent view, so their lines stay readable on a
 //! wide window (the Chat width setting). The dock always uses its whole width.
 //!
 //! The message list itself keeps the whole width and centers its rows, so the wheel scrolls the

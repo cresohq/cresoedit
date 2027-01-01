@@ -21,7 +21,7 @@ use creso_chats_client::words::ChatError;
 use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
-    /// Selects an agent chat and shows it in the AI workspace.
+    /// Selects an agent chat and shows it in the agent view.
     pub fn show_agent_chat(&self, chat_id: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
         let mut chats = self.visible_agent_sessions(cx).into_iter();
         let chat = chats.find(|chat| chat.chat_id == chat_id);
@@ -30,7 +30,7 @@ impl Chat {
         }
     }
 
-    /// Shows an agent chat, and the chat panel with it when neither that nor the AI workspace is
+    /// Shows an agent chat, and the chat panel with it when neither that nor the agent view is
     /// open.
     pub fn reveal_agent_chat(
         &mut self,
@@ -38,10 +38,28 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
+        if !self.places().has_chat() {
             self.toggle_agent_dock(window, cx);
         }
         self.show_agent_chat(chat_id, window, cx);
+    }
+
+    /// Shows the chat `chat_id` of this window's project, as soon as the saved chats are here.
+    pub fn open_chat(&mut self, chat_id: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.make_chat_visible(cx);
+        let is_known = (self.visible_agent_sessions(cx).iter()).any(|chat| chat.chat_id == chat_id);
+        if is_known {
+            self.show_agent_chat(chat_id, window, cx);
+            return;
+        }
+        self.update_agent_state(cx, |agents| {
+            agents.wanted_chat = Some(chat_id.to_owned());
+            agents.show_archive_drawer = false;
+        });
+        self.panel().update(cx, |panel, cx| {
+            panel.close_archive_preview(cx);
+            panel.show_chat_stage(cx);
+        });
     }
 
     /// Shows an open chat in the fullscreen workspace.
@@ -51,7 +69,7 @@ impl Chat {
         self.select_agent_session(chat_key, window, cx);
     }
 
-    /// Opens the archive list in the agent panel (both Dock and Fullscreen AI Workspace),
+    /// Opens the archive list in the agent panel (both Dock and agent view),
     /// clearing any active archive filter or preview.
     pub fn open_archive(&self, cx: &mut ChatContext<'_>) {
         self.panel()
@@ -87,7 +105,10 @@ impl Chat {
         else {
             return;
         };
-        self.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id.clone()));
+        self.update_agent_state(cx, |agents| {
+            agents.wanted_chat = None;
+            agents.active_chat_id = Some(chat_id.clone());
+        });
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
         self.panel()
             .update(cx, super::AgentPanelView::close_archive_preview);
@@ -123,7 +144,14 @@ impl Chat {
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
         self.panel()
             .update(cx, super::AgentPanelView::close_archive_preview);
-        self.update_agent_state(cx, |agents| agents.active_chat_id = None);
+        self.update_agent_state(cx, |agents| {
+            let left = agents
+                .attached_cwd
+                .clone()
+                .zip(agents.active_chat_id.take());
+            agents.last_chats.extend(left);
+            agents.wanted_chat = agents.last_chats.get(&cwd).cloned();
+        });
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
         let loaded = |project: &ProjectCopy| project.load_state == StoreLoadState::Loaded;
@@ -257,6 +285,7 @@ impl Chat {
     ) {
         self.update_agent_state(cx, |agents| {
             agents.ui_for_chat_mut(chat_id);
+            agents.wanted_chat = None;
             agents.active_chat_id = Some(chat_id.to_owned());
             agents.show_archive_drawer = false;
         });
@@ -264,10 +293,7 @@ impl Chat {
             panel.close_archive_preview(cx);
             panel.show_chat_stage(cx);
         });
-        if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
-            self.config_mut().agent_dock_visible = true;
-            self.save_config(cx);
-        }
+        self.make_chat_visible(cx);
         let unused = previous
             .and_then(|previous| self.agent_session(previous, cx))
             .filter(|chat| chat.chat_id != chat_id && chat.is_unused());
@@ -593,10 +619,7 @@ impl Chat {
                 self.panel()
                     .update(cx, super::AgentPanelView::close_archive_preview);
                 self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-                if !self.is_chat_fullscreen() && !self.config().agent_dock_visible {
-                    self.config_mut().agent_dock_visible = true;
-                    self.save_config(cx);
-                }
+                self.make_chat_visible(cx);
                 self.focus_agent_prompt_input(window, cx);
             }
             Ok(_) | Err(ChatError::RestoreCancelled) => {}

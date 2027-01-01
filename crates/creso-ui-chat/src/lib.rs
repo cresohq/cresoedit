@@ -1,4 +1,4 @@
-//! Native GPUI Multi-Agent UI: mirrored Agent Dock, Fullscreen AI Workspace, parallel sessions,
+//! Native GPUI Multi-Agent UI: mirrored Agent Dock, agent view, parallel sessions,
 //! workspace-scoped chat persistence & archive, searchable model picker, voice dictation,
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 //!
@@ -53,6 +53,7 @@ mod input;
 mod labels;
 mod linked_paths;
 pub mod live_voice;
+mod navigation;
 mod notices;
 mod option_picker;
 #[cfg(feature = "test-support")]
@@ -106,8 +107,10 @@ pub(crate) use creso_chats_client::clis::CliTaskProgress;
 pub(crate) use creso_chats_client::copy::ChatCopy;
 pub use host::{Chat, ChatHost, ChatSettingsPage, TargetDiff};
 use input::CapturedEditorCopy;
+pub use navigation::Places;
 pub use provider_icon::provider_icon;
 pub(crate) use schedule::ScheduleTimePicker;
+pub use session_tab::ChatStatus;
 pub use settings_view::{
     ProviderSettings, agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
 };
@@ -130,6 +133,14 @@ pub struct AgentPanelState {
     chats_were_here: bool,
     /// Stable chat ID (`StoredChat::id`) currently selected in this window's Agent Dock / Fullscreen.
     pub active_chat_id: Option<String>,
+    /// The chat somebody asked for before the saved chats of the project were here.
+    wanted_chat: Option<String>,
+    /// The chat each project showed when this window left it.
+    last_chats: HashMap<PathBuf, String>,
+    /// What was written for each project when this window left it.
+    left_drafts: HashMap<PathBuf, input::drafts::LeftDraft>,
+    /// The project the composer's text is for, if it is for one.
+    draft_project: Option<PathBuf>,
     /// The tip in a new chat of this window.
     chat_tip: Option<conversation::ShownTip>,
     /// Per-chat window-local UI state (timelines, expanded cards, inline edits, opened plan docs).
@@ -211,6 +222,10 @@ impl AgentPanelState {
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
             chats_were_here: false,
+            wanted_chat: None,
+            last_chats: HashMap::new(),
+            left_drafts: HashMap::new(),
+            draft_project: None,
             active_chat_id: None,
             chat_tip: None,
             ui_by_chat: HashMap::new(),
@@ -242,6 +257,13 @@ impl AgentPanelState {
                 self.ui_by_chat
                     .insert((*chat_id).to_owned(), SessionViewUi::default());
             }
+        }
+        // Somebody asked for this chat before it was known.
+        let wanted = self
+            .wanted_chat
+            .take_if(|wanted| chat_ids.contains(&wanted.as_str()));
+        if wanted.is_some() {
+            self.active_chat_id = wanted;
         }
         let selection_is_valid = self
             .active_chat_id
@@ -372,7 +394,7 @@ impl Chat {
         let again = self.update_agent_state(cx, |agents| {
             std::mem::replace(&mut agents.chats_were_here, true)
         });
-        if !again && (self.config().agent_dock_visible || self.is_chat_fullscreen()) {
+        if !again {
             self.focus_agent_prompt_if_visible(window, cx);
         }
         AgentPanelView::refresh_chat_search(self.panel(), cx);

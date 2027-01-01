@@ -219,15 +219,6 @@ impl SidebarView {
             )
             .child(
                 button(
-                    "sidebar-tab-projects".into(),
-                    file_icon("sidebar/folder.svg"),
-                    crate::actions::shortcut_text(tr_template!("explorer.sidebar.projects")).into(),
-                    tab == SidebarTab::Projects,
-                )
-                .on_click(self.listener(|ws, _, window, cx| ws.open_project_manager(window, cx))),
-            )
-            .child(
-                button(
                     "sidebar-tab-git".into(),
                     file_icon("sidebar/source-control.svg"),
                     chrome.git_tab_label(),
@@ -335,7 +326,7 @@ impl Render for SidebarView {
         };
         container
             .children(strip)
-            .children(chrome.switcher.then(|| self.render_tab_switcher(chrome, cx)))
+            .child(self.render_tab_switcher(chrome, cx))
             .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
             .child({

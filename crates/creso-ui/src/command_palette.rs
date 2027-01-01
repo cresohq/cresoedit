@@ -68,7 +68,7 @@ const COMMANDS: &[PaletteCommand] = &[
     PaletteCommand {
         label: tr_key!("app.command_palette.projects_show_sidebar"),
         keywords: "project manager",
-        execute: CresoWorkspace::open_project_manager,
+        execute: CresoWorkspace::open_overview,
     },
     PaletteCommand {
         label: tr_key!("app.command_palette.git_show_sidebar"),

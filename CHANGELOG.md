@@ -10,15 +10,25 @@ announcement start with these bullets.
 
 - Setup now shows all coding agents in a compact list and lets you pair a phone or another computer without leaving the wizard.
 
-- In Simple mode, the chat list sits opposite the file sidebar. Drag its inner edge to resize it.
+- **One window for all your projects, in two views:** **Agent** has the conversation in the middle, **Editor** the code. The switch is at the top of the chat list in both, and `⌘I` (`Ctrl+I`) still works. Switching keeps the project and the chat.
 
-- In Simple mode, the terminal opens below the conversation and leaves the chat list at full height.
+- **All projects** (`⌘⇧P`, `Ctrl+Shift+P`) lists your projects, those of connected computers, and the chats of each, next to the conversation or the code. Look at the chats of another project without leaving yours, open one, or focus a single project. It replaces the Projects tab of the sidebar.
+
+- Projects of another computer open in the same window. Your own project then comes back with its tabs, split view, and terminal.
+
+- Switching projects keeps message drafts and Markdown previews with their project.
+
+- Files that were still loading no longer open in the project you switched to in the meantime.
+
+- In Agent, the chat list sits opposite the file sidebar. Drag its inner edge to resize it.
+
+- In Agent, the terminal opens below the conversation and leaves the chat list at full height.
 
 - Linux now always uses Ctrl shortcuts and leaves desktop shortcuts to the desktop. You can still assign individual Super shortcuts in Settings.
 
 - Language packs now appear in extension update notifications and **Update all**. The Extensions icon shows how many updates are available, and each row shows the installed and new versions.
 
-- Choose Simple or Full in setup and switch from the status bar or with the existing fullscreen chat shortcut. In Simple mode, closing the last editor tab brings you back to the conversation.
+- Choose Agent or Editor in setup. In Agent, closing the last editor tab brings you back to the conversation.
 - Project Search keeps its option buttons visible in a narrow sidebar by shortening the heading.
 - Use the floating speaker button to listen to a reply, pause, and resume from the current sentence. You hear the final answer by default. Choose **Full reply** to include progress updates.
 - The voice now spells out file extensions such as `.rs` and `.tsx` in English and German.

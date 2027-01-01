@@ -22,7 +22,6 @@ use super::unsaved::plan::{
 use super::{CresoWorkspace, StatusLevel, StatusNotice, leaving_agents};
 use crate::actions::CloseWindow;
 use crate::app_state;
-use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
 use crate::modals::ConfirmDialog;
 use crate::unsaved_backups::UnsavedBackups;
@@ -264,7 +263,8 @@ impl CresoWorkspace {
                     if restore.is_empty() && unsaved.is_none() {
                         ws.finish_session_restore(window, cx);
                     } else {
-                        open_paths(restore, OpenKind::Session, unsaved, window, cx);
+                        let project = ws.explorer.root_path().map(Path::to_path_buf);
+                        open_paths(restore, OpenKind::Session, unsaved, project, window, cx);
                     }
                 });
             })
@@ -275,7 +275,7 @@ impl CresoWorkspace {
     }
 
     /// Clears the pending restore when a saved project folder no longer exists, switches to the
-    /// Projects list, and tells the user which folder is missing.
+    /// overview, and tells the user which folder is missing.
     pub(super) fn handle_missing_restored_project(
         &mut self,
         missing: &std::path::Path,
@@ -287,7 +287,7 @@ impl CresoWorkspace {
             &mut self.pending_restore,
             missing,
         ) {
-            self.sidebar_tab = SidebarTab::Projects;
+            self.set_overview_open(true, cx);
             self.set_error(message);
             self.finish_session_restore(window, cx);
             self.sync_window_session(window, cx);
@@ -313,6 +313,8 @@ impl CresoWorkspace {
         drop(self.explorer.watcher_task.take());
         drop(self.explorer.projectless_probe_task.take());
         self.explorer.history_recording = None;
+        let overview = self.navigation.overview.clone();
+        overview.update(cx, crate::overview::Overview::close);
         self.terminal.update(cx, |term, _| term.shutdown());
         self.terminal_open = false;
     }

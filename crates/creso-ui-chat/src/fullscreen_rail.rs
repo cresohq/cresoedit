@@ -1,4 +1,4 @@
-//! Fullscreen AI Workspace chat sidebar: pinned rail or collapsed hover-to-peek overlay.
+//! Chat sidebar of the agent view: pinned rail or collapsed hover-to-peek overlay.
 //!
 //! The rail lists the areas that are turned on, then the active chats newest first. The archive is
 //! one row at the bottom until it is opened. Open, both lists scroll on their own: the active list
@@ -125,9 +125,22 @@ pub(super) fn mark_line(color: Hsla) -> Div {
         .bg(color)
 }
 
+/// The place of the list of all projects below the header, in the sidebar and in the dock.
+pub(super) fn overview_slot() -> creso_kit::StyleRefinement {
+    creso_kit::StyleRefinement::default()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+}
+
 impl AgentPanelView {
     pub(super) fn rail_on_left(&self) -> bool {
         self.state.config.dock_side == creso_core::SidebarPosition::Left
+    }
+
+    /// The overview of all projects opens a collapsed sidebar for as long as it is shown.
+    pub(super) const fn rail_is_collapsed(&self) -> bool {
+        self.state.config.rail_collapsed && self.overview().is_none()
     }
 
     fn rail_resizer(&self, rem: creso_kit::Pixels, cx: &App) -> impl IntoElement + use<> {
@@ -211,7 +224,7 @@ impl AgentPanelView {
                 ),
             _ => stage,
         };
-        if !self.state.config.rail_collapsed {
+        if !self.rail_is_collapsed() {
             return body
                 .when(!self.rail_on_left(), Styled::flex_row_reverse)
                 .child(self.render_fullscreen_rail(rem, cx))
@@ -273,7 +286,7 @@ impl AgentPanelView {
 
     /// Topbar button that pins or collapses the chat sidebar.
     pub(super) fn render_rail_toggle_button(&self) -> impl IntoElement {
-        let collapsed = self.state.config.rail_collapsed;
+        let collapsed = self.rail_is_collapsed();
         Button::new("ai-full-rail-toggle-btn")
             .xsmall()
             .ghost()
@@ -363,6 +376,26 @@ impl AgentPanelView {
     fn render_fullscreen_rail(&self, rem: creso_kit::Pixels, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
+        let collapsed = self.rail_is_collapsed();
+        let rail = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .w(rems(self.state.config.rail_width))
+            .when(!collapsed, |rail| rail.max_w(relative(0.45)))
+            .h_full()
+            .bg(theme.sidebar)
+            .px_2p5()
+            .pb_2p5()
+            .pt_2()
+            .gap_2()
+            // While the sidebar is collapsed, the bar at the top has it.
+            .when(!collapsed, |rail| {
+                rail.child(self.render_navigation_header(cx))
+            });
+        if let Some(overview) = self.overview() {
+            return rail.child(overview.clone().cached(overview_slot()));
+        }
         let visible = self.rail_sessions(cx);
         let archived_count = self.visible_archived_chats(cx).len();
 
@@ -427,19 +460,7 @@ impl AgentPanelView {
             )
             .child(active_rows);
 
-        let rail = div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .w(rems(self.state.config.rail_width))
-            .when(!self.state.config.rail_collapsed, |rail| {
-                rail.max_w(relative(0.45))
-            })
-            .h_full()
-            .bg(theme.sidebar)
-            .p_2p5()
-            .gap_3()
-            .child(self.render_chat_search_field());
+        let rail = rail.gap_3().child(self.render_chat_search_field());
         if self.chat_search_active {
             return rail.child(self.render_chat_search_results());
         }

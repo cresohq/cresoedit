@@ -89,19 +89,19 @@ quit_on = "Ask before quitting while agents work: On"
 
 [ai_workspace]
 actions = "GitHub Actions"
-actions_info = "Workflow runs of the project in the fullscreen AI workspace (on by default)"
+actions_info = "Workflow runs of the project in the agent view (on by default)"
 chat_tabs = "Chats as tabs"
-chat_tabs_info = "While the chat sidebar of the AI workspace is collapsed, show the open chats as tabs above the chat (on by default)"
+chat_tabs_info = "While the chat sidebar of the agent view is collapsed, show the open chats as tabs above the chat (on by default)"
 chat_width = "Chat width"
-chat_width_info = "How wide a chat gets in the fullscreen AI workspace"
+chat_width_info = "How wide a chat gets in the agent view"
 full = "Full"
 narrow = "Narrow"
 normal = "Normal"
 pilot = "Creso Pilot"
 pilot_info = "Works through GitHub issues on its own (on by default). Turning it off stops a running Pilot."
 pull_requests = "Pull requests"
-pull_requests_info = "The project's GitHub pull requests in the fullscreen AI workspace (on by default)"
-title = "AI workspace"
+pull_requests_info = "The project's GitHub pull requests in the agent view (on by default)"
+title = "Agent view"
 wide = "Wide"
 
 [appearance]
@@ -377,7 +377,7 @@ uniform = "Uniform"
 use_a_single_folder_icon_or = "Use a single folder icon or match icons by folder name"
 
 [import_chats]
-controls_automatic_import_only = "Controls automatic import when adding a new local project. The Projects sidebar button and first-run setup always work."
+controls_automatic_import_only = "Controls automatic import when adding a new local project. Import chats in the menu of a project and first-run setup always work."
 import_on_add_off = "Import chats when adding a project: Off"
 import_on_add_on = "Import chats when adding a project: On"
 search_and_import_earlier_chats_when = "Automatically import earlier chats from Claude Code, Codex, and Antigravity when adding a new local project (on by default)"
@@ -491,7 +491,7 @@ one_time_code_expires_in_s = "One-time code: {pairing}  (expires in {remaining}s
 pair_a_device = "Pair a Phone or Computer"
 pair_device = "Pair Device"
 pair_new_devices_in_the_cresoedit = "Pair new devices in the CresoEdit window that serves the Remote Companion."
-scan_with_your_phone_camera = "Scan in the CresoEdit app on your phone. On another computer: Projects sidebar → Connect to another computer"
+scan_with_your_phone_camera = "Scan in the CresoEdit app on your phone. On another computer: All projects → Connect to another computer"
 
 [pilot]
 open = "Open…"
@@ -563,7 +563,7 @@ up_to_roles_per_agent = "Up to {max_roles} roles per agent"
 routines_off = "Routines: Off"
 routines_on = "Routines: On"
 run_saved_prompts_on_a_schedule = "Run saved prompts on a schedule, each run in a new chat (on by default)"
-save_prompts_an_agent_runs_on = "Save prompts an agent runs on a schedule while CresoEdit is open. Adds a Routines entry to the fullscreen AI workspace."
+save_prompts_an_agent_runs_on = "Save prompts an agent runs on a schedule while CresoEdit is open. Adds a Routines entry to the agent view."
 
 [saved]
 always_available_projects = "Always-Available Projects"
