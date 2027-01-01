@@ -1,4 +1,4 @@
-//! The computers and streams that Java holds numbers of.
+//! The computers and streams that Kotlin holds numbers of.
 
 use std::collections::HashMap;
 use std::io;
@@ -18,9 +18,10 @@ use tokio::sync::{Mutex, mpsc, watch};
 /// A connection without use ends after this long. The sheet with all computers asks each every 5 seconds.
 const UNUSED: Duration = Duration::from_secs(20);
 
-/// What Java throws.
+/// What Kotlin throws.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(target_os = "android")]
     #[error(transparent)]
     Jni(#[from] jni::errors::Error),
     /// The computer removed this phone.
@@ -64,7 +65,7 @@ fn runtime() -> Result<&'static Runtime, Error> {
         .map_err(|error| Error::Io(error.to_string()))
 }
 
-/// What Java holds numbers of.
+/// What Kotlin holds numbers of.
 struct Table<T>(LazyLock<StdMutex<HashMap<i64, Arc<T>>>>);
 
 static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -222,6 +223,15 @@ pub fn use_only_relay(computer: i64, only_relay: bool) -> Result<(), Error> {
 pub fn network_changed(computer: i64) -> Result<(), Error> {
     let computer = COMPUTERS.get(computer)?;
     runtime()?.block_on(computer.way.network_changed());
+    Ok(())
+}
+
+/// Ends the connection when nobody uses it, without waiting. After iOS held the app, it only looks as if it were there.
+#[cfg(not(target_os = "android"))]
+pub fn close_unused(computer: i64) -> Result<(), Error> {
+    let computer = COMPUTERS.get(computer)?;
+    let _runtime = runtime()?.enter();
+    computer.way.close_unused();
     Ok(())
 }
 

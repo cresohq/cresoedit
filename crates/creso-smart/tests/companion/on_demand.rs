@@ -28,6 +28,29 @@ const PHONE: Newcomer<'_> = Newcomer {
 };
 
 #[test]
+fn what_nobody_uses_can_be_ended_before_its_time() -> TestResult {
+    let computer = Computer::new(NO_RELAY, None)?;
+    let invitation = Invitation::read(&computer.invites()?)?;
+    tokio::runtime::Runtime::new()?.block_on(async {
+        let access = Access::pair(&invitation, PHONE).await?.access;
+        // It would stay for an hour.
+        let (way, mut events) = OnDemand::new(access, Duration::from_secs(3600));
+        way.close_unused();
+        let used = way.stream().await?;
+        assert_eq!(path(&mut events).await?, Some(Path::Lan));
+        way.close_unused();
+        let second = way.stream().await?;
+        drop((used, second));
+        way.close_unused();
+        // Nothing came before this, so the connection in use stayed.
+        assert_eq!(path(&mut events).await?, None);
+        let _again = way.stream().await?;
+        assert_eq!(path(&mut events).await?, Some(Path::Lan));
+        TestResult::Ok(())
+    })
+}
+
+#[test]
 fn it_is_there_while_somebody_uses_it() -> TestResult {
     let computer = Computer::new(NO_RELAY, None)?;
     let invitation = Invitation::read(&computer.invites()?)?;

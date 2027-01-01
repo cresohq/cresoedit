@@ -41,7 +41,7 @@
 	<!-- Compose needs it to draw with more than 60 frames per second. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<!-- Only the encryption of iOS itself (HTTPS, the Keychain, and CryptoKit), which needs no export documents. -->
+	<!-- Only standard encryption: that of iOS, and TLS 1.3 for Smart Connect. store/notifications.md says what Apple asks for it. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

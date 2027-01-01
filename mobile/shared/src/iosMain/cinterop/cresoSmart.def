@@ -1,0 +1,4 @@
+headers = creso_smart.h
+package = dev.creso.edit.smart
+staticLibraries = libcreso_smart.a
+linkerOpts = -framework CoreFoundation -framework Foundation -framework Network -framework Security -framework SystemConfiguration

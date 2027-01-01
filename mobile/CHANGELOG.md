@@ -10,13 +10,13 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ### Highlights
 
-- **Reach your computer from anywhere (beta, Android):** with Smart Connect turned on in CresoEdit, the app connects from other networks too, without a VPN.
+- **Reach your computer from anywhere (beta):** with Smart Connect turned on in CresoEdit, the app connects from other networks too, without a VPN.
 - **Scan again to bring a computer back:** what you removed before returns with a new scan.
 - **Pairing is easier to find:** the **Connect** button stands out now.
 
 ### Changes
 
-- **Reach your computer from anywhere (beta, Android):** with Smart Connect turned on in CresoEdit, scan its QR code and the app connects also from other networks, without a VPN. The app shows whether the connection is straight or goes through the encrypted relay. Scan two computers, and they connect with each other from other networks, too.
+- **Reach your computer from anywhere (beta):** with Smart Connect turned on in CresoEdit, scan its QR code and the app connects also from other networks, without a VPN. The app shows whether the connection is straight or goes through the encrypted relay. Scan two computers, and they connect with each other from other networks, too.
 
 - Scanning a computer again brings back what you removed before.
 

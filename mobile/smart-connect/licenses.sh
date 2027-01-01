@@ -5,7 +5,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
-TARGETS=(--target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android)
+TARGETS=(--target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+    --target aarch64-apple-ios --target aarch64-apple-ios-sim)
 cargo about generate --locked --fail --format json -c "${ROOT}/about.toml" "${TARGETS[@]}" \
     --manifest-path "${HERE}/Cargo.toml" | python3 -I -c '
 import json, sys

@@ -293,16 +293,16 @@ Without an editor the phone shows the projects that were reachable last, and aft
 
 Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. For that, CresoEdit may ask your router to open a port (UPnP, NAT-PMP, or PCP), behind which it answers paired devices only. Otherwise our relay `relay.creso.dev` passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It runs at Cloudflare and stores only how much each computer sent on the day. Smart Connect is off until you turn it on.
 
-It works between computers and with the Android app. The iPhone app does not have it yet: use the local network or [Tailscale](#using-it-away-from-home) there.
+It works between computers and with the phone app on Android, iPhone, and iPad.
 
 1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**, on every computer that should be reached from other networks. The line below says when the relay is connected.
-2. Click **Pair Device**. Scan the QR code with the Android app (the iPhone app reads the same code and uses the local network), or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
+2. Click **Pair Device**. Scan the QR code with the phone app, or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
 
 **Devices you paired before have to be paired once more.** Until then they keep using the address and only connect where they did before. Scan the new QR code with them: it takes the place of the old pairing, so you do not have to revoke anything first. **Settings → Remote** names the devices that are still missing.
 
 Pairing with the address and the code works as before. A computer is listed once: pairing with it again in the other way replaces the way before.
 
-**Two computers and a phone:** turn on **Automatically connect my devices** and **Use Smart Connect** on both computers, then scan the QR code of each with the Android app. The computers [connect with each other](#connect-all-your-devices), also in different networks.
+**Two computers and a phone:** turn on **Automatically connect my devices** and **Use Smart Connect** on both computers, then scan the QR code of each with the phone app. The computers [connect with each other](#connect-all-your-devices), also in different networks.
 
 The word next to the name of the computer says how the data gets there, in **All projects** and at the top of the phone app:
 

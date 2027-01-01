@@ -38,7 +38,7 @@ CryptoKit, which is a part of iOS.
 - **Encrypted in transit:** yes. **Can users ask for deletion:** turning notifications off deletes the address.
 - The contents of the notifications are encrypted from end to end, which Google does not count as collected.
 
-## Smart Connect, in the Android app
+## Smart Connect
 
 For the first version with Smart Connect, add to the privacy policy:
 
@@ -49,5 +49,9 @@ For the first version with Smart Connect, add to the privacy policy:
 > and (f) GDPR). It stores only how much was sent for each computer on the day and deletes that the next day. The server
 > runs at Cloudflare, Inc., which processes the data for us. To end this, turn Smart Connect off or remove the computer in
 > the app.
+
+The app brings the encryption of Smart Connect along (TLS 1.3 in rustls and ring) instead of using the one of iOS. It is a
+standard algorithm. Apple asks for a French encryption declaration for such an app when it is offered in France, and for no
+other document. So either that declaration is in App Store Connect, or the app is not offered in France.
 
 The answers about data safety stay: what goes through the relay is encrypted from end to end, and nothing of it is kept.

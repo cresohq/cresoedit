@@ -18,7 +18,7 @@ What App Store Connect asks for, ready to paste. How a version gets there is in
 - **App Privacy:** **Data Not Collected**, the same as in `iosApp/CresoEdit/PrivacyInfo.xcprivacy`. The app sends data only to
   the computers the user pairs. Notifications pass through our server, which stores nothing: see
   [notifications.md](notifications.md), which also has the answers for Google Play and the text for the privacy policy.
-- **Export compliance:** answered by `ITSAppUsesNonExemptEncryption` in `iosApp/Info.plist`: only the encryption of iOS.
+- **Export compliance:** answered by `ITSAppUsesNonExemptEncryption` in `iosApp/Info.plist`: only standard encryption. What that means for France is in `notifications.md`, "Smart Connect".
 - **Content rights:** no third-party content. **Age rating:** no to every question about content. The app shows chats
   with the user's own agents, so answer questions about chatbots or generated content by what they ask at that time.
 - **License agreement:** Apple's standard one. The GPL with the permission for app stores in [LICENSE](../LICENSE)

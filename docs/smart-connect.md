@@ -47,8 +47,11 @@ than iroh could manage with one. A connection through the relay never counts as 
 
 **Android:** `./scripts/build-android.sh` builds its native library first (`mobile/smart-connect/build.sh`), which needs the
 Android NDK (`sdkmanager 'ndk;28.2.13676358'`) and Rust. Without them, a debug build has no Smart Connect, and a release build
-fails. The iPhone app has no Smart Connect yet: its interface (`platform/SmartConnect.kt`) is there, and the app builds
-without it.
+fails.
+
+**iPhone and iPad:** Gradle builds the same library (`mobile/smart-connect/build-ios.sh`) and links it into the app. It needs a
+Mac with Xcode and Rust. iOS opens its connections itself and takes none from others, so the app speaks HTTP over the
+library with an engine of its own (`api/StreamEngine.kt`). No port is opened on the phone for it.
 
 ## Try it with separate settings
 
@@ -108,7 +111,7 @@ changes.
 | **Direct** or **Internet** is never shown | See [the table above](#when-a-straight-connection-works). A guest Wi-Fi often separates its devices |
 | **Relay** on a Mac although both are in the same network | macOS blocks the local network for CresoEdit, sometimes although its switch is on: in **System Settings → Privacy & Security → Local Network**, turn CresoEdit off and on again, even if it is on. The log of macOS then says "Got local network blocked notification" |
 | The label is **Address** | This computer was added with its address and keeps using it. To use Smart Connect, pair again with an invitation |
-| There is no label | The computer is not connected, or this is the iPhone app |
+| There is no label | The computer is not connected |
 
 The log has no addresses, keys, tickets, or codes of Smart Connect. Logs of iroh are off. `RUST_LOG=iroh=debug`
 turns them on for your own search: they contain addresses and IDs, so do not share them.

@@ -32,8 +32,8 @@ DESKTOP_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 IPHONE_RELEASES = "mobile/iosApp/releases.txt"
 # Texts from outside mobile/ that the app shows (mobile/shared/build.gradle.kts).
 SHOWN_IN_THE_APP = ("LICENSE", "licenses/Lucide.txt")
-# The Android app has it as its native library (mobile/smart-connect).
-IN_THE_ANDROID_APP = "crates/creso-smart/src"
+# The app has it as its native library (mobile/smart-connect).
+IN_THE_APP = "crates/creso-smart/src"
 # Files that change nothing in an installed app.
 NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|store/.*|iosApp/releases\.txt|iosApp/[a-zA-Z]*Tests/.*|shared/src/[a-zA-Z]*Test/.*)")
 ONLY_THE_IPHONE_APP = re.compile(r"mobile/(shared/src/iosMain|iosApp)/.*")
@@ -104,7 +104,7 @@ def app_files(paths, iphone):
     return [
         path for path in paths
         if path in SHOWN_IN_THE_APP
-        or path.startswith(IN_THE_ANDROID_APP + "/")
+        or path.startswith(IN_THE_APP + "/")
         or (path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path) and (iphone or not ONLY_THE_IPHONE_APP.fullmatch(path)))
     ]
 
@@ -176,7 +176,7 @@ def state():
     releases = iphone_releases((ROOT / IPHONE_RELEASES).read_text(encoding="utf-8"))
     if iphone_is_behind(releases, last):
         print(f"The iPhone app is still at {releases[-1]}: Apple never got {last}.")
-    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", IN_THE_ANDROID_APP, *SHOWN_IN_THE_APP).splitlines(), iphone=bool(releases))
+    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", IN_THE_APP, *SHOWN_IN_THE_APP).splitlines(), iphone=bool(releases))
     if not changed:
         print(f"The phone app did not change since {last}: no new version needed.")
         return

@@ -29,6 +29,7 @@ class PhoneApp(private val callDisplay: CallDisplay?) {
     private val clock = ClockFormat()
     private val notifications = IosNotifications(KeychainStore("dev.creso.edit.notifications", appGroup()))
     private val enter = IosEnterKey()
+    private val smart = IosSmartConnect()
     private val controller: AppController = createApp(platform(), createHttpClient(privateEngine()))
     private val inbox = SharedInbox.open()
 
@@ -61,6 +62,7 @@ class PhoneApp(private val callDisplay: CallDisplay?) {
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,
             canCloseKeyboard = false,
+            smartConnect = smart,
         )
     }
 
@@ -98,7 +100,10 @@ class PhoneApp(private val callDisplay: CallDisplay?) {
 
     /** The app came to the screen or left it. */
     fun visibilityChanged(visible: Boolean) {
-        if (visible) clock.refresh()
+        if (visible) {
+            clock.refresh()
+            smart.cameBack()
+        }
         controller.visibilityChanged(visible)
     }
 

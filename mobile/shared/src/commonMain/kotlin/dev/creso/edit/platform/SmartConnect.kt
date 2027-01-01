@@ -10,8 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 /**
- * Reaches a computer in another network, without an address. Only the Android app has it
- * (`docs/smart-connect.md`). An access is the secret that such a pairing leaves: it takes the place of the token.
+ * Reaches a computer in another network, without an address (`docs/smart-connect.md`). An access is the secret that such a pairing leaves: it takes the place of the token.
  */
 interface SmartConnect {
     /** The name of the relay in an invitation, or `null` when [text] is no invitation. */

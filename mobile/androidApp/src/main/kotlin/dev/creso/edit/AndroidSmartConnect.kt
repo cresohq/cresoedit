@@ -7,8 +7,12 @@ import dev.creso.edit.logic.ConnectionPath
 import dev.creso.edit.platform.RenewedAccess
 import dev.creso.edit.platform.SmartAccess
 import dev.creso.edit.platform.SmartConnect
+import dev.creso.edit.platform.SmartEvent
 import dev.creso.edit.platform.SmartPairing
 import dev.creso.edit.platform.SmartState
+import dev.creso.edit.platform.enteredPath
+import dev.creso.edit.platform.hostIn
+import dev.creso.edit.platform.smartPairing
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +28,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.OkHttpClient
-import org.json.JSONObject
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Proxy
@@ -51,23 +54,10 @@ internal class AndroidSmartConnect(private val context: Context) : SmartConnect 
         deviceName: String,
         clientId: String?,
     ): SmartPairing = withContext(Dispatchers.IO) {
-        val answer = try {
-            JSONObject(NativeSmart.pair(invitation, deviceName, clientId.orEmpty()))
+        try {
+            smartPairing(NativeSmart.pair(invitation, deviceName, clientId.orEmpty()))
         } catch (_: IOException) {
-            return@withContext SmartPairing.Problem.NotReachable
-        }
-        when (answer.optString("problem")) {
-            "" -> SmartPairing.Paired(
-                SmartConnect.SCHEME + answer.getString("computer"),
-                answer.getString("access"),
-                hostId = answer.optString("host_id").takeIf { it.isNotEmpty() && !answer.isNull("host_id") },
-                connects = answer.optBoolean("connects"),
-            )
-            "damaged" -> SmartPairing.Problem.Damaged
-            "used" -> SmartPairing.Problem.Used
-            "too_often" -> SmartPairing.Problem.TooOften
-            "not_understood" -> SmartPairing.Problem.NotUnderstood
-            else -> SmartPairing.Problem.NotReachable
+            SmartPairing.Problem.NotReachable
         }
     }
 
@@ -112,15 +102,15 @@ internal class AndroidSmartConnect(private val context: Context) : SmartConnect 
     private suspend fun follow(address: String, computer: Long) {
         var network: Job? = null
         while (true) {
-            val event = JSONObject(NativeSmart.nextEvent(computer) ?: break)
-            if (event.has("access")) {
-                val access = event.getString("access")
+            val event = SmartEvent.read(NativeSmart.nextEvent(computer) ?: break)
+            val access = event.access
+            if (access != null) {
                 val onlyRelay = SmartAccess.read(access)?.onlyRelay == true
                 change(address, computer) { it.copy(onlyRelay = onlyRelay) }
                 if (isCurrent(address, computer)) renewals.send(RenewedAccess(address, access))
                 continue
             }
-            val path = pathOf(event)
+            val path = event.way
             change(address, computer) { it.copy(path = path) }
             if (path == null) {
                 network?.cancel()
@@ -149,15 +139,6 @@ internal class AndroidSmartConnect(private val context: Context) : SmartConnect 
         }
     }
 
-    private fun pathOf(event: JSONObject): ConnectionPath? = when (event.optString("path")) {
-        "lan" -> ConnectionPath.LocalNetwork
-        "tailscale" -> ConnectionPath.Tailscale
-        "direct" -> ConnectionPath.Direct
-        "internet" -> ConnectionPath.Internet
-        "relay" -> ConnectionPath.Relay(event.getString("relay"))
-        else -> null
-    }
-
     override fun useOnlyRelay(address: String, onlyRelay: Boolean) {
         val computer = synchronized(ways) { ways[address]?.computer } ?: return
         scope.launch {
@@ -180,18 +161,12 @@ internal class AndroidSmartConnect(private val context: Context) : SmartConnect 
     }
 
     override suspend fun pathTo(address: String): ConnectionPath = withContext(Dispatchers.IO) {
-        val authority = address.substringAfter("://")
-        val host = if (authority.startsWith("[")) authority.drop(1).substringBefore(']') else authority.substringBefore(':')
-        val path = try {
-            NativeSmart.pathTo(host)
-        } catch (_: IOException) {
-            null
-        }
-        when (path) {
-            "lan" -> ConnectionPath.LocalNetwork
-            "tailscale" -> ConnectionPath.Tailscale
-            // The address may lead through something else, and a name may mean anything.
-            else -> ConnectionPath.EnteredAddress
-        }
+        enteredPath(
+            try {
+                NativeSmart.pathTo(hostIn(address))
+            } catch (_: IOException) {
+                null
+            },
+        )
     }
 }

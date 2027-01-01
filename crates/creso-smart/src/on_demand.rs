@@ -200,6 +200,21 @@ impl OnDemand {
         }
     }
 
+    /// Ends the connection when nobody uses it, without waiting for its time to be over. The system may have held this
+    /// device or the app, and such a connection only looks as if it were there. Never blocks; the next stream connects
+    /// anew. Needs the runtime of Tokio.
+    pub fn close_unused(&self) {
+        // While somebody holds it, it is about to be used.
+        let Ok(mut current) = self.0.held.try_lock() else {
+            return;
+        };
+        let is_unused = |held: &mut Held| *held.used.borrow() == 0;
+        if let Some(held) = current.take_if(is_unused) {
+            self.say(Event::Path(None));
+            tokio::spawn(async move { held.line.close().await });
+        }
+    }
+
     /// Ends the connection and all streams of it.
     pub async fn close(&self) {
         let held = self.0.held.lock().await.take();

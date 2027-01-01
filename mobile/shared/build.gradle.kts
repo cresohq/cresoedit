@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.konan.target.HostManager
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -15,6 +16,9 @@ val apiFixtures: Directory =
 val repository: Directory = rootProject.layout.projectDirectory.dir("..")
 val licenses = listOf("LICENSE", "mobile/LICENSE", "licenses/Lucide.txt").map(repository::file)
 
+// Smart Connect in Rust. `build-ios.sh` there builds it for the iPhone.
+val smartConnect: Directory = rootProject.layout.projectDirectory.dir("smart-connect")
+
 kotlin {
     android {
         namespace = "dev.creso.edit.shared"
@@ -26,7 +30,25 @@ kotlin {
     }
 
     // `iosApp` links this framework; Xcode builds it through `iosApp/build-shared.sh`.
-    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+    listOf(iosArm64() to "aarch64-apple-ios", iosSimulatorArm64() to "aarch64-apple-ios-sim").forEach { (target, rustTarget) ->
+        // The native library of Smart Connect becomes a part of the framework.
+        val library = smartConnect.dir("build/ios/$rustTarget")
+        val build = tasks.register<Exec>("buildSmartConnect${target.name.replaceFirstChar(Char::uppercase)}") {
+            description = "Builds the native library of Smart Connect for $rustTarget"
+            onlyIf("it needs a Mac") { HostManager.hostIsMac }
+            // Cargo knows best whether something changed.
+            outputs.upToDateWhen { false }
+            commandLine(smartConnect.file("build-ios.sh").asFile.path, rustTarget)
+        }
+        target.compilations.getByName("main").cinterops.register("cresoSmart") {
+            definitionFile.set(project.file("src/iosMain/cinterop/cresoSmart.def"))
+            includeDirs(smartConnect.dir("include"))
+            extraOpts("-libraryPath", library.asFile.path)
+            tasks.named(interopProcessingTaskName) {
+                dependsOn(build)
+                inputs.files(library.file("libcreso_smart.a")).withPropertyName("library")
+            }
+        }
         target.binaries.framework {
             baseName = "Shared"
             isStatic = true
@@ -45,6 +67,7 @@ kotlin {
             implementation(libs.compose.resources)
             implementation(libs.datetime)
             implementation(libs.ktor.client.core)
+            implementation(libs.ktor.http.cio)
             implementation(libs.ktor.client.websockets)
             implementation(libs.navigationevent.compose)
             implementation(libs.serialization.json)

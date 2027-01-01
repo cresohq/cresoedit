@@ -694,7 +694,7 @@ explained = "Connects paired devices also when they are in different networks: s
 relay = "Your own relay"
 relay_explained = "Leave this empty: CresoEdit then uses its own relay, free and without an account. Only for those who want to run the server in between themselves."
 relay_guide = "How It Works ↗"
-pair_again = "Still without Smart Connect: {devices}. Click Pair Device below and scan the new QR code with them. It replaces the old pairing, so you do not have to revoke anything. The iPhone app cannot use Smart Connect yet."
+pair_again = "Still without Smart Connect: {devices}. Click Pair Device below and scan the new QR code with them. It replaces the old pairing, so you do not have to revoke anything."
 off = "Smart Connect is off. Nothing is sent to a relay."
 companion_off = "Other computers that were paired with an invitation are reached. To be reached from elsewhere, turn on Remote Companion."
 other_way = "This computer is only reached the way you chose under Network & Security. Choose “Local Network (LAN)” and leave the public URL empty to use Smart Connect."
@@ -706,7 +706,7 @@ not_reachable = "The relay does not answer. It is tried again later. The local n
 failed = "Smart Connect does not run: {error}"
 copy_invitation = "Copy Invitation"
 copied_invitation = "Copied the invitation. Whoever has it can pair one device until it expires."
-invitation_explained = "The Android app and CresoEdit on another computer can use the QR code or the invitation from any network. The iPhone app, the link, and the code need this network."
+invitation_explained = "The phone app and CresoEdit on another computer can use the QR code or the invitation from any network. The link and the code need this network."
 
 [speech]
 active = "{blurb} · Active"

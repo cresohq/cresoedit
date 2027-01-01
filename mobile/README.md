@@ -21,7 +21,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `… /ui` | Screens and navigation |
 | `… /platform` | The interfaces a system has to implement |
 | `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
-| `smart-connect` | The native library of Smart Connect for the Android app, in Rust |
+| `smart-connect` | The native library of Smart Connect, in Rust |
 | `androidApp` | Entry point and the Android implementations of `platform` |
 | `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
 | `iosApp/CresoEditShare` | The share extension: CresoEdit in the share sheet of other apps, in Swift |
@@ -63,11 +63,12 @@ Android emulator reaches the computer it runs on at `10.0.2.2`, so pair with `10
 
 ### Smart Connect
 
-The Android app can reach a computer in another network ([docs/smart-connect.md](../docs/smart-connect.md)). `smart-connect/` is
+The app can reach a computer in another network ([docs/smart-connect.md](../docs/smart-connect.md)). `smart-connect/` is
 a Cargo project of its own, outside of the workspace: a thin layer over `crates/creso-smart` that Kotlin calls
-(`androidApp/…/NativeSmart.kt`). Shared code only knows `platform/SmartConnect.kt`. `build-android.sh` builds the library first, which
+(`NativeSmart.kt` in `androidApp` and in `iosMain`). Shared code only knows `platform/SmartConnect.kt`. `build-android.sh` builds the library first, which
 needs Rust and the Android NDK (`sdkmanager 'ndk;28.2.13676358'`). Without them, a debug app is built that has no Smart Connect, and
-a release build fails. Gradle alone takes what the last `./mobile/smart-connect/build.sh` left. After a change of its
+a release build fails. Gradle alone takes what the last `./mobile/smart-connect/build.sh` left. For iOS, Gradle runs `build-ios.sh` itself and
+the library becomes a part of the framework `Shared`; HTTP over it is `api/StreamEngine.kt`. After a change of its
 `Cargo.lock`, run `./mobile/smart-connect/licenses.sh`.
 
 ### Release builds
@@ -90,7 +91,7 @@ It cannot be installed over the released app, and the released app not over it.
 
 ## Building for the iPhone
 
-Needs a Mac with Xcode 16 or newer, an iOS simulator, and JDK 17 or newer (`brew install openjdk@21`). The app
+Needs a Mac with Xcode 16 or newer, an iOS simulator, JDK 17 or newer (`brew install openjdk@21`), and [Rust](https://rustup.rs). The app
 runs on iOS 16 and newer.
 
 - **In Xcode:** open `mobile/iosApp/CresoEdit.xcodeproj`, choose a simulator, and press Run. Xcode builds the
@@ -140,7 +141,6 @@ such as Tailscale (`100.64.0.0/10`), so the app asks for an `https://` address t
 cd mobile
 ./gradlew :shared:testAndroidHostTest :androidApp:lintDebug   # runs on the computer, no emulator
 ./gradlew :shared:iosSimulatorArm64Test                       # needs a Mac with an iOS simulator
-./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
 ./iosApp/test-notifications.sh                                # needs a Mac; the notification extension
 ../scripts/test-share-extension.sh                            # needs a Mac with Xcode, no simulator
 ```
