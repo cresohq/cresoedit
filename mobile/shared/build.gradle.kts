@@ -36,6 +36,8 @@ kotlin {
         val build = tasks.register<Exec>("buildSmartConnect${target.name.replaceFirstChar(Char::uppercase)}") {
             description = "Builds the native library of Smart Connect for $rustTarget"
             onlyIf("it needs a Mac") { HostManager.hostIsMac }
+            // Both may install the same toolchain.
+            mustRunAfter(tasks.withType<Exec>().matching { it.name == "buildSmartConnectIosArm64" && it.name != name })
             // Cargo knows best whether something changed.
             outputs.upToDateWhen { false }
             commandLine(smartConnect.file("build-ios.sh").asFile.path, rustTarget)

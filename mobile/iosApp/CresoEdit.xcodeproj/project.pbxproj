@@ -401,7 +401,7 @@
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				OTHER_LDFLAGS = "$(inherited) -framework Shared -framework Network -framework Security -framework SystemConfiguration";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared -framework Network -framework Security -framework SystemConfiguration -lresolv";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
@@ -422,7 +422,7 @@
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				OTHER_LDFLAGS = "$(inherited) -framework Shared -framework Network -framework Security -framework SystemConfiguration";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared -framework Network -framework Security -framework SystemConfiguration -lresolv";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;

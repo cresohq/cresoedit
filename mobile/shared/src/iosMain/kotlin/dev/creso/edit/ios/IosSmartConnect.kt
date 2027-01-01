@@ -120,7 +120,11 @@ internal class IosSmartConnect : SmartConnect {
      */
     fun cameBack() {
         // Not in the background: what the app asks next must already find a new connection.
-        for (way in locked { ways.values.toList() }) orNull { NativeSmart.closeUnused(way.computer) }
+        for (way in locked { ways.values.toList() }) {
+            orNull { NativeSmart.closeUnused(way.computer) }
+            // One that is still in use looks for its way again.
+            scope.launch { orNull { NativeSmart.networkChanged(way.computer) } }
+        }
     }
 
     override fun forget(address: String) = locked {

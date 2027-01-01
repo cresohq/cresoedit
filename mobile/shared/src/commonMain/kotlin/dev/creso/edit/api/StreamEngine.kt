@@ -77,8 +77,8 @@ class StreamEngine(private val open: suspend () -> ByteStream) : HttpClientEngin
             val stream = open()
             var isKept = false
             try {
-                stream.send(head(data))
-                body(data)?.let { stream.send(it) }
+                stream.send(head(data), data)
+                body(data)?.let { stream.send(it, data) }
                 // How long it takes to connect is up to the stream. An answer may take its time as long as some of it
                 // comes now and then, and a WebSocket may be quiet for ever after its start.
                 val asksForWebSocket = data.body is ClientUpgradeContent
@@ -150,7 +150,15 @@ class StreamEngine(private val open: suspend () -> ByteStream) : HttpClientEngin
 /** The beginning of an answer, or `null` when there is none. */
 private class Start(val response: Response?)
 
-private suspend fun ByteStream.send(bytes: ByteArray) = write(bytes, bytes.size)
+/** In parts, so that a long recording may take its time as long as it moves. */
+private suspend fun ByteStream.send(bytes: ByteArray, request: HttpRequestData) {
+    for (from in bytes.indices step PART) {
+        val part = bytes.copyOfRange(from, minOf(from + PART, bytes.size))
+        request.patiently { write(part, part.size) }
+    }
+}
+
+private const val PART = 64 * 1024
 
 /** Gives up when [wait] takes longer than the request may leave the app waiting. */
 @OptIn(InternalAPI::class)
