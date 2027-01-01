@@ -8,7 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
-- **Reach your computer from anywhere (beta):** Smart Connect connects paired devices also when they are in different networks, without a VPN: straight where that works, otherwise through an encrypted relay. Turn on **Settings → Remote → Use Smart Connect** and pair again. It works between computers and with the Android app. It is off until you turn it on.
+- **Reach your computer from anywhere (beta):** Smart Connect connects paired devices also when they are in different networks, without a VPN: straight where that works, otherwise through an encrypted relay. Turn on **Settings → Remote → Use Smart Connect** and pair again. It works between computers and with the next version of the Android app. It is off until you turn it on.
 
 - **Connect all your devices with a few scans:** pair two computers with your phone and they connect with each other, too. Scan one of them with a tablet, and it has both. **Automatically connect my devices** is right below **Enable Remote Companion**, in the setup and in **Settings → Remote**. It is on in a new setup and stays off after an update. Each device has its own access that you can revoke. It needs the next version of the phone app.
 
