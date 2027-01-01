@@ -22,6 +22,8 @@ announcement start with these bullets.
 
 - A speaker beside a chat in the chat list of Agent and in **All projects** shows which chat is being read aloud.
 
+- Codex chats on a Mac no longer show finished commands as running background tasks. Codex also answers faster again, because it no longer waits for commands that have already ended.
+
 - Reading a reply aloud no longer says the first syllable and then pauses for a few seconds on a Mac.
 
 - Set aside projects you rarely need: in **All projects**, they move to a folder below the others. Use the **…** menu of a project.

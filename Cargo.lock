@@ -2260,6 +2260,7 @@ dependencies = [
  "creso-core",
  "getrandom 0.4.3",
  "interprocess",
+ "nix 0.31.4",
  "notify",
  "proptest",
  "rustix",

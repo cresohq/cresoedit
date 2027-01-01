@@ -111,6 +111,8 @@ impl Started {
 /// A manager that a client just started leaves the terminal and the session of the client here,
 /// so that it goes on when they end. One from an `AppImage` becomes the `AppImage` itself: the
 /// files it runs from belong to the client and disappear with it.
+///
+/// The manager blocks no signals, whichever thread of the client started it.
 #[must_use]
 pub fn manager_requested() -> bool {
     let mut args = std::env::args_os().skip(1);
@@ -118,6 +120,8 @@ pub fn manager_requested() -> bool {
         return false;
     }
     let stage = args.next().unwrap_or_default();
+    #[cfg(unix)]
+    crate::signals::unblock();
     #[cfg(unix)]
     if stage == SUCCEED_ARG {
         leave_session();

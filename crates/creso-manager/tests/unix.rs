@@ -10,6 +10,7 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 use std::time::Duration;
 
+use nix::sys::signal::SigSet;
 use serde_json::json;
 
 use support::{
@@ -134,6 +135,29 @@ fn the_manager_goes_on_without_the_one_who_started_it() -> TestResult {
         assert_eq!(field(&manager, "pid"), manager_of(&mut client)?);
         assert_eq!(scene.managers().len(), 1);
         ask(&mut client, json!({ "finish": "One" }))?;
+        Ok(())
+    })
+}
+
+/// The editor starts the manager from a background thread, which blocks nearly every signal on
+/// macOS. Agents of such a manager never heard that their commands had ended.
+#[test]
+fn it_blocks_no_signals_when_the_one_who_started_it_does() -> TestResult {
+    scene(|scene| {
+        // Only this thread, which the test has for itself.
+        SigSet::all().thread_block()?;
+        let mut client = scene.connect()?;
+        let manager = manager_of(&mut client)?;
+        let started = ask(&mut client, json!({ "run": ["sleep", "600"] }))?;
+        let program = field(&started, "started").as_u64().ok_or("not started")?;
+        let program = u32::try_from(program)?;
+        for pid in [program, manager] {
+            Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .status()?;
+            wait_until(|| !is_running(pid)).map_err(|_| format!("{pid} blocks the signal"))?;
+        }
+        assert!(scene.ends().concat().ends_with("Ok(Asked)"));
         Ok(())
     })
 }
