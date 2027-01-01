@@ -197,16 +197,24 @@ impl CresoWorkspace {
         if is_here {
             // The user came back before another project was open.
             self.stop_opening();
-        } else {
-            self.open_project_async(project, window, cx);
         }
-        // Opening it forgets what was wanted before.
         self.navigation.wanted = Some(Wanted {
             project: project.to_path_buf(),
             show,
         });
         if is_here {
             self.show_wanted(window, cx);
+        } else {
+            self.open_chosen_project(project, window, cx);
+        }
+    }
+
+    /// The project chosen as `chosen` is saved as `root`, which may be another way to write it.
+    pub(super) fn want_at(&mut self, chosen: &Path, root: &Path) {
+        if let Some(wanted) = &mut self.navigation.wanted
+            && wanted.project == chosen
+        {
+            wanted.project = root.to_path_buf();
         }
     }
 

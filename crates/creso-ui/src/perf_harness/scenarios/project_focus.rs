@@ -163,6 +163,54 @@ fn a_markdown_preview_comes_back_with_its_project(cx: &TestAppContext) {
     assert_eq!(previews(cx), (1, true));
 }
 
+/// A project comes back with the tab and the chat that were in front, however its path is written.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn a_project_comes_back_as_it_was_left(cx: &mut TestAppContext) {
+    let harness = Harness::boot("focus_back", OpenFile::MainAndLong, cx);
+    let others = add_projects(&harness, 1, cx);
+    let (first, ..) = shown(&harness, cx);
+    let other = others.first().cloned().unwrap_or_default();
+    let in_front = |cx: &TestAppContext| {
+        harness.read_workspace(cx, |ws, cx| {
+            let tab = ws.active_focused_doc_id();
+            let tab =
+                tab.and_then(|id| Some(ws.tabs.document(id)?.path()?.file_name()?.to_owned()));
+            (tab, ws.chat().agent_state(cx).active_chat_id.clone())
+        })
+    };
+    harness.update_workspace(cx, |ws, window, cx| {
+        let panel = ws.agent_panel.clone();
+        panel.update(cx, |panel, cx| {
+            panel.add_idle_chats_for_perf(3, cx);
+            // Empty chats go with their project.
+            panel.add_replies_to_chats_for_perf(1, cx);
+        });
+        // Neither the last tab nor the last chat.
+        ws.open_paths_async(vec![first.join("src/main.rs")], window, cx);
+        let chats = ws.chat().agent_runtime(cx).map(|project| {
+            let chats = project.visible_chats(&ws.chat().agent_state(cx).profiles);
+            chats.map(|chat| chat.chat_id.clone()).collect::<Vec<_>>()
+        });
+        let chat = chats.and_then(|chats| chats.first().cloned());
+        ws.open_chat_of(&first, &chat.unwrap_or_default(), window, cx);
+    });
+    cx.run_until_parked();
+    let left = in_front(cx);
+    assert_eq!(left.0.as_deref(), Some("main.rs".as_ref()));
+    assert!(left.1.is_some());
+
+    harness.update_workspace(cx, |ws, window, cx| ws.focus_project(&other, window, cx));
+    cx.run_until_parked();
+    assert_ne!(in_front(cx), left);
+    open_overview(&harness, cx);
+    let detour = other.join("..").join(first.file_name().unwrap_or_default());
+    harness.update_workspace(cx, |ws, window, cx| ws.focus_project(&detour, window, cx));
+    cx.run_until_parked();
+    assert_eq!(in_front(cx), left);
+    assert_eq!(shown(&harness, cx), (first, false, false, true));
+}
+
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn switching_between_agent_and_editor(cx: &mut TestAppContext) {

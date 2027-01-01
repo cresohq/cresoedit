@@ -52,14 +52,32 @@ fn doc_path(ws: &CresoWorkspace, doc_id: DocumentId) -> Option<PathBuf> {
 /// `open_files` and `active_file` already say, and leaving it out keeps such sessions as they
 /// were before layouts were saved.
 pub(crate) fn capture_layout(ws: &CresoWorkspace) -> EditorSession {
-    let (layout, focused_pane) = ws.layout.to_saved(|id| doc_path(ws, id));
-    if layout.len() <= 1 {
+    let panes = capture_panes(ws);
+    if panes.layout.len() <= 1 {
         return EditorSession::default();
     }
+    panes
+}
+
+fn capture_panes(ws: &CresoWorkspace) -> EditorSession {
+    let (layout, focused_pane) = ws.layout.to_saved(|id| doc_path(ws, id));
     EditorSession {
         layout,
         focused_pane,
         files: Vec::new(),
+    }
+}
+
+/// Like [`capture`], for the session of a project. That has no active file of its own, so a single
+/// pane with tabs is saved as well: it says which one was in front.
+pub(crate) fn capture_for_project(ws: &CresoWorkspace, cx: &App) -> EditorSession {
+    let session = capture(ws, cx);
+    if ws.tabs.documents().is_empty() {
+        return session;
+    }
+    EditorSession {
+        files: session.files,
+        ..capture_panes(ws)
     }
 }
 

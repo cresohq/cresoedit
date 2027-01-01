@@ -140,7 +140,7 @@ impl CresoWorkspace {
             open_files: self.open_file_paths(),
             expanded_dirs: self.explorer.expanded_dirs.iter().cloned().collect(),
             search: self.current_project_search_session(cx),
-            editor: super::session::editor_state::capture(self, cx),
+            editor: super::session::editor_state::capture_for_project(self, cx),
         };
         Some((root, session))
     }
@@ -192,6 +192,16 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.forget_wanted();
+        self.open_chosen_project(dir, window, cx);
+    }
+
+    /// Opens a project and keeps what is wanted of it.
+    pub(super) fn open_chosen_project(
+        &mut self,
+        dir: &Path,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let reveal_explorer = !creso_chats_client::away::is_away(dir)
             && should_reveal_explorer_on_project_open(self.shown_project().is_some());
         self.open_project_with_restore_async(dir, RestoredTabs::default(), window, cx);
@@ -250,6 +260,7 @@ impl CresoWorkspace {
         }
 
         let root_path = entry.root_path.clone();
+        self.want_at(dir, &root_path);
         let replace_editor_tabs =
             should_replace_editor_tabs_on_project_open(previous_root.as_deref(), &root_path);
         self.pending_project_path = Some(root_path.clone());

@@ -121,10 +121,15 @@ impl AgentPanelView {
         let overview = self.overview().is_some();
         let theme = cx.theme();
         let side = |id: &'static str, label: &'static str, selected: bool| {
-            Button::new(id)
-                .xsmall()
-                .ghost()
-                .label(label)
+            let button = Button::new(id).xsmall().ghost().label(label);
+            let button = if selected {
+                button
+                    .bg(theme.primary.opacity(0.28))
+                    .text_color(theme.foreground)
+            } else {
+                button.text_color(theme.muted_foreground)
+            };
+            button
                 .selected(selected)
                 .on_click(cx.listener(move |_, _, _, cx| {
                     if !selected {
