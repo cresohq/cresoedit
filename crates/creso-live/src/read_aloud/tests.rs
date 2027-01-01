@@ -35,7 +35,8 @@ impl Listener for Ear {
         !self.is_gone.load(Ordering::Acquire)
     }
 
-    fn at(&mut self, sentence: usize, weights: &[usize]) {
+    fn at(&mut self, sentence: usize, weights: &[usize], tempo: u16) {
+        assert_eq!(tempo, 100);
         let _ = self.heard.send(Heard::At(sentence, weights.to_vec()));
     }
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use super::answer_timeout;
 use crate::protocol::{DICTATION_BODY_LIMIT, Dictation, DictationError, RemoteCommand};
 use crate::relay::Pcm;
 use crate::server::test_support::{request, serve};
@@ -46,6 +47,7 @@ fn a_recording_becomes_text() -> TestResult {
         let me = request("GET", "/api/v1/me", Some(&token), None);
         let me = http_request(addr, &me).await?;
         assert!(me.contains(r#""dictation":true"#), "{me}");
+        assert!(me.contains(r#""dictation_seconds":600"#), "{me}");
 
         let prepare = request("POST", "/api/v1/dictation/prepare", Some(&token), None);
         let (response, wanted) = tokio::join!(http_request(addr, &prepare), async {
@@ -57,14 +59,18 @@ fn a_recording_becomes_text() -> TestResult {
         assert!(response?.starts_with("HTTP/1.1 200"));
 
         // More than any other route takes.
-        let sound = vec![7; 5 * 60 * 32_000];
+        let mut sound = vec![7; 10 * 60 * 32_000];
+        // The last word.
+        if let Some(end) = sound.last_chunk_mut() {
+            *end = [1, 2, 3, 4];
+        }
         let (response, wanted) = tokio::join!(dictate(addr, &token, &sound), async {
             let (what, reply) = asked(&bridge).await?;
             reply.respond(Ok(String::from("Größer bitte")));
             TestResult::Ok(what)
         });
         let wanted = wanted?;
-        assert_eq!(format!("{wanted:?}"), "WriteDown(Pcm(9600000 bytes))");
+        assert_eq!(format!("{wanted:?}"), "WriteDown(Pcm(19200000 bytes))");
         assert_eq!(wanted, Dictation::WriteDown(Pcm(sound)));
         let response = response?;
         assert!(
@@ -73,6 +79,23 @@ fn a_recording_becomes_text() -> TestResult {
         );
         Ok(())
     })
+}
+
+#[test]
+fn a_longer_recording_may_take_longer() {
+    let minutes = |minutes: usize| Dictation::WriteDown(Pcm(vec![0; minutes * 60 * 32_000]));
+    for (what, longest) in [
+        (Dictation::Prepare, 10),
+        (minutes(1), 10),
+        (minutes(5), 10),
+        (minutes(10), 20),
+    ] {
+        assert_eq!(
+            answer_timeout(&what),
+            Duration::from_mins(longest),
+            "{what:?}"
+        );
+    }
 }
 
 #[test]

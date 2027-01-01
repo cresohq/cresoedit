@@ -17,13 +17,24 @@ use serde_json::json;
 
 use super::{AppRouterState, SignedIn, shutting_down_response};
 use crate::protocol::{
-    DICTATION_BODY_LIMIT, Dictation, DictationError, DictationReply, DictationResponse,
-    RemoteCommand,
+    DICTATION_BODY_LIMIT, DICTATION_BYTES_PER_SECOND, Dictation, DictationError, DictationReply,
+    DictationResponse, RemoteCommand,
 };
 use crate::relay::Pcm;
 
-/// Long recordings with a large model on a slow computer take minutes.
+/// A large model on a slow computer takes minutes.
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(10);
+
+/// How long the text may take. It is twice the length of a long recording, and the app waits a
+/// little longer.
+fn answer_timeout(what: &Dictation) -> Duration {
+    let seconds = match what {
+        Dictation::Prepare => 0,
+        Dictation::WriteDown(sound) => sound.0.len() / DICTATION_BYTES_PER_SECOND,
+    };
+    let twice = Duration::from_secs(u64::try_from(seconds).unwrap_or(u64::MAX).saturating_mul(2));
+    ANSWER_TIMEOUT.max(twice)
+}
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
     Router::new()
@@ -59,6 +70,7 @@ async fn handle_dictation(
 }
 
 async fn ask(state: &AppRouterState, what: Dictation) -> Result<String, Box<Response>> {
+    let timeout = answer_timeout(&what);
     let (reply, answer) = DictationReply::new();
     let command = RemoteCommand::Dictate { what, reply };
     if let Err(error) = state.bridge.send_command(command) {
@@ -67,7 +79,7 @@ async fn ask(state: &AppRouterState, what: Dictation) -> Result<String, Box<Resp
     tokio::select! {
         biased;
         () = state.wait_for_shutdown() => Err(Box::new(shutting_down_response())),
-        answer = tokio::time::timeout(ANSWER_TIMEOUT, answer.recv()) => match answer {
+        answer = tokio::time::timeout(timeout, answer.recv()) => match answer {
             Ok(Ok(answer)) => answer.map_err(|error| Box::new(refused(&error))),
             // The editor closed meanwhile.
             Ok(Err(_)) => Err(Box::new(refused(&DictationError::NotOpen))),

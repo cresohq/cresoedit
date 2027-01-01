@@ -44,6 +44,7 @@ class ApiFixtureTest {
         assertEquals("host_name", me.hostName)
         assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
         assertTrue(me.promptCommands && me.fileMentions && me.chatLive && me.dictation)
+        assertEquals(600, me.dictationSeconds)
         assertFalse(me.live)
         assertEquals(NotificationState(on = false), me.notifications)
         assertEquals(255, me.maxChatTitleChars)

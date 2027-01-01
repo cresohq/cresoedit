@@ -50,6 +50,24 @@ fn http(port: u16, token: &str, method: &str, path: &str, body: &Value) -> Optio
     Some((status, serde_json::from_str(body).unwrap_or_default()))
 }
 
+/// The whole answer to a recording.
+fn dictate(port: u16, token: &str, sound: &[u8]) -> Option<String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(60)))
+        .ok()?;
+    let head = format!(
+        "POST /api/v1/dictation HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\
+         Authorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n",
+        sound.len()
+    );
+    stream.write_all(head.as_bytes()).ok()?;
+    stream.write_all(sound).ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    Some(answer)
+}
+
 impl Paired {
     fn get(&self, path: &str) -> Option<(u16, Value)> {
         http(self.port, &self.token, "GET", path, &Value::Null)
@@ -160,6 +178,27 @@ fn a_phone_goes_on_while_the_editor_is_closed_and_updated() -> TestResult {
     drop(editor);
     wait_until("the end of the manager", || user.manager().is_none())?;
     assert_eq!(phone.get("health"), None);
+    Ok(())
+}
+
+/// The sound is far longer than anything else that goes to an editor.
+#[test]
+fn a_recording_of_ten_minutes_reaches_the_editor_whole() -> TestResult {
+    let user = User::new()?;
+    let port = free_port()?;
+    let mut editor = Editor::start(&user)?;
+    settings(&editor, port, true, false);
+    let token = pair(&mut editor, port)?.token;
+    let mut sound = vec![0_u8; 10 * 60 * 32_000];
+    sound.extend([1, 7]);
+    let phone = std::thread::spawn(move || dictate(port, &token, &sound));
+    editor.until("the recording", |_| phone.is_finished())?;
+    let answer = phone.join().map_err(|_| "the phone failed")?;
+    let answer = answer.ok_or("no answer")?;
+    assert!(
+        answer.ends_with(r#"{"text":"19200002 bytes, last Some(7)"}"#),
+        "{answer}"
+    );
     Ok(())
 }
 

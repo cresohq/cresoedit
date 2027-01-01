@@ -24,6 +24,10 @@ impl Tempo {
         Self(percent.clamp(50, 200))
     }
 
+    pub(super) const fn percent(self) -> u16 {
+        self.0
+    }
+
     pub(super) fn factor(self) -> f64 {
         f64::from(self.0) / 100.0
     }

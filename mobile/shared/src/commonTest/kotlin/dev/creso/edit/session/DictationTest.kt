@@ -44,9 +44,10 @@ class DictationTest {
             dictation.write(phone.session, chat, if (send) ({ ChatActions(phone.session).send(chat) {} }) else null)
     }
 
-    private fun test(block: suspend TestScope.(Desk) -> Unit) = runTest {
+    private fun test(dictationSeconds: Int? = 600, block: suspend TestScope.(Desk) -> Unit) = runTest {
         val phone = TestApp(this)
         phone.show()
+        phone.computer("desk").dictationSeconds = dictationSeconds
         val computer = phone.paired("desk")
         phone.session.openChat(ref)
         runCurrent()
@@ -180,19 +181,43 @@ class DictationTest {
 
     @Test
     fun theLimitIsShownAndKeepsTheRecording() = test { desk ->
-        record(desk, 2_699)
+        record(desk, 3_001)
+        assertEquals(Take.Stage.Recording, desk.take.stage, "five minutes are not the end")
+        desk.microphone.hear(2_698)
         assertNull(desk.take.timeLeft)
         desk.microphone.hear(1)
         assertEquals(30.seconds, desk.take.timeLeft)
-        desk.microphone.hear(400)
+        desk.microphone.hear(299)
+        assertEquals(0.1.seconds, desk.take.timeLeft)
+        assertEquals(Take.Stage.Recording, desk.take.stage)
+        desk.microphone.hear(100)
         assertTrue(desk.microphone.isClosed)
-        assertEquals(Take.LONGEST, desk.take.length)
+        assertEquals(600.seconds, desk.take.length)
         assertEquals(Duration.ZERO, desk.take.timeLeft)
         assertEquals(Take.Stage.Kept to Dictation.FULL, desk.take.stage to desk.take.problem)
         desk.hears("all of it")
         desk.write()
         finish()
         assertEquals("all of it", desk.composer.text)
+        assertEquals(600 * 32_000, desk.uploads.single().recording?.bytes?.size)
+    }
+
+    @Test
+    fun aComputerWithTheOldLimitGetsALongRecordingInParts() = test(dictationSeconds = null) { desk ->
+        record(desk, 6_000)
+        desk.hears("half of it")
+        desk.computer.lostAnswers["POST $DICTATION"] = 1
+        desk.write()
+        finish()
+        assertEquals(CompanionApi.NO_ANSWER, desk.take.problem)
+        assertEquals(600.seconds, desk.take.length, "nothing of it is lost")
+        desk.computer.requests.clear()
+        desk.write()
+        finish()
+        assertEquals("half of it half of it", desk.composer.text)
+        val sizes = desk.uploads.map { assertNotNull(it.recording).bytes.size }
+        assertEquals(600 * 32_000, sizes.sum())
+        assertTrue(sizes.size == 2 && sizes.all { it <= 310 * 32_000 }, "$sizes")
     }
 
     @Test

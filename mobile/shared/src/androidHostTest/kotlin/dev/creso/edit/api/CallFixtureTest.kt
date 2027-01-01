@@ -66,7 +66,7 @@ class CallFixtureTest {
         )
         assertEquals<List<ReadAloudEvent?>>(ends, read)
         val at = ReadAloudEvent.parse(calls.field("read_aloud_at").toString())
-        assertEquals(ReadAloudEvent.At(2, listOf(40, 25)), at)
+        assertEquals(ReadAloudEvent.At(2, listOf(40, 25), 100), at)
         assertEquals(null, ReadAloudEvent.parse("""{"unknown":1}"""))
     }
 

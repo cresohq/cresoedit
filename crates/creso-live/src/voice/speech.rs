@@ -44,6 +44,11 @@ impl<'a> Speech<'a> {
         self.pace.plays_until()
     }
 
+    /// How fast the next passage is spoken, in percent of the voice's own tempo.
+    pub(crate) fn tempo(&self) -> u16 {
+        self.client.tempo.get().percent()
+    }
+
     /// Whether several sentences can be spoken in one go. A slow voice is only heard once it is
     /// done, so waiting for more than one sentence would take too long.
     pub(crate) fn can_join(&self) -> bool {

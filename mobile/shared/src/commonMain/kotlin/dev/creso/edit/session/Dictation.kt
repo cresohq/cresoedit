@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.creso.edit.api.ApiException
+import dev.creso.edit.logic.recordingParts
 import dev.creso.edit.platform.DictationAudio
 import dev.creso.edit.platform.DictationSound
 import kotlinx.coroutines.CoroutineScope
@@ -135,7 +136,7 @@ class Dictation(
                 if (running?.take === take) turnOff()
             }
             val text = try {
-                if (take.length < TOO_SHORT) "" else session.api.dictate(take.sound())
+                if (take.length < TOO_SHORT) "" else writtenDown(session, take)
             } catch (error: ApiException) {
                 take.keep(error.message.orEmpty())
                 if (error.status == 401) session.report(error)
@@ -146,6 +147,11 @@ class Dictation(
             composer.insert(text)
             if (send != null) send(session, chat, send)
         }
+    }
+
+    private suspend fun writtenDown(session: ComputerSession, take: Take): String {
+        val most = session.me?.dictationSeconds ?: OLD_LIMIT_SECONDS
+        return recordingParts(take.sound(), most).map { session.api.dictate(it).trim() }.filter { it.isNotEmpty() }.joinToString(" ")
     }
 
     private fun send(session: ComputerSession, chat: OpenChat, send: () -> Unit) {
@@ -161,10 +167,13 @@ class Dictation(
         private val TOO_SHORT = 300.milliseconds
         private val WORTH_KEEPING = 3.seconds
 
+        /** What CresoEdit up to 5.1 takes at once. */
+        private const val OLD_LIMIT_SECONDS = 310
+
         const val IN_CALL = "Hang up the Live call to dictate a message."
         const val NO_MICROPHONE = "The microphone is not available right now."
         const val INTERRUPTED = "Something else needed the microphone. This is what you said until then."
-        const val FULL = "A recording can be 5 minutes long. This is what you said until then."
+        const val FULL = "A recording can be 10 minutes long. This is what you said until then."
         const val LEFT_CHAT = "The recording ended when you left the chat."
         const val STAYS = "Your recording is kept in its chat."
         const val LEFT_APP = "The recording ended when you left the app."

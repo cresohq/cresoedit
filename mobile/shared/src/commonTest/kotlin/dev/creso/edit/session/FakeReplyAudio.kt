@@ -18,7 +18,10 @@ internal class FakeReplyAudio : ReplyAudio {
 
 internal class FakeReplySound(val interrupt: () -> Unit) : ReplySound {
     val played = mutableListOf<Byte>()
+
+    /** A closed player knows nothing any more, like that of Android. */
     override var playedBytes: Long = 0L
+        get() = if (isClosed) 0L else field
     val isSilent = MutableStateFlow(false)
     var isClosed = false
         private set
@@ -44,7 +47,7 @@ internal class FakeReading(val path: String) : ReadAloudConnection {
         private set
 
     fun at(sentence: Int, weights: List<Int> = emptyList()) {
-        events.trySend(ReadAloudEvent.At(sentence, weights))
+        events.trySend(ReadAloudEvent.At(sentence, weights, tempo = 100))
     }
 
     fun sound(vararg bytes: Byte) {

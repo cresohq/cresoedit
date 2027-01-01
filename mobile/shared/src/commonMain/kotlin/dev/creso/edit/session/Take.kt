@@ -74,8 +74,8 @@ class Take internal constructor() {
     }
 
     companion object {
-        /** The computer takes a little more. */
-        val LONGEST = 5.minutes
+        /** Computers that take less at once get it in parts, see [Dictation.write]. */
+        val LONGEST = 10.minutes
         private val WARN_BEFORE = 30.seconds
         private const val BYTES_PER_SECOND = 16_000 * 2
         private val MOST_BYTES = LONGEST.inWholeSeconds.toInt() * BYTES_PER_SECOND

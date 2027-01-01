@@ -271,7 +271,7 @@ impl Listener for Speakers {
         !self.silencer.is_silent()
     }
 
-    fn at(&mut self, sentence: usize, weights: &[usize]) {
+    fn at(&mut self, sentence: usize, weights: &[usize], _tempo: u16) {
         self.progress
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -320,10 +320,11 @@ impl Listener for Phone {
         !self.0.is_closed()
     }
 
-    fn at(&mut self, sentence: usize, weights: &[usize]) {
+    fn at(&mut self, sentence: usize, weights: &[usize], tempo: u16) {
         let _ = self.0.try_send(ReadAloudFrame::At(ReadAloudAt {
             at: sentence,
             weights: weights.to_vec(),
+            tempo: Some(tempo),
         }));
     }
 

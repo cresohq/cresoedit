@@ -50,7 +50,7 @@ pub use connect::{
 pub use device::{
     MeResponse, NotificationKeyResponse, NotificationsDto, PairRequest, PairResponse,
 };
-pub(crate) use dictation::DICTATION_BODY_LIMIT;
+pub(crate) use dictation::{DICTATION_BODY_LIMIT, DICTATION_BYTES_PER_SECOND, DICTATION_SECONDS};
 pub use dictation::{Dictation, DictationError, DictationReply, DictationResponse};
 pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};

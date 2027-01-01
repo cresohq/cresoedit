@@ -17,12 +17,13 @@ use creso_chats_client::connection::{self, Connection, LineEnd, LineEvent};
 use creso_chats_client::copy::{ChatCopy, ChatsCopy, News};
 use creso_chats_client::project::StoreLoadState;
 use creso_chats_client::protocol::{
-    Answer, ChatAction, ChatSettings, Command, EditorState, Env, FromLogic, PhoneStatus, SendMode,
-    StartChat, ToLogic,
+    Answer, ChatAction, ChatSettings, Command, EditorState, Env, ForEditor, FromLogic, PhoneStatus,
+    SendMode, StartChat, ToLogic,
 };
 use creso_chats_client::store::StoreError;
 use creso_chats_client::words::ChatError;
 use creso_manager::{Connector, Greeting, Launch, PROTOCOL, Place};
+use creso_remote::{Dictation, EditorCall, EditorSays};
 use tempfile::TempDir;
 
 pub(crate) type TestResult = Result<(), Box<dyn Error>>;
@@ -282,6 +283,14 @@ impl Editor {
                 LineEvent::Refused(number) => {
                     let refused = self.copy.refuse(number, ChatError::PathNotText);
                     self.answers.extend(refused.replies);
+                }
+                LineEvent::Said(FromLogic::Editor(ForEditor::Phone {
+                    number,
+                    call: EditorCall::Dictate(Dictation::WriteDown(sound)),
+                })) => {
+                    let text = format!("{} bytes, last {:?}", sound.0.len(), sound.0.last());
+                    let says = EditorSays::Text(Ok(text));
+                    self.line.say(ToLogic::Phone { number, says });
                 }
                 LineEvent::Connected | LineEvent::Said(FromLogic::Editor(_)) => {}
             }

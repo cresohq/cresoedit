@@ -243,6 +243,8 @@ data class Me(
     val readAloud: Boolean = false,
     /** Whether the computer writes down dictated messages; it may still lack a Whisper model. */
     val dictation: Boolean = false,
+    /** Longest recording it writes down at once; `null` from computers that take a good five minutes. */
+    val dictationSeconds: Int? = null,
     /** Whether the computer searches its chats. */
     val chatSearch: Boolean = false,
     /** Whether the computer lists the commands and skills for `/`. */

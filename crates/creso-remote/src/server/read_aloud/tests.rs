@@ -61,6 +61,7 @@ fn the_phone_gets_the_sound_of_a_reply() -> TestResult {
             .send(ReadAloudFrame::At(ReadAloudAt {
                 at: 0,
                 weights: vec![12],
+                tempo: None,
             }))
             .await?;
         let sound = ReadAloudFrame::Sound(vec![1, 2]);
@@ -182,11 +183,12 @@ fn a_phone_can_resume_from_a_sentence_and_receive_position_marks() -> TestResult
             .send(ReadAloudFrame::At(ReadAloudAt {
                 at: 3,
                 weights: vec![40, 25],
+                tempo: Some(75),
             }))
             .await?;
         assert_eq!(
             next(&mut socket).await?,
-            Message::Text(r#"{"at":3,"weights":[40,25]}"#.into())
+            Message::Text(r#"{"at":3,"weights":[40,25],"tempo":75}"#.into())
         );
         Ok(())
     })

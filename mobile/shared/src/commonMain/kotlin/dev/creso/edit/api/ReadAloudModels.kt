@@ -30,13 +30,16 @@ sealed interface ReadAloudEvent {
 
     /** Where the next sound starts in the reply, so pausing can resume from this sentence. */
     @Serializable
-    data class At(val at: Int, val weights: List<Int> = emptyList()) : ReadAloudEvent
+    data class At(val at: Int, val weights: List<Int> = emptyList(), val tempo: Int = SLOWEST_TEMPO) : ReadAloudEvent
 
     /** Everything was sent, or nothing more will come. [message] tells the user why. */
     @Serializable
     data class Ended(val reason: ReadAloudReason = ReadAloudReason.Failed, val message: String? = null) : ReadAloudEvent
 
     companion object {
+        /** The voice never speaks slower, in percent. */
+        const val SLOWEST_TEMPO = 50
+
         /** Reads a text frame; `null` for what this app does not know. */
         fun parse(text: String): ReadAloudEvent? = try {
             val obj = CresoJson.parseToJsonElement(text) as? JsonObject ?: return null

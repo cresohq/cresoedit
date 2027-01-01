@@ -77,11 +77,11 @@ class ReadingAloudTest {
         runCurrent()
         val first = desk.readings.single()
         first.at(0, listOf(50, 50, 50, 50))
-        first.sound(*ByteArray(400))
+        first.sound(*ByteArray(SENTENCE * 4))
         first.end(ReadAloudReason.Done)
         runCurrent()
         // Played halfway through the 4-sentence passage -> sentence 2.
-        phone.replyAudio.sounds.single().playedBytes = 250L
+        phone.replyAudio.sounds.single().playedBytes = SENTENCE * 2L + SENTENCE * 3 / 4
         tap(phone)
         assertSilent(phone, desk)
         val paused = assertNotNull(phone.app.reading.state)
@@ -118,16 +118,118 @@ class ReadingAloudTest {
         assertEquals(false, phone.app.reading.state?.playing)
     }
 
+    /** A long reply with the notes before its answer: three sections of four sentences, two seconds each. */
+    private fun TestScope.readsSections(phone: TestApp, desk: FakeComputer): FakeReading {
+        runCurrent()
+        return desk.readings.last().also { reading ->
+            val from = reading.path.substringAfter("from=").toInt()
+            for (section in from / 4..2) {
+                val first = maxOf(from, section * 4)
+                reading.at(first, List(section * 4 + 4 - first) { 30 })
+                repeat(section * 4 + 4 - first) { reading.sound(*ByteArray(SENTENCE)) }
+            }
+            runCurrent()
+            assertTrue(phone.replyAudio.sounds.last().played.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun aReplyGoesOnWhereItWasHeardAndNotWhereItsSoundEnds() = test { phone, desk ->
+        val reading = phone.app.reading
+        for (onlyAnswer in listOf(false, true)) {
+            val path = "/api/v1/workspaces/w1/chats/c1/messages/2/read-aloud?${if (onlyAnswer) "answer=1&" else ""}from="
+            // All three sections are on the phone, and the second one plays.
+            reading.read(phone.session.api, reply, onlyAnswer, hasEarlierNotes = true)
+            readsSections(phone, desk)
+            phone.replyAudio.sounds.last().playedBytes = SENTENCE * 5L + SENTENCE * 9 / 10
+            reading.pause()
+            runCurrent()
+            assertSilent(phone, desk)
+            reading.resume(phone.session.api)
+            readsSections(phone, desk)
+            assertEquals(path + 5, desk.readings.last().path)
+            // The second pause counts from where the reading began again.
+            phone.replyAudio.sounds.last().playedBytes = SENTENCE * 3L + SENTENCE * 9 / 10
+            reading.pause()
+            reading.resume(phone.session.api)
+            runCurrent()
+            assertEquals(path + 8, desk.readings.last().path)
+            // Nothing was heard yet.
+            reading.pause()
+            reading.resume(phone.session.api)
+            runCurrent()
+            assertEquals(path + 8, desk.readings.last().path)
+        }
+        assertTrue(phone.toasts().isEmpty())
+    }
+
+    @Test
+    fun aResumeThatFailsKeepsThePlace() = test { phone, desk ->
+        val reading = phone.app.reading
+        reading.read(phone.session.api, reply, onlyAnswer = false, hasEarlierNotes = true)
+        readsSections(phone, desk)
+        phone.replyAudio.sounds.last().playedBytes = SENTENCE * 5L + SENTENCE * 9 / 10
+        reading.pause()
+        runCurrent()
+        fun assertPaused(name: String) {
+            runCurrent()
+            val state = assertNotNull(reading.state, name)
+            assertEquals(Triple(false, false, 5), Triple(state.playing, state.onlyAnswer, state.sentence), name)
+        }
+        desk.reachable = false
+        reading.resume(phone.session.api)
+        assertPaused("no answer")
+        desk.reachable = true
+        reading.resume(phone.session.api)
+        runCurrent()
+        desk.readings.last().drop()
+        assertPaused("the connection broke before the first sound")
+        reading.resume(phone.session.api)
+        runCurrent()
+        desk.readings.last().end(ReadAloudReason.Failed, "In a call.")
+        assertPaused("the computer cannot read now")
+        assertEquals(listOf(CompanionApi.NO_ANSWER, ReadingAloud.LOST, "In a call."), phone.toasts())
+    }
+
+    @Test
+    fun aReadingThatBreaksOffGoesOnWhereItWasHeard() = test { phone, desk ->
+        val reading = phone.app.reading
+        val ways = mapOf<String, (FakeReading) -> Unit>(
+            "the connection broke" to { it.drop() },
+            "another device took the voice" to { it.end(ReadAloudReason.Stopped) },
+        )
+        for ((name, breakOff) in ways) {
+            reading.read(phone.session.api, reply, onlyAnswer = false, hasEarlierNotes = true)
+            val first = readsSections(phone, desk)
+            phone.replyAudio.sounds.last().playedBytes = SENTENCE * 5L + SENTENCE * 9 / 10
+            breakOff(first)
+            runCurrent()
+            assertSilent(phone, desk)
+            assertEquals(5, reading.state?.sentence, name)
+        }
+    }
+
+    @Test
+    fun anOlderComputerStartsOverAndTheUserLearnsWhy() = test { phone, desk ->
+        reads(phone, desk)
+        phone.replyAudio.sounds.last().playedBytes = 2L
+        tap(phone)
+        assertTrue(phone.toasts().isEmpty(), "pausing alone is fine")
+        reads(phone, desk)
+        assertEquals(listOf(ReadingAloud.STARTS_OVER), phone.toasts())
+        assertEquals(reply, phone.app.reading.current)
+    }
+
     @Test
     fun leavingTheAppPausesSoReturningCanContinue() = test { phone, desk ->
         phone.app.reading.toggle(phone.session.api, reply)
         runCurrent()
         val first = desk.readings.single()
         first.at(0, listOf(50, 50))
-        first.sound(*ByteArray(200))
+        first.sound(*ByteArray(SENTENCE * 2))
         first.end(ReadAloudReason.Done)
         runCurrent()
-        phone.replyAudio.sounds.single().playedBytes = 120L
+        phone.replyAudio.sounds.single().playedBytes = SENTENCE + SENTENCE * 3L / 4
 
         phone.app.visibilityChanged(false)
         runCurrent()
@@ -244,5 +346,10 @@ class ReadingAloudTest {
         desk.emit("""{"type":"host_settings_updated","allow_approvals":true,"planned_messages":true,"read_aloud":false}""")
         runCurrent()
         assertFalse(assertNotNull(phone.session.me).readAloud)
+    }
+
+    private companion object {
+        /** Two seconds. */
+        const val SENTENCE = 96_000
     }
 }

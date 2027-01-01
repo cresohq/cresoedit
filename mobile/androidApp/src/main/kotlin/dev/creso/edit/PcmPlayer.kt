@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import dev.creso.edit.call.UnplayedSound
+import dev.creso.edit.call.WrittenSound
 import dev.creso.edit.platform.CallSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,11 +34,8 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
     /** Grows with every [stop]; pieces of an earlier round are not played. */
     private var round = 0
     private var waiting = 0
-    private var writtenFrames = 0
+    private val written = WrittenSound()
     private val unplayed = UnplayedSound(FRAME_BYTES)
-
-    /** Where the last sound ends. After it, there is only silence. */
-    private var soundEnd = 0
     private var isClosed = false
 
     init {
@@ -47,7 +45,7 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
                 synchronized(lock) {
                     if (piece.round == round && !isClosed) {
                         unplayed.played(track.playbackHeadPosition)
-                        unplayed.started(writtenFrames)
+                        unplayed.started(written.frames.toInt())
                     }
                 }
                 write(piece.pcm, piece.round, isSound = true)
@@ -74,13 +72,12 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         var at = 0
         while (at < pcm.size) {
             if (synchronized(lock) { round != wanted || isClosed }) return
-            val written = track.write(pcm, at, minOf(SLICE_BYTES, pcm.size - at))
-            if (written <= 0) return
-            at += written
+            val taken = track.write(pcm, at, minOf(SLICE_BYTES, pcm.size - at))
+            if (taken <= 0) return
+            at += taken
             synchronized(lock) {
                 if (round != wanted) return
-                writtenFrames += written / FRAME_BYTES
-                if (isSound) soundEnd = writtenFrames
+                written.add(taken / FRAME_BYTES, isSound)
             }
         }
     }
@@ -92,7 +89,7 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         while (true) {
             val (isWritten, end) = synchronized(lock) {
                 if (isClosed) return
-                (waiting == 0) to soundEnd
+                (waiting == 0) to written.soundEnd
             }
             val position = track.playbackHeadPosition
             if (isWritten && position >= end) return
@@ -103,11 +100,11 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         }
     }
 
-    /** How many PCM bytes have actually been played so far. */
+    /** How many PCM bytes have actually been played so far, without the silence after them. */
     fun playedBytes(): Long = synchronized(lock) {
         if (isClosed) return 0L
         val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-        head.coerceAtMost(soundEnd.toLong()) * FRAME_BYTES
+        written.heard(head) * FRAME_BYTES
     }
 
     /** Stops and returns what was not played yet. */
@@ -121,8 +118,7 @@ internal class PcmPlayer(attributes: AudioAttributes, scope: CoroutineScope) {
         synchronized(lock) {
             if (isClosed) return
             round += 1
-            writtenFrames = 0
-            soundEnd = 0
+            written.clear()
             unplayed.clear()
             track.pause()
             track.flush()

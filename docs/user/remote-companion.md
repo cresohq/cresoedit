@@ -193,7 +193,7 @@ On the computer, CresoEdit must be open and a Whisper model downloaded under **S
 While you speak, a bar in place of the message field shows how loud you are and for how long you have been recording. **✕** discards the recording, the check mark puts the text into the message field, and the arrow sends the message at once. The text goes where the cursor is; what you typed before stays.
 
 - **Nothing you said gets lost:** when the connection breaks, the computer cannot write the text down, a phone call comes in, or you leave the chat or the app, the recording stays above the message field of its chat. **Write Down** or **Send** tries it again, **Discard** removes it. It is only in the memory of the phone and gone when the app is closed completely.
-- **Length:** a recording can be 5 minutes long. The app warns you 30 seconds before the end and keeps what you said.
+- **Length:** a recording can be 10 minutes long. The app warns you 30 seconds before the end and keeps what you said.
 - **Live:** you cannot dictate during a [Live call](#talk-to-your-agents-live). A call that starts ends the recording, which is kept.
 - **Microphone:** the phone asks for it the first time. If you refused, allow it in the system settings.
 
@@ -207,7 +207,7 @@ While you speak, a bar in place of the message field shows how loud you are and 
 
 ## Read replies aloud on the phone
 
-The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen. The round speaker button at the top right of the chat, above the messages, reads the reply you are looking at, or the latest one at the end of the chat; it is hidden while a reply of this chat is being read. You can pause and resume from the current sentence. By default you hear the final answer, with the option to include progress updates. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
+The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen. The round speaker button at the top right of the chat, above the messages, reads the reply you are looking at, or the latest one at the end of the chat; it is hidden while a reply of this chat is being read. You can pause and resume from the current sentence, also after the connection broke; the app may repeat a sentence, but it skips none. When CresoEdit on the computer is too old for that, the app says that it starts over. By default you hear the final answer, with the option to include progress updates. [**Speaking voice** and **Speaking speed**](speech-input.md#voice) on the computer also apply here.
 
 The voice is made on your computer and sent to the phone over the connection the app already uses. The screen stays on until the reading ends. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, dictate a message, or start a Live call.
 

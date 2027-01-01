@@ -11,7 +11,7 @@ interface ReplyAudio {
 
 /** The sound of one reply. */
 interface ReplySound {
-    /** How many PCM bytes have actually been played so far. */
+    /** How many bytes of what [play] got were heard so far. Ask before [close]. */
     val playedBytes: Long
 
     /** Plays [pcm] after what is playing already: 24 kHz mono, 16-bit little-endian. */

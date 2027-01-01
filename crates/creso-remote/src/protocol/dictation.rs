@@ -6,8 +6,13 @@ use serde::{Deserialize, Serialize};
 use crate::relay::Pcm;
 use crate::reply::Reply;
 
-/// Most sound of one recording: a good five minutes, 16 kHz mono with 16 bits.
-pub(crate) const DICTATION_BODY_LIMIT: usize = 310 * 16_000 * 2;
+/// Longest recording, as the phone is told.
+pub(crate) const DICTATION_SECONDS: usize = 10 * 60;
+/// Bytes of a second of sound: 16 kHz mono with 16 bits.
+pub(crate) const DICTATION_BYTES_PER_SECOND: usize = 16_000 * 2;
+/// Most sound of one recording, with a little to spare.
+pub(crate) const DICTATION_BODY_LIMIT: usize =
+    (DICTATION_SECONDS + 10) * DICTATION_BYTES_PER_SECOND;
 
 /// What the phone needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

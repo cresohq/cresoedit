@@ -386,6 +386,7 @@ class DemoTransport(
             fileMentions = true,
             readAloud = true,
             dictation = true,
+            dictationSeconds = 600,
         )
     }
 }
