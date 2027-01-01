@@ -79,6 +79,8 @@ fn a_reply_comes_through_the_relay_alone_until_the_relay_is_gone() -> TestResult
     let gone = Program::connects(&address, &token.with_only_relay(true))?;
     let _caller = computer.greets()?;
     assert_eq!(gone.path()?, through);
+    // The way is known before the greeting is over, and only a connection that was there can lose its way.
+    gone.is(&ComputerState::Connected)?;
     stop_relay()?;
     assert_eq!(gone.path()?, None);
     until("the end", || {
