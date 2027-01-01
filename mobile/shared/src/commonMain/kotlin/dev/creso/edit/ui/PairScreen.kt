@@ -198,7 +198,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
                     deviceName, { deviceName = it.take(48); problem = null }, Modifier.fillMaxWidth(),
                     label = { Text("Name of this device") }, singleLine = true,
                 )
-                QuietAction(
+                FilledAction(
                     "Connect", { pair(typedAddress, code.text) },
                     Modifier.fillMaxWidth().onPlaced { connectBottom = it.positionInParent().y.toInt() + it.size.height },
                     enabled = !busy,

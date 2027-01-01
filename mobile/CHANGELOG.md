@@ -10,6 +10,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 - Scanning a computer again brings back what you removed before.
 
+- The **Connect** button on the pairing screen stands out. Before, it had the color of the background and was easy to miss.
+
 ## 1.3.0
 
 ### Highlights
