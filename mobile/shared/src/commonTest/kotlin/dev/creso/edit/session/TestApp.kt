@@ -21,6 +21,7 @@ import dev.creso.edit.platform.QrScanner
 import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
 import dev.creso.edit.platform.Sharing
+import dev.creso.edit.platform.SmartConnect
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -116,6 +117,7 @@ internal class TestApp(
     /** Installing another version is setting this and [restart]. */
     var updatableVersion: String? = null,
     private val device: DeviceKind = DeviceKind.Android,
+    private val smart: SmartConnect? = null,
 ) {
     val settings = MemoryStore()
     val secrets = MemorySecrets()
@@ -148,6 +150,7 @@ internal class TestApp(
             notifications,
             { true },
             allowsHttpEverywhere,
+            smartConnect = smart,
         )
         val controller = AppController(platform, test.backgroundScope, dispatcher, times) { address, token ->
             if (address == Computer.DEMO_ADDRESS) {

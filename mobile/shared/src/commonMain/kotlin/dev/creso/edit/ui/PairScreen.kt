@@ -94,7 +94,14 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
 
     BackHandler(enabled = canLeave && !scanning, onBack = onLeave)
     if (scanning) {
-        ScanScreen(onClose = { scanning = false }) { link ->
+        ScanScreen(
+            onClose = { scanning = false },
+            onInvitation = { invitation ->
+                // Connecting starts only after the text about the relay was there to read.
+                scanning = false
+                typedAddress = invitation
+            },
+        ) { link ->
             scanning = false
             typedAddress = Address.typed(link.address)
             // Stays there to try again when the computer did not answer.
@@ -103,6 +110,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
         }
         return
     }
+    val relay = remember(typedAddress) { app.platform.smartConnect?.relayOf(typedAddress) }
     val scroll = rememberScrollState()
     val form = remember { BringIntoViewRequester() }
     var typing by remember { mutableStateOf(false) }
@@ -167,10 +175,11 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
             ) {
                 OutlinedTextField(
                     typedAddress, { typedAddress = it; problem = null }, Modifier.fillMaxWidth(),
-                    label = { Text("Address") }, placeholder = { Text("192.168.1.20:4789") }, singleLine = true,
+                    label = { Text(if (app.platform.smartConnect == null) "Address" else "Address or invitation") }, placeholder = { Text("192.168.1.20:4789") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 )
-                OutlinedTextField(
+                // An invitation has the code in it.
+                if (relay != null) Muted(explainRelay(relay)) else OutlinedTextField(
                     code,
                     {
                         // Moving the cursor calls this too.
@@ -208,6 +217,10 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
     }
 }
 
+private fun explainRelay(relay: String) =
+    "This is an invitation of Smart Connect, a test. Where no direct way works, the data goes through the relay $relay. " +
+        "It cannot read anything, but it sees the internet addresses of both devices, when they are connected, and how much they send."
+
 @Composable
 private fun Problem(problem: PairingProblem) {
     val app = LocalApp.current
@@ -230,18 +243,22 @@ private fun formatCode(typed: TextFieldValue): TextFieldValue {
 }
 
 @Composable
-private fun ScanScreen(onClose: () -> Unit, onLink: (PairingLink) -> Unit) {
-    val scanner = LocalApp.current.platform.scanner
+private fun ScanScreen(onClose: () -> Unit, onInvitation: (String) -> Unit, onLink: (PairingLink) -> Unit) {
+    val platform = LocalApp.current.platform
     var problem by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        scanner.View(
+        platform.scanner.View(
             Modifier.fillMaxSize(),
             onCode = { text ->
                 val link = Address.parsePairingLink(text)
                 when {
                     done -> Unit
+                    platform.smartConnect?.relayOf(text) != null -> {
+                        done = true
+                        onInvitation(text.trim())
+                    }
                     link == null -> problem = "This is not a CresoEdit pairing code."
                     else -> {
                         done = true

@@ -5,6 +5,7 @@ import dev.creso.edit.api.HostTheme
 import dev.creso.edit.platform.KeyValueStore
 import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
+import dev.creso.edit.platform.SmartConnect
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -29,9 +30,12 @@ data class Computer(
     /** Whether this phone may connect other devices with it. */
     val connects: Boolean = false,
 ) {
-    val name: String get() = customName ?: hostName.ifEmpty { address.substringAfter("://") }
+    val name: String get() = customName ?: hostName.ifEmpty { if (isSmart) "Computer" else address.substringAfter("://") }
 
     val isDemo: Boolean get() = address == DEMO_ADDRESS
+
+    /** It was paired with an invitation of Smart Connect and has no address a person could type. */
+    val isSmart: Boolean get() = address.startsWith(SmartConnect.SCHEME)
 
     companion object {
         /** The demo is a computer inside the app. */

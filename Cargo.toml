@@ -20,6 +20,7 @@ members = [
     "crates/creso-media",
     "crates/creso-ssh",
     "crates/creso-setup",
+    "crates/creso-smart",
     "crates/creso-chats",
     "crates/creso-chats-client",
     "crates/creso-manager",
@@ -80,6 +81,7 @@ creso-remote = { path = "crates/creso-remote" }
 creso-live = { path = "crates/creso-live" }
 creso-update = { path = "crates/creso-update" }
 creso-setup = { path = "crates/creso-setup" }
+creso-smart = { path = "crates/creso-smart" }
 creso-media = { path = "crates/creso-media" }
 creso-ssh = { path = "crates/creso-ssh" }
 creso-ui = { path = "crates/creso-ui" }

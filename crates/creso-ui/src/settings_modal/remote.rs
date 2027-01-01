@@ -5,10 +5,14 @@ mod devices;
 mod firewall;
 mod pairing;
 mod qr;
+mod smart;
 mod status;
 
 pub(crate) use self::firewall::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
+};
+pub(crate) use self::smart::{
+    build_relay_input as build_smart_connect_input, preselect as preselect_smart_connect,
 };
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
@@ -171,6 +175,9 @@ impl CresoWorkspace {
 
         settings_page([
             server.finish(muted),
+            creso_remote::SMART_CONNECT
+                .then(|| smart::render_section(self, settings, query, cx))
+                .flatten(),
             pairing.finish(muted),
             paired.finish(muted),
             self.render_remote_pinned_projects_section(query, cx),

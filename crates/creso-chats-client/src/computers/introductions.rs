@@ -28,6 +28,8 @@ fn addresses(offer: &IntroductionDto) -> Vec<Address> {
     let read = offer.addresses.iter();
     read.filter_map(|address| PairingLink::read(address).ok())
         .map(|link| link.address)
+        // Only an invitation leads there.
+        .filter(|address| !address.is_smart())
         .collect()
 }
 
@@ -95,6 +97,10 @@ pub fn take_offer(
     if known.is_none() && saved.removed.has_address(&at) {
         return Err(ConnectError::Removed);
     }
+    if known.as_ref().is_some_and(|known| known.address.is_smart()) {
+        // The user paired it with an invitation. An address here would not reach it elsewhere.
+        return Ok(false);
+    }
     let token = |known: &SavedComputer| store.token(&known.id).map_err(|error| not_saved(&error));
     let old = known.as_ref().map(token).transpose()?.flatten();
     if let Some((known, token)) = known.as_ref().zip(old.as_ref())
@@ -148,7 +154,7 @@ fn enter(
             Err(PairError::NotReachable(_) | PairError::TooOften) => {
                 why = ConnectError::NotReachable;
             }
-            Err(PairError::WrongCode | PairError::NoCresoEdit) => {}
+            Err(PairError::WrongCode | PairError::NoCresoEdit | PairError::Damaged) => {}
         }
     }
     Err(why)

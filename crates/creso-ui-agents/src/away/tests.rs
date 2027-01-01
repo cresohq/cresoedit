@@ -17,6 +17,8 @@ fn computer(id: &str) -> Computer {
         address,
         state: ComputerState::Connected,
         about: None,
+        path: None,
+        only_relay: None,
     }
 }
 
@@ -131,11 +133,13 @@ fn what_waits_when_the_pairing_ends_is_answered(cx: &TestAppContext) {
     let (events, hears) = async_channel::unbounded();
     // What the connection itself says is not answered: the test says it.
     let (says, _events) = silent_line().unwrap();
+    let token = Token::new("t").unwrap();
     cx.update(|cx| {
         crate::test_support::start(cx);
         enlist_for_test(desk, Some(about("", "/app")), cx);
         let line = Line {
             says,
+            token,
             waiting: HashMap::new(),
             _hears: listen("desk".into(), hears, cx),
         };
@@ -161,6 +165,59 @@ fn what_waits_when_the_pairing_ends_is_answered(cx: &TestAppContext) {
         let state = computers(cx).first().map(|desk| desk.state.clone());
         assert_eq!(state, Some(ComputerState::Revoked));
     });
+}
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "a test of this kind cannot return an error"
+)]
+#[creso_kit::test]
+fn turning_smart_connect_off_leaves_computers_with_an_address_alone(cx: &TestAppContext) {
+    let (half, laptop) = ("a1".repeat(16), computer("laptop"));
+    let address = PairingLink::read(&format!("https://{half}.{half}.smart-connect.invalid"));
+    let mut desk = computer("desk");
+    desk.address = address.unwrap().address;
+    assert!(desk.address.is_smart());
+    cx.update(|cx| {
+        allow_smart(true, cx);
+        for mut computer in [desk, laptop] {
+            computer.path = Some(Way::Lan);
+            enlist_for_test(computer, None, cx);
+        }
+        allow_smart(false, cx);
+        allow_smart(false, cx);
+        let now = computers(cx).iter().map(|computer| {
+            let id = computer.id.as_str();
+            (id, computer.state.clone(), computer.path.clone())
+        });
+        let now: Vec<_> = now.collect();
+        assert_eq!(
+            now,
+            [
+                ("desk", ComputerState::SmartOff, None),
+                ("laptop", ComputerState::Connected, Some(Way::Lan)),
+            ]
+        );
+    });
+}
+
+#[test]
+fn an_older_way_to_a_computer_never_replaces_a_newer_one() {
+    let (older, newer) = (TOKENS.next(), TOKENS.next());
+    let written = RefCell::new(Vec::new());
+    let write = |id: &'static str, order, what| {
+        TOKENS.write(id, order, || {
+            written.borrow_mut().push((id, what));
+            Ok(())
+        })
+    };
+    assert!(write("order-1", newer, "newer").is_ok());
+    assert!(write("order-1", older, "older").is_ok());
+    assert!(write("order-2", older, "older").is_ok());
+    assert_eq!(
+        *written.borrow(),
+        [("order-1", "newer"), ("order-2", "older")]
+    );
 }
 
 /// The chat manager adds a computer while this editor shows others.

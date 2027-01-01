@@ -23,6 +23,8 @@ mod routines;
 mod schedule;
 mod search;
 mod session;
+#[cfg(feature = "smart-connect")]
+mod smart;
 mod themes;
 mod usage;
 mod usage_limit;
@@ -86,6 +88,9 @@ pub struct RemoteServerConfig {
     pub port: u16,
     /// Optional external base URL (e.g. `"https://creso.example.com"` behind nginx/Tailscale).
     pub public_url: Option<String>,
+    /// The relay of Smart Connect, maybe an empty one, while the user wants it. Public builds do not
+    /// have it and ignore this.
+    pub smart_relay: Option<String>,
 }
 
 /// Shared state passed to Axum route handlers.
@@ -264,6 +269,10 @@ fn run_server_thread(
             shutdown: shutdown_rx.clone(),
         });
 
+        #[cfg(feature = "smart-connect")]
+        let (router, smart) =
+            smart::start_beside(router, config.smart_relay.clone(), &bridge, &shutdown_rx);
+
         // It ends with this runtime.
         tokio::spawn(crate::push::send::run(bridge.clone()));
 
@@ -284,6 +293,12 @@ fn run_server_thread(
                 tokio::time::sleep(GRACEFUL_SHUTDOWN_TIMEOUT).await;
             } => None,
         };
+
+        #[cfg(feature = "smart-connect")]
+        if let Some(smart) = smart {
+            // The devices hear that it ends.
+            let _ = tokio::time::timeout(GRACEFUL_SHUTDOWN_TIMEOUT, smart).await;
+        }
 
         match outcome {
             Some(Err(err)) => {

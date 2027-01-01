@@ -10,6 +10,7 @@ use creso_chats_client::computers::{
 };
 
 use super::AddError;
+use super::smart::TOKENS;
 
 /// A computer that gave this one a token.
 pub(super) struct Paired {
@@ -37,7 +38,9 @@ pub(super) fn entry(
         .or_else(|| list.iter().find(|known| again == Some(known.id.as_str())))
         .or_else(|| {
             list.iter().find(|known| {
-                known.address == *address && (known.host_id.is_none() || told.is_none())
+                // The address of an invitation is the identity of the computer.
+                known.address == *address
+                    && (known.host_id.is_none() || told.is_none() || address.is_smart())
             })
         });
     let mut computer = known
@@ -59,7 +62,7 @@ pub(super) fn keep(paired: &Paired) -> Result<Option<Token>, AddError> {
         tracing::warn!(%error, "Could not read the token of a computer");
         None
     });
-    let kept = store.keep_token(id, &paired.token);
+    let kept = TOKENS.write(id, TOKENS.next(), || store.keep_token(id, &paired.token));
     let kept = kept.map_err(|error| not_saved(&error));
     let saved = kept.and_then(|()| {
         let saved = store.change(|saved| {

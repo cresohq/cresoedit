@@ -24,6 +24,8 @@ pub(super) fn enlist(state: ComputerState, cx: &TestAppContext) {
             address: link.address,
             state,
             about: None,
+            path: None,
+            only_relay: None,
         };
         enlist_for_test(computer, None, cx);
     });

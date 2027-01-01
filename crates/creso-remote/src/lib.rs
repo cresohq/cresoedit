@@ -23,6 +23,7 @@ mod relay;
 mod reply;
 mod routines;
 mod server;
+mod smart;
 mod state;
 #[cfg(test)]
 mod test_support;
@@ -90,6 +91,7 @@ pub use routines::{
     RunRoutineRequest, routine_dto, routine_id_for_request, routine_version,
 };
 pub use server::{RemoteServerConfig, RemoteServerHandle};
+pub use smart::{SMART_CONNECT, SmartRelay, SmartStatus};
 pub use state::{RemoteBridge, computer_request};
 pub use usage::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,

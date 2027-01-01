@@ -1,0 +1,72 @@
+//! Computers in other networks (Smart Connect). Only test builds have it; here are the same functions
+//! for the others, where no text is an invitation.
+
+#[cfg(feature = "smart-connect")]
+use super::Token;
+use super::{Address, Admission, PairError, Visitor};
+
+/// Whether `text` is an invitation and not an address. Never in public builds.
+#[must_use]
+#[cfg_attr(
+    not(feature = "smart-connect"),
+    expect(clippy::missing_const_for_fn, reason = "does more in test builds")
+)]
+pub fn is_invitation(text: &str) -> bool {
+    #[cfg(feature = "smart-connect")]
+    return creso_smart::Invitation::is_one(text);
+    #[cfg(not(feature = "smart-connect"))]
+    {
+        let _ = text;
+        false
+    }
+}
+
+/// Pairs with the computer that made the invitation `text`. Waits for the network. The other
+/// computer learns only the label: an invitation gives no right to bring other devices along.
+///
+/// # Errors
+/// See [`PairError`].
+#[cfg(feature = "smart-connect")]
+pub fn pair_invited(text: &str, visitor: &Visitor) -> Result<(Address, Admission), PairError> {
+    let invitation = creso_smart::Invitation::read(text).map_err(|_| PairError::Damaged)?;
+    let paired = runtime().map_err(|error| PairError::NotReachable(error.to_string()))?;
+    let paired = paired.block_on(creso_smart::Access::pair(&invitation, &visitor.label));
+    let invited = paired.map_err(|error| match error {
+        creso_smart::PairingError::Invitation(_) => PairError::Damaged,
+        creso_smart::PairingError::Used => PairError::WrongCode,
+        creso_smart::PairingError::TooOften => PairError::TooOften,
+        creso_smart::PairingError::Answer => PairError::NoCresoEdit,
+        creso_smart::PairingError::NotReachable(why) => PairError::NotReachable(why),
+    })?;
+    let address = Address::of_identity(&invited.access.computer());
+    let admission = Admission {
+        token: Token::smart(invited.access),
+        host_id: invited.host_id,
+        introduces: false,
+    };
+    Ok((address, admission))
+}
+
+/// Public builds cannot.
+///
+/// # Errors
+/// Always.
+#[cfg(not(feature = "smart-connect"))]
+pub const fn pair_invited(
+    _text: &str,
+    _visitor: &Visitor,
+) -> Result<(Address, Admission), PairError> {
+    Err(PairError::Damaged)
+}
+
+#[cfg(feature = "smart-connect")]
+pub(super) fn sign_out(access: &creso_smart::Access) -> bool {
+    runtime().is_ok_and(|runtime| runtime.block_on(access.sign_out()))
+}
+
+#[cfg(feature = "smart-connect")]
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+}

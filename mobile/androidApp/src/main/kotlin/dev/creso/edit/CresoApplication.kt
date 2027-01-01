@@ -56,6 +56,7 @@ class CresoApplication : Application() {
         display = AndroidDisplay,
         notifications = AndroidNotifications(this, requests, shownNotifications, secrets),
         uses24HourClock = { DateFormat.is24HourFormat(this) },
+        smartConnect = smartConnect(this),
     )
 
     /** The name the user gave the phone, or its model. */

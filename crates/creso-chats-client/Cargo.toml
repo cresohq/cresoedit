@@ -9,6 +9,10 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Only for test builds (docs/smart-connect.md).
+smart-connect = ["creso-remote/smart-connect", "dep:creso-smart"]
+
 [dependencies]
 async-channel.workspace = true
 creso-agents.workspace = true
@@ -17,7 +21,10 @@ creso-extension-api.workspace = true
 creso-history.workspace = true
 creso-manager.workspace = true
 creso-remote.workspace = true
+creso-smart = { workspace = true, optional = true }
 creso-ssh.workspace = true
+# A boxed socket is a sink only with this.
+futures-sink = { version = "0.3", default-features = false, features = ["alloc"] }
 futures-util.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true

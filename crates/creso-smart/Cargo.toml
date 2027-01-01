@@ -1,0 +1,37 @@
+[package]
+name = "creso-smart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+description = "Smart Connect: reaches a paired computer across networks. Only in test builds."
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.22"
+futures-util.workspace = true
+hex.workspace = true
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+# Without the metrics, and with the same TLS library as the rest.
+iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring"] }
+netwatch = "0.20"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tracing.workspace = true
+
+[dev-dependencies]
+# The whole way is tested with both sides of CresoEdit. This also turns the feature on where the
+# workspace is checked as a whole. A build of the programs does not get it from here.
+async-channel.workspace = true
+creso-chats-client = { workspace = true, features = ["smart-connect"] }
+creso-remote = { workspace = true, features = ["smart-connect"] }
+proptest.workspace = true
+tempfile.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }

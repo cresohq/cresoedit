@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+# Keys for `wrangler dev`. The real ones exist only at the host.
+.dev.vars*
+*.p8

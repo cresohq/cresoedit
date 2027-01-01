@@ -98,6 +98,7 @@ fn render_active_pairing_qr(
     let remaining = pairing.remaining_secs();
     let code_copy = pairing.code.clone();
     let url_copy = pairing_url.clone();
+    let invitation = pairing.invitation.clone();
 
     div()
         .flex()
@@ -138,11 +139,20 @@ fn render_active_pairing_qr(
                         .text_color(theme.muted_foreground)
                         .child(pairing_url),
                 )
-                .child(render_pairing_action_buttons(url_copy, code_copy, cx)),
+                .children(invitation.as_ref().map(|_| {
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(tr!("settings.smart.invitation_explained"))
+                }))
+                .child(render_pairing_action_buttons(
+                    invitation, url_copy, code_copy, cx,
+                )),
         )
 }
 
 fn render_pairing_action_buttons(
+    invitation: Option<String>,
     url_copy: String,
     code_copy: String,
     cx: &Context<'_, CresoWorkspace>,
@@ -153,6 +163,16 @@ fn render_pairing_action_buttons(
         .flex_wrap()
         .gap_1p5()
         .pt_1()
+        .children(invitation.map(|invitation| {
+            Button::new("settings-remote-copy-invitation")
+                .small()
+                .label(tr!("settings.smart.copy_invitation"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(invitation.clone()));
+                    this.set_info(tr!("settings.smart.copied_invitation"));
+                    cx.notify();
+                }))
+        }))
         .child(
             Button::new("settings-remote-copy-pair-url")
                 .small()

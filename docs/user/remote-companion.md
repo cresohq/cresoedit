@@ -289,6 +289,42 @@ Without an editor the phone shows the projects that were reachable last, and aft
 - **Tailscale:** run `tailscale serve --bg http://127.0.0.1:4789`, set **Network access** to **Localhost Only**, and **Public URL** to `https://<your-computer>.<your-tailnet>.ts.net`.
 - **nginx or another HTTPS reverse proxy:** forward to `http://127.0.0.1:4789` with WebSocket upgrade headers (`Upgrade`, `Connection "upgrade"`) and long read timeouts, then set **Public URL**.
 
+## Smart Connect (test builds)
+
+**Only private test builds have this.** If **Settings → Remote** shows no **Smart Connect (test)**, your CresoEdit does not contain it, and nothing below applies.
+
+Smart Connect reaches your computer from another network without a VPN or a public address. Paired devices connect straight to each other where the networks allow it. Otherwise a test relay passes the data on. The relay cannot read it, but it sees the IP addresses of your devices, when they are connected, and how much they send. It is run by the maintainer at Cloudflare for at most a week.
+
+1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**. It is on already when you start with new settings, but does nothing before the Companion is on and a relay is set.
+2. Click **Copy Computer ID** and send the ID to the one who runs the relay. Enter the address of the relay you get and click **Apply**.
+3. Click **Pair Device**. Scan the QR code with the Android test app, or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer. It works once and for two minutes. Send it only to yourself: who has it can pair.
+
+Pairing with the address and the code works as before. A computer is listed once: pairing with it again in the other way replaces the way before.
+
+[Automatic connections](#connect-all-your-devices) use only addresses. A device you pair with an invitation brings no other devices along, and a computer you reach with an invitation keeps this way.
+
+The word next to the name of the computer says how the data gets there, in **All projects** and at the top of the phone app:
+
+| Label | Meaning |
+|---|---|
+| **LAN** | Straight, in the same network |
+| **Tailscale** | Straight, through Tailscale |
+| **Direct** | Straight, through another network such as a VPN |
+| **Internet** | Straight, over the internet |
+| **Relay** | Through the test relay |
+| **Address** | Through the address you entered, without Smart Connect |
+
+Point at it, or open the list of computers in the phone app, for an explanation. The way can change while you are connected.
+
+If it does not work:
+
+- **The relay does not answer:** the test week may be over, or the relay does not know the ID of your computer. In the local network everything still works.
+- **This computer is only reached the way you chose:** with **Localhost Only** or a **Public URL**, Smart Connect is not used.
+- **Connecting… for half a minute after the network failed:** a lost relay is noticed only then. What you sent meanwhile is sent once when the connection is back.
+- **Always Relay:** many routers allow no straight connection. This is normal.
+
+To stop, turn off **Use Smart Connect**. Devices that were paired with an invitation are then not connected until you turn it on or pair them again with the address. When you remove such a computer while Smart Connect is off, it is not told: revoke the device there, too. How to build and check the test versions is in [docs/smart-connect.md](https://github.com/cresohq/cresoedit/blob/main/docs/smart-connect.md).
+
 ## Keeping the computer awake
 
 The phone only reaches a computer that is awake. By default CresoEdit keeps it awake while the Companion is on, as long as it runs on external power; on macOS, Windows, and KDE Plasma you do not need to change any system setting. Change this under **Settings → Application → Keep computer awake**, see [Keep computer awake](settings.md#keep-computer-awake).

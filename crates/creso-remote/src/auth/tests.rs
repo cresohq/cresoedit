@@ -16,21 +16,21 @@ fn pairing_issues_verifiable_token_and_persists_hash_only() -> Result<(), Box<dy
 
     // Wrong code fails.
     assert_eq!(
-        mgr.redeem_pairing(ip, "WRONG-CODE-0000", Some("Phone")),
+        mgr.redeem_pairing(ip, "WRONG-CODE-0000", Some("Phone"), None),
         Err(PairFailure::InvalidOrExpired)
     );
 
     // Correct code succeeds even without dashes and lowercase.
     let compact = challenge.code.replace('-', "").to_lowercase();
     let (device, token) = mgr
-        .redeem_pairing(ip, &compact, Some("Pixel 9"))
+        .redeem_pairing(ip, &compact, Some("Pixel 9"), None)
         .map_err(|err| format!("pair failed: {err:?}"))?;
     assert_eq!(device.label, "Pixel 9");
     assert_eq!(token.len(), 64);
 
     // Single-use: second redeem must fail.
     assert_eq!(
-        mgr.redeem_pairing(ip, &challenge.code, Some("Replay")),
+        mgr.redeem_pairing(ip, &challenge.code, Some("Replay"), None),
         Err(PairFailure::InvalidOrExpired)
     );
 
@@ -64,12 +64,12 @@ fn pairing_rate_limits_repeated_attempts() -> Result<(), Box<dyn std::error::Err
     let _ = mgr.start_pairing()?;
     for _ in 0..8 {
         assert_eq!(
-            mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>),
+            mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>, None),
             Err(PairFailure::InvalidOrExpired)
         );
     }
     assert_eq!(
-        mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>),
+        mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>, None),
         Err(PairFailure::RateLimited)
     );
     Ok(())
@@ -113,7 +113,7 @@ fn reload_devices_picks_up_devices_paired_by_another_process()
     let code = server.start_pairing()?.code;
     let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let (_, token) = server
-        .redeem_pairing(ip, &code, Some("Phone"))
+        .redeem_pairing(ip, &code, Some("Phone"), None)
         .map_err(|err| format!("{err:?}"))?;
 
     assert!(standby.verify_token(&token).is_none());
@@ -131,7 +131,7 @@ fn reload_devices_keeps_known_devices_when_the_file_is_unreadable()
     let mut mgr = AuthManager::load_or_empty(store.clone());
     let code = mgr.start_pairing()?.code;
     let (device, token) = mgr
-        .redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Phone"))
+        .redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Phone"), None)
         .map_err(|err| format!("{err:?}"))?;
 
     std::fs::write(&store, br#"{"schema_version": 99, "devices": []}"#)?;
@@ -152,12 +152,9 @@ fn a_damaged_device_list_is_kept_beside_the_new_one() -> Result<(), Box<dyn std:
 
     let mut mgr = AuthManager::load_or_empty(path.clone());
     let challenge = mgr.start_pairing()?;
-    mgr.redeem_pairing(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        &challenge.code,
-        None::<&str>,
-    )
-    .map_err(|err| format!("pair failed: {err:?}"))?;
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    mgr.redeem_pairing(ip, &challenge.code, None::<&str>, None)
+        .map_err(|err| format!("pair failed: {err:?}"))?;
 
     assert!(std::fs::read_to_string(&path)?.contains("schema"));
     let kept = dir.path().join("remote-devices.unreadable.json");
@@ -178,7 +175,7 @@ fn an_expired_code_pairs_nobody() -> Result<(), Box<dyn std::error::Error>> {
 
     assert!(mgr.active_pairing().is_none());
     assert_eq!(
-        mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Late")),
+        mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Late"), None),
         Err(PairFailure::InvalidOrExpired)
     );
     assert_eq!(mgr.list_devices(), []);
@@ -194,7 +191,7 @@ fn a_removal_that_cannot_be_saved_is_an_error_and_ends_the_access()
     let mut mgr = AuthManager::load_or_empty(path.clone());
     let mut pair = || -> Result<_, Box<dyn std::error::Error>> {
         let code = mgr.start_pairing()?.code;
-        let paired = mgr.redeem_pairing(ip, &code, Some("Phone"));
+        let paired = mgr.redeem_pairing(ip, &code, Some("Phone"), None);
         Ok(paired.map_err(|err| format!("pair failed: {err:?}"))?)
     };
     let ((first, token), (_, other)) = (pair()?, pair()?);
@@ -216,14 +213,14 @@ fn removing_all_devices_lasts_and_ends_the_pairing() -> Result<(), Box<dyn std::
     let mut mgr = AuthManager::load_or_empty(path.clone());
     let code = mgr.start_pairing()?.code;
     let (_, token) = mgr
-        .redeem_pairing(ip, &code, Some("Phone"))
+        .redeem_pairing(ip, &code, Some("Phone"), None)
         .map_err(|err| format!("pair failed: {err:?}"))?;
     let open = mgr.start_pairing()?.code;
 
     assert!(mgr.revoke_all()?);
     assert!(mgr.verify_token(&token).is_none());
     assert_eq!(
-        mgr.redeem_pairing(ip, &open, Some("Late")),
+        mgr.redeem_pairing(ip, &open, Some("Late"), None),
         Err(PairFailure::InvalidOrExpired)
     );
     // The app may start again right after.

@@ -64,6 +64,7 @@ impl Desk {
             bind_addr: "127.0.0.1".into(),
             port: self.port,
             public_url: None,
+            smart_relay: None,
         };
         let server = RemoteServerHandle::start(&config, self.bridge.clone())?;
         self.port = server.bound_addr().port();
@@ -198,6 +199,30 @@ fn an_offer_waits_for_a_computer_that_is_off() -> TestResult {
         join(&a.store, TABLET, &b_id),
         Err(ConnectError::NotReachable)
     );
+    Ok(())
+}
+
+#[test]
+fn a_computer_paired_with_an_invitation_is_left_alone() -> TestResult {
+    let (a, b) = (Desk::new()?, Desk::new()?);
+    let half = "a1".repeat(16);
+    let smart = PairingLink::read(&format!("https://{half}.{half}.smart-connect.invalid"));
+    let smart = smart.map_err(|_| "no address")?.address;
+    let mut known = SavedComputer::new("B".into(), smart.clone(), &[]);
+    known.host_id = b.bridge.computer_id();
+    a.store
+        .change(|saved| saved.computers.push(known.clone()))?;
+    let token = Token::new("token").ok_or("no token")?;
+    a.store.keep_token(&known.id, &token)?;
+
+    assert_eq!(a.take(&a.offer_of(&b, &b.phone()?)?), Ok(false));
+    assert_eq!(a.list()?, [known]);
+    assert_eq!(a.computers() + b.computers(), 0);
+    // It is never looked for: that would tell others its identity.
+    assert_eq!(signed_in_at(&smart, &token), Err(NoHelp::NotReachable));
+    let mut offer = a.offer_of(&b, &b.phone()?)?;
+    offer.addresses = vec![smart.to_string()];
+    assert_eq!(addresses(&offer), []);
     Ok(())
 }
 

@@ -6,6 +6,10 @@ license.workspace = true
 publish = false
 rust-version.workspace = true
 
+[features]
+# Only for test builds (docs/smart-connect.md).
+smart-connect = ["dep:creso-smart"]
+
 [dependencies]
 async-channel.workspace = true
 axum.workspace = true
@@ -15,6 +19,7 @@ creso-core.workspace = true
 creso-git.workspace = true
 creso-github.workspace = true
 creso-pilot.workspace = true
+creso-smart = { workspace = true, optional = true }
 creso-ssh.workspace = true
 flate2 = "1.1"
 futures-util.workspace = true

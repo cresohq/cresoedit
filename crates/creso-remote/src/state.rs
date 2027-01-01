@@ -64,6 +64,7 @@ struct RemoteBridgeInner {
     push: push::PushState,
     /// The computers this one can introduce phones to.
     known_computers: RwLock<Vec<KnownComputerDto>>,
+    smart: smart::Smart,
 }
 
 impl RemoteBridge {
@@ -100,6 +101,7 @@ impl RemoteBridge {
                 sent_prompts: SentPrompts::default(),
                 push,
                 known_computers: RwLock::default(),
+                smart: smart::Smart::default(),
             }),
         }
     }
@@ -389,11 +391,12 @@ impl RemoteBridge {
         client_ip: std::net::IpAddr,
         code: &str,
         newcomer: impl Into<Newcomer<'a>>,
+        identity: Option<&str>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
         let Ok(mut guard) = self.inner.auth.write() else {
             return Err(PairFailure::InvalidOrExpired);
         };
-        let paired = guard.redeem_pairing(client_ip, code, newcomer);
+        let paired = guard.redeem_pairing(client_ip, code, newcomer, identity);
         drop(guard);
         if paired.is_ok() {
             self.tell_news();
@@ -641,5 +644,6 @@ mod push;
 pub use prompts::computer_request;
 mod routines;
 mod settings;
+mod smart;
 #[cfg(test)]
 mod tests;

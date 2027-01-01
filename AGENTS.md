@@ -36,6 +36,7 @@ Library crates (no UI):
 - `creso-speech`: Whisper models and offline transcription (FFI only here).
 - `creso-live`: Live calls of the phone app (a call is a client of an existing chat: it sends normal messages and speaks the replies), reading replies aloud, the voice program `cresoedit-voice`.
 - `creso-remote`: Remote Companion server (`/api/v1` REST + WebSocket, pairing; a browser only gets the page in `src/page/`). API changes re-record `crates/creso-remote/tests/api-fixtures/`, which the phone app's tests read. `src/push/` encrypts notifications for phones whose app is closed and hands them to our push server; what there is to tell is found in `src/state/push.rs`. CresoEdit on another computer uses `/api/computer/v1/ws` (`src/computer.rs`), which has a version of its own and leaves `/api/v1` alone.
+- `creso-smart`: Smart Connect, for private test builds only ([docs/smart-connect.md](docs/smart-connect.md)): an encrypted line between paired devices in different networks (iroh), invitations, and tickets for our test relay. It is compiled in only with the feature `smart-connect` of `creso-app` and `creso-cli`, never in a release. Code that uses it must build without warnings with and without the feature.
 - `creso-media`: video playback through the system `ffmpeg`/`ffprobe`; no codecs in the binary.
 - `creso-ssh`: remote projects (`ssh://host/path`). Other crates route remote paths through its connection registry and never fall back to local execution.
 - `creso-setup`: per-user Windows setup program; touches only files and registry entries its install record names.
@@ -56,6 +57,7 @@ UI kit (`kit/`, crates `creso-kit*`): engine, platform layers, renderers, contro
 Outside the Cargo workspace:
 - `mobile/`: phone app (Kotlin, Compose Multiplatform), its own Gradle project that `check.sh` never builds (CI does). Read `mobile/README.md` first. Its license has additional permissions (`mobile/LICENSE`): do not copy outside contributions from the rest of the repository into it without their authors' consent.
 - `push/`: the push server of the phone app, a small Cloudflare Worker in JavaScript without dependencies. It passes encrypted notifications from `crates/creso-remote/src/push/` on to Google and Apple. Read `push/README.md` first. `npm test` there (CI: `push.yml`); `check.sh` never runs it. Only the maintainer deploys it, and its keys exist only there.
+- `smart-relay/`: the relay for the test of Smart Connect, a Cloudflare Worker of its own that ends by itself after at most a week. Read `smart-relay/README.md` first. `npm test` there (CI: `smart-relay.yml`); `check.sh` never runs it. Only the maintainer deploys it, never an agent. `mobile/smart-connect/` is the native library of the Android debug app for it, a Cargo project of its own that needs `unsafe` for JNI.
 - `vendor/`: upstream crates we patch (`[patch.crates-io]`), at the moment none. Read `vendor/README.md` before touching them; keep changes minimal, marked, and listed there.
 
 ## 1. Architecture

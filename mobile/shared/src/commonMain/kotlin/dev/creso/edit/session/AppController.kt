@@ -12,11 +12,14 @@ import dev.creso.edit.api.Transport
 import dev.creso.edit.live.ChatRef
 import dev.creso.edit.live.LinkStatus
 import dev.creso.edit.logic.Address
+import dev.creso.edit.logic.ConnectionPath
 import dev.creso.edit.logic.NotificationTarget
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.DeviceKind
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.platform.Secret
+import dev.creso.edit.platform.SmartConnect
+import dev.creso.edit.platform.SmartPairing
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -73,6 +76,13 @@ class AppController(
         private set
     val selected: Computer? get() = computers.find { it.id == selectedId }
 
+    val ways = Ways(platform.smartConnect, scope) { renewed ->
+        val computer = computers.find { it.address == renewed.address && !it.revoked }
+        if (computer != null && !withContext(work) { store.saveToken(computer.id, renewed.access) }) {
+            toasts.error("The ${platform.device.word} could not store how ${computer.name} is reached.")
+        }
+    }
+
     /** Session of the selected computer; `null` for a moment while its token is read. */
     var session by mutableStateOf<ComputerSession?>(null)
         private set
@@ -116,6 +126,10 @@ class AppController(
         }
     }
 
+    /** The way the data to a computer takes, in test builds. What is wrong with the connection comes first. */
+    fun way(computer: Computer): ConnectionPath? =
+        if (status(computer) == ComputerStatus.Connected) ways.to(computer) else null
+
     /** The app came to the screen or left it. Nothing runs while it is away. */
     fun visibilityChanged(visible: Boolean) {
         isForeground = visible
@@ -124,6 +138,7 @@ class AppController(
             // An attempt from before the change may hang until it times out.
             watchingNetwork = scope.launch {
                 platform.networkChanges.collect {
+                    ways.networkChanged()
                     session?.retry()
                     connections.tryNow()
                 }
@@ -217,6 +232,7 @@ class AppController(
         }
         otherStatuses.remove(id)
         calls.forget(id)
+        ways.forget(computer)
         computers = computers.filter { it.id != id }
         store.save(computers)
         connections.removed(computer)
@@ -248,11 +264,15 @@ class AppController(
     }
 
     /** Returns whether the computer answered. Otherwise the device stays in its list. */
-    private suspend fun logout(address: String, token: String): Boolean = try {
-        api(address, token).logout()
-        true
-    } catch (error: ApiException) {
-        error.status == 401
+    private suspend fun logout(address: String, token: String): Boolean {
+        val smart = platform.smartConnect
+        if (smart != null && address.startsWith(SmartConnect.SCHEME)) return smart.signOut(token)
+        return try {
+            api(address, token).logout()
+            true
+        } catch (error: ApiException) {
+            error.status == 401
+        }
     }
 
     /** Asks every computer that is not shown whether it answers, again and again until cancelled. */
@@ -304,6 +324,12 @@ class AppController(
 
     /** Pairs the computer at [address] with a one-time code. Returns the problem, or `null`. */
     suspend fun pair(address: String, code: String, deviceName: String): PairingProblem? {
+        val smart = platform.smartConnect
+        if (smart?.relayOf(address) != null) {
+            // Without it, only the relay is left.
+            allowLocalNetwork()
+            return scope.async { pairInvited(smart, address.trim(), deviceName.trim().ifEmpty { platform.deviceName }) }.await()
+        }
         val target = Address.normalize(address)
             ?: return PairingProblem("Enter the address from Settings → Remote, for example 192.168.1.20.")
         if (code.isBlank()) return PairingProblem("Enter the one-time code from Settings → Remote.")
@@ -313,6 +339,40 @@ class AppController(
         }
         // The code works once: leaving the screen must not end this halfway.
         return scope.async { pairWith(target, code.trim(), deviceName.trim().ifEmpty { platform.deviceName }) }.await()
+    }
+
+    private suspend fun pairInvited(smart: SmartConnect, invitation: String, deviceName: String): PairingProblem? {
+        val paired = when (val result = smart.pair(invitation, deviceName)) {
+            is SmartPairing.Paired -> result
+            SmartPairing.Problem.Damaged -> return PairingProblem("The invitation is not complete. Copy it again on the computer.")
+            SmartPairing.Problem.Used ->
+                return PairingProblem("The invitation was used or ran out. Get a new one in Settings → Remote.")
+            SmartPairing.Problem.TooOften -> return PairingProblem("The computer blocks further attempts for a while. Try again later.")
+            SmartPairing.Problem.NotUnderstood ->
+                return PairingProblem("The computer gave an answer this app does not understand. Update both.")
+            SmartPairing.Problem.NotReachable ->
+                return PairingProblem("No answer from the computer of this invitation, neither directly nor through the relay.")
+        }
+        // The first connection may renew the new access in the store, so the one from before is read now.
+        val old = computers.find { it.address == paired.address }?.let { known -> withContext(work) { store.token(known.id) } }
+        val me = try {
+            api(paired.address, paired.access).me()
+        } catch (_: ApiException) {
+            // The name and the theme follow with the connection.
+            null
+        }
+        val added = add(paired.address, paired.access, old) {
+            // An invitation gives no right to connect other devices, also where an address did before.
+            it.copy(connects = false).with(me)
+        }
+        if (added != null) {
+            if (selectedId == added.id) showSelected() else select(added.id)
+            connections.pairedByCode(added)
+            return null
+        }
+        smart.forget(paired.address)
+        smart.signOut(paired.access)
+        return PairingProblem("This ${platform.device.word} could not store the access token.")
     }
 
     private suspend fun pairWith(target: String, code: String, deviceName: String): PairingProblem? {
@@ -359,7 +419,9 @@ class AppController(
 
     /** The computer that answers at [address] and calls itself [hostId], if it is paired already. */
     private fun known(address: String, hostId: String?): Computer? =
-        computers.find { it.hostId != null && it.hostId == hostId }
+        // The address of an invitation is the identity of the computer.
+        computers.find { it.isSmart && it.address == address }
+            ?: computers.find { it.hostId != null && it.hostId == hostId }
             // Another computer may have got the address of one that is away.
             ?: computers.find { it.address == address && (it.revoked || it.hostId == null || hostId == null) }
 
@@ -419,17 +481,23 @@ class AppController(
 
     /**
      * Stores a paired computer; a known one gets the new token and address. Returns `null` when the
-     * token could not be stored.
+     * token could not be stored. [before] is the token it had, if the new one may be stored already.
      */
-    private suspend fun add(address: String, token: String, told: (Computer) -> Computer): Computer? {
+    private suspend fun add(
+        address: String,
+        token: String,
+        before: Secret? = null,
+        told: (Computer) -> Computer,
+    ): Computer? {
         val new = told(Computer(newId(), address))
         val known = known(address, new.hostId)
         val computer = if (known == null) new else told(known.copy(address = address, revoked = false))
-        val old = withContext(work) { store.token(computer.id) }
+        val old = before ?: withContext(work) { store.token(computer.id) }
         if (!withContext(work) { store.saveToken(computer.id, token) }) return null
         if (known != null) {
             if (!known.revoked && old is Secret.Known) scope.launch { logout(known.address, old.value) }
             leaveSession(known)
+            if (known.address != address) ways.forget(known)
         }
         store(computer)
         return computer
@@ -459,12 +527,14 @@ class AppController(
 
     private fun showMe(id: String, me: Me) {
         change(id) { it.with(me) }
+        computers.find { it.id == id }?.let(ways::answered)
         notifications.answered(id, me)
         connections.answered(id, me)
     }
 
     private fun markRevoked(id: String) {
         calls.endFor(id)
+        computers.find { it.id == id }?.let(ways::forget)
         change(id) { it.copy(revoked = true) }
         notifications.revoked(id)
         scope.launch(work) { store.saveToken(id, null) }

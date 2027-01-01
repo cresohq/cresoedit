@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use creso_core::RemoteAccessConfig;
 use creso_core::clock::unix_secs;
-use creso_remote::{HostThemeDto, PairedDeviceInfo, RemoteServerStatus};
+use creso_remote::{HostThemeDto, PairedDeviceInfo, RemoteServerStatus, SmartStatus};
 use serde::{Deserialize, Serialize};
 
 /// How the editor looks, so that the phone can look the same.
@@ -31,6 +31,9 @@ pub struct PhoneStatus {
     /// Counts up when the manager changed the list of other computers.
     #[serde(default)]
     pub computers: u64,
+    /// Smart Connect, while it is on. Never in public builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<SmartStatus>,
 }
 
 impl PhoneStatus {
@@ -42,6 +45,7 @@ impl PhoneStatus {
             devices: Vec::new(),
             pairing: None,
             computers: 0,
+            smart: None,
         }
     }
 
@@ -64,6 +68,9 @@ pub struct PhonePairing {
     pub code: String,
     /// Unix time.
     pub expires_at_secs: u64,
+    /// The whole invitation of Smart Connect, which has the code as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invitation: Option<String>,
 }
 
 impl PhonePairing {

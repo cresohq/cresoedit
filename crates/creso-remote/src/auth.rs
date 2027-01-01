@@ -65,6 +65,9 @@ pub struct PairedDevice {
     /// It did not use its token yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     is_new: bool,
+    /// What it proves with each connection of Smart Connect, when it was paired through one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) identity: Option<String>,
 }
 
 /// Public device metadata safe to display in CresoEdit Settings (omits token hash).
@@ -288,6 +291,9 @@ impl AuthManager {
     /// Redeems a one-time pairing code, or the ticket of an introduction, for a newly issued
     /// 256-bit device token.
     ///
+    /// `identity` is what the device proved about itself, if the connection asked for it. It then
+    /// needs both, the token and this identity.
+    ///
     /// Returns `(device_info, raw_token)` on success.
     ///
     /// # Errors
@@ -298,13 +304,19 @@ impl AuthManager {
         client_ip: IpAddr,
         submitted_code: &str,
         newcomer: impl Into<Newcomer<'a>>,
+        identity: Option<&str>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
-        let newcomer = newcomer.into();
+        let mut newcomer = newcomer.into();
+        if identity.is_some() {
+            // An invitation is for one device. What the device says about itself is no proof, so
+            // it takes the place of no other one, and brings none along.
+            newcomer.identity = None;
+        }
         // Nobody guesses a ticket, so it does not count as an attempt, and the code stays.
         if Self::is_ticket(submitted_code) {
             let ticket = self.take_ticket(submitted_code, &newcomer);
             let ticket = ticket.ok_or(PairFailure::InvalidOrExpired)?;
-            return self.issue_token(newcomer, Some(&ticket));
+            return self.issue_token(newcomer, Some(&ticket), identity);
         }
         if !self.check_rate_limit(client_ip) {
             return Err(PairFailure::RateLimited);
@@ -328,13 +340,14 @@ impl AuthManager {
 
         // Single-use: consume the challenge immediately before issuing credentials.
         self.active_pairing = None;
-        self.issue_token(newcomer, None)
+        self.issue_token(newcomer, None, identity)
     }
 
     fn issue_token(
         &mut self,
         newcomer: Newcomer<'_>,
         ticket: Option<&Ticket>,
+        identity: Option<&str>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
         let no_secret = |err: RemoteError| {
             warn!(%err, "Could not create the credentials of a paired device");
@@ -356,6 +369,7 @@ impl AuthManager {
             introduces: false,
             via: None,
             is_new: true,
+            identity: identity.map(str::to_owned),
         };
         self.admit(&mut device, ticket);
         let info = PairedDeviceInfo::from(&device);
@@ -408,6 +422,26 @@ impl AuthManager {
     #[must_use]
     pub fn has_device(&self, device_id: &str) -> bool {
         self.devices.iter().any(|d| d.id == device_id)
+    }
+
+    /// Where the list is.
+    #[cfg(feature = "smart-connect")]
+    pub(crate) fn store_path(&self) -> &Path {
+        &self.store_path
+    }
+
+    #[cfg(feature = "smart-connect")]
+    pub(crate) fn knows_identity(&self, identity: &str) -> bool {
+        let mut known = self.devices.iter().map(|device| device.identity.as_deref());
+        known.any(|known| known == Some(identity))
+    }
+
+    /// The identity that has to come with this raw bearer token. Looking is no use of the token: the
+    /// first one ends the access the device had before.
+    #[cfg(feature = "smart-connect")]
+    pub(crate) fn identity_for(&self, raw_token: &str) -> Option<&str> {
+        let device = self.devices.get(self.position_of_token(raw_token)?)?;
+        device.identity.as_deref()
     }
 
     /// Revokes a single paired device by ID. No other device can bring it back. Returns `true` if a device was removed.

@@ -17,11 +17,19 @@ use super::Address;
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// For what happens by itself: a phone waits for it, and it is tried again.
 const SHORT_TIMEOUT: Duration = Duration::from_secs(5);
-const MOST_TOKEN_BYTES: usize = 1024;
+const MOST_TOKEN_BYTES: usize = 4096;
 
 /// What signs this program in to a computer. `Debug` never shows it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Token(String);
+pub struct Token(Kind);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Kind {
+    Plain(String),
+    /// It also has how the computer is reached, and the identity of this device there.
+    #[cfg(feature = "smart-connect")]
+    Smart(Box<creso_smart::Access>),
+}
 
 impl Token {
     /// `None` when `value` cannot be a token.
@@ -31,16 +39,90 @@ impl Token {
         let usable = !value.is_empty()
             && value.len() <= MOST_TOKEN_BYTES
             && value.bytes().all(|byte| byte.is_ascii_graphic());
-        usable.then(|| Self(value.to_owned()))
+        if !usable {
+            return None;
+        }
+        if value.starts_with('{') {
+            #[cfg(feature = "smart-connect")]
+            return creso_smart::Access::read(value).map(Self::smart);
+            // It is of a test build. Here only pairing again helps.
+            #[cfg(not(feature = "smart-connect"))]
+            return None;
+        }
+        Some(Self(Kind::Plain(value.to_owned())))
     }
 
-    /// The token itself, for the computer and the private file only.
-    pub(super) fn expose(&self) -> &str {
-        &self.0
+    #[cfg(feature = "smart-connect")]
+    pub(super) fn smart(access: creso_smart::Access) -> Self {
+        Self(Kind::Smart(Box::new(access)))
+    }
+
+    #[cfg(feature = "smart-connect")]
+    pub(super) fn access(&self) -> Option<&creso_smart::Access> {
+        match &self.0 {
+            Kind::Smart(access) => Some(access),
+            Kind::Plain(_) => None,
+        }
+    }
+
+    /// Whether it leads to the computer with Smart Connect. Never in public builds.
+    #[must_use]
+    pub const fn is_smart(&self) -> bool {
+        !matches!(self.0, Kind::Plain(_))
+    }
+
+    /// Whether everything goes through the relay, for tests. `None` for a computer with an address.
+    #[must_use]
+    #[cfg_attr(
+        not(feature = "smart-connect"),
+        expect(clippy::missing_const_for_fn, reason = "does more in test builds")
+    )]
+    pub fn only_relay(&self) -> Option<bool> {
+        #[cfg(feature = "smart-connect")]
+        return self.access().map(|access| access.only_relay);
+        #[cfg(not(feature = "smart-connect"))]
+        None
+    }
+
+    /// The same access that uses only the relay, or the best way again.
+    #[must_use]
+    pub fn with_only_relay(self, only_relay: bool) -> Self {
+        match self.0 {
+            #[cfg(feature = "smart-connect")]
+            Kind::Smart(mut access) => {
+                access.only_relay = only_relay;
+                Self(Kind::Smart(access))
+            }
+            Kind::Plain(token) => {
+                debug_assert!(!only_relay, "an address has no relay");
+                Self(Kind::Plain(token))
+            }
+        }
+    }
+
+    /// Everything, for the private file only.
+    pub(super) fn expose(&self) -> String {
+        match &self.0 {
+            Kind::Plain(token) => token.clone(),
+            #[cfg(feature = "smart-connect")]
+            Kind::Smart(access) => access.expose(),
+        }
     }
 
     pub(super) fn header(&self) -> String {
-        format!("Bearer {}", self.0)
+        #[cfg_attr(
+            not(feature = "smart-connect"),
+            expect(
+                clippy::infallible_destructuring_match,
+                reason = "has another kind in test builds"
+            )
+        )]
+        let token = match &self.0 {
+            Kind::Plain(token) => token,
+            #[cfg(feature = "smart-connect")]
+            Kind::Smart(access) => &access.token,
+        };
+        format!("Bearer {token}")
     }
 }
 
@@ -58,6 +140,9 @@ pub enum PairError {
     WrongCode,
     #[error("too many attempts")]
     TooOften,
+    /// A part of the invitation is missing, or was changed.
+    #[error("the invitation is damaged")]
+    Damaged,
     /// Something answers there, but not `CresoEdit`.
     #[error("there is no CresoEdit at this address")]
     NoCresoEdit,
@@ -141,6 +226,10 @@ pub(super) enum NoHelp {
 /// What the computer at `address` calls itself, if it still takes `token`. Older ones do not say
 /// it.
 pub(super) fn signed_in_at(address: &Address, token: &Token) -> Result<Option<String>, NoHelp> {
+    if address.is_smart() {
+        // It has no address that could be asked, and looking for one would tell others its identity.
+        return Err(NoHelp::NotReachable);
+    }
     let request = agent_within(address, SHORT_TIMEOUT).get(address.url("/api/v1/me"));
     let sent = request.header("Authorization", token.header()).call();
     let me: Result<MeResponse, _> = answered(sent)?.body_mut().read_json();
@@ -194,6 +283,10 @@ fn answered(
 /// Ends the pairing on the other side. Returns whether the computer was reached.
 #[must_use]
 pub fn sign_out(address: &Address, token: &Token) -> bool {
+    #[cfg(feature = "smart-connect")]
+    if let Some(access) = token.access() {
+        return super::smart::sign_out(access);
+    }
     let request = agent(address).post(address.url("/api/v1/logout"));
     let sent = request.header("Authorization", token.header()).send_empty();
     sent.inspect_err(|error| warn!(%error, "Could not sign out of a computer"))

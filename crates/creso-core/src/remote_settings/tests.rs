@@ -47,6 +47,8 @@ fn round_trips_via_toml() -> Result<(), Box<dyn std::error::Error>> {
             PathBuf::from("/tmp/project-alpha"),
             PathBuf::from("/tmp/project-beta"),
         ],
+        smart_connect: Some(false),
+        smart_connect_relay: String::from("https://relay.example.com"),
     };
     let encoded = toml::to_string(&cfg)?;
     let decoded: RemoteAccessConfig = toml::from_str(&encoded)?;
@@ -194,4 +196,43 @@ fn sanitize_and_lookups_keep_stored_paths_without_resolving_them()
     assert!(!pinned.add_pinned_project(&link));
     assert!(pinned.remove_pinned_project(&canonical));
     Ok(())
+}
+
+#[test]
+fn smart_connect_uses_no_relay_where_the_user_chose_the_way() {
+    let on = RemoteAccessConfig {
+        smart_connect: Some(true),
+        smart_connect_relay: String::from(" https://relay.example.com "),
+        ..RemoteAccessConfig::default()
+    };
+    let cases = [
+        ("on", on.clone(), Some("https://relay.example.com")),
+        (
+            "never chosen",
+            RemoteAccessConfig {
+                smart_connect: None,
+                ..on.clone()
+            },
+            None,
+        ),
+        (
+            "localhost only",
+            RemoteAccessConfig {
+                bind_mode: RemoteBindMode::Localhost,
+                ..on.clone()
+            },
+            None,
+        ),
+        (
+            "public URL",
+            RemoteAccessConfig {
+                public_url: String::from("https://creso.example.com"),
+                ..on
+            },
+            None,
+        ),
+    ];
+    for (name, config, relay) in cases {
+        assert_eq!(config.smart_relay(), relay, "{name}");
+    }
 }

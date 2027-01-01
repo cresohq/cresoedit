@@ -19,7 +19,7 @@ use creso_core::RemoteAccessConfig;
 use creso_kit::{App, BorrowAppContext, Global, Task, WeakEntity};
 use creso_remote::{
     GitOverviewDto, PairedDeviceInfo, PilotStatusDto, QrMatrix, RemoteBridge, RemoteServerStatus,
-    RoutineDto, build_pairing_url, git_overview_from_summary,
+    RoutineDto, SmartStatus, build_pairing_url, git_overview_from_summary,
 };
 use creso_ui_agents::chats;
 use creso_ui_agents::phone::{self, Phones};
@@ -36,11 +36,20 @@ const PAUSE: Duration = Duration::from_millis(500);
 const PAUSE_ALONE: Duration = Duration::from_secs(5);
 
 /// The settings of the Remote Companion, and what the phones show of this editor.
+/// What Settings → Remote shows that must not wait. Not when a device was last active, which
+/// changes all the time.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Shown {
+    server: RemoteServerStatus,
+    devices: Vec<String>,
+    /// Whether there is a code, and whether it came with an invitation.
+    pairing: Option<bool>,
+    smart: Option<SmartStatus>,
+}
+
 #[derive(Default)]
 pub(crate) struct RemoteService {
-    /// What Settings → Remote shows that must not wait: the server, the paired devices, and
-    /// whether there is a code. Not when a device was last active, which changes all the time.
-    shown: (RemoteServerStatus, Vec<String>, bool),
+    shown: Shown,
     config: RemoteAccessConfig,
     look: PhoneLook,
     /// Last theme applied while the Companion was off.
@@ -88,9 +97,11 @@ impl RemoteService {
         if let Some(live) = &service.live {
             live.set_allow_approvals(config.allow_approvals);
         }
+        let smart = config.has_smart_connect();
         service.config = config;
+        creso_ui_agents::away::allow_smart(creso_remote::SMART_CONNECT && smart, cx);
         if turned_on {
-            if let Some(id) = service.pending_theme.take() {
+            if let Some(id) = cx.global_mut::<Self>().pending_theme.take() {
                 Self::sync_host_theme(&id, cx);
             }
             Self::sync_themes(cx);
@@ -117,7 +128,15 @@ impl RemoteService {
         let paired = !status.devices.is_empty();
         let pairing = status.pairing.is_some();
         let devices = status.devices.iter().map(|device| device.id.clone());
-        let shown = (status.server.clone(), devices.collect(), pairing);
+        let shown = Shown {
+            server: status.server.clone(),
+            devices: devices.collect(),
+            pairing: status
+                .pairing
+                .as_ref()
+                .map(|code| code.invitation.is_some()),
+            smart: status.smart.clone(),
+        };
         KeepAwake::set_companion_paired(paired, cx);
         KeepAwake::set_companion_serving(serving, cx);
         let follows = serving && paired;
@@ -247,7 +266,9 @@ impl RemoteService {
             return None;
         }
         let pairing_url = build_pairing_url(access_url, &pairing.code);
-        let qr = QrMatrix::encode(&pairing_url).ok()?;
+        // The phone app reads both. An invitation also leads here from another network.
+        let shown = pairing.invitation.as_deref().unwrap_or(&pairing_url);
+        let qr = QrMatrix::encode(shown).ok()?;
         Some((pairing.clone(), pairing_url, qr))
     }
 

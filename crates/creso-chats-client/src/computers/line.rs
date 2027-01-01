@@ -5,7 +5,9 @@
 //! it got. While it cannot be reached, only what was on its way waits; everything else is refused
 //! at once, so that the user keeps it.
 
+mod leaving;
 mod open;
+mod path;
 #[cfg(test)]
 mod tests;
 
@@ -18,22 +20,21 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_channel::{Receiver, Sender};
 use creso_remote::{
-    CLOSE_CODE_REVOKED, COMPUTER_ROUTE, MOST_COMPUTER_BYTES, MOST_PART_BYTES, MessageParts,
-    message_parts,
+    CLOSE_CODE_REVOKED, COMPUTER_ROUTE, MOST_PART_BYTES, MessageParts, message_parts,
 };
+use futures_sink::Sink;
 use futures_util::future::{Fuse, FusedFuture as _};
-use futures_util::stream::SplitSink;
-use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _};
-use tokio::net::TcpStream;
+use futures_util::{FutureExt as _, SinkExt as _, Stream, StreamExt as _};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Builder;
-use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{Notify, watch};
 use tokio::time::{Instant, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
-use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{Connector, WebSocketStream};
 use tracing::{debug, info, warn};
 
 use super::{Address, Token};
@@ -42,7 +43,10 @@ use crate::protocol::{
     Batch, Enters, FromComputer, SpokenVersion, ToComputer, ToLogic, Versions, Welcome,
 };
 use crate::words::ChatError;
+use leaving::{Leaving, leave, send_part};
 use open::{Open, releases};
+use path::Held;
+pub use path::Path;
 
 /// Connecting, and each answer until the first batch, take no longer than this.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
@@ -85,6 +89,8 @@ pub enum ComputerState {
     },
     /// The other computer does not list this one any more. Only pairing again helps.
     Revoked,
+    /// It is only reached with Smart Connect, which the user turned off here.
+    SmartOff,
 }
 
 /// What happens on the connection.
@@ -94,6 +100,11 @@ pub enum ComputerEvent {
     Said(Batch),
     /// These requests have no other answer.
     Settled(Vec<(u64, Result<(), ChatError>)>),
+    /// The connection takes another way, or none is known any more.
+    Path(Option<Path>),
+    /// The computer is reached in another way from now on. It has to be kept instead of the one
+    /// before.
+    Renewed(Token),
 }
 
 /// The sending half. Dropping it ends the connection and its thread.
@@ -102,9 +113,16 @@ pub struct ComputerLine {
     says: UnboundedSender<ToLogic>,
     /// Try now.
     now: Arc<Notify>,
+    token: watch::Sender<Token>,
 }
 
 impl ComputerLine {
+    /// Connects again with `token`, which is of the same pairing and leads another way. Nothing that
+    /// was said gets lost or arrives twice.
+    pub fn goes_with(&self, token: Token) {
+        self.token.send_replace(token);
+    }
+
     pub fn say(&self, message: ToLogic) {
         // After the pairing ended nobody listens, which was reported.
         let _ = self.says.send(message);
@@ -129,10 +147,12 @@ pub fn connect(
     // The other computer sends only a few batches ahead, so this stays short.
     let (events, hears) = async_channel::unbounded();
     let now = Arc::<Notify>::default();
+    let (new_token, tokens) = watch::channel(token.clone());
     let mut runner = Runner {
         id: id.to_owned(),
         address,
         token,
+        tokens,
         said,
         events,
         now: Arc::clone(&now),
@@ -154,7 +174,12 @@ pub fn connect(
                 }
             },
         )?;
-    Ok((ComputerLine { says, now }, hears))
+    let line = ComputerLine {
+        says,
+        now,
+        token: new_token,
+    };
+    Ok((line, hears))
 }
 
 /// A name nothing else has, on this computer.
@@ -167,12 +192,22 @@ pub fn unique_name() -> String {
     format!("{:x}x{nanos:x}x{last:x}", std::process::id())
 }
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+/// The connection, whatever is below it.
+type Socket = Box<dyn Wire>;
+
+trait Wire:
+    Stream<Item = Result<Message, SocketError>> + Sink<Message, Error = SocketError> + Send + Unpin
+{
+}
+
+impl<S: AsyncRead + AsyncWrite + Send + Unpin> Wire for WebSocketStream<S> {}
 
 /// Why a connection ended, or did not start.
 enum End {
     /// Nobody needs it any more.
     Dropped,
+    /// The user wants it to go another way.
+    Moves,
     Lost(String),
     Revoked,
     NeedsUpdate {
@@ -181,10 +216,21 @@ enum End {
     },
 }
 
+/// A connection on which both sides greeted each other.
+struct Entered {
+    socket: Socket,
+    held: Held,
+    welcome: Welcome,
+    /// The computer is reached with this from now on.
+    renewed: Option<Token>,
+}
+
 struct Runner {
     id: String,
     address: Address,
     token: Token,
+    /// What the user wants to connect with from now on.
+    tokens: watch::Receiver<Token>,
     said: UnboundedReceiver<ToLogic>,
     events: Sender<ComputerEvent>,
     now: Arc<Notify>,
@@ -207,12 +253,26 @@ impl Runner {
         let mut failed = 0_usize;
         loop {
             let mut was_there = false;
+            if self.tokens.has_changed().unwrap_or_default() {
+                self.token = self.tokens.borrow_and_update().clone();
+            }
             let end = match self.enter().await {
-                Ok((socket, welcome)) => {
+                Ok(Entered {
+                    socket,
+                    held,
+                    welcome,
+                    renewed,
+                }) => {
+                    if let Some(token) = renewed {
+                        self.token = token.clone();
+                        self.tell(ComputerEvent::Renewed(token));
+                    }
                     let since = Instant::now();
                     was_there = true;
                     self.entered(&welcome);
                     let end = self.attend(socket).await;
+                    self.forget_path();
+                    held.let_go().await;
                     // One that breaks at once again and again is not tried all the time.
                     failed = if since.elapsed() < LASTS {
                         failed.saturating_add(1)
@@ -228,6 +288,11 @@ impl Runner {
             };
             let state = match end {
                 End::Dropped => return,
+                End::Moves => {
+                    self.tell(ComputerEvent::State(ComputerState::Connecting));
+                    failed = 0;
+                    continue;
+                }
                 End::Lost(why) => {
                     debug!(%why, "No connection to another computer");
                     if was_there {
@@ -274,6 +339,10 @@ impl Runner {
             tokio::select! {
                 () = tokio::time::sleep_until(end) => return true,
                 () = self.now.notified() => return true,
+                Ok(()) = self.tokens.changed() => {
+                    self.tokens.mark_changed();
+                    return true;
+                }
                 message = self.said.recv() => match message {
                     None => return false,
                     Some(message) if keeps || releases(&message) => drop(self.open.add(message)),
@@ -287,12 +356,17 @@ impl Runner {
     }
 
     /// Connects and says who this is. Whoever drops the connection meanwhile does not wait.
-    async fn enter(&mut self) -> Result<(Socket, Welcome), End> {
+    async fn enter(&mut self) -> Result<Entered, End> {
         self.tell_connecting();
-        let attempt = timeout(
-            ANSWERS_WITHIN * 2,
-            enter(&self.address, &self.token, self.enters()),
-        );
+        // A first connection through a relay takes longer.
+        let within = ANSWERS_WITHIN
+            * if self.token.only_relay().is_some() {
+                4
+            } else {
+                2
+            };
+        let (address, token, events) = (&self.address, &self.token, self.events.clone());
+        let attempt = timeout(within, enter(address, token, self.enters(), events));
         tokio::pin!(attempt);
         loop {
             tokio::select! {
@@ -372,6 +446,10 @@ impl Runner {
                         Err(error) => return End::Lost(error.to_string()),
                     }
                 }
+                Ok(()) = self.tokens.changed() => {
+                    self.tokens.mark_changed();
+                    return End::Moves;
+                }
                 () = tokio::time::sleep_until(heard + SILENCE_LIMIT) => {
                     return End::Lost("no answer".to_owned());
                 }
@@ -382,7 +460,11 @@ impl Runner {
                                 Some(tx) => tx,
                                 None => sending.await?,
                             };
-                            leave(tx, &mut leaving).await
+                            leave(tx, &mut leaving).await?;
+                            // It answers the end after it read everything. Ending a line of Smart
+                            // Connect before that would throw away what is still on its way.
+                            while matches!(rx.next().await, Some(Ok(_))) {}
+                            Ok::<_, End>(())
                         };
                         if !matches!(timeout(GOODBYE_WITHIN, goodbye).await, Ok(Ok(()))) {
                             debug!("Another computer did not hear the goodbye");
@@ -438,59 +520,6 @@ impl Runner {
     }
 }
 
-/// The parts of the messages that go out, so that nothing else waits for a long one.
-#[derive(Default)]
-struct Leaving(std::collections::VecDeque<String>);
-
-impl Leaving {
-    fn add(&mut self, message: &FromComputer) -> Result<(), ChatError> {
-        let text = serde_json::to_string(message).map_err(|error| {
-            warn!(%error, "A message cannot be sent to another computer");
-            ChatError::Message(error.to_string())
-        })?;
-        if text.len() > MOST_COMPUTER_BYTES {
-            return Err(ChatError::TooLarge);
-        }
-        self.0.extend(message_parts(&text));
-        Ok(())
-    }
-
-    fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    fn next(&mut self) -> Option<String> {
-        self.0.pop_front()
-    }
-}
-
-type Outgoing = SplitSink<Socket, Message>;
-
-/// Sends `part` and gives the connection back.
-async fn send_part(mut tx: Outgoing, part: Option<String>) -> Result<Outgoing, End> {
-    let Some(part) = part else {
-        return Ok(tx);
-    };
-    match timeout(SILENCE_LIMIT, tx.send(Message::text(part))).await {
-        Ok(Ok(())) => Ok(tx),
-        Ok(Err(error)) => Err(ended(&error)),
-        Err(_) => Err(End::Lost("no answer".to_owned())),
-    }
-}
-
-/// Says goodbye, so that the other computer keeps nothing for this one.
-async fn leave(mut tx: Outgoing, leaving: &mut Leaving) -> Result<(), End> {
-    // Without it, the other computer notices the end a little later.
-    let _ = leaving.add(&FromComputer::Leaves);
-    let goodbye = async {
-        for part in leaving.0.drain(..) {
-            tx.send(Message::text(part)).await?;
-        }
-        tx.close().await
-    };
-    goodbye.await.map_err(|error| ended(&error))
-}
-
 /// The text of a message, if it is one.
 fn read(message: Option<Result<Message, SocketError>>) -> Result<Option<String>, End> {
     match message {
@@ -522,39 +551,74 @@ fn ended(error: &SocketError) -> End {
     }
 }
 
-async fn enter(address: &Address, token: &Token, enters: Enters) -> Result<(Socket, Welcome), End> {
+async fn enter(
+    address: &Address,
+    token: &Token,
+    enters: Enters,
+    events: Sender<ComputerEvent>,
+) -> Result<Entered, End> {
+    let (mut socket, held, renewed) = open(address, token, events).await?;
+    let welcome = greet(&mut socket, enters).await?;
+    Ok(Entered {
+        socket,
+        held,
+        welcome,
+        renewed,
+    })
+}
+
+fn config() -> WebSocketConfig {
+    let mut config = WebSocketConfig::default();
+    config.max_message_size = Some(MOST_PART_BYTES);
+    config.max_frame_size = Some(MOST_PART_BYTES);
+    config
+}
+
+async fn open(
+    address: &Address,
+    token: &Token,
+    events: Sender<ComputerEvent>,
+) -> Result<(Socket, Held, Option<Token>), End> {
     let lost = |error: &dyn std::fmt::Display| End::Lost(error.to_string());
     let url = address.socket_url(COMPUTER_ROUTE);
     let mut request = url.into_client_request().map_err(|error| lost(&error))?;
     let mut bearer = HeaderValue::from_str(&token.header()).map_err(|error| lost(&error))?;
     bearer.set_sensitive(true);
     request.headers_mut().insert("Authorization", bearer);
+    #[cfg(feature = "smart-connect")]
+    if let Some(access) = token.access() {
+        return path::open_smart(access, request, events).await;
+    }
     let connector = if address.is_encrypted() {
         // Reading the certificates of the system takes a moment, on a thread only for this.
         Connector::Rustls(super::pairing::tls().map_err(|error| lost(&error))?)
     } else {
         Connector::Plain
     };
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MOST_PART_BYTES))
-        .max_frame_size(Some(MOST_PART_BYTES));
     let connecting = tokio_tungstenite::connect_async_tls_with_config(
         request,
-        Some(config),
+        Some(config()),
         true,
         Some(connector),
     );
-    let (mut socket, _) = timeout(ANSWERS_WITHIN, connecting)
+    let (socket, _) = timeout(ANSWERS_WITHIN, connecting)
         .await
         .map_err(|_| End::Lost("no answer".to_owned()))?
         .map_err(|error| ended(&error))?;
+    path::tell_address(&socket, &events).await;
+    Ok((Box::new(socket), Held::default(), None))
+}
+
+/// Says who this is, and hears who is there.
+async fn greet(socket: &mut Socket, enters: Enters) -> Result<Welcome, End> {
+    let lost = |error: &dyn std::fmt::Display| End::Lost(error.to_string());
     let first =
         serde_json::to_string(&FromComputer::Enter(enters)).map_err(|error| lost(&error))?;
     for part in message_parts(&first) {
         let sent = socket.send(Message::text(part)).await;
         sent.map_err(|error| ended(&error))?;
     }
-    let answer = timeout(ANSWERS_WITHIN, answer(&mut socket)).await;
+    let answer = timeout(ANSWERS_WITHIN, answer(socket)).await;
     let answer = answer.map_err(|_| End::Lost("no answer".to_owned()))??;
     let Some(other) = SpokenVersion::read(&answer) else {
         return Err(End::NeedsUpdate {
@@ -572,7 +636,7 @@ async fn enter(address: &Address, token: &Token, enters: Enters) -> Result<(Sock
         }
     }
     match serde_json::from_str(&answer) {
-        Ok(ToComputer::Welcome(welcome)) => Ok((socket, welcome)),
+        Ok(ToComputer::Welcome(welcome)) => Ok(welcome),
         Ok(ToComputer::Changes(_)) => Err(End::Lost("no greeting".to_owned())),
         Err(error) => Err(lost(&error)),
     }

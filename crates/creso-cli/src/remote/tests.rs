@@ -203,6 +203,7 @@ fn with_code(code: &str) -> PhoneStatus {
         pairing: Some(PhonePairing {
             code: code.into(),
             expires_at_secs: unix_secs() + 120,
+            invitation: None,
         }),
         ..running()
     }

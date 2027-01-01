@@ -27,10 +27,20 @@ pub(super) struct Computer {
     pub(super) folded: bool,
     /// What is wrong with the connection.
     pub(super) trouble: Option<String>,
+    pub(super) way: Option<Way>,
+    /// For a computer of Smart Connect.
+    pub(super) only_relay: Option<bool>,
     pub(super) is_connected: bool,
     pub(super) can_retry: bool,
     /// `None` before it told which projects it has.
     pub(super) projects: Option<Vec<Project>>,
+}
+
+/// The way the data to a computer takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Way {
+    pub(super) label: String,
+    pub(super) explained: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +114,8 @@ pub(super) enum Row {
         is_folded: bool,
         count: Option<usize>,
         trouble: Option<String>,
+        way: Option<Way>,
+        only_relay: Option<bool>,
         can_retry: bool,
     },
     /// The folder of the projects that are set aside.
@@ -236,6 +248,8 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
             is_folded,
             count: projects.map(<[_]>::len).filter(|_| is_folded),
             trouble: computer.trouble.clone(),
+            way: computer.way.clone(),
+            only_relay: computer.only_relay,
             can_retry: computer.can_retry,
         });
         if is_folded {

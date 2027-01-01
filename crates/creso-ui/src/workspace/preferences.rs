@@ -8,7 +8,9 @@ use crate::actions::{
 use crate::app_state;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::modals::ActiveModal;
-use crate::settings_modal::{SettingsCategory, SettingsModalState, ShortcutLookup, SkillSettings};
+use crate::settings_modal::{
+    SettingsCategory, SettingsModalState, ShortcutLookup, SkillSettings, build_smart_connect_input,
+};
 use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
@@ -178,6 +180,7 @@ impl CresoWorkspace {
         });
         let (remote_port_input, remote_public_url_input, mut subs) =
             self.build_remote_settings_inputs(window, cx);
+        let relay_input = build_smart_connect_input(self, &mut subs, window, cx);
         let (search_input, search_sub) = crate::settings_modal::search_input(window, cx);
         let (todo_markers_input, todo_sub) =
             crate::todo_explorer::settings::markers_input(self, window, cx);
@@ -236,6 +239,7 @@ impl CresoWorkspace {
             voice_scroll: None,
             remote_port_input,
             remote_public_url_input,
+            smart_connect_relay_input: relay_input,
             providers: creso_ui_chat::ProviderSettings::default(),
             ollama_form: None,
             custom_servers: crate::settings_modal::CustomServerSettings::default(),

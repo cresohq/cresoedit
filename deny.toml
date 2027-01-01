@@ -128,6 +128,13 @@ skip = [
     { crate = "shlex@1", reason = "bindgen 0.72" },
     { crate = "syn@2", reason = "many macro crates have not moved to 3 yet" },
     { crate = "convert_case@0.10", reason = "derive_more 2.1; proptest has 0.11" },
+    # iroh 1.7 of Smart Connect, in private test builds only, is ahead of the rest.
+    { crate = "lru@0.18", reason = "ratatui-core 0.1 and n0-dns-resolver; iroh has 0.19" },
+    { crate = "quick-xml@0.41", reason = "wayland-scanner 0.31; iroh's port mapping has 0.42" },
+    { crate = "spin@0.9", reason = "the kit and flume 0.12; iroh has 0.10" },
+    { crate = "windows-registry@0.6", reason = "the kit; iroh has 0.101" },
+    { crate = "windows-result@0.4", reason = "windows-core 0.62; iroh has 0.101" },
+    { crate = "windows-strings@0.5", reason = "windows-core 0.62; iroh has 0.101" },
 ]
 
 [sources]

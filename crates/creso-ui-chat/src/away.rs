@@ -171,5 +171,6 @@ pub(crate) fn connection_text(computer: &Computer) -> Option<(String, bool)> {
             (text, false)
         }
         ComputerState::Revoked => (tr!("computers.window.revoked", name), true),
+        ComputerState::SmartOff => (tr!("computers.window.smart_off", name), false),
     })
 }

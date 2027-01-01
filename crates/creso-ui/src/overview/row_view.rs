@@ -18,7 +18,7 @@ use creso_projects::ProjectEntry;
 use creso_ui_agents::away;
 use creso_ui_chat::{ChatStatus, mark_background, mark_line, provider_icon};
 
-use super::rows::{Chat, Key, Note, ProjectRow, Row};
+use super::rows::{Chat, Key, Note, ProjectRow, Row, Way};
 use super::{Overview, dialogs};
 use crate::app_state;
 use crate::home_path::compact_home_path;
@@ -56,6 +56,8 @@ impl Overview {
                 is_folded,
                 count,
                 trouble,
+                way,
+                only_relay,
                 can_retry,
             } => {
                 let trouble = trouble.clone().map(|trouble| {
@@ -76,9 +78,14 @@ impl Overview {
                     cx,
                 )
                 .children(trouble)
-                .child(
-                    row_buttons(is_selected, cx).child(computer_menu(index, id, name, *can_retry)),
-                )
+                .children(way.as_ref().map(|way| way_label(index, way, cx)))
+                .child(row_buttons(is_selected, cx).child(computer_menu(
+                    index,
+                    (id, name),
+                    *can_retry,
+                    way.as_ref(),
+                    *only_relay,
+                )))
                 .into_any_element()
             }
             Row::Aside {
@@ -438,6 +445,18 @@ fn speaker(chat: &Chat, cx: &App) -> Div {
         )
 }
 
+/// The way to a computer, quieter than its name, which gets the room first.
+fn way_label(index: usize, way: &Way, cx: &App) -> Stateful<Div> {
+    small(way.label.clone(), cx.theme().muted_foreground)
+        .id(("overview-way", index))
+        .debug_selector(|| String::from("overview-way"))
+        .flex_shrink_0()
+        .max_w(rems(7.0))
+        // The button for the menu appears here. It must not cover the label.
+        .mr(rems(1.5))
+        .tooltip(text_tooltip(way.explained.clone()))
+}
+
 fn small(text: String, color: Hsla) -> Div {
     div()
         .min_w_0()
@@ -609,11 +628,13 @@ fn local_menu(
 /// What one can do with another computer.
 fn computer_menu(
     index: usize,
-    id: &str,
-    name: &str,
+    (id, name): (&str, &str),
     can_retry: bool,
+    way: Option<&Way>,
+    only_relay: Option<bool>,
 ) -> impl creso_kit::IntoElement + use<> {
     let (id, name) = (id.to_owned(), name.to_owned());
+    let way = way.cloned();
     Button::new(("computer-actions", index))
         .icon(Icon::new(IconName::Ellipsis))
         .ghost()
@@ -624,7 +645,15 @@ fn computer_menu(
             let (rename, renamed) = (id.clone(), name.clone());
             let pair = id.clone();
             let (remove, removed) = (id.clone(), name.clone());
-            menu.when(can_retry, |menu| {
+            let relay = id.clone();
+            // The same as the tooltip of the label, for the keyboard.
+            menu.when_some(way.clone(), |menu, way| {
+                menu.item(
+                    PopupMenuItem::new(tr!("computers.sidebar.way"))
+                        .on_click(move |_, window, cx| dialogs::explain_way(&way, window, cx)),
+                )
+            })
+            .when(can_retry, |menu| {
                 menu.item(
                     PopupMenuItem::new(tr!("computers.sidebar.try_now"))
                         .on_click(move |_, _, cx| away::try_now(&retry, cx)),
@@ -638,6 +667,13 @@ fn computer_menu(
                 PopupMenuItem::new(tr!("computers.sidebar.pair_again"))
                     .on_click(move |_, window, cx| dialogs::pair_again(&pair, window, cx)),
             )
+            .when_some(only_relay, |menu, only_relay| {
+                menu.item(
+                    PopupMenuItem::new(tr!("computers.sidebar.only_relay"))
+                        .checked(only_relay)
+                        .on_click(move |_, _, cx| away::use_only_relay(&relay, !only_relay, cx)),
+                )
+            })
             .separator()
             .item(
                 PopupMenuItem::new(tr!("computers.sidebar.remove"))
