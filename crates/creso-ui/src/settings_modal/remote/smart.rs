@@ -7,7 +7,7 @@ use creso_kit::component::{
     input::{Input, InputEvent, InputState},
 };
 use creso_kit::{
-    AppContext as _, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
+    AppContext as _, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div, rems,
 };
 use creso_remote::{PairedDeviceInfo, SmartRelay, SmartStatus};
 use creso_ui_agents::phone::Phones;
@@ -85,6 +85,8 @@ pub(super) fn render_section(
                             apply_relay(this, cx);
                         })),
                 )
+                // The guide goes below the field, which leaves the text its width.
+                .max_w(rems(24.0))
                 .child(
                     Button::new("settings-remote-relay-guide")
                         .small()
