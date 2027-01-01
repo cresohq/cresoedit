@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use creso_agents::{AgentRunState, ProviderId};
 use creso_ui_chat::ChatStatus;
 
-use super::rows::{Chat, Chats, Choices, Computer, Key, Known, Note, Project, Row, rows, step};
+use super::rows::{
+    Chat, Chats, Choices, Computer, Key, Known, Note, Project, Row, keep_order, rows, step,
+};
 
 fn project(path: &str, chats: Option<&[&str]>) -> Project {
     Project {
@@ -274,4 +276,34 @@ fn the_arrow_keys_skip_what_cannot_be_chosen() {
         assert_eq!(step(&list, from, by), Some(expected), "{name}");
     }
     assert_eq!(step(&[], None, 1), None);
+}
+
+#[test]
+fn projects_stay_where_they_are_while_the_list_is_open() {
+    let mut order = Vec::new();
+    for (name, now, pinned, expected) in [
+        ("opened", "/a /b /c", "", "/a /b /c"),
+        (
+            "another project is the most recent",
+            "/c /a /b",
+            "",
+            "/a /b /c",
+        ),
+        (
+            "a new project comes first",
+            "/d /c /a /b",
+            "",
+            "/d /a /b /c",
+        ),
+        ("a pinned one goes up", "/c /d /a /b", "/c", "/c /d /a /b"),
+        ("one is gone", "/c /a /b", "/c", "/c /a /b"),
+    ] {
+        let mut projects: Vec<Project> = now.split(' ').map(|path| project(path, None)).collect();
+        for project in &mut projects {
+            project.pinned = project.path == PathBuf::from(pinned);
+        }
+        keep_order(&mut projects, &mut order);
+        let shown: Vec<_> = projects.iter().map(|p| p.path.to_string_lossy()).collect();
+        assert_eq!(shown.join(" "), expected, "{name}");
+    }
 }

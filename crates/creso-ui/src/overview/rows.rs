@@ -150,6 +150,20 @@ impl Row {
     }
 }
 
+/// Keeps the projects where the user sees them: opening one makes it the most recent, and the rows
+/// must not move under the mouse. `order` is what the list showed; a project it does not have comes
+/// first. Pinned projects stay above the others.
+pub(super) fn keep_order(projects: &mut [Project], order: &mut Vec<PathBuf>) {
+    let places: HashMap<&Path, usize> = (order.iter().enumerate())
+        .map(|(place, path)| (path.as_path(), place))
+        .collect();
+    projects.sort_by_key(|project| (!project.pinned, places.get(&*project.path).copied()));
+    *order = projects
+        .iter()
+        .map(|project| project.path.clone())
+        .collect();
+}
+
 /// The list as it is drawn, top to bottom.
 pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
     let query = choices.query.trim().to_lowercase();

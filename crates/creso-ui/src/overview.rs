@@ -36,7 +36,7 @@ use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use dialogs::pair_again;
-use rows::{Chat, Chats, Choices, Key, Known, Project, Row, rows, step};
+use rows::{Chat, Chats, Choices, Key, Known, Project, Row, keep_order, rows, step};
 
 /// What is wrong with the connection to `computer`, in a few words.
 pub(crate) fn trouble(computer: &Computer) -> Option<String> {
@@ -62,6 +62,8 @@ pub(crate) struct Overview {
     choices: Choices,
     /// Whether the saved projects are there, as far as that was looked up.
     exists: HashMap<PathBuf, bool>,
+    /// The projects of this computer as the list shows them, since it was opened.
+    order: Vec<PathBuf>,
     /// What the list shows.
     rows: Vec<Row>,
     /// The row the arrow keys chose.
@@ -106,6 +108,7 @@ impl Overview {
                 scroll: UniformListScrollHandle::new(),
                 choices: Choices::default(),
                 exists: HashMap::new(),
+                order: Vec::new(),
                 rows: Vec::new(),
                 selected: None,
                 was_shown: false,
@@ -139,6 +142,8 @@ impl Overview {
             self.sources
                 .push(cx.observe(&panel, |this, _, cx| this.follow_window(cx)));
         }
+        // The most recent ones first again.
+        self.order.clear();
         Self::look_up_folders(cx);
         self.follow_window(cx);
         self.refresh(cx);
@@ -189,7 +194,8 @@ impl Overview {
         if !self.is_shown() {
             return;
         }
-        let known = self.known(cx);
+        let mut known = self.known(cx);
+        keep_order(&mut known.here, &mut self.order);
         let listed = (known.here.iter())
             .filter(|project| !project.is_missing && self.choices.expanded.contains(&project.path))
             .map(|project| project.path.clone())
