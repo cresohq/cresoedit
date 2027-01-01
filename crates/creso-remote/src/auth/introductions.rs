@@ -1,0 +1,334 @@
+//! Devices that bring other devices along: a phone introduces two computers to each other, and a
+//! computer introduces a new phone to the computers it knows.
+//!
+//! An introduction is a one-time ticket for one client, which gets a token of its own for it. Only
+//! a device that was paired while the user allowed this may ask for one, and an introduced phone
+//! never may: a phone that reaches two groups of computers does not join them.
+
+use std::path::Path;
+
+use creso_core::clock::unix_secs;
+use serde::{Deserialize, Serialize};
+use tracing::warn;
+
+use super::{AuthManager, PairedDevice, generate_hex_secret, sanitize_device_label, sha256_bytes};
+use crate::RemoteError;
+
+/// The bytes of a ticket, which as text is far longer than a code somebody types.
+const TICKET_BYTES: usize = 32;
+/// A computer may be off for days before it can use its ticket.
+const COMPUTER_TICKET_SECS: u64 = 7 * 24 * 60 * 60;
+/// A phone uses its ticket at once.
+const PHONE_TICKET_SECS: u64 = 10 * 60;
+/// More open tickets than anybody has devices.
+const MOST_TICKETS: usize = 64;
+/// The clients that were revoked last are remembered.
+const MOST_BLOCKED: usize = 256;
+const ID_FILE: &str = "computer-id";
+
+/// What a paired device is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceKind {
+    /// The phone app, also on a tablet.
+    Phone,
+    /// Another computer that runs `CresoEdit`.
+    Computer,
+}
+
+/// Names a program on one device for good, also when it pairs again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientIdentity {
+    /// Random and not secret.
+    pub id: String,
+    /// What it is.
+    pub kind: DeviceKind,
+}
+
+impl ClientIdentity {
+    /// `None` when `id` is missing or cannot be one: older apps have none.
+    #[must_use]
+    pub fn new(id: Option<&str>, kind: Option<DeviceKind>) -> Option<Self> {
+        let id = id.filter(|id| is_id(id))?.to_owned();
+        kind.map(|kind| Self { id, kind })
+    }
+}
+
+fn is_id(id: &str) -> bool {
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    (16..=64).contains(&id.len()) && id.bytes().all(allowed)
+}
+
+/// Who wants to pair.
+#[derive(Debug, Clone, Default)]
+pub struct Newcomer<'a> {
+    /// What the device calls itself.
+    pub label: Option<&'a str>,
+    /// `None` for older apps.
+    pub identity: Option<ClientIdentity>,
+}
+
+impl<'a> From<Option<&'a str>> for Newcomer<'a> {
+    fn from(label: Option<&'a str>) -> Self {
+        Self {
+            label,
+            identity: None,
+        }
+    }
+}
+
+/// Why a device is not connected with another one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ConnectError {
+    /// The user of this computer does not want it.
+    #[error("Automatic connections are off on this computer.")]
+    Off,
+    /// The device was paired without this right.
+    #[error("This device may not add other devices.")]
+    NotAllowed,
+    /// The user removed the other device here. Only pairing by code brings it back.
+    #[error("The device was removed on this computer. Pair it again with a code.")]
+    Removed,
+    /// The other computer refuses, or the ticket is used up.
+    #[error("The other computer refused the connection.")]
+    Refused,
+    /// The other computer does not answer now.
+    #[error("The other computer does not answer.")]
+    NotReachable,
+    /// Nothing is known about the other computer.
+    #[error("This computer does not know the other one.")]
+    Unknown,
+    /// Something here went wrong, which was logged.
+    #[error("The connection could not be saved.")]
+    NotSaved,
+}
+
+impl ConnectError {
+    /// The reason for programs.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NotAllowed => "not_allowed",
+            Self::Removed => "removed",
+            Self::Refused => "refused",
+            Self::NotReachable => "not_reachable",
+            Self::Unknown => "unknown",
+            Self::NotSaved => "not_saved",
+        }
+    }
+}
+
+/// An open introduction. The ticket itself is never stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Ticket {
+    hash: String,
+    /// Who may use it.
+    client: ClientIdentity,
+    /// The device that asked for it, and its label.
+    issuer: String,
+    via: String,
+    expires_at_secs: u64,
+}
+
+/// The ID of this computer, which is made the first time. It lies next to the paired devices.
+/// Blocks. `None` when it can be neither read nor written: then nothing is connected by itself.
+#[must_use]
+pub fn computer_id(folder: &Path) -> Option<String> {
+    let path = folder.join(ID_FILE);
+    let made = creso_core::with_settings_lock(&path, || {
+        if let Some(id) = creso_core::private_file::read(&path)?
+            && is_id(id.trim())
+        {
+            return Ok(id.trim().to_owned());
+        }
+        let id = generate_hex_secret(16)?;
+        std::fs::create_dir_all(folder)?;
+        creso_core::sharing::replace(&path, id.as_bytes())?;
+        Ok::<_, RemoteError>(id)
+    });
+    made.inspect_err(|err| warn!(%err, "This computer has no ID for automatic connections"))
+        .ok()
+}
+
+impl AuthManager {
+    /// The ID of this computer.
+    #[must_use]
+    pub fn computer_id(&self) -> Option<&str> {
+        self.computer_id.as_deref()
+    }
+
+    /// Whether devices paired from now on may bring others along. Turning it off ends the
+    /// introductions that are open.
+    pub fn set_connects(&mut self, connects: bool) {
+        self.connects = connects && self.computer_id.is_some();
+        if !connects && !self.tickets.is_empty() {
+            self.tickets.clear();
+            self.save_or_warn();
+        }
+    }
+
+    /// Whether introductions are open.
+    pub(crate) const fn has_tickets(&self) -> bool {
+        !self.tickets.is_empty()
+    }
+
+    /// Whether the user wants automatic connections.
+    #[must_use]
+    pub const fn connects(&self) -> bool {
+        self.connects
+    }
+
+    /// The identity of the device `device_id`, if it may bring others along now.
+    ///
+    /// # Errors
+    /// Says why it may not.
+    pub fn introducer(&self, device_id: &str) -> Result<ClientIdentity, ConnectError> {
+        if !self.connects {
+            return Err(ConnectError::Off);
+        }
+        let device = self.devices.iter().find(|device| device.id == device_id);
+        device
+            .filter(|device| device.introduces)
+            .and_then(|device| device.client.clone())
+            .ok_or(ConnectError::NotAllowed)
+    }
+
+    /// The identity the device `device_id` paired with.
+    #[must_use]
+    pub fn identity(&self, device_id: &str) -> Option<&ClientIdentity> {
+        let device = self.devices.iter().find(|device| device.id == device_id)?;
+        device.client.as_ref()
+    }
+
+    /// Makes a one-time ticket for the client `client_id`: a computer if a phone asks, and a phone
+    /// if a computer asks. An earlier one for the same client ends.
+    ///
+    /// # Errors
+    /// Says why there is none.
+    pub fn introduce(&mut self, device_id: &str, client_id: &str) -> Result<String, ConnectError> {
+        let (kind, lasts) = match self.introducer(device_id)?.kind {
+            DeviceKind::Phone => (DeviceKind::Computer, COMPUTER_TICKET_SECS),
+            DeviceKind::Computer => (DeviceKind::Phone, PHONE_TICKET_SECS),
+        };
+        let client =
+            ClientIdentity::new(Some(client_id), Some(kind)).ok_or(ConnectError::NotAllowed)?;
+        if self.computer_id() == Some(client_id) {
+            return Err(ConnectError::NotAllowed);
+        }
+        if self.blocked.contains(&client.id) {
+            return Err(ConnectError::Removed);
+        }
+        let secret = generate_hex_secret(TICKET_BYTES).map_err(|err| {
+            warn!(%err, "Could not create a ticket for another device");
+            ConnectError::NotSaved
+        })?;
+        let now = unix_secs();
+        let before = self.tickets.clone();
+        self.tickets
+            .retain(|ticket| ticket.client.id != client.id && ticket.expires_at_secs > now);
+        if self.tickets.len() >= MOST_TICKETS {
+            self.tickets.remove(0);
+        }
+        let issuer = self.devices.iter().find(|device| device.id == device_id);
+        self.tickets.push(Ticket {
+            hash: hex::encode(sha256_bytes(secret.as_bytes())),
+            client,
+            issuer: device_id.to_owned(),
+            via: issuer.map_or_else(String::new, |device| device.label.clone()),
+            expires_at_secs: now.saturating_add(lasts),
+        });
+        if let Err(err) = self.save() {
+            warn!(%err, "Could not save a ticket for another device");
+            self.tickets = before;
+            return Err(ConnectError::NotSaved);
+        }
+        Ok(secret)
+    }
+
+    /// Whether `code` is a ticket and no code somebody typed.
+    pub(super) const fn is_ticket(code: &str) -> bool {
+        code.len() == TICKET_BYTES * 2
+    }
+
+    /// Uses up the ticket `code` of `newcomer`.
+    pub(super) fn take_ticket(&mut self, code: &str, newcomer: &Newcomer<'_>) -> Option<Ticket> {
+        let client = newcomer.identity.as_ref()?;
+        let hash = hex::encode(sha256_bytes(code.as_bytes()));
+        let now = unix_secs();
+        // The hash of a random secret says nothing about it, so comparing may take different times.
+        let at = self.tickets.iter().position(|ticket| {
+            ticket.hash == hash && ticket.client == *client && ticket.expires_at_secs > now
+        })?;
+        let ticket = self.tickets.remove(at);
+        self.connects.then_some(ticket)
+    }
+
+    /// What a device that pairs may do, and who brought it. By code it is the user who decides,
+    /// also about a client that was removed before.
+    pub(super) fn admit(&mut self, device: &mut PairedDevice, ticket: Option<&Ticket>) {
+        let Some(client) = device.client.clone() else {
+            return;
+        };
+        let Some(ticket) = ticket else {
+            self.blocked.retain(|blocked| *blocked != client.id);
+            self.tickets.retain(|ticket| ticket.client.id != client.id);
+            device.introduces = self.connects;
+            return;
+        };
+        let mut earlier = self.devices.iter();
+        // Whom the user paired by code keeps the right that came with it.
+        let had = earlier.any(|known| known.client.as_ref() == Some(&client) && known.introduces);
+        device.introduces = had || client.kind == DeviceKind::Computer;
+        device.via = Some(sanitize_device_label(Some(&ticket.via)));
+    }
+
+    /// The device at `index` uses its token for the first time: what the same client had before is
+    /// over. Until then the old token works, because the answer with the new one may be lost.
+    pub(super) fn confirm(&mut self, index: usize) -> bool {
+        let Some(device) = self.devices.get_mut(index) else {
+            return false;
+        };
+        if !std::mem::take(&mut device.is_new) {
+            return false;
+        }
+        let client = device.client.clone();
+        let before = self.devices.len();
+        // Later ones may be on their way to the same client.
+        let mut at = 0;
+        self.devices.retain(|other| {
+            let is_earlier = at < index;
+            at += 1;
+            !is_earlier || client.is_none() || other.client != client
+        });
+        self.replaced |= self.devices.len() != before;
+        true
+    }
+
+    /// Whether a device was replaced since the last call.
+    pub(crate) const fn take_replaced(&mut self) -> bool {
+        std::mem::replace(&mut self.replaced, false)
+    }
+
+    /// Nobody brings the removed `device` back, and it brings nobody along any more.
+    pub(super) fn block(&mut self, device: &PairedDevice) {
+        self.forget_tickets_of(device);
+        if let Some(client) = &device.client
+            && !self.blocked.contains(&client.id)
+        {
+            if self.blocked.len() >= MOST_BLOCKED {
+                self.blocked.remove(0);
+            }
+            self.blocked.push(client.id.clone());
+        }
+    }
+
+    pub(super) fn forget_tickets_of(&mut self, device: &PairedDevice) {
+        self.tickets.retain(|ticket| {
+            ticket.issuer != device.id && Some(&ticket.client) != device.client.as_ref()
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -30,8 +30,8 @@ mod usage;
 mod ws;
 
 pub use auth::{
-    ActivePairing, AuthManager, AuthenticatedDevice, PAIRING_CODE_TTL, PairFailure,
-    PairedDeviceInfo,
+    ActivePairing, AuthManager, AuthenticatedDevice, ClientIdentity, ConnectError, DeviceKind,
+    Newcomer, PAIRING_CODE_TTL, PairFailure, PairedDeviceInfo, computer_id,
 };
 pub use computer::{
     COMPUTER_ROUTE, ComputerCaller, MOST_COMPUTER_BYTES, MOST_PART_BYTES, MessageParts, PartError,
@@ -61,10 +61,11 @@ pub use protocol::{
     API_VERSION, AccountOptionDto, AccountSwitch, AnswerJson, ApiKeyChoiceDto, ArchiveRestoreReply,
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto,
     ChatDetailDto, ChatSummaryDto, ChatSwitchOptionsDto, ChatSwitchReply, ClientWsCommand,
-    CreateChatRequest, Dictation, DictationError, DictationReply, DictationResponse,
-    EditQueuedPromptRequest, FileMatchDto, FileMatchesResponse, FileMention, FindFilesError,
-    FindFilesReply, GitFileDto, GitOverviewDto, HostThemeDto, JsonAnswer, MeResponse, MentionError,
-    ModelOptionDto, NotificationKeyResponse, NotificationsDto, PairRequest, PairResponse,
+    ConnectCall, ConnectDto, CreateChatRequest, Dictation, DictationError, DictationReply,
+    DictationResponse, EditQueuedPromptRequest, FileMatchDto, FileMatchesResponse, FileMention,
+    FindFilesError, FindFilesReply, GitFileDto, GitOverviewDto, HostThemeDto, IntroductionDto,
+    JoinRequest, JsonAnswer, KnownComputerDto, MeResponse, MentionError, ModelOptionDto,
+    NotificationKeyResponse, NotificationsDto, OfferResponse, PairRequest, PairResponse,
     ProfileOptionDto, PromptCommandDto, PromptCommandsDto, PromptCommandsReply, PromptMentions,
     PromptSkillDto, ProviderChoiceDto, ProviderModelsDto, ProviderModelsReply, ProviderOptionDto,
     QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
@@ -73,8 +74,8 @@ pub use protocol::{
     SchedulePromptRequest, ScheduledPromptDto, SendPromptError, SendPromptReply, SendPromptRequest,
     ServerEvent, SetChatMarkedRequest, SetConfigOptionRequest, SetupChangeDto, SetupProposalDto,
     SkillMention, StopBackgroundTaskRequest, SwitchChatAccountRequest, SwitchChatProviderRequest,
-    ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto,
-    WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
+    ThemeListResponse, ThinkingOptionDto, TicketRequest, TicketResponse, WorkspaceChatsResponse,
+    WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use push::PushNotice;
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};

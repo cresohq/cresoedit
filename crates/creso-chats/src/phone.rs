@@ -6,6 +6,7 @@
 //! do goes there (`calls.rs`).
 
 mod calls;
+mod connect;
 mod server;
 mod spoken;
 #[cfg(test)]
@@ -70,6 +71,7 @@ pub struct Phone {
     /// The connections of other computers, which end by themselves.
     computers: BTreeMap<u64, Task<()>>,
     last_call: u64,
+    connections: connect::Connections,
     /// The messages the phones sent to the manager before this one.
     sent_before: Vec<String>,
 }
@@ -217,6 +219,8 @@ impl Phone {
         // The task that started it ends with this.
         phone.tasks.extend([follow, hear, tell]);
         Self::refresh_status(cx);
+        connect::read_list(cx);
+        connect::try_waiting(None, cx);
     }
 
     /// Tells the bridge what the editors told: settings, looks, and what only they do.
@@ -226,6 +230,12 @@ impl Phone {
         };
         if let Some(settings) = cx.settings() {
             bridge.set_allow_approvals(settings.remote.allow_approvals);
+            let connects = settings.remote.connect_devices;
+            let ends = bridge.connects_devices() && !connects;
+            bridge.set_connect_devices(connects);
+            if ends {
+                connect::try_waiting(None, cx);
+            }
             bridge.set_planned_messages_enabled(settings.planned_messages);
             bridge.set_file_mentions_enabled(settings.file_mentions);
             bridge.set_read_aloud_enabled(settings.read_aloud);
@@ -283,9 +293,11 @@ impl Phone {
                 expires_at_secs: unix_secs().saturating_add(pairing.remaining_secs()),
                 code: pairing.code,
             }),
+            computers: phone.connections.changes,
         });
         let unchanged = phone.status.server == status.server
             && phone.status.devices == status.devices
+            && phone.status.computers == status.computers
             && phone.status.pairing.as_ref().map(|pairing| &pairing.code)
                 == status.pairing.as_ref().map(|pairing| &pairing.code);
         if !unchanged {
@@ -352,8 +364,9 @@ impl Phone {
                 revoked = bridge.revoke_device(&device_id).map(|_| ());
             }
             PhoneCommand::RevokeAll if own => revoked = bridge.revoke_all_devices(),
-            PhoneCommand::Look
-            | PhoneCommand::Restart
+            // The editor asks for this also when it changed the list of computers.
+            PhoneCommand::Look => connect::read_list(cx),
+            PhoneCommand::Restart
             | PhoneCommand::Follow { .. }
             | PhoneCommand::Revoke { .. }
             | PhoneCommand::RevokeAll => {}

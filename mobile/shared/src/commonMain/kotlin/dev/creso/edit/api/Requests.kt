@@ -6,8 +6,23 @@ import kotlinx.serialization.EncodeDefault.Mode.NEVER
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class PairRequest(val code: String, val deviceLabel: String? = null)
+data class PairRequest(
+    val code: String,
+    val deviceLabel: String? = null,
+    /** Names this installation for good, so that a computer lists it once. */
+    @EncodeDefault(NEVER) val clientId: String? = null,
+    @EncodeDefault(NEVER) val kind: String? = null,
+)
+
+/** Asks a computer to let in [clientId], which is another computer. */
+@Serializable
+data class TicketRequest(val clientId: String)
+
+/** Asks a computer to bring this phone to another one it knows. */
+@Serializable
+data class JoinRequest(val hostId: String)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

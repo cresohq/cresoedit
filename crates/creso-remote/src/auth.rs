@@ -16,7 +16,11 @@ use tracing::warn;
 use crate::RemoteError;
 use crate::push::PushTarget;
 
+mod introductions;
 mod push;
+
+use introductions::Ticket;
+pub use introductions::{ClientIdentity, ConnectError, DeviceKind, Newcomer, computer_id};
 
 /// Schema version for `remote-devices.json`.
 const DEVICE_STORE_SCHEMA_VERSION: u32 = 1;
@@ -49,6 +53,18 @@ pub struct PairedDevice {
     /// Where its notifications go, while it wants any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) push: Option<PushTarget>,
+    /// Who it is, also when it pairs again. Older apps do not say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<ClientIdentity>,
+    /// Whether it may bring other devices along.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    introduces: bool,
+    /// The label of the device that brought it along.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    via: Option<String>,
+    /// It did not use its token yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    is_new: bool,
 }
 
 /// Public device metadata safe to display in CresoEdit Settings (omits token hash).
@@ -62,6 +78,9 @@ pub struct PairedDeviceInfo {
     pub created_at_secs: u64,
     /// Last authenticated activity timestamp (UNIX seconds).
     pub last_seen_at_secs: u64,
+    /// The label of the device that brought it along, when the user did not pair it by code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 impl From<&PairedDevice> for PairedDeviceInfo {
@@ -71,6 +90,7 @@ impl From<&PairedDevice> for PairedDeviceInfo {
             label: device.label.clone(),
             created_at_secs: device.created_at_secs,
             last_seen_at_secs: device.last_seen_at_secs,
+            via: device.via.clone(),
         }
     }
 }
@@ -80,6 +100,12 @@ impl From<&PairedDevice> for PairedDeviceInfo {
 struct PersistedDeviceStore {
     schema_version: u32,
     devices: Vec<PairedDevice>,
+    /// The client IDs of devices the user removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
+    /// Introductions that were not used yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tickets: Vec<Ticket>,
 }
 
 impl Default for PersistedDeviceStore {
@@ -87,36 +113,37 @@ impl Default for PersistedDeviceStore {
         Self {
             schema_version: DEVICE_STORE_SCHEMA_VERSION,
             devices: Vec::new(),
+            blocked: Vec::new(),
+            tickets: Vec::new(),
         }
     }
 }
 
 /// The paired devices in `store_path`. A file that cannot be understood is kept beside it, because
 /// the next pairing writes a new one.
-fn read_devices(store_path: &Path) -> Vec<PairedDevice> {
+fn read_devices(store_path: &Path) -> PersistedDeviceStore {
     let raw = match fs::read_to_string(store_path) {
         Ok(raw) => raw,
         Err(err) => {
             if err.kind() != std::io::ErrorKind::NotFound {
                 warn!(%err, "Could not read the paired remote devices; they must pair again");
             }
-            return Vec::new();
+            return PersistedDeviceStore::default();
         }
     };
     parse_devices(&raw).unwrap_or_else(|| {
         let copy = store_path.with_extension("unreadable.json");
         let kept = fs::copy(store_path, &copy);
         warn!(copy = %copy.display(), ?kept, "Paired remote devices unreadable; they must pair again");
-        Vec::new()
+        PersistedDeviceStore::default()
     })
 }
 
-fn parse_devices(raw: &str) -> Option<Vec<PairedDevice>> {
+fn parse_devices(raw: &str) -> Option<PersistedDeviceStore> {
     serde_json::from_str::<PersistedDeviceStore>(raw)
         .inspect_err(|err| warn!(%err, "The list of paired remote devices is damaged"))
         .ok()
         .filter(|store| store.schema_version == DEVICE_STORE_SCHEMA_VERSION)
-        .map(|store| store.devices)
 }
 
 /// Active short-lived one-time pairing challenge.
@@ -169,6 +196,15 @@ pub struct AuthManager {
     devices: Vec<PairedDevice>,
     active_pairing: Option<ActivePairing>,
     rate_limit: HashMap<IpAddr, VecDeque<Instant>>,
+    /// The ID of this computer.
+    computer_id: Option<String>,
+    /// Whether the user wants automatic connections.
+    connects: bool,
+    /// The client IDs of devices the user removed: only a code brings them back.
+    blocked: Vec<String>,
+    tickets: Vec<Ticket>,
+    /// A device that paired again took the place of its older self.
+    replaced: bool,
 }
 
 impl AuthManager {
@@ -181,12 +217,18 @@ impl AuthManager {
     /// Loads paired devices from `store_path`, falling back to an empty registry if missing.
     #[must_use]
     pub fn load_or_empty(store_path: PathBuf) -> Self {
-        let devices = read_devices(&store_path);
+        let stored = read_devices(&store_path);
+        let computer_id = store_path.parent().and_then(computer_id);
         Self {
             store_path,
-            devices,
+            devices: stored.devices,
             active_pairing: None,
             rate_limit: HashMap::new(),
+            computer_id,
+            connects: false,
+            blocked: stored.blocked,
+            tickets: stored.tickets,
+            replaced: false,
         }
     }
 
@@ -196,8 +238,10 @@ impl AuthManager {
     pub fn reload_devices(&mut self) {
         match fs::read_to_string(&self.store_path) {
             Ok(raw) => {
-                if let Some(devices) = parse_devices(&raw) {
-                    self.devices = devices;
+                if let Some(stored) = parse_devices(&raw) {
+                    self.devices = stored.devices;
+                    self.blocked = stored.blocked;
+                    self.tickets = stored.tickets;
                 } else {
                     warn!("Paired remote devices unreadable; keeping the known devices");
                 }
@@ -241,19 +285,27 @@ impl AuthManager {
         self.active_pairing = None;
     }
 
-    /// Redeems a one-time pairing code for a newly issued 256-bit device token.
+    /// Redeems a one-time pairing code, or the ticket of an introduction, for a newly issued
+    /// 256-bit device token.
     ///
     /// Returns `(device_info, raw_token)` on success.
     ///
     /// # Errors
     ///
     /// Returns [`PairFailure::RateLimited`] or [`PairFailure::InvalidOrExpired`].
-    pub fn redeem_pairing(
+    pub fn redeem_pairing<'a>(
         &mut self,
         client_ip: IpAddr,
         submitted_code: &str,
-        device_label: Option<&str>,
+        newcomer: impl Into<Newcomer<'a>>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
+        let newcomer = newcomer.into();
+        // Nobody guesses a ticket, so it does not count as an attempt, and the code stays.
+        if Self::is_ticket(submitted_code) {
+            let ticket = self.take_ticket(submitted_code, &newcomer);
+            let ticket = ticket.ok_or(PairFailure::InvalidOrExpired)?;
+            return self.issue_token(newcomer, Some(&ticket));
+        }
         if !self.check_rate_limit(client_ip) {
             return Err(PairFailure::RateLimited);
         }
@@ -276,7 +328,14 @@ impl AuthManager {
 
         // Single-use: consume the challenge immediately before issuing credentials.
         self.active_pairing = None;
+        self.issue_token(newcomer, None)
+    }
 
+    fn issue_token(
+        &mut self,
+        newcomer: Newcomer<'_>,
+        ticket: Option<&Ticket>,
+    ) -> Result<(PairedDeviceInfo, String), PairFailure> {
         let no_secret = |err: RemoteError| {
             warn!(%err, "Could not create the credentials of a paired device");
             PairFailure::InvalidOrExpired
@@ -285,20 +344,23 @@ impl AuthManager {
         let device_id = generate_hex_secret(8).map_err(no_secret)?;
 
         let now = unix_secs();
-        let label = sanitize_device_label(device_label);
-        let device = PairedDevice {
+        let label = sanitize_device_label(newcomer.label);
+        let mut device = PairedDevice {
             id: device_id,
             label,
             token_hash: hex::encode(sha256_bytes(raw_token.as_bytes())),
             created_at_secs: now,
             last_seen_at_secs: now,
             push: None,
+            client: newcomer.identity,
+            introduces: false,
+            via: None,
+            is_new: true,
         };
+        self.admit(&mut device, ticket);
         let info = PairedDeviceInfo::from(&device);
         self.devices.push(device);
-        if let Err(err) = self.save() {
-            warn!(?err, "Failed to persist paired remote devices");
-        }
+        self.save_or_warn();
         Ok((info, raw_token))
     }
 
@@ -322,13 +384,16 @@ impl AuthManager {
         let device = self.devices.get_mut(idx)?;
         let now = unix_secs();
         // Throttle disk writes for last_seen updates to once per minute.
-        let should_persist = now.saturating_sub(device.last_seen_at_secs) >= 60;
+        let is_due = now.saturating_sub(device.last_seen_at_secs) >= 60;
         device.last_seen_at_secs = now;
         let auth = AuthenticatedDevice {
             id: device.id.clone(),
             label: device.label.clone(),
         };
-        if should_persist && let Err(err) = self.save() {
+        let is_first = self.confirm(idx);
+        if (is_due || is_first)
+            && let Err(err) = self.save()
+        {
             warn!(?err, "Failed to persist device last_seen timestamp");
         }
         Some(auth)
@@ -340,20 +405,40 @@ impl AuthManager {
         self.devices.iter().any(|d| d.id == device_id)
     }
 
-    /// Revokes a single paired device by ID. Returns `true` if a device was removed.
+    /// Revokes a single paired device by ID. No other device can bring it back. Returns `true` if a device was removed.
     ///
     /// # Errors
     /// The device has no access any more, but the list could not be saved.
     pub fn revoke_device(&mut self, device_id: &str) -> Result<bool, RemoteError> {
-        let before = self.devices.len();
-        self.devices.retain(|d| d.id != device_id);
-        let removed = self.devices.len() != before;
-        if removed {
-            self.save().inspect_err(|err| {
-                warn!(?err, "Failed to persist paired remote devices after revoke");
-            })?;
+        self.remove_device(device_id, true)
+    }
+
+    /// The device with this ID leaves by itself, so it may come back. Returns `true` if a device
+    /// was removed.
+    ///
+    /// # Errors
+    /// The device has no access any more, but the list could not be saved.
+    pub fn sign_out(&mut self, device_id: &str) -> Result<bool, RemoteError> {
+        self.remove_device(device_id, false)
+    }
+
+    fn remove_device(&mut self, device_id: &str, blocks: bool) -> Result<bool, RemoteError> {
+        let Some(index) = self.devices.iter().position(|d| d.id == device_id) else {
+            return Ok(false);
+        };
+        let device = self.devices.remove(index);
+        if blocks {
+            // Its older self, if it did not use the new token yet, goes with it.
+            self.devices
+                .retain(|other| device.client.is_none() || other.client != device.client);
+            self.block(&device);
+        } else {
+            self.forget_tickets_of(&device);
         }
-        Ok(removed)
+        self.save().inspect_err(|err| {
+            warn!(?err, "Failed to persist paired remote devices after revoke");
+        })?;
+        Ok(true)
     }
 
     /// Revokes all paired devices and cancels any active pairing challenge. Returns `true` if a
@@ -366,7 +451,10 @@ impl AuthManager {
         if self.devices.is_empty() {
             return Ok(false);
         }
-        self.devices.clear();
+        for device in std::mem::take(&mut self.devices) {
+            self.block(&device);
+        }
+        self.tickets.clear();
         self.save().inspect_err(|err| {
             warn!(
                 ?err,
@@ -402,10 +490,18 @@ impl AuthManager {
         true
     }
 
+    fn save_or_warn(&self) {
+        if let Err(err) = self.save() {
+            warn!(?err, "Failed to persist paired remote devices");
+        }
+    }
+
     fn save(&self) -> Result<(), RemoteError> {
         let store = PersistedDeviceStore {
             schema_version: DEVICE_STORE_SCHEMA_VERSION,
             devices: self.devices.clone(),
+            blocked: self.blocked.clone(),
+            tickets: self.tickets.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&store)?;
         if let Some(parent) = self.store_path.parent() {

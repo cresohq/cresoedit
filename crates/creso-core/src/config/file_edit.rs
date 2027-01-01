@@ -42,6 +42,13 @@ fn section<'a>(
         .ok_or_else(|| invalid(&format!("{name} in config.toml is not a table")))
 }
 
+/// Writes down what a new setup starts with and a file without it does not have.
+fn start_file(document: &mut DocumentMut) -> Result<(), CoreError> {
+    let on = crate::RemoteAccessConfig::default().connect_devices;
+    set(section(document, "remote")?, "connect_devices", on.into());
+    Ok(())
+}
+
 /// Replaces a value but keeps the comment behind it.
 fn set(table: &mut dyn TableLike, key: &str, mut value: Value) {
     if let Some(old) = table.get(key).and_then(Item::as_value) {

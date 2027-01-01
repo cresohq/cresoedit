@@ -28,8 +28,18 @@ class LoadedChat(val raw: JsonObject, val base: String?)
 
 /** `/api/v1` of one computer. Parsing runs on [work]. */
 class CompanionApi(private val transport: Transport, private val work: CoroutineDispatcher) {
-    suspend fun pair(code: String, deviceLabel: String?): PairResponse =
-        post("/api/v1/pair", PairRequest(code, deviceLabel))
+    /** [code] may also be the ticket another computer got for the phone [clientId]. */
+    suspend fun pair(code: String, deviceLabel: String?, clientId: String? = null): PairResponse =
+        post("/api/v1/pair", PairRequest(code, deviceLabel, clientId, clientId?.let { "phone" }))
+
+    /** A ticket with which the computer [clientId] may connect to this one. */
+    suspend fun ticketFor(clientId: String): Ticket = post("/api/v1/connect/tickets", TicketRequest(clientId))
+
+    /** Lets this computer connect to another one. */
+    suspend fun offer(computer: ComputerOffer): OfferAnswer = post("/api/v1/connect/offers", computer)
+
+    /** Asks this computer to bring the phone to another one it knows. */
+    suspend fun join(hostId: String): ComputerOffer = post("/api/v1/connect/join", JoinRequest(hostId))
 
     suspend fun logout() = command("POST", "/api/v1/logout")
 

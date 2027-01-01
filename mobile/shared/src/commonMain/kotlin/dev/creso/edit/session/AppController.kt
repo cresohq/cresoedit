@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.creso.edit.api.ApiException
 import dev.creso.edit.api.CompanionApi
+import dev.creso.edit.api.ComputerOffer
 import dev.creso.edit.api.Me
 import dev.creso.edit.api.Transport
 import dev.creso.edit.live.ChatRef
@@ -19,6 +20,7 @@ import dev.creso.edit.platform.Secret
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -85,6 +87,13 @@ class AppController(
     /** What the notification is about that the user tapped, until the screens make room and [open] it. */
     var tapped by mutableStateOf<NotificationTarget?>(null)
     private val sessions = mutableMapOf<String, ComputerSession>()
+    val connections = Connections(store, scope, times::nowSecs, object : PairedComputers {
+        override val computers get() = this@AppController.computers
+        override val isForeground get() = this@AppController.isForeground
+        override suspend fun api(computer: Computer) =
+            (withContext(work) { store.token(computer.id) } as? Secret.Known)?.let { api(computer.address, it.value) }
+        override suspend fun enter(offer: ComputerOffer, deviceLabel: String) = this@AppController.enter(offer, deviceLabel)
+    })
     private var opening: Job? = null
     private var watchingNetwork: Job? = null
     private var askedForLocalNetwork = false
@@ -113,11 +122,18 @@ class AppController(
         watchingNetwork?.cancel()
         if (visible) {
             // An attempt from before the change may hang until it times out.
-            watchingNetwork = scope.launch { platform.networkChanges.collect { session?.retry() } }
+            watchingNetwork = scope.launch {
+                platform.networkChanges.collect {
+                    session?.retry()
+                    connections.tryNow()
+                }
+            }
             if (session == null && opening?.isActive != true) showSelected() else connect()
             scope.launch { updates.checkIfDue() }
             tellWhatIsOpen()
+            connections.tryNow()
         } else {
+            connections.appLeft()
             dictation.appLeft()
             chatLeft()
             session?.disconnect()
@@ -203,6 +219,7 @@ class AppController(
         calls.forget(id)
         computers = computers.filter { it.id != id }
         store.save(computers)
+        connections.removed(computer)
         Place.save(platform.settings, id, null)
         if (selectedId == id) {
             reading.stop()
@@ -240,6 +257,12 @@ class AppController(
 
     /** Asks every computer that is not shown whether it answers, again and again until cancelled. */
     suspend fun watchOthers() = coroutineScope {
+        launch {
+            while (true) {
+                connections.goOn()
+                delay(CHECK_AGAIN)
+            }
+        }
         for (id in computers.map { it.id }) launch {
             while (true) {
                 val computer = computers.find { it.id == id }
@@ -293,7 +316,8 @@ class AppController(
 
     private suspend fun pairWith(target: String, code: String, deviceName: String): PairingProblem? {
         try {
-            val token = api(target, null).pair(code, deviceName).token
+            val paired = api(target, null).pair(code, deviceName, withContext(work) { store.clientId(::newId) })
+            val token = paired.token
             // Without an answer to this, the name and the theme follow with the connection.
             val me = try {
                 api(target, token).me()
@@ -301,7 +325,12 @@ class AppController(
                 if (error.status == 401) throw error
                 null
             }
-            if (add(target, token, me)) return null
+            val added = add(target, token) { it.copy(hostId = paired.hostId, connects = paired.connects).with(me) }
+            if (added != null) {
+                if (selectedId == added.id) showSelected() else select(added.id)
+                connections.pairedByCode(added)
+                return null
+            }
             logout(target, token)
             return PairingProblem("This ${platform.device.word} could not store the access token.")
         } catch (error: ApiException) {
@@ -319,6 +348,43 @@ class AppController(
         }
     }
 
+    /** Pairs with a computer that another one knows, by the one-time ticket in [offer]. */
+    private suspend fun enter(offer: ComputerOffer, deviceLabel: String): Entered {
+        // One that was paired before computers had an ID may be the same.
+        computers.filter { it.hostId == null && !it.isDemo && !it.revoked }.forEach { check(it) }
+        if (computers.any { it.hostId == offer.hostId }) return Entered.Added
+        val clientId = withContext(work) { store.clientId(::newId) } ?: return Entered.NoAnswer
+        var entered = Entered.Refused
+        for (address in offer.addresses.mapNotNull(Address::normalize).distinct()) {
+            if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(address)) continue
+            if (Address.isLocalAddress(address) && !platform.localNetwork.isGranted) {
+                entered = Entered.NoAnswer
+                continue
+            }
+            try {
+                // The ticket works once, so this may not end halfway.
+                val added = withContext(NonCancellable) {
+                    val paired = api(address, null).pair(offer.ticket, deviceLabel, clientId)
+                    val known = if (paired.hostId == offer.hostId) {
+                        add(address, paired.token) {
+                            val name = it.hostName.ifEmpty { offer.name }
+                            it.copy(hostName = name, hostId = paired.hostId, connects = paired.connects)
+                        }
+                    } else {
+                        null
+                    }
+                    if (known == null) logout(address, paired.token)
+                    known != null
+                }
+                return if (added) Entered.Added else Entered.NoAnswer
+            } catch (error: ApiException) {
+                // Another device may have this address now.
+                if (error.isUnanswered) entered = Entered.NoAnswer
+            }
+        }
+        return entered
+    }
+
     /** Adds the sample computer and shows it. */
     fun openDemo() {
         val demo = computers.find { it.isDemo }
@@ -326,15 +392,20 @@ class AppController(
         select(demo.id)
     }
 
-    /** Stores a paired computer and shows it; a known address gets the new token. */
-    private suspend fun add(address: String, token: String, me: Me?): Boolean {
-        val known = computers.find { it.address == address }
-        val computer = (known ?: Computer(newId(), address))
-            .copy(revoked = false).with(me)
+    /**
+     * Stores a paired computer; a known one gets the new token and address. Returns `null` when the
+     * token could not be stored.
+     */
+    private suspend fun add(address: String, token: String, told: (Computer) -> Computer): Computer? {
+        val new = told(Computer(newId(), address))
+        val known = computers.find { it.hostId != null && it.hostId == new.hostId }
+            // Another computer may have got the address of one that is away.
+            ?: computers.find { it.address == address && (it.revoked || it.hostId == null || new.hostId == null) }
+        val computer = if (known == null) new else told(known.copy(address = address, revoked = false))
         val old = withContext(work) { store.token(computer.id) }
-        if (!withContext(work) { store.saveToken(computer.id, token) }) return false
+        if (!withContext(work) { store.saveToken(computer.id, token) }) return null
         if (known != null) {
-            if (!known.revoked && old is Secret.Known) scope.launch { logout(address, old.value) }
+            if (!known.revoked && old is Secret.Known) scope.launch { logout(known.address, old.value) }
             sessions.remove(known.id)?.let {
                 it.disconnect()
                 spoken.forget(it)
@@ -342,8 +413,7 @@ class AppController(
             }
         }
         store(computer)
-        if (selectedId == computer.id) showSelected() else select(computer.id)
-        return true
+        return computer
     }
 
     private fun store(computer: Computer) {
@@ -361,12 +431,17 @@ class AppController(
         if (next != computer) store(next)
     }
 
-    private fun Computer.with(me: Me?): Computer =
-        copy(hostName = me?.hostName.orEmpty().ifEmpty { hostName }, theme = me?.hostTheme ?: theme)
+    private fun Computer.with(me: Me?): Computer = if (me == null) this else copy(
+        hostName = me.hostName.ifEmpty { hostName },
+        theme = me.hostTheme ?: theme,
+        hostId = me.hostId ?: hostId,
+        connects = me.connect != null,
+    )
 
     private fun showMe(id: String, me: Me) {
         change(id) { it.with(me) }
         notifications.answered(id, me)
+        connections.answered(id, me)
     }
 
     private fun markRevoked(id: String) {

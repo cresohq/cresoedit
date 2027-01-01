@@ -233,6 +233,7 @@ this_agent_with_this_model_is = "This agent with this model and effort is alread
 unknown_agent = "Unknown agent"
 
 [devices]
+added_through = "Connected automatically through {via}"
 days_ago = { one = "{count} day ago", other = "{count} days ago" }
 h_ago = "{hours}h ago"
 just_now = "just now"
@@ -502,6 +503,8 @@ allow_paired_phones_to_approve_or = "Allow paired phones to approve or reject ag
 allow_remote_approvals = "Allow remote approvals"
 android = "Android ↗"
 connect_a_mobile_device = "Connect a mobile device"
+connect_my_devices = "Automatically connect my devices"
+connect_my_devices_explained = "Applies to devices you pair from now on: a phone you pair with several computers connects those computers with each other, and another phone or tablet reaches them all with one scan. Each of them can then follow and answer the chats of the others. You can revoke every device under Paired Devices."
 enable_remote_companion = "Enable Remote Companion"
 iphone = "iPhone ↗"
 lan_lets_phones_on_your_wi = "LAN lets phones on your Wi-Fi connect directly. Localhost Only restricts listening to 127.0.0.1 for nginx or Tailscale Serve."

@@ -64,12 +64,12 @@ fn pairing_rate_limits_repeated_attempts() -> Result<(), Box<dyn std::error::Err
     let _ = mgr.start_pairing()?;
     for _ in 0..8 {
         assert_eq!(
-            mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None),
+            mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>),
             Err(PairFailure::InvalidOrExpired)
         );
     }
     assert_eq!(
-        mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None),
+        mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None::<&str>),
         Err(PairFailure::RateLimited)
     );
     Ok(())
@@ -152,8 +152,12 @@ fn a_damaged_device_list_is_kept_beside_the_new_one() -> Result<(), Box<dyn std:
 
     let mut mgr = AuthManager::load_or_empty(path.clone());
     let challenge = mgr.start_pairing()?;
-    mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &challenge.code, None)
-        .map_err(|err| format!("pair failed: {err:?}"))?;
+    mgr.redeem_pairing(
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        &challenge.code,
+        None::<&str>,
+    )
+    .map_err(|err| format!("pair failed: {err:?}"))?;
 
     assert!(std::fs::read_to_string(&path)?.contains("schema"));
     let kept = dir.path().join("remote-devices.unreadable.json");

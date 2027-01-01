@@ -111,7 +111,7 @@ impl AppConfig {
                 };
                 warn!(path = %path.display(), ?err, "Failed to load config.toml, using defaults");
                 LoadedConfig {
-                    config: Self::default(),
+                    config: Self::of_a_file(),
                     notice: Some(ConfigNotice::Reset {
                         reason: ConfigNotice::reason(&err),
                         backup,
@@ -119,6 +119,15 @@ impl AppConfig {
                     first_start: false,
                 }
             }
+        }
+    }
+
+    /// The defaults where a file exists but says nothing usable: what only new setups start with
+    /// is off.
+    pub(super) fn of_a_file() -> Self {
+        Self {
+            remote: crate::RemoteAccessConfig::unnamed(),
+            ..Self::default()
         }
     }
 

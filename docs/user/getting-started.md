@@ -21,7 +21,7 @@ In Agent, the terminal opens directly below the conversation. The chat list and 
 
 The first-run setup opens in the language of your system when CresoEdit has it (English or Simplified Chinese), otherwise in English; choose another one on its first page. Select the coding agents to enable, install missing tools, and choose what agents can read or suggest. Sign in under **Settings → Providers**. Setup also covers Git identity, extensions, dictation and reading replies aloud.
 
-The optional **Remote Companion** step lets you pair a phone or another computer. Turning it on opens a network port immediately and saves the choice. Choose **Pair device** for a one-time code or leave it off and continue. You can change this later in **Settings → Remote**.
+The optional **Remote Companion** step lets you pair a phone or another computer. Turning it on opens a network port immediately and saves the choice. **Automatically connect my devices** is checked: [devices you pair then also reach your other computers](remote-companion.md#connect-all-your-devices). Uncheck it to pair only with this one. Choose **Pair device** for a one-time code or leave it off and continue. You can change this later in **Settings → Remote**.
 
 On the Project step it also lists existing local project folders found in Claude Code, Codex, and Antigravity (most recently used first, excluding your home folder, temporary folders, and linked Git worktrees); finishing the setup adds the selected projects, imports their earlier chats in the background, and opens the most recently used one if you did not open a folder by hand. Skipping the setup adds and imports nothing. Run it again any time with **Help → Run Setup Again**.
 

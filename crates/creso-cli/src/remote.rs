@@ -24,7 +24,7 @@ use creso_chats_client::protocol::{
 use creso_core::clock::unix_secs;
 use creso_core::{AppConfig, ConfigNotice, CoreError, RemoteAccessConfig, RemoteBindMode};
 use creso_remote::{
-    FirewallPortStatus, LinuxFirewallHint, RemoteServerStatus, build_pairing_url,
+    FirewallPortStatus, LinuxFirewallHint, PairedDeviceInfo, RemoteServerStatus, build_pairing_url,
     detect_linux_firewall_hint,
 };
 
@@ -197,6 +197,11 @@ fn screen() -> Option<(u16, u16)> {
     crossterm::terminal::size().ok()
 }
 
+/// Whether the device used a code. Others may come along by themselves meanwhile.
+fn is_paired_here(device: &PairedDeviceInfo, known: &[String]) -> bool {
+    device.via.is_none() && !known.contains(&device.id)
+}
+
 impl Desk<'_> {
     fn carry_out(&mut self, command: &RemoteCommand, line: &mut Line<'_>) -> Result<(), String> {
         loop {
@@ -285,6 +290,9 @@ impl Desk<'_> {
         let address = address(line.status());
         writeln!(self.out, "The Remote Companion is on: {address}")?;
         self.warn_about_network()?;
+        if self.remote.connect_devices {
+            writeln!(self.out, "{CONNECTS}")?;
+        }
         match self.pair(line) {
             // Leaving is how waiting for a phone ends, and it is on already.
             Err(Stop::Interrupted) => {
@@ -395,14 +403,14 @@ impl Desk<'_> {
         let known = ids(line.status());
         let is_new = |status: &PhoneStatus| {
             let mut devices = status.devices.iter();
-            devices.any(|device| !known.contains(&device.id))
+            devices.any(|device| is_paired_here(device, &known))
         };
         line.ask(PhoneCommand::StartPairing)?;
         self.own_code = line.status().pairing.as_ref().map(|now| now.code.clone());
         let mut shown: Option<PhonePairing> = None;
         loop {
             let status = line.status();
-            if let Some(device) = status.devices.iter().find(|d| !known.contains(&d.id)) {
+            if let Some(device) = status.devices.iter().find(|d| is_paired_here(d, &known)) {
                 writeln!(self.out, "Paired with “{}”.", sanitize_line(&device.label))?;
                 return Ok(());
             }
@@ -583,6 +591,10 @@ fn address(status: &PhoneStatus) -> String {
 const STAYS: &str =
     "Paired phones reach your chats from now on, also after you close this terminal,
 until you run `cresocli remote off`.";
+const CONNECTS: &str =
+    "Devices you pair from now on are connected with each other: a phone you pair with several
+computers connects those computers, and another phone reaches them all with one scan. To pair
+only with this computer, set `connect_devices = false` under [remote] in config.toml first.";
 const OFF_ELSEWHERE: &str = "The Remote Companion was turned off elsewhere.";
 /// Where the manager ends with the last program.
 const HOLDS: &str =

@@ -28,6 +28,9 @@ pub struct PhoneStatus {
     pub server: RemoteServerStatus,
     pub devices: Vec<PairedDeviceInfo>,
     pub pairing: Option<PhonePairing>,
+    /// Counts up when the manager changed the list of other computers.
+    #[serde(default)]
+    pub computers: u64,
 }
 
 impl PhoneStatus {
@@ -38,6 +41,7 @@ impl PhoneStatus {
             server: RemoteServerStatus::Stopped,
             devices: Vec::new(),
             pairing: None,
+            computers: 0,
         }
     }
 

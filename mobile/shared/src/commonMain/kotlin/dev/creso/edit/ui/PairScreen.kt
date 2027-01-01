@@ -146,6 +146,10 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
                 color = Creso.colors.muted,
                 textAlign = TextAlign.Center,
             )
+            Muted(
+                "If “Automatically connect my devices” is on there, it also connects with your other computers that have it on. " +
+                    "They can then open each other's projects, and one scan brings your next phone or tablet to all of them.",
+            )
             problem?.let { Problem(it) }
             FilledAction(
                 if (busy) "Pairing…" else "Scan QR Code",

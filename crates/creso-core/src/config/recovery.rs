@@ -90,7 +90,7 @@ impl ConfigNotice {
 /// Rebuilds the settings from `user`, value by value, on top of the defaults. Returns the
 /// settings and the keys whose values could not be used.
 pub(super) fn salvage(user: Table) -> (AppConfig, Vec<String>) {
-    let mut root = Table::try_from(AppConfig::default()).unwrap_or_default();
+    let mut root = Table::try_from(AppConfig::of_a_file()).unwrap_or_default();
     let mut ignored = Vec::new();
     let mut path = Vec::new();
     for (key, value) in user {
@@ -98,7 +98,7 @@ pub(super) fn salvage(user: Table) -> (AppConfig, Vec<String>) {
         merge(&mut root, &mut path, value, &mut ignored);
         path.pop();
     }
-    let config = deserialize(&root).unwrap_or_default();
+    let config = deserialize(&root).unwrap_or_else(AppConfig::of_a_file);
     (config, ignored)
 }
 

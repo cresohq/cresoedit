@@ -36,6 +36,7 @@ fn public_url_normalization_accepts_http_and_https_only() {
 #[test]
 fn round_trips_via_toml() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = RemoteAccessConfig {
+        connect_devices: true,
         enabled: true,
         stay_reachable: true,
         bind_mode: RemoteBindMode::Localhost,
@@ -84,6 +85,43 @@ live_projects_folder = "/tmp/projects"
     assert_eq!(config.remote.port, 5123);
     let saved = toml::to_string(&config)?;
     assert!(!saved.contains("live_project"), "{saved}");
+    Ok(())
+}
+
+#[test]
+fn only_new_setups_start_with_automatic_connections() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("config.toml");
+    let connects = |raw: Option<&str>| -> Result<bool, Box<dyn std::error::Error>> {
+        if let Some(raw) = raw {
+            std::fs::write(&path, raw)?;
+        }
+        let loaded = crate::AppConfig::load_checked(&path)?;
+        Ok(loaded.config.remote.connect_devices)
+    };
+    assert!(connects(None)?, "a new setup");
+    for (raw, expected) in [
+        ("", false),
+        ("[remote]\nenabled = true\n", false),
+        ("[remote]\nport = \"x\"\n", false),
+        ("[remote]\nconnect_devices = true\n", true),
+        ("[remote]\nconnect_devices = false\n", false),
+    ] {
+        assert_eq!(connects(Some(raw))?, expected, "{raw:?}");
+    }
+    std::fs::write(&path, "no settings [")?;
+    let reset = crate::AppConfig::load_or_default(&path).config;
+    assert!(!reset.remote.connect_devices, "an unusable file");
+    let mut config = crate::AppConfig::default();
+    config.remote.connect_devices = false;
+    assert!(
+        !connects(Some(&toml::to_string(&config)?))?,
+        "an unchecked box"
+    );
+
+    std::fs::remove_file(&path)?;
+    assert!(crate::turn_remote_access(&path, true)?.connect_devices);
+    assert!(connects(None)?, "a new setup in the terminal");
     Ok(())
 }
 

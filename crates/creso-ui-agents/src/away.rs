@@ -5,25 +5,28 @@
 //! functions as for the chats of this computer. Without a computer there is nothing of this: no
 //! connection, no timer, and nothing to read while drawing.
 
+mod saving;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use async_channel::Receiver;
 use creso_chats_client::away;
 use creso_chats_client::computers::{
     Address, AddressError, ComputerEvent, ComputerLine, ComputerState, ComputerStore, Folds,
-    PairError, PairingLink, SavedComputer, StoreFailure, Token, connect, pair, sign_out,
+    PairError, PairingLink, SavedComputer, StoreFailure, Token, Visitor, connect, pair, sign_out,
 };
 use creso_chats_client::copy::{Accounts, Applied, ChatCopy, ChatKey, ChatsCopy};
-use creso_chats_client::protocol::{AboutComputer, Answer, ToLogic};
+use creso_chats_client::protocol::{AboutComputer, Answer, PhoneCommand, ToLogic};
 use creso_chats_client::words::ChatError;
 use creso_kit::{App, Global, Task};
 
 use crate::chats::{self, Waiting};
 use crate::editor::AgentHost;
 use crate::link::Link;
+use crate::phone::{self, Phones};
+use saving::{Looks, Paired, SAVES, keep};
 
 /// A computer the user added.
 #[derive(Debug, Clone)]
@@ -42,6 +45,11 @@ pub struct Computer {
 pub struct Computers {
     list: Vec<Computer>,
     folds: Folds,
+    /// How often each one was paired, as far as the connection here knows.
+    pairings: HashMap<String, u32>,
+    /// The ones the user removed here, which the list on the disk may still have for a moment.
+    gone: BTreeSet<String>,
+    was_read: bool,
     /// The list cannot be read, so nothing may be saved over it.
     pub broken: Option<String>,
 }
@@ -113,31 +121,25 @@ fn by_id<'a>(id: &str, cx: &'a App) -> Option<&'a Computer> {
     computers(cx).iter().find(|computer| computer.id == id)
 }
 
-/// Reads the list and connects to every computer. Returns at once.
+/// Reads the list and connects to every computer that is not connected yet, or that was paired
+/// anew. Returns at once. The chat manager adds computers too, and says so.
 pub fn load(cx: &App) {
     let read = cx.background_executor().spawn(async {
         let store = ComputerStore::of_user()?;
-        let (list, folds) = store.load()?;
-        let with_token = list.into_iter().map(|computer| {
+        let saved = store.load()?;
+        let with_token = saved.computers.into_iter().map(|computer| {
             let token = store.token(&computer.id).unwrap_or_else(|error| {
                 tracing::warn!(%error, "Could not read the token of a computer");
                 None
             });
             (computer, token)
         });
-        Ok::<_, StoreFailure>((with_token.collect::<Vec<_>>(), folds))
+        Ok::<_, StoreFailure>((with_token.collect::<Vec<_>>(), saved.folds))
     });
     cx.spawn(async move |cx| {
         let read = read.await;
         cx.update(|cx| match read {
-            Ok((list, folds)) => {
-                if folds != Folds::default() {
-                    cx.default_global::<Computers>().folds = folds;
-                }
-                for (computer, token) in list {
-                    enlist(computer, token, cx);
-                }
-            }
+            Ok((list, folds)) => take_list(list, folds, cx),
             Err(error) => {
                 tracing::error!(%error, "Could not read the list of computers");
                 cx.default_global::<Computers>().broken = Some(error.to_string());
@@ -145,6 +147,38 @@ pub fn load(cx: &App) {
         });
     })
     .detach();
+}
+
+/// The manager changed the list, for example because a phone introduced a computer.
+pub(crate) fn list_changed(cx: &App) {
+    // The program reads it at the start anyway.
+    if cx.try_global::<Computers>().is_some_and(|all| all.was_read) {
+        load(cx);
+    }
+}
+
+fn take_list(list: Vec<(SavedComputer, Option<Token>)>, folds: Folds, cx: &mut App) {
+    let all = cx.try_global::<Computers>();
+    if all.is_none_or(|all| !all.was_read || all.broken.is_some()) {
+        let all = cx.default_global::<Computers>();
+        if !all.was_read {
+            all.folds = folds;
+        }
+        all.was_read = true;
+        all.broken = None;
+    }
+    for (mut computer, token) in list {
+        let all = cx.default_global::<Computers>();
+        let is_connected = all.pairings.get(&computer.id) == Some(&computer.pairings);
+        if is_connected || all.gone.contains(&computer.id) {
+            continue;
+        }
+        if let Some(known) = by_id(&computer.id, cx) {
+            computer.name.clone_from(&known.name);
+            disconnect(&computer.id, cx);
+        }
+        enlist(computer, token, cx);
+    }
 }
 
 /// Shows a computer and connects to it.
@@ -156,15 +190,20 @@ fn enlist(saved: SavedComputer, token: Option<Token>, cx: &mut App) {
         // Without a token only pairing again helps.
         ComputerState::Revoked
     };
-    let computers = &mut cx.default_global::<Computers>().list;
-    computers.retain(|computer| computer.id != id);
-    computers.push(Computer {
+    let computers = cx.default_global::<Computers>();
+    computers.pairings.insert(id.clone(), saved.pairings);
+    let computer = Computer {
         id: saved.id,
         name: saved.name,
         address: saved.address.clone(),
         state,
         about: None,
-    });
+    };
+    let list = &mut computers.list;
+    match list.iter_mut().find(|known| known.id == id) {
+        Some(known) => *known = computer,
+        None => list.push(computer),
+    }
     cx.default_global::<Copies>()
         .0
         .entry(id.clone())
@@ -209,7 +248,6 @@ pub fn add(
     let link = PairingLink::read(address);
     let code = Some(code.trim()).filter(|code| !code.is_empty());
     let code = code.map(str::to_owned);
-    let known: Vec<SavedComputer> = computers(cx).iter().map(saved).collect();
     let writable = cx
         .try_global::<Computers>()
         .is_none_or(|computers| computers.broken.is_none());
@@ -221,51 +259,32 @@ pub fn add(
             return Err(AddError::ListBroken);
         }
         let store = ComputerStore::of_user().map_err(|error| not_saved(&error))?;
-        let label = format!("CresoEdit – {}", creso_remote::resolve_host_name());
-        let token = pair(&link.address, &code, &label).map_err(AddError::Pairing)?;
-        let mut computer = known
-            .iter()
-            .find(|known| again.as_ref() == Some(&known.id))
-            .or_else(|| known.iter().find(|known| known.address == link.address))
-            .cloned()
-            .unwrap_or_else(|| {
-                SavedComputer::new(link.address.host(), link.address.clone(), &known)
-            });
-        let before = computer.address.clone();
-        computer.address = link.address;
-        Ok(Paired {
+        let saved = store.load().map_err(|error| not_saved(&error))?;
+        let admission = pair(&link.address, &code, &Visitor::here()).map_err(AddError::Pairing)?;
+        let computer = saving::entry(&saved, again.as_deref(), &link.address, &admission);
+        let before = saved.computers.iter().find(|known| known.id == computer.id);
+        let before = before.map_or(link.address, |known| known.address.clone());
+        let paired = Paired {
             store,
             computer,
-            token,
+            token: admission.token,
             before,
-        })
+        };
+        keep(&paired).map(|old| (paired, old))
     });
     cx.spawn(async move |cx| {
-        let paired = match paired.await {
-            Ok(paired) => paired,
-            Err(error) => {
-                cx.update(|cx| then(Err(error), cx));
-                return;
-            }
-        };
-        // Another computer may have got another name, or be gone, since pairing began.
-        let (list, folds, order) = cx.update(|cx| {
-            let mut list: Vec<_> = computers(cx).iter().map(saved).collect();
-            list.retain(|known| known.id != paired.computer.id);
-            list.push(paired.computer.clone());
-            (list, folds(cx), SAVES.next())
-        });
-        let kept = cx.background_executor().spawn(async move {
-            let kept = keep(&paired, &list, &folds, order);
-            kept.map(|old| (paired, old))
-        });
-        let kept = kept.await;
+        let paired = paired.await;
         cx.update(|cx| {
-            let added = kept.map(|(paired, old)| {
-                disconnect(&paired.computer.id, cx);
+            let added = paired.map(|(mut paired, old)| {
+                let id = paired.computer.id.clone();
+                if let Some(known) = by_id(&id, cx) {
+                    paired.computer.name.clone_from(&known.name);
+                }
+                disconnect(&id, cx);
+                // It may have been removed while it was paired.
+                cx.default_global::<Computers>().gone.remove(&id);
                 enlist(paired.computer, Some(paired.token), cx);
-                // It may have changed again while it was written.
-                save(cx);
+                tell_manager(cx);
                 if let Some(old) = old {
                     let ends = async move {
                         let ended = sign_out(&paired.before, &old);
@@ -280,89 +299,10 @@ pub fn add(
     .detach();
 }
 
-/// A computer that gave this one a token.
-struct Paired {
-    store: ComputerStore,
-    computer: SavedComputer,
-    token: Token,
-    /// Where it was reached before it was paired again.
-    before: Address,
-}
-
-/// Keeps the token and the list. Returns the token the computer had before, which nobody needs
-/// any more. When something fails, everything is as before.
-fn keep(
-    paired: &Paired,
-    list: &[SavedComputer],
-    folds: &Folds,
-    order: u64,
-) -> Result<Option<Token>, AddError> {
-    let not_saved = |error: &dyn std::fmt::Display| AddError::NotSaved(error.to_string());
-    let (store, id) = (&paired.store, &paired.computer.id);
-    let old = store.token(id).unwrap_or_else(|error| {
-        tracing::warn!(%error, "Could not read the token of a computer");
-        None
-    });
-    let kept = store.keep_token(id, &paired.token);
-    let kept = kept.map_err(|error| not_saved(&error));
-    let saved = kept.and_then(|()| {
-        let saved = SAVES.write(store, list, folds, order);
-        saved.map_err(|error| not_saved(&error))
-    });
-    let Err(error) = saved else {
-        return Ok(old);
-    };
-    let back = old
-        .as_ref()
-        .map_or_else(|| store.forget_token(id), |old| store.keep_token(id, old));
-    if let Err(error) = back {
-        tracing::error!(%error, "Could not put back the token of a computer");
-    }
-    // Nobody has the token now, so the other computer should not list it either.
-    let _ = sign_out(&paired.computer.address, &paired.token);
-    Err(error)
-}
-
-/// Writes the list one after the other, and never an older one over a newer one.
-struct Saves {
-    next: AtomicU64,
-    /// The number of the newest list on the disk.
-    written: Mutex<u64>,
-}
-
-static SAVES: Saves = Saves {
-    next: AtomicU64::new(1),
-    written: Mutex::new(0),
-};
-
-impl Saves {
-    /// The place of a list in the order in which they were made.
-    fn next(&self) -> u64 {
-        self.next.fetch_add(1, Ordering::Relaxed)
-    }
-
-    fn write(
-        &self,
-        store: &ComputerStore,
-        list: &[SavedComputer],
-        folds: &Folds,
-        order: u64,
-    ) -> Result<(), StoreFailure> {
-        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
-        if order > *written {
-            store.save(list, folds)?;
-            *written = order;
-        }
-        drop(written);
-        Ok(())
-    }
-}
-
-fn saved(computer: &Computer) -> SavedComputer {
-    SavedComputer {
-        id: computer.id.clone(),
-        name: computer.name.clone(),
-        address: computer.address.clone(),
+/// The manager brings phones to the computers of the list. Without phones it does not need it.
+fn tell_manager(cx: &mut App) {
+    if Phones::status(cx).is_serving() {
+        phone::command(PhoneCommand::Look, cx, |_, _| {});
     }
 }
 
@@ -370,12 +310,9 @@ impl Computers {
     fn forget(&mut self, id: &str) {
         self.list.retain(|computer| computer.id != id);
         self.folds.remote.remove(id);
+        self.pairings.remove(id);
+        self.gone.insert(id.to_owned());
     }
-}
-
-fn folds(cx: &App) -> Folds {
-    cx.try_global::<Computers>()
-        .map_or_default(|all| all.folds.clone())
 }
 
 /// The saved preference, even while a search reveals the projects. None means this computer.
@@ -401,14 +338,18 @@ pub fn toggle_projects(id: Option<&str>, cx: &mut App) {
     save(cx);
 }
 
-/// Saves the list as it is now.
+/// Saves the names and what is folded.
 fn save(cx: &App) {
-    let list: Vec<_> = computers(cx).iter().map(saved).collect();
-    let folds = folds(cx);
+    let names = computers(cx).iter();
+    let looks = Looks {
+        names: names.map(|it| (it.id.clone(), it.name.clone())).collect(),
+        folds: cx
+            .try_global::<Computers>()
+            .map_or_default(|all| all.folds.clone()),
+    };
     let order = SAVES.next();
     let saves = cx.background_executor().spawn(async move {
-        let saved =
-            ComputerStore::of_user().and_then(|store| SAVES.write(&store, &list, &folds, order));
+        let saved = ComputerStore::of_user().and_then(|store| SAVES.write(&store, &looks, order));
         if let Err(error) = saved {
             tracing::error!(%error, "Could not save the list of computers");
         }
@@ -433,14 +374,14 @@ pub fn rename(id: &str, name: &str, cx: &mut App) -> bool {
 
 /// Forgets a computer and signs out of it, if it can be reached.
 pub fn remove(id: &str, cx: &mut App) {
-    let Some(computer) = by_id(id, cx).map(saved) else {
+    let Some(address) = by_id(id, cx).map(|computer| computer.address.clone()) else {
         return;
     };
     disconnect(id, cx);
     let computers = cx.default_global::<Computers>();
     computers.forget(id);
     cx.default_global::<Copies>().0.remove(id);
-    save(cx);
+    let id = id.to_owned();
     let forget = cx.background_executor().spawn(async move {
         let store = match ComputerStore::of_user() {
             Ok(store) => store,
@@ -449,16 +390,23 @@ pub fn remove(id: &str, cx: &mut App) {
                 return;
             }
         };
-        match store.token(&computer.id) {
-            Ok(Some(token)) => drop(sign_out(&computer.address, &token)),
+        if let Err(error) = saving::forget(&store, &id) {
+            tracing::error!(%error, "Could not save the list of computers");
+        }
+        match store.token(&id) {
+            Ok(Some(token)) => drop(sign_out(&address, &token)),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "Could not read the token of a computer"),
         }
-        if let Err(error) = store.forget_token(&computer.id) {
+        if let Err(error) = store.forget_token(&id) {
             tracing::error!(%error, "Could not delete the token of a computer");
         }
     });
-    forget.detach();
+    cx.spawn(async move |cx| {
+        forget.await;
+        cx.update(tell_manager);
+    })
+    .detach();
 }
 
 /// Does not wait for the next attempt to reach a computer.

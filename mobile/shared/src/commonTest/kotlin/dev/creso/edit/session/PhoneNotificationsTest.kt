@@ -261,7 +261,7 @@ class PhoneNotificationsTest {
             restart()
             assertTrue(computer.tokens.isEmpty())
             assertTrue(notifications.stored.computers.isEmpty())
-            assertTrue(secrets.values.isEmpty(), "${secrets.values.keys}")
+            assertTrue(secrets.values.keys.none { it.startsWith("token.") }, "${secrets.values.keys}")
         }
     }
 

@@ -48,6 +48,18 @@ impl RemoteBridge {
         removed
     }
 
+    /// The device leaves by itself: it may come back without a code. Closes its open sessions.
+    pub(crate) fn sign_out(&self, device_id: &str) {
+        let Ok(mut guard) = self.inner.auth.write() else {
+            return;
+        };
+        // A problem was logged there, and the device cannot do anything about it.
+        let _ = guard.sign_out(device_id);
+        self.inner.push.follow(&guard);
+        drop(guard);
+        self.notify_revoked();
+    }
+
     /// Revokes all paired devices and closes every open WebSocket session.
     ///
     /// # Errors
@@ -67,7 +79,7 @@ impl RemoteBridge {
 
     /// Wakes every open WebSocket session so it checks whether its device is still paired.
     /// Called after the auth lock was released, so the sessions see the new device list.
-    fn notify_revoked(&self) {
+    pub(super) fn notify_revoked(&self) {
         self.inner
             .revocations
             .send_modify(|revision| *revision = revision.wrapping_add(1));

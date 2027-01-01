@@ -233,6 +233,7 @@ this_agent_with_this_model_is = "已允许使用此模型和思考强度的该�
 unknown_agent = "未知智能体"
 
 [devices]
+added_through = "已通过“{via}”自动连接"
 days_ago = { other = "{count} 天前" }
 h_ago = "{hours} 小时前"
 just_now = "刚刚"
@@ -502,6 +503,8 @@ allow_paired_phones_to_approve_or = "允许已配对的手机批准或拒绝智�
 allow_remote_approvals = "允许远程批准"
 android = "Android ↗"
 connect_a_mobile_device = "连接移动设备"
+connect_my_devices = "自动连接我的设备"
+connect_my_devices_explained = "适用于此后配对的设备：一部手机与多台计算机配对后，这些计算机会相互连接；再添加手机或平板电脑时，只需扫描一次即可访问所有计算机。此后，它们可以查看并回复彼此的对话。你可以在“已配对的设备”中撤销任何设备的授权。"
 enable_remote_companion = "启用 Remote Companion"
 iphone = "iPhone ↗"
 lan_lets_phones_on_your_wi = "“局域网”允许同一 Wi-Fi 中的手机直接连接。“仅限本机”只监听 127.0.0.1，适用于 nginx 或 Tailscale Serve。"

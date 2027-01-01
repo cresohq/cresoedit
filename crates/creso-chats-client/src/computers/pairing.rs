@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use creso_remote::{PairRequest, PairResponse};
+use creso_remote::{DeviceKind, PairRequest, PairResponse, TicketRequest, TicketResponse};
 use rustls::pki_types::CertificateDer;
 use tracing::warn;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
@@ -13,6 +13,8 @@ use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use super::Address;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// For what happens by itself: a phone waits for it, and it is tried again.
+const SHORT_TIMEOUT: Duration = Duration::from_secs(5);
 const MOST_TOKEN_BYTES: usize = 1024;
 
 /// What signs this program in to a computer. `Debug` never shows it.
@@ -62,15 +64,45 @@ pub enum PairError {
     NotReachable(String),
 }
 
-/// Signs in to the computer at `address` with the one-time `code`. It lists this program as
-/// `label`.
+/// What a computer gave this one.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Admission {
+    pub token: Token,
+    /// What it calls itself in every program. Older ones do not say it.
+    pub host_id: Option<String>,
+    /// Whether this computer may bring phones along.
+    pub introduces: bool,
+}
+
+/// How this program is listed on other computers.
+#[derive(Debug, Clone)]
+pub struct Visitor {
+    pub label: String,
+    /// The ID of this computer.
+    pub id: Option<String>,
+}
+
+impl Visitor {
+    /// This computer. Blocks.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            label: format!("CresoEdit – {}", creso_remote::resolve_host_name()),
+            id: creso_remote::computer_id(&creso_core::paths::app_state_dir()),
+        }
+    }
+}
+
+/// Signs in to the computer at `address` with the one-time `code` or ticket.
 ///
 /// # Errors
 /// See [`PairError`].
-pub fn pair(address: &Address, code: &str, label: &str) -> Result<Token, PairError> {
+pub fn pair(address: &Address, code: &str, visitor: &Visitor) -> Result<Admission, PairError> {
     let request = PairRequest {
         code: code.trim().to_owned(),
-        device_label: Some(label.to_owned()),
+        device_label: Some(visitor.label.clone()),
+        client_id: visitor.id.clone(),
+        kind: Some(DeviceKind::Computer),
     };
     let sent = agent(address)
         .post(address.url("/api/v1/pair"))
@@ -88,7 +120,61 @@ pub fn pair(address: &Address, code: &str, label: &str) -> Result<Token, PairErr
         warn!(kind = ?std::mem::discriminant(&error), "Not the answer of a computer");
         PairError::NoCresoEdit
     })?;
-    Token::new(&paired.token).ok_or(PairError::NoCresoEdit)
+    Ok(Admission {
+        token: Token::new(&paired.token).ok_or(PairError::NoCresoEdit)?,
+        host_id: paired.host_id,
+        introduces: paired.connects,
+    })
+}
+
+/// Why another computer does not help.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NoHelp {
+    /// It does not know this one any more.
+    SignedOut,
+    Refused,
+    NotReachable,
+}
+
+/// Whether the computer at `address` still takes `token`.
+pub(super) fn is_signed_in(address: &Address, token: &Token) -> Result<(), NoHelp> {
+    let request = agent_within(address, SHORT_TIMEOUT).get(address.url("/api/v1/me"));
+    answered(request.header("Authorization", token.header()).call()).map(drop)
+}
+
+/// Asks the computer at `address` for a ticket for the phone `client_id`.
+pub(super) fn ticket(
+    address: &Address,
+    token: &Token,
+    client_id: &str,
+) -> Result<TicketResponse, NoHelp> {
+    let url = address.url("/api/v1/connect/tickets");
+    let request = agent_within(address, SHORT_TIMEOUT).post(url);
+    let sent = request
+        .header("Authorization", token.header())
+        .send_json(&TicketRequest {
+            client_id: client_id.to_owned(),
+        });
+    let answer = answered(sent)?.body_mut().read_json();
+    answer.map_err(|_| {
+        warn!("Not the answer of a computer");
+        NoHelp::Refused
+    })
+}
+
+fn answered(
+    sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<ureq::http::Response<ureq::Body>, NoHelp> {
+    let response = sent.map_err(|error| {
+        tracing::debug!(%error, "Another computer does not answer");
+        NoHelp::NotReachable
+    })?;
+    match response.status().as_u16() {
+        200 => Ok(response),
+        401 => Err(NoHelp::SignedOut),
+        502..=504 => Err(NoHelp::NotReachable),
+        _ => Err(NoHelp::Refused),
+    }
 }
 
 /// Ends the pairing on the other side. Returns whether the computer was reached.
@@ -101,8 +187,12 @@ pub fn sign_out(address: &Address, token: &Token) -> bool {
 }
 
 fn agent(address: &Address) -> ureq::Agent {
+    agent_within(address, TIMEOUT)
+}
+
+fn agent_within(address: &Address, timeout: Duration) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(timeout))
         // Like the connection itself, which goes straight to the computer.
         .proxy(None)
         .http_status_as_error(false)

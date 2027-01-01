@@ -10,6 +10,7 @@
       "device_label": "Test Phone",
       "dictation": true,
       "file_mentions": true,
+      "host_id": "host_id",
       "host_name": "host_name",
       "host_theme": {
         "accent": "#3080F0",
@@ -907,8 +908,10 @@
   },
   "POST /api/v1/pair (right code)": {
     "body": {
+      "connects": false,
       "device_id": "device_id",
       "device_label": "Phone",
+      "host_id": "host_id",
       "token": "token"
     },
     "status": 200

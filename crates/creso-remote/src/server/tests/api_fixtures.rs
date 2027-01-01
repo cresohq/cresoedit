@@ -5,6 +5,7 @@
 //! `CRESO_UPDATE_API_FIXTURES=1 cargo test -p creso-remote api_fixtures`.
 
 mod calls;
+mod connect;
 pub(in crate::server) mod desk;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -245,7 +246,14 @@ fn settle(value: &mut Value) {
     let Some(fields) = value.as_object_mut() else {
         return;
     };
-    for key in ["token", "device_id", "host_name", "live_base", "time_zone"] {
+    for key in [
+        "token",
+        "device_id",
+        "host_id",
+        "host_name",
+        "live_base",
+        "time_zone",
+    ] {
         if let Some(field) = fields.get_mut(key) {
             *field = json!(key);
         }

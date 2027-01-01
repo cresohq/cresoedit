@@ -1,5 +1,6 @@
 //! Starting and stopping the server for the phones, off the thread of the logic.
 
+use creso_chats_client::computers::ComputerStore;
 use creso_core::RemoteAccessConfig;
 use creso_remote::{
     Claim, HandoverPaths, RemoteBridge, RemoteError, RemoteServerConfig, RemoteServerHandle,
@@ -7,7 +8,7 @@ use creso_remote::{
 };
 use tracing::{info, warn};
 
-use super::Phone;
+use super::{Phone, connect};
 use crate::context::AsyncCx;
 
 /// What decides about the server: with another one it starts again.
@@ -72,7 +73,14 @@ pub(super) async fn serve(
         RemoteBridge::with_default_store(allow_approvals)
     });
     let bridge = prepare.await;
-    cx.update(|cx| Phone::use_bridge(&bridge, cx));
+    let store = ComputerStore::of_user()
+        .inspect_err(|error| warn!(%error, "Computers are not connected by themselves"));
+    cx.update(|cx| {
+        if let Ok(store) = store {
+            connect::use_store(store, cx);
+        }
+        Phone::use_bridge(&bridge, cx);
+    });
     let mut attempt = 0;
     loop {
         let (server, with) = (config.clone(), bridge.clone());

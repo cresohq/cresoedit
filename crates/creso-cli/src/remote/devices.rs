@@ -55,6 +55,13 @@ pub(super) fn write_list(
             ago(device.last_seen_at_secs, now),
             ago(device.created_at_secs, now)
         )?;
+        if let Some(via) = &device.via {
+            writeln!(
+                out,
+                "      connected automatically through {}",
+                sanitize_line(via)
+            )?;
+        }
     }
     writeln!(out, "`cresocli remote revoke <device>` removes one.")
 }
@@ -81,6 +88,7 @@ mod tests {
             label: label.into(),
             created_at_secs: 1_000,
             last_seen_at_secs: 1_000 + 3 * 86_400,
+            via: None,
         }
     }
 

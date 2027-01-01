@@ -161,11 +161,13 @@ fn changes() -> TestResult {
                 label: "Phone".into(),
                 created_at_secs: 1_690_000_000,
                 last_seen_at_secs: 1_700_000_000,
+                via: Some("Tablet".into()),
             }],
             pairing: Some(PhonePairing {
                 code: "hunter2".into(),
                 expires_at_secs: 1_700_000_300,
             }),
+            computers: 1,
         }),
     ];
     let logged = format!("{examples:?}");

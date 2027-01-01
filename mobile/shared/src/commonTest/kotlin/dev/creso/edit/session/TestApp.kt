@@ -178,6 +178,12 @@ internal class TestApp(
         return computer
     }
 
+    /** The access tokens it stored. */
+    fun tokens() = secrets.values.filterKeys { it.startsWith("token.") }.values.toList()
+
+    /** What it calls itself. */
+    val clientId: String? get() = secrets.values["client"]
+
     fun toasts() = app.toasts.items.map { it.text }
 }
 

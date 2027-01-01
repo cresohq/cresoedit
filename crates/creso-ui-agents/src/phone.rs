@@ -7,6 +7,7 @@ use creso_chats_client::protocol::{Command, PhoneCommand, PhoneStatus, ToLogic};
 use creso_kit::{App, Global, Task};
 use creso_remote::{EditorCall, EditorSays, PhoneLine, PhoneSays, Says};
 
+use crate::away;
 use crate::chats::{self, Answered};
 use crate::editor::AgentHost;
 use crate::link;
@@ -26,8 +27,13 @@ impl Phones {
     }
 
     pub(crate) fn take(status: &PhoneStatus, cx: &mut App) {
-        if Self::status(cx) != status {
+        let before = Self::status(cx);
+        if before != status {
+            let computers_changed = before.computers != status.computers;
             cx.set_global(Self(status.clone()));
+            if computers_changed {
+                away::list_changed(cx);
+            }
         }
     }
 }

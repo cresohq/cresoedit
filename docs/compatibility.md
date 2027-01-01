@@ -30,6 +30,8 @@ It is when a released version wrote or sends something that the new code no long
 |---|---|---|
 | `crates/creso-agents/src/chat_files/takeover.rs`, `old_folder.rs`, `earlier_chats_dir` in `stored_chat.rs` | Chats of 4.6 and earlier in `agent-chats/`, which is only read | Never (saved chats) |
 | `PhoneLook::icon` in `crates/creso-chats-client/src/protocol/phone.rs` | A chat manager of 5.0.0 that still works while a newer editor connects | When `PROTOCOL` in `crates/creso-manager/src/greeting.rs` is raised, or 6.0 |
+| `RemoteAccessConfig::unnamed` in `crates/creso-core/src/remote_settings.rs` | Settings of 5.1 and earlier, where nobody was asked about `remote.connect_devices`: it stays off | 7.0 |
+| `older` in `known` (`crates/creso-chats-client/src/computers/introductions.rs`) and the address in `entry` (`crates/creso-ui-agents/src/away/saving.rs`) | Computers that were added by 5.1 and earlier have no `host_id` in the list | 7.0 |
 | `crates/creso-remote/src/page/sw.js` | Browsers and Home Screen icons that still have the web app of 5.0 and earlier cached | 6.0 |
 | `keybindings` next to `extra_keybindings` in `crates/creso-core/src/config/keybindings.rs` and `config_share.rs` | Versions before 2.4 read one key per action | When the format changes anyway; then take the old keys over |
 | `credential_extensions`, `canvas_extensions`, `language_tool_extensions` in `crates/creso-extensions/src/addons/catalog.rs` and `scripts/sign-addon-catalog.py` | CresoEdit 3.0 must not see extensions it cannot run | Merge them only together with a new catalog schema: released versions expect each extension in its list |

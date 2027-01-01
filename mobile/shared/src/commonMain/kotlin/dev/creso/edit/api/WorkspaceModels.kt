@@ -255,7 +255,34 @@ data class Me(
     val utcOffsetSecs: Int? = null,
     /** `null` from computers that send no notifications while the app is closed. */
     val notifications: NotificationState? = null,
+    /** Names the computer for good; two may have the same name. `null` from older ones. */
+    val hostId: String? = null,
+    /** `null` unless this phone may connect other devices with the computer. */
+    val connect: ConnectState? = null,
 )
+
+/** The computers that one knows and can bring this phone to. */
+@Serializable
+data class ConnectState(val computers: List<KnownComputer> = emptyList())
+
+@Serializable
+data class KnownComputer(val hostId: String, val name: String = "")
+
+/** A one-time ticket for one other device, in place of a code. */
+@Serializable
+data class Ticket(val ticket: String, val hostId: String, val hostName: String = "", val address: String? = null) {
+    override fun toString(): String = "Ticket(hostId=$hostId, ticket=hidden)"
+}
+
+/** A computer that lets another device in, with the ticket for it. */
+@Serializable
+data class ComputerOffer(val hostId: String, val name: String, val addresses: List<String>, val ticket: String) {
+    override fun toString(): String = "ComputerOffer(hostId=$hostId, ticket=hidden)"
+}
+
+/** Whether the computers are connected already; otherwise the one that was asked tries again by itself. */
+@Serializable
+data class OfferAnswer(val connected: Boolean = false)
 
 /** Whether the computer has an address of this phone; it drops one that is gone. */
 @Serializable
@@ -266,7 +293,14 @@ data class NotificationState(val on: Boolean = false)
 data class NotificationServerKey(val googleKey: String)
 
 @Serializable
-data class PairResponse(val deviceId: String = "", val deviceLabel: String = "", val token: String) {
+data class PairResponse(
+    val deviceId: String = "",
+    val deviceLabel: String = "",
+    val token: String,
+    val hostId: String? = null,
+    /** Whether this phone may connect other devices with the computer. */
+    val connects: Boolean = false,
+) {
     override fun toString(): String = "PairResponse(deviceId=$deviceId, token=hidden)"
 }
 

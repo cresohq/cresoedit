@@ -4,7 +4,7 @@ use std::path::Path;
 
 use toml_edit::{DocumentMut, Item};
 
-use super::{invalid, read_text, section, set};
+use super::{invalid, read_text, section, set, start_file};
 use crate::AppConfig;
 use crate::remote_settings::RemoteAccessConfig;
 use crate::{CoreError, atomic_write, with_settings_lock};
@@ -20,7 +20,8 @@ use crate::{CoreError, atomic_write, with_settings_lock};
 pub fn turn_remote_access(path: &Path, on: bool) -> Result<RemoteAccessConfig, CoreError> {
     with_settings_lock(path, || {
         let text = read_text(path)?;
-        let mut remote = AppConfig::load_checked(path)?.config.remote;
+        let loaded = AppConfig::load_checked(path)?;
+        let mut remote = loaded.config.remote;
         let mut document: DocumentMut = text.parse().map_err(|err| invalid(&err))?;
         let table = section(&mut document, "remote")?;
         let mut changed = false;
@@ -33,6 +34,9 @@ pub fn turn_remote_access(path: &Path, on: bool) -> Result<RemoteAccessConfig, C
             }
         }
         if changed {
+            if loaded.first_start {
+                start_file(&mut document)?;
+            }
             atomic_write(path, document.to_string().as_bytes())?;
         }
         (remote.enabled, remote.stay_reachable) = (on, on);

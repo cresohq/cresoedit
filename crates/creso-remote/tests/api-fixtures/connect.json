@@ -1,0 +1,171 @@
+{
+  "exchanges": [
+    {
+      "answer": {
+        "connects": true,
+        "device_id": "device_id",
+        "device_label": "Phone",
+        "host_id": "host_id",
+        "token": "token"
+      },
+      "body": {
+        "client_id": "phone-0000-0000-0001",
+        "code": "ABCD-EFGH-JKLM",
+        "device_label": "Phone",
+        "kind": "phone"
+      },
+      "method": "POST",
+      "path": "/api/v1/pair",
+      "status": 200
+    },
+    {
+      "answer": {
+        "account_usage": true,
+        "allow_approvals": true,
+        "api_version": 1,
+        "chat_live": true,
+        "chat_search": true,
+        "connect": {
+          "computers": [
+            {
+              "host_id": "0123456789abcdef0123456789abcdef",
+              "name": "Studio"
+            }
+          ]
+        },
+        "device_id": "device_id",
+        "device_label": "Phone",
+        "dictation": true,
+        "file_mentions": true,
+        "host_id": "host_id",
+        "host_name": "host_name",
+        "host_theme": {
+          "accent": "#3080F0",
+          "accent_text": "#FFFFFF",
+          "background": "#101112",
+          "border": "#505152",
+          "danger": "#E04040",
+          "dark": true,
+          "id": "dark-one",
+          "name": "dark-one",
+          "ok": "#20C060",
+          "surface": "#202122",
+          "surface_elevated": "#303132",
+          "surface_hover": "#404142",
+          "text": "#F0F1F2",
+          "text_muted": "#A0A1A2",
+          "warn": "#F0A020"
+        },
+        "live": false,
+        "manage_routines": true,
+        "max_chat_title_chars": 255,
+        "notifications": {
+          "on": false
+        },
+        "planned_messages": true,
+        "prompt_commands": true,
+        "read_aloud": true,
+        "time_zone": "time_zone",
+        "utc_offset_secs": 3600
+      },
+      "body": null,
+      "method": "GET",
+      "path": "/api/v1/me",
+      "status": 200
+    },
+    {
+      "answer": {
+        "host_id": "host_id",
+        "host_name": "host_name",
+        "ticket": "ticket"
+      },
+      "body": {
+        "client_id": "0123456789abcdef0123456789abcdef"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/tickets",
+      "status": 200
+    },
+    {
+      "answer": {
+        "connected": true
+      },
+      "body": {
+        "addresses": [
+          "http://studio:4789",
+          "http://10.0.0.9:4789"
+        ],
+        "host_id": "0123456789abcdef0123456789abcdef",
+        "name": "Studio",
+        "ticket": "ticket"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/offers",
+      "status": 200
+    },
+    {
+      "answer": {
+        "connected": false
+      },
+      "body": {
+        "addresses": [
+          "http://studio:4789",
+          "http://10.0.0.9:4789"
+        ],
+        "host_id": "0123456789abcdef0123456789abcdef",
+        "name": "Studio",
+        "ticket": "ticket"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/offers",
+      "status": 200
+    },
+    {
+      "answer": {
+        "code": "removed",
+        "error": "The device was removed on this computer. Pair it again with a code."
+      },
+      "body": {
+        "addresses": [
+          "http://studio:4789",
+          "http://10.0.0.9:4789"
+        ],
+        "host_id": "0123456789abcdef0123456789abcdef",
+        "name": "Studio",
+        "ticket": "ticket"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/offers",
+      "status": 403
+    },
+    {
+      "answer": {
+        "addresses": [
+          "http://studio:4789",
+          "http://10.0.0.9:4789"
+        ],
+        "host_id": "0123456789abcdef0123456789abcdef",
+        "name": "Studio",
+        "ticket": "ticket"
+      },
+      "body": {
+        "host_id": "0123456789abcdef0123456789abcdef"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/join",
+      "status": 200
+    },
+    {
+      "answer": {
+        "code": "not_reachable",
+        "error": "The other computer does not answer."
+      },
+      "body": {
+        "host_id": "0123456789abcdef0123456789abcdef"
+      },
+      "method": "POST",
+      "path": "/api/v1/connect/join",
+      "status": 503
+    }
+  ]
+}
