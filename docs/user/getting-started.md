@@ -40,10 +40,12 @@ On the Project step it also lists existing local project folders found in Claude
 
 - **Click a project** to see its open chats. The window stays with its current project. A dot shows that an agent works there or waits for your approval.
 - **Click a chat** to open it. The files, tabs, Git, terminal, and status bar of the window change to its project. In Agent, the list stays open; in Editor, the chat opens beside the code.
+- **Right-click a chat** to rename, mark, or archive it. The button that shows while the mouse is over a chat archives it, too. Both work for the chats of every project and leave the window where it is. Marked chats have a colored background and a line at the left edge. A speaker beside a chat shows that this window reads one of its replies aloud.
 - **Focus project** (the folder button) shows only this project, with the chat you used last. **All projects** brings the list back as you left it.
 - **`⌘`-click a project**, or choose **Open in new window** in its **…** menu, to keep the current window as it is. The menu also pins a project to the top, sets it aside, renames it, imports its chats, and removes it from the list.
 - **Set aside** projects you rarely need with the **…** menu. They wait in a folder below your other projects, which opens with a click. Search still finds them, and the project of the window always stays in sight. **Move back to the other projects** or pinning brings one back.
-- The **folder** and **…** buttons show while the mouse is over a project.
+- The **folder** and **…** buttons show while the mouse is over a project. A right click on the project opens the **…** menu, too.
+- Projects of connected computers are below yours, under **Remote**.
 - **Type to search** by name or path. With the keyboard, `↑` and `↓` choose a row, `→` and `←` expand and collapse a project, `Enter` opens the chosen chat or focuses the project, and `Esc` goes back.
 
 When you come back to a project, its tabs, split view, cursor positions, previews, expanded folders, terminals, unsaved text, and message drafts are as you left them. CresoEdit asks before it leaves a project only for changes that it cannot back up.

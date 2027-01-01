@@ -2,6 +2,7 @@
 
 [sidebar]
 local = "This computer"
+remote = "Remote"
 connect = "Connect to another computer…"
 connecting = "Connecting…"
 not_reachable = "Not reachable"

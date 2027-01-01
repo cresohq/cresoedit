@@ -97,6 +97,8 @@ mod onboarding;
 mod outline_setting;
 mod outside_change;
 mod pilot_manual_tests;
+// Menus, archive button, and speaker of the chats in the overview; checks state.
+mod overview_chats;
 // Settings → Creso Pilot; checks state, not render counts.
 mod pilot_settings;
 // Next-message suggestions in the agent composer; checks state, takeover, and typing renders.

@@ -27,6 +27,7 @@ fn chat(title: &str) -> Chat {
         title: title.to_owned(),
         provider: ProviderId::Codex,
         status: ChatStatus::Is(AgentRunState::Idle),
+        marked: false,
     }
 }
 
@@ -60,6 +61,7 @@ fn search(query: &str) -> Choices {
 fn text(known: &Known, choices: &Choices) -> Vec<String> {
     let line = |row: Row| match row {
         Row::Here { folded } => format!("# here {folded:?}"),
+        Row::Remote => String::from("== remote"),
         Row::Computer { name, count, .. } => format!("# {name} {count:?}"),
         Row::Project(project) => {
             let hint = project.hint.map(|hint| format!(" ({hint})"));
@@ -67,8 +69,15 @@ fn text(known: &Known, choices: &Choices) -> Vec<String> {
             format!("{}{}{active}", project.name, hint.unwrap_or_default())
         }
         Row::Chat {
-            chat, is_active, ..
-        } => format!("- {}{}", chat.title, if is_active { "*" } else { "" }),
+            chat,
+            is_active,
+            is_read_aloud,
+            ..
+        } => {
+            let active = if is_active { "*" } else { "" };
+            let speaker = if is_read_aloud { " (aloud)" } else { "" };
+            format!("- {}{active}{speaker}", chat.title)
+        }
         Row::Aside {
             is_open,
             count,
@@ -115,6 +124,7 @@ fn an_expanded_project_lists_its_chats_below_it() {
             "- old*",
             "site",
             "LoadingChats",
+            "== remote",
             "# Studio None",
             "shop",
             "+"
@@ -143,12 +153,37 @@ fn a_chat_is_active_only_in_the_project_the_window_shows() {
             "shop",
             "- same",
             "site",
+            "== remote",
             "# Studio None",
             "shop*",
             "- same*",
             "+"
         ]
     );
+}
+
+#[test]
+fn a_chat_that_is_read_aloud_says_so_in_whatever_project_the_window_is() {
+    let mut choices = expanded(&["/work/shop"]);
+    choices.project = Some(PathBuf::from("/work/site"));
+    choices.read_aloud.insert(String::from("id-old"));
+    let list = text(&two_computers(), &choices);
+    assert_eq!(
+        list.get(1..4),
+        Some(&["shop", "- new", "- old (aloud)"].map(String::from)[..])
+    );
+}
+
+#[test]
+fn other_computers_have_one_title_above_all_of_them() {
+    let mut known = two_computers();
+    known.computers.push(computer("Laptop", None));
+    let titles = |choices: &Choices| {
+        let list = text(&known, choices);
+        list.into_iter().filter(|line| line.contains('=')).count()
+    };
+    assert_eq!(titles(&Choices::default()), 1);
+    assert_eq!(titles(&search("site")), 0, "nothing was found there");
 }
 
 #[test]
@@ -175,8 +210,14 @@ fn a_search_finds_projects_everywhere_and_ignores_what_is_folded() {
         computer.folded = true;
     }
     for (query, expected) in [
-        ("", &["# here Some(2)", "# Studio Some(1)", "+"][..]),
-        ("SHO", &["# here None", "shop", "# Studio None", "shop"]),
+        (
+            "",
+            &["# here Some(2)", "== remote", "# Studio Some(1)", "+"][..],
+        ),
+        (
+            "SHO",
+            &["# here None", "shop", "== remote", "# Studio None", "shop"],
+        ),
         ("site", &["# here None", "site"]),
         // The folder counts only here: nobody knows those of other computers by heart.
         ("work", &["# here None", "shop", "site"]),
@@ -195,7 +236,13 @@ fn a_computer_without_projects_says_so_only_while_it_is_connected() {
     };
     assert_eq!(
         text(&known, &Choices::default()),
-        ["shop", "# Studio None", "NoProjectsOn(\"Studio\")", "+"]
+        [
+            "shop",
+            "== remote",
+            "# Studio None",
+            "NoProjectsOn(\"Studio\")",
+            "+"
+        ]
     );
     for computer in &mut known.computers {
         computer.is_connected = false;
@@ -203,7 +250,7 @@ fn a_computer_without_projects_says_so_only_while_it_is_connected() {
     }
     assert_eq!(
         text(&known, &Choices::default()),
-        ["shop", "# Studio None", "+"]
+        ["shop", "== remote", "# Studio None", "+"]
     );
 }
 

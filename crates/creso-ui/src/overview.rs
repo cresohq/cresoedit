@@ -6,6 +6,7 @@
 //! nothing. Shown, it makes its rows again when something about the projects or chats changes, and
 //! is only drawn again when a row differs.
 
+mod context_menu;
 mod dialogs;
 mod row_view;
 mod rows;
@@ -14,15 +15,17 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use creso_chats_client::computers::ComputerState;
+use creso_chats_client::copy::ChatKey;
 use creso_chats_client::project::{StatusCounts, StoreLoadState, newest_first};
 use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::base::actions::Cancel;
 use creso_kit::component::button::{Button, ButtonVariants as _};
 use creso_kit::component::input::{
-    Escape, Input, InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp,
+    Input, InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp,
 };
 use creso_kit::component::{Icon, Sizable as _};
 use creso_kit::{
-    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, ScrollStrategy, Styled as _, Subscription, UniformListScrollHandle,
     WeakEntity, Window, WindowId, div, px, uniform_list,
 };
@@ -32,6 +35,7 @@ use creso_ui_agents::chats;
 use creso_ui_chat::ChatStatus;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
+use crate::actions::DismissModal;
 use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
@@ -73,6 +77,8 @@ pub(crate) struct Overview {
     was_shown: bool,
     /// What can change the list. Empty while it is hidden.
     sources: Vec<Subscription>,
+    /// The menu of a right click.
+    context_menu: Option<context_menu::ContextMenu>,
     _filter_events: Subscription,
 }
 
@@ -116,6 +122,7 @@ impl Overview {
                 marks_selected: false,
                 was_shown: false,
                 sources: Vec::new(),
+                context_menu: None,
                 _filter_events: filter_events,
             }
         })
@@ -131,6 +138,7 @@ impl Overview {
             return;
         }
         self.sources.clear();
+        self.context_menu = None;
         if !shown {
             return;
         }
@@ -161,13 +169,18 @@ impl Overview {
         self.scroll.0.borrow().base_handle.offset().y.into()
     }
 
+    #[cfg(test)]
+    pub(crate) const fn has_context_menu(&self) -> bool {
+        self.context_menu.is_some()
+    }
+
     /// The window is closed: nobody needs the chats of the expanded projects any more.
     pub(crate) fn close(&mut self, cx: &mut Context<'_, Self>) {
         self.sources.clear();
         chats::list_projects(Vec::new(), self.window_id, cx);
     }
 
-    /// Takes over which project and chat the window shows.
+    /// Takes over which project and chat the window shows, and what it reads aloud.
     fn follow_window(&mut self, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.workspace.upgrade() else {
             return;
@@ -178,17 +191,24 @@ impl Overview {
         let chat = (project.as_deref())
             .filter(|project| panel.is_attached_to(project))
             .and_then(|_| workspace.chat().agent_state(cx).active_chat_id.clone());
+        let read_aloud = (workspace.chat().agent_state(cx).chats_read_aloud())
+            .map(str::to_owned)
+            .collect();
         if !self.was_shown
             && let Some(project) = &project
         {
             // The list begins with the chats the user just saw.
             self.was_shown = true;
             self.choices.expanded.insert(project.clone());
-        } else if self.choices.project == project && self.choices.chat == chat {
+        } else if self.choices.project == project
+            && self.choices.chat == chat
+            && self.choices.read_aloud == read_aloud
+        {
             return;
         }
         self.choices.project = project;
         self.choices.chat = chat;
+        self.choices.read_aloud = read_aloud;
         self.refresh(cx);
     }
 
@@ -403,6 +423,23 @@ impl Overview {
         });
     }
 
+    /// Does something with an open chat of any project. The window stays with its own.
+    fn with_chat(
+        &self,
+        project: &Path,
+        chat: &str,
+        cx: &mut App,
+        run: impl FnOnce(&mut creso_ui_chat::Chat, ChatKey, &mut creso_ui_chat::ChatContext<'_>),
+    ) {
+        // It may be archived by now.
+        let Some(key) = chats::chat_by_id(project, chat, cx).map(|chat| chat.chat_key) else {
+            return;
+        };
+        let _ = self.workspace.update(cx, |workspace, cx| {
+            workspace.with_chat(cx, |chat, cx| run(chat, key, cx));
+        });
+    }
+
     fn leave(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.choices.query.is_empty() {
             self.filter
@@ -438,6 +475,7 @@ fn chats_of(path: &Path, with_chats: bool, cx: &App) -> (Option<ChatStatus>, Cha
             title: chat.title.clone(),
             provider: chat.provider,
             status: ChatStatus::of(chat),
+            marked: chat.marked,
         });
         Chats::Known(chats.collect())
     } else {
@@ -498,9 +536,15 @@ impl Render for Overview {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                cx.stop_propagation();
-                this.leave(window, cx);
+            // The app binds `escape` to `DismissModal`, which wins over the field and the menu.
+            .capture_action(cx.listener(|this, _: &DismissModal, window, cx| {
+                if this.context_menu.is_some() {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(Cancel), cx);
+                } else if this.filter.read(cx).focus_handle(cx).is_focused(window) {
+                    cx.stop_propagation();
+                    this.leave(window, cx);
+                }
             }))
             .flex()
             .flex_col()
@@ -553,6 +597,7 @@ impl Render for Overview {
                     .track_scroll(&self.scroll),
                 ),
             )
+            .children(self.context_menu.as_ref().map(context_menu::ContextMenu::render))
     }
 }
 

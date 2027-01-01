@@ -49,7 +49,7 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    fn start_active(
+    pub(crate) fn start_active(
         msg_id: u64,
         only_answer: bool,
         has_earlier_notes: bool,

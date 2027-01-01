@@ -66,6 +66,18 @@ impl AgentPanelView {
         self.add_filler_to_chats_for_perf(count, &"Filler line of a long reply.\n".repeat(20), cx);
     }
 
+    /// Looks as if a reply of `chat_id` were read aloud, without any sound. `None` ends that.
+    pub fn read_aloud_for_perf(&mut self, chat_id: Option<&str>, cx: &mut Context<'_, Self>) {
+        for ui in self.state.ui_by_chat.values_mut() {
+            ui.reading = None;
+        }
+        if let Some(chat_id) = chat_id {
+            let (reading, ..) = crate::read_aloud::Reading::start_active(0, true, false, 0);
+            self.state.ui_for_chat_mut(chat_id).reading = Some(reading);
+        }
+        cx.notify();
+    }
+
     /// Like [`Self::add_replies_to_chats_for_perf`] with replies too long to be parsed in the
     /// frame that draws them, so the timeline holds their Markdown.
     pub fn add_long_replies_for_perf(&self, count: usize, cx: &mut Context<'_, Self>) {

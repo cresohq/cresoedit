@@ -105,6 +105,7 @@ pub use context::{ChatContext, ChatHandle, ChatRenderContext};
 pub use conversation::ChatDiffOpenMode;
 pub(crate) use creso_chats_client::clis::CliTaskProgress;
 pub(crate) use creso_chats_client::copy::ChatCopy;
+pub use fullscreen_rail::{mark_background, mark_line};
 pub use host::{Chat, ChatHost, ChatSettingsPage, TargetDiff};
 use input::CapturedEditorCopy;
 pub use navigation::Places;
@@ -276,6 +277,14 @@ impl AgentPanelState {
             self.active_chat_id = chat_ids.last().map(|id| (*id).to_owned());
         }
         self.rail_selection.retain_listed(chat_ids);
+    }
+
+    /// The chats of which a reply is read aloud in this window right now, of whatever project.
+    pub fn chats_read_aloud(&self) -> impl Iterator<Item = &str> {
+        let chats = self.ui_by_chat.iter();
+        chats
+            .filter(|(_, ui)| (ui.reading.as_ref()).is_some_and(read_aloud::Reading::is_playing))
+            .map(|(chat_id, _)| chat_id.as_str())
     }
 
     pub(crate) fn ui_for_chat_mut(&mut self, chat_id: &str) -> &mut SessionViewUi {

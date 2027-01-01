@@ -302,7 +302,7 @@ impl Chat {
         self.focus_agent_prompt_input(window, cx);
     }
 
-    /// Opens the native context menu for an agent chat tab (Rename / Mark / Archive).
+    /// Shows the chat of a tab and opens its context menu.
     pub(crate) fn open_agent_session_context_menu(
         &self,
         chat_key: ChatKey,
@@ -310,19 +310,30 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let Some(marked) = self
-            .agent_session(chat_key, cx)
-            .map(|session| session.marked)
-        else {
+        if self.agent_session(chat_key, cx).is_some() {
+            self.select_agent_session(chat_key, window, cx);
+            self.open_chat_menu(chat_key, position, window, cx);
+        }
+    }
+
+    /// Opens the native context menu of a chat (Rename / Mark / Archive). The chat may be one of
+    /// another project: the window stays where it is.
+    pub fn open_chat_menu(
+        &self,
+        chat_key: ChatKey,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        let Some((_, chat)) = chats::chat(chat_key, cx) else {
             return;
         };
-        let mark_label = if marked {
+        let mark_label = if chat.marked {
             tr!("agents.sessions.remove_mark")
         } else {
             tr!("agents.sessions.mark_chat")
         };
         self.update_agent_state(cx, |agents| agents.context_menu_session = Some(chat_key));
-        self.select_agent_session(chat_key, window, cx);
         self.focus_handle().focus(window, cx);
         NativeMenu::new()
             .menu(
@@ -346,10 +357,7 @@ impl Chat {
         let Some(chat_key) = chat_key else {
             return;
         };
-        let Some(title) = self
-            .agent_session(chat_key, cx)
-            .map(|session| session.title.clone())
-        else {
+        let Some(title) = chats::chat(chat_key, cx).map(|(_, chat)| chat.title.clone()) else {
             return;
         };
 
@@ -415,10 +423,7 @@ impl Chat {
         let Some(chat_key) = chat_key else {
             return;
         };
-        let Some(marked) = self
-            .agent_session(chat_key, cx)
-            .map(|session| session.marked)
-        else {
+        let Some(marked) = chats::chat(chat_key, cx).map(|(_, chat)| chat.marked) else {
             return;
         };
         cx.act_or_say(chat_key, ChatAction::Mark { marked: !marked });
@@ -437,19 +442,24 @@ impl Chat {
     /// Archives an active agent chat (persists its full conversation to the workspace archive,
     /// stops its background subprocess, and removes it from active tabs).
     pub fn archive_agent_session(&mut self, chat_key: ChatKey, cx: &mut ChatContext<'_>) {
-        self.archive_agent_sessions(&[chat_key], cx);
+        Self::archive_agent_sessions(&[chat_key], cx);
     }
 
-    /// Archives several active chats, persisting the store once. Chats that cannot be archived
-    /// right now (rewinding, store not loaded) stay. When the shown chat was archived, the view
-    /// moves to a remaining chat.
-    pub(crate) fn archive_agent_sessions(&self, keys: &[ChatKey], cx: &mut ChatContext<'_>) {
-        let chats: Vec<String> = keys
-            .iter()
-            .filter_map(|&key| Some(self.agent_session(key, cx)?.chat_id.clone()))
+    /// Archives several active chats of one project, persisting the store once. Chats that cannot
+    /// be archived right now (rewinding, store not loaded) stay. When the shown chat was archived,
+    /// the view moves to a remaining chat.
+    pub(crate) fn archive_agent_sessions(keys: &[ChatKey], cx: &mut ChatContext<'_>) {
+        let known: Vec<_> = (keys.iter())
+            .filter_map(|&key| chats::chat(key, cx))
+            .collect();
+        let Some(project) = known.first().map(|(project, _)| project.to_path_buf()) else {
+            return;
+        };
+        let chats: Vec<String> = (known.iter())
+            .map(|(_, chat)| chat.chat_id.clone())
             .collect();
         let command = Command::Archive {
-            project: self.bound_agent_cwd(cx),
+            project: project.clone(),
             chats: chats.clone(),
             unused_only: false,
         };
@@ -466,21 +476,19 @@ impl Chat {
                 Ok(_) => {}
                 Err(error) => this.set_error(error.text()),
             }
-            this.forget_archived(&chats, cx);
+            this.forget_archived(&project, &chats, cx);
             cx.notify();
         });
     }
 
-    /// Drops what this window keeps for those of `chats` that are not open any more.
-    fn forget_archived(&self, chats: &[String], cx: &mut ChatContext<'_>) {
-        let open = |chat_id: &str| {
-            let project = self.agent_runtime(cx);
-            project.is_some_and(|project| project.chat_by_id(chat_id).is_some())
-        };
+    /// Drops what this window keeps for those of `chats` of `project` that are not open any more.
+    fn forget_archived(&self, project: &Path, chats: &[String], cx: &mut ChatContext<'_>) {
+        let open = |chat_id: &str| chats::chat_by_id(project, chat_id, cx).is_some();
         let removed: Vec<&String> = chats.iter().filter(|id| !open(id)).collect();
         if removed.is_empty() {
             return;
         }
+        let is_shown = self.bound_agent_cwd(cx) == project;
         let next = self.visible_agent_sessions(cx).last().copied();
         let next = next.map(|chat| chat.chat_id.clone());
         self.update_agent_state(cx, |agents| {
@@ -488,7 +496,7 @@ impl Chat {
                 agents.ui_by_chat.remove(*chat_id);
             }
             let active = agents.active_chat_id.as_ref();
-            if active.is_some_and(|active| removed.contains(&active)) {
+            if is_shown && active.is_some_and(|active| removed.contains(&active)) {
                 agents.active_chat_id = next;
             }
         });
@@ -548,7 +556,7 @@ impl Chat {
             self.archive_agent_session(chat_key, cx);
             return;
         }
-        self.archive_agent_sessions(&targets, cx);
+        Self::archive_agent_sessions(&targets, cx);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
     }
 

@@ -60,6 +60,8 @@ pub(super) struct Chat {
     pub(super) title: String,
     pub(super) provider: ProviderId,
     pub(super) status: ChatStatus,
+    /// The user marked it to come back to it.
+    pub(super) marked: bool,
 }
 
 /// What the user did with the list.
@@ -72,6 +74,8 @@ pub(super) struct Choices {
     /// The project and the chat the window shows.
     pub(super) project: Option<PathBuf>,
     pub(super) chat: Option<String>,
+    /// The chats the window reads a reply of aloud.
+    pub(super) read_aloud: BTreeSet<String>,
 }
 
 /// Names a row while the list around it changes.
@@ -92,6 +96,8 @@ pub(super) enum Row {
         /// The number of projects while they are folded away. A search unfolds them.
         folded: Option<usize>,
     },
+    /// The title above the other computers.
+    Remote,
     Computer {
         id: String,
         name: String,
@@ -112,6 +118,7 @@ pub(super) enum Row {
         project: PathBuf,
         chat: Chat,
         is_active: bool,
+        is_read_aloud: bool,
     },
     Note {
         note: Note,
@@ -161,7 +168,7 @@ impl Row {
             Self::Project(project) => Key::Project(project.path.clone()),
             Self::Chat { project, chat, .. } => Key::Chat(project.clone(), chat.id.clone()),
             Self::Aside { .. } => Key::Aside,
-            Self::Note { .. } | Self::Gap => return None,
+            Self::Remote | Self::Note { .. } | Self::Gap => return None,
             Self::Connect => Key::Connect,
         })
     }
@@ -205,6 +212,7 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
         }
     }
 
+    let mut has_title = false;
     for computer in &known.computers {
         let projects = computer.projects.as_deref();
         let matching: Vec<&Project> = (projects.unwrap_or_default().iter())
@@ -216,6 +224,10 @@ pub(super) fn rows(known: &Known, choices: &Choices) -> Vec<Row> {
         found = true;
         if !searches {
             rows.push(Row::Gap);
+        }
+        if !has_title {
+            has_title = true;
+            rows.push(Row::Remote);
         }
         let is_folded = computer.folded && !searches;
         rows.push(Row::Computer {
@@ -341,6 +353,7 @@ fn add_projects(
                 project: project.path.clone(),
                 chat: chat.clone(),
                 is_active: is_active && choices.chat.as_deref() == Some(&*chat.id),
+                is_read_aloud: choices.read_aloud.contains(&chat.id),
             })),
         }
     }

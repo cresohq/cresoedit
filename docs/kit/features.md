@@ -237,7 +237,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Explorer menu | Every item, on a file, a folder, several, and the empty space. | |
 | Find in Project | Results arrive while it searches; include and exclude; case, word, regular expression; a click opens the line; Replace All asks first and lists what it could not change. | `shortcut:focus_project_search` `command:search_find_in_project` `menu:find_in_project` `setting:file_display` |
 | Outline | Symbols of the file; the one around the caret is marked; the filter; a click jumps. | `shortcut:toggle_outline_panel` `command:outline_show_sidebar` `menu:toggle_outline` `setting:outline_sidebar` |
-| All projects | Ctrl+Shift+P in Agent and in Editor, with the dock shown and hidden. Filter, arrow keys, Enter, Esc; expand a project, open a chat of another project, focus a project and come back to the same place. Pin, set aside into the folder at the end and back, rename (moves the folder), import chats, remove, open in a new window. | [All projects](../user/getting-started.md#all-projects) `shortcut:toggle_project_manager` `command:projects_show_sidebar` `menu:project_manager` |
+| All projects | Ctrl+Shift+P in Agent and in Editor, with the dock shown and hidden. Filter, arrow keys, Enter, Esc; expand a project, open a chat of another project, focus a project and come back to the same place. Pin, set aside into the folder at the end and back, rename (moves the folder), import chats, remove, open in a new window; the same menu with a right click, and Esc closes it. Chats of another project: archive with the button under the mouse; rename, mark, and archive with a right click; the window keeps its project. Marked chats stand out, a speaker shows at the chat that is read aloud, and other computers are under "Remote". | [All projects](../user/getting-started.md#all-projects) `shortcut:toggle_project_manager` `command:projects_show_sidebar` `menu:project_manager` |
 
 ## Quick Open and dialogs
 
@@ -421,6 +421,7 @@ the sources; do not edit it by hand.
 | `base` | `Root` | creso-ui/ui_scale |
 | `base` | `RootPlugin` | creso-ui/ui_scale |
 | `base` | `TextSelection` | creso-ui-shared/window_chrome |
+| `base::actions` | `Cancel` | creso-ui/overview |
 | `base::input` | `AddCursorAbove` | creso-ui-shared/actions, creso-ui/menu |
 | `base::input` | `AddCursorBelow` | creso-ui-shared/actions, creso-ui/menu |
 | `base::input` | `CompletionInsertHandler` | creso-ui/snippets |
@@ -530,7 +531,7 @@ the sources; do not edit it by hand.
 | `component::input` | `Editor` | creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `EditorState` | creso-ui-chat/host, creso-ui/chat_host, creso-ui/color_preview, creso-ui/editor_urls, creso-ui/file_find, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/minimap, creso-ui/sidebar, creso-ui/snippets, creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `Enter` | creso-ui-chat/conversation, creso-ui-chat/file_picker, creso-ui/inline_edit, creso-ui/split_view, creso-ui/workspace |
-| `component::input` | `Escape` | creso-ui-chat/conversation, creso-ui-chat/file_picker, creso-ui/inline_edit, creso-ui/overview, creso-ui/split_view, creso-ui/workspace |
+| `component::input` | `Escape` | creso-ui-chat/conversation, creso-ui-chat/file_picker, creso-ui/inline_edit, creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `GoToDefinition` | creso-ui-shared/actions, creso-ui/workspace |
 | `component::input` | `GutterColumn` | creso-ui/language_tools |
 | `component::input` | `GutterDecoration` | creso-ui/language_tools, creso-ui/workspace |

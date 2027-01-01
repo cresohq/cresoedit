@@ -10,12 +10,13 @@ use creso_kit::component::tooltip::Tooltip;
 use creso_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use creso_kit::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled, WeakEntity, Window, div, prelude::FluentBuilder as _, rems,
+    IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled, WeakEntity, Window, div, prelude::FluentBuilder as _,
+    rems,
 };
 use creso_projects::ProjectEntry;
 use creso_ui_agents::away;
-use creso_ui_chat::{ChatStatus, provider_icon};
+use creso_ui_chat::{ChatStatus, mark_background, mark_line, provider_icon};
 
 use super::rows::{Chat, Key, Note, ProjectRow, Row};
 use super::{Overview, dialogs};
@@ -48,6 +49,7 @@ impl Overview {
                 )
                 .into_any_element()
             }
+            Row::Remote => remote_title(cx).into_any_element(),
             Row::Computer {
                 id,
                 name,
@@ -93,7 +95,9 @@ impl Overview {
                 project,
                 chat,
                 is_active,
+                is_read_aloud,
             } => Self::render_chat(index, project, chat, *is_active, is_selected, cx)
+                .when(*is_read_aloud, |row| row.child(speaker(chat, cx)))
                 .into_any_element(),
             Row::Note { note, indented } => line(index, false, cx)
                 .when(*indented, |row| row.pl(rems(INDENT_REMS + 0.5)))
@@ -125,6 +129,7 @@ impl Overview {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let (toggled, focused) = (project.path.clone(), project.path.clone());
+        let clicked = project.clone();
         let tip = crate::actions::shortcut_text(tr_template!("app.projects_panel.click_tip"));
         let tip = format!("{} · {tip}", place(project));
         line(index, is_selected, cx)
@@ -141,6 +146,16 @@ impl Overview {
                     this.toggle_expanded(&toggled, cx);
                 }
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let (workspace, project) = (this.workspace.clone(), clicked.clone());
+                    this.open_menu(event.position, window, cx, move |menu, cx| {
+                        project_items(menu, &workspace, &project, cx)
+                    });
+                }),
+            )
             .tooltip(text_tooltip(tip))
             .child(
                 Icon::new(arrow(project.is_expanded))
@@ -195,10 +210,7 @@ impl Overview {
 
     /// Everything else one can do with a project.
     fn project_menu(&self, project: &ProjectRow) -> impl creso_kit::IntoElement + use<> {
-        let path = project.path.clone();
-        let (is_missing, pinned) = (project.is_missing, project.pinned);
-        let set_aside = project.set_aside;
-        let workspace = self.workspace.clone();
+        let (workspace, clicked) = (self.workspace.clone(), project.clone());
         let name = project.name.clone();
         Button::new("project-actions")
             .debug_selector(move || format!("overview-menu-{name}"))
@@ -206,24 +218,7 @@ impl Overview {
             .ghost()
             .xsmall()
             .tooltip(tr!("app.projects_panel.actions"))
-            .dropdown_menu(move |menu, _, cx| {
-                let opened = path.clone();
-                let menu = menu.item(
-                    PopupMenuItem::new(tr!("app.projects_panel.new_window")).on_click(
-                        move |_, _, cx| app_state::open_project_in_new_window(opened.clone(), cx),
-                    ),
-                );
-                if creso_chats_client::away::is_away(&path) {
-                    return menu;
-                }
-                let on = Actions {
-                    workspace: workspace.clone(),
-                    path: path.clone(),
-                };
-                let pinned_remote = (workspace.upgrade())
-                    .is_some_and(|ws| ws.read(cx).config.remote.is_project_pinned(&path));
-                local_menu(menu, &on, (pinned, set_aside), pinned_remote, is_missing)
-            })
+            .dropdown_menu(move |menu, _, cx| project_items(menu, &workspace, &clicked, cx))
     }
 
     fn render_chat(
@@ -236,6 +231,8 @@ impl Overview {
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let (path, id) = (project.to_path_buf(), chat.id.clone());
+        let (menu_path, menu_id) = (path.clone(), id.clone());
+        let (archived_path, archived_id) = (path.clone(), id.clone());
         line(index, is_selected, cx)
             .debug_selector(|| format!("overview-chat-{}", chat.id))
             .pl(rems(INDENT_REMS))
@@ -245,11 +242,24 @@ impl Overview {
             } else {
                 theme.muted_foreground
             })
+            .when(chat.marked, |row| {
+                row.bg(mark_background(theme))
+                    .child(mark_line(theme.warning))
+            })
             .when(is_active, |row| row.bg(theme.primary.opacity(0.28)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.clicked(Key::Chat(path.clone(), id.clone()), cx);
                 this.open_chat(&path, &id, window, cx);
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.with_chat(&menu_path, &menu_id, cx, |chat, key, cx| {
+                        chat.open_chat_menu(key, event.position, window, cx);
+                    });
+                }),
+            )
             .tooltip(text_tooltip(format!(
                 "{} · {}",
                 chat.provider.display_name(),
@@ -267,6 +277,23 @@ impl Overview {
             .when(chat.status != ChatStatus::Is(AgentRunState::Idle), |row| {
                 row.child(dot(chat.status, cx))
             })
+            .child(
+                row_buttons(is_selected, cx).child(
+                    Button::new("archive-chat")
+                        .debug_selector(|| format!("overview-archive-{}", chat.id))
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(LucideIcon::Inbox).xsmall())
+                        .accessibility_label(tr!("agents.dock.archive_chat"))
+                        .tooltip(tr!("agents.dock.archive_chat"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.with_chat(&archived_path, &archived_id, cx, |chat, key, cx| {
+                                chat.archive_agent_session(key, cx);
+                            });
+                        })),
+                ),
+            )
     }
 
     /// The folder of the projects that are set aside.
@@ -376,6 +403,41 @@ fn heading(
         .children(count.map(|count| count.to_string()))
 }
 
+/// The title above the other computers, with a line between them and the projects here.
+fn remote_title(cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .debug_selector(|| "overview-remote".into())
+        .flex()
+        .items_center()
+        .w_full()
+        .h(rems(ROW_REMS))
+        .px_1()
+        .border_t_1()
+        .border_color(theme.border)
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme.foreground)
+        .child(tr!("computers.sidebar.remote"))
+}
+
+/// Marks the chat that is read aloud, left of its icon. It takes no room, so the title stays.
+fn speaker(chat: &Chat, cx: &App) -> Div {
+    div()
+        .debug_selector(|| format!("overview-speaker-{}", chat.id))
+        .absolute()
+        .left(rems(0.25))
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(
+            Icon::new(LucideIcon::Volume2)
+                .xsmall()
+                .text_color(cx.theme().primary),
+        )
+}
+
 fn small(text: String, color: Hsla) -> Div {
     div()
         .min_w_0()
@@ -465,6 +527,32 @@ impl Actions {
             }
         })
     }
+}
+
+/// The menu of a project, for its button and for a right click.
+fn project_items(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    project: &ProjectRow,
+    cx: &App,
+) -> PopupMenu {
+    let path = &project.path;
+    let opened = path.clone();
+    let menu = menu.item(
+        PopupMenuItem::new(tr!("app.projects_panel.new_window"))
+            .on_click(move |_, _, cx| app_state::open_project_in_new_window(opened.clone(), cx)),
+    );
+    if creso_chats_client::away::is_away(path) {
+        return menu;
+    }
+    let on = Actions {
+        workspace: workspace.clone(),
+        path: path.clone(),
+    };
+    let pinned_remote =
+        (workspace.upgrade()).is_some_and(|ws| ws.read(cx).config.remote.is_project_pinned(path));
+    let marks = (project.pinned, project.set_aside);
+    local_menu(menu, &on, marks, pinned_remote, project.is_missing)
 }
 
 fn local_menu(

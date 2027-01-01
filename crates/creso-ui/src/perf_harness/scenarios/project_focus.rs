@@ -12,7 +12,7 @@ const MENU_ITEM_Y: f32 = 87.0;
 
 /// Saves `count` more projects beside the one of `harness`.
 #[expect(clippy::disallowed_methods, reason = "test: writes a fixture")]
-fn add_projects(harness: &Harness, count: usize, cx: &TestAppContext) -> Vec<PathBuf> {
+pub(super) fn add_projects(harness: &Harness, count: usize, cx: &TestAppContext) -> Vec<PathBuf> {
     let first = harness.read_workspace(cx, |ws, _| ws.launch_project_root());
     let first = first.unwrap_or_default();
     let projects: Vec<_> = (0..count)
@@ -73,7 +73,11 @@ fn click_focus_button(harness: &Harness, cx: &TestAppContext) {
 }
 
 /// Where the first element with `selector` is.
-fn origin(harness: &Harness, selector: &'static str, cx: &TestAppContext) -> Option<(f32, f32)> {
+pub(super) fn origin(
+    harness: &Harness,
+    selector: &'static str,
+    cx: &TestAppContext,
+) -> Option<(f32, f32)> {
     let mut view = VisualTestContext::from_window(harness.window, cx);
     view.update(|window, _| window.refresh());
     view.run_until_parked();

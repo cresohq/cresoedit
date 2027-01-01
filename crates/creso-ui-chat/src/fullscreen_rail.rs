@@ -99,7 +99,7 @@ pub(super) fn row_colors(
     } else if is_active {
         theme.primary.opacity(0.28)
     } else if marked {
-        theme.warning.opacity(0.16)
+        mark_background(theme)
     } else {
         theme.transparent
     };
@@ -113,9 +113,14 @@ pub(super) fn row_colors(
     (bg, border)
 }
 
+/// The background of a marked chat's row.
+pub fn mark_background(theme: &Theme) -> Hsla {
+    theme.warning.opacity(0.16)
+}
+
 /// The line at the left edge of a marked chat's row. It lies over the row's padding, so a mark never
 /// changes the row's size, and stays visible on the active and selected backgrounds.
-pub(super) fn mark_line(color: Hsla) -> Div {
+pub fn mark_line(color: Hsla) -> Div {
     div()
         .absolute()
         .left_0()
