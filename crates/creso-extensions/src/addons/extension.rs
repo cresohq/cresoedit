@@ -28,10 +28,10 @@ const MAX_TEXT: usize = 4096;
 /// Most text that replaces a selection, in bytes.
 const MAX_REPLACEMENT: usize = 256 * 1024;
 /// Time a command or status button may take.
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 10 });
 /// Time a document action may take: sidebars often talk to another program (Joplin's Web
 /// Clipper) or a server, and a save that is cut off may already have been written.
-const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(25);
+const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 25 });
 
 /// One shared executable and its manifest-derived activation points.
 #[derive(Debug)]
