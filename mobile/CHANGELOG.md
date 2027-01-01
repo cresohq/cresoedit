@@ -9,6 +9,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 - **Scan once, reach all your computers:** when **Automatically connect my devices** is on in CresoEdit, two computers you pair with this app connect with each other, and a new phone or tablet gets all of them with one scan. The list of computers says which one is still missing.
 - The chat list stays at the top when a working chat moves there. Before, the first chat could slip under the search field.
 - An opened image has a frame and a margin, and its close button stands out. A screenshot of CresoEdit no longer looks like the app itself.
+- The **Read aloud** button of a chat is at the top right, above the messages. It no longer covers the text of a reply.
+- On the iPad, the chat list next to an open chat is a little wider when there is room, so longer titles fit.
 
 ## 1.2.2
 

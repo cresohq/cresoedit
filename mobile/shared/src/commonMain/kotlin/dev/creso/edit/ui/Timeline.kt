@@ -1,19 +1,13 @@
 package dev.creso.edit.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -33,12 +27,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.ChatDetail
 import dev.creso.edit.api.ChatMessage
-import dev.creso.edit.logic.floatingReadTarget
-import dev.creso.edit.logic.hasEarlierNotes
 import dev.creso.edit.session.ChatActions
-import dev.creso.edit.session.ComputerSession
 import dev.creso.edit.session.OpenChat
-import dev.creso.edit.session.Reply
 
 /** Whether the messages stay at the end while new text arrives. */
 @Stable
@@ -49,14 +39,13 @@ class FollowState(following: Boolean = true) {
 /** The messages. Only rows on screen exist, and an update draws only the messages it changed. */
 @Composable
 fun Timeline(
-    session: ComputerSession,
     chat: OpenChat,
     detail: ChatDetail,
     actions: ChatActions,
+    list: LazyListState,
     follow: FollowState,
     allowsApprovals: Boolean,
 ) {
-    val list = rememberLazyListState(chat.jumpTo ?: 0)
     val head = detail.head
     val connecting = head.queueItems.find { it.id == head.connectingPromptId }
     val error = head.summary.lastError?.takeIf { head.summary.usageLimitContinueAtSecs == null }
@@ -94,38 +83,6 @@ fun Timeline(
                 "Latest", { follow.following = true },
                 Modifier.align(Alignment.BottomCenter).padding(8.dp), icon = Icons.Down,
             )
-        }
-        val app = LocalApp.current
-        if (session.me?.readAloud == true && app.reading.state?.reply?.chat != chat.ref) {
-            val target by remember(list, detail.messages) {
-                derivedStateOf {
-                    val indices = list.layoutInfo.visibleItemsInfo.map { it.index }.filter { it < detail.messages.size }
-                    val visible = if (indices.isEmpty()) null else indices.min()..indices.max()
-                    floatingReadTarget(detail.messages, atEnd = !list.canScrollForward, visibleIndices = visible)
-                }
-            }
-            target?.let { replyMessage ->
-                FloatingReadButton(Modifier.align(Alignment.BottomEnd).padding(horizontal = LocalChatInset.current, vertical = 12.dp)) {
-                    app.reading.read(session.api, Reply(chat.ref, replyMessage.id), onlyAnswer = true, hasEarlierNotes = replyMessage.hasEarlierNotes)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingReadButton(modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.size(48.dp),
-        shape = CircleShape,
-        color = Creso.colors.elevated,
-        contentColor = Creso.colors.text,
-        border = BorderStroke(1.dp, Creso.colors.border),
-        shadowElevation = 3.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Speaker, "Read aloud", Modifier.size(22.dp))
         }
     }
 }
