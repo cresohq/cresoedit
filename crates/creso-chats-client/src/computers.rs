@@ -7,10 +7,12 @@ mod address;
 mod introductions;
 mod line;
 mod pairing;
+mod removed;
 mod store;
 
 pub use address::{Address, AddressError, PairingLink};
 pub use introductions::{join, take_offer};
 pub use line::{ComputerEvent, ComputerLine, ComputerState, connect, unique_name};
 pub use pairing::{Admission, PairError, Token, Visitor, host_id_at, pair, sign_out};
+pub use removed::Removed;
 pub use store::{ComputerStore, Folds, Saved, SavedComputer, StoreFailure, WaitingOffer};

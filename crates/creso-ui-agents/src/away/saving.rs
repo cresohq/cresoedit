@@ -63,15 +63,7 @@ pub(super) fn keep(paired: &Paired) -> Result<Option<Token>, AddError> {
     let kept = kept.map_err(|error| not_saved(&error));
     let saved = kept.and_then(|()| {
         let saved = store.change(|saved| {
-            // The user wants it again.
-            if let Some(host_id) = &paired.computer.host_id {
-                saved.removed.remove(host_id);
-            }
-            saved.removed.remove(&paired.computer.address.to_string());
-            match saved.computers.iter_mut().find(|known| known.id == *id) {
-                Some(known) => known.clone_from(&paired.computer),
-                None => saved.computers.push(paired.computer.clone()),
-            }
+            saved.put(paired.computer.clone());
         });
         saved.map_err(|error| not_saved(&error))
     });
@@ -93,27 +85,15 @@ pub(super) fn keep(paired: &Paired) -> Result<Option<Token>, AddError> {
 /// it again.
 pub(super) fn forget(store: &ComputerStore, id: &str) -> Result<(), StoreFailure> {
     let token = store.token(id).ok().flatten();
-    let mut unnamed = None;
-    store.change(|saved| {
-        let gone = saved.computers.extract_if(.., |known| known.id == id);
-        for known in gone.collect::<Vec<_>>() {
-            // One that an older version added never said what it calls itself.
-            let host_id = known.host_id.unwrap_or_else(|| {
-                let address = known.address.to_string();
-                unnamed = Some(known.address);
-                address
-            });
-            saved.removed.insert(host_id);
-        }
-        saved.folds.remote.remove(id);
-    })?;
-    // It may be reached under other addresses, too. This comes last, because it takes a while.
-    if let Some((address, token)) = unnamed.zip(token)
-        && let Some(host_id) = host_id_at(&address, &token)
+    let mut gone = None;
+    store.change(|saved| gone = saved.remove(id))?;
+    // One that an older version added never said what it calls itself, and it may be reached under
+    // other addresses, too. This comes last, because it takes a while.
+    let unnamed = gone.filter(|gone| gone.host_id.is_none());
+    if let Some((gone, token)) = unnamed.zip(token)
+        && let Some(host_id) = host_id_at(&gone.address, &token)
     {
-        store.change(|saved| {
-            saved.removed.insert(host_id);
-        })?;
+        store.change(|saved| saved.name_removed(&gone.address, host_id))?;
     }
     Ok(())
 }

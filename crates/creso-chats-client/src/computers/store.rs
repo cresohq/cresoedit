@@ -9,7 +9,7 @@ use creso_core::private_file;
 use creso_remote::IntroductionDto;
 use serde::{Deserialize, Serialize};
 
-use super::{Address, Token};
+use super::{Address, Removed, Token};
 
 const FORMAT: u32 = 1;
 const TOKEN_FILE: &str = "token";
@@ -54,10 +54,9 @@ pub struct Saved {
     pub computers: Vec<SavedComputer>,
     #[serde(default)]
     pub folds: Folds,
-    /// The computers the user removed, by what they call themselves, or by their address when they
-    /// never said it: they are not added again by themselves.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub removed: BTreeSet<String>,
+    /// The computers the user removed: they are not added again by themselves.
+    #[serde(default, skip_serializing_if = "Removed::is_empty")]
+    pub removed: Removed,
 }
 
 /// A computer that lets this one in but did not answer yet.
@@ -289,11 +288,17 @@ mod tests {
             local: true,
             remote: BTreeSet::from([second.id.clone()]),
         };
-        let list = Saved {
+        let mut list = Saved {
             computers: vec![first.clone(), second.clone()],
             folds,
-            removed: BTreeSet::from(["0123".into()]),
+            ..Saved::default()
         };
+        let third = SavedComputer {
+            id: "third".into(),
+            ..second.clone()
+        };
+        list.put(third);
+        list.remove("third");
         store.change(|saved| saved.clone_from(&list))?;
         assert_eq!(store.load()?, list);
         assert!(!std::fs::read_to_string(&store.list)?.contains("secret-token"));

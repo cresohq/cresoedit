@@ -49,8 +49,7 @@ fn older_looks_are_never_written_over_newer_ones_or_over_computers() -> TestResu
     let saved = store.load()?;
     assert!(saved.computers.is_empty() && saved.folds.remote.is_empty());
     assert!(saved.folds.local);
-    let desk = address("desk.local")?.to_string();
-    assert_eq!(saved.removed, BTreeSet::from(["s".into(), desk]));
+    assert!(saved.removed.has("s") && !saved.removed.has("desk"));
     Ok(())
 }
 
@@ -122,8 +121,11 @@ fn a_computer_is_known_by_what_it_calls_itself() -> TestResult {
 fn pairing_by_hand_brings_back_a_removed_computer() -> TestResult {
     let folder = tempfile::tempdir()?;
     let store = ComputerStore::new(folder.path().join("computers.json"), folder.path());
-    store.change(|saved| saved.removed = BTreeSet::from(["d".into(), "s".into()]))?;
-    let desk = computer("desk", Some("d"))?;
+    let (desk, studio) = (computer("desk", Some("d"))?, computer("studio", Some("s"))?);
+    store.change(|saved| saved.computers = vec![desk.clone(), studio])?;
+    forget(&store, "desk")?;
+    forget(&store, "studio")?;
+    assert!(store.load()?.removed.has("d"));
     let paired = Paired {
         store: store.clone(),
         before: desk.address.clone(),
@@ -133,7 +135,7 @@ fn pairing_by_hand_brings_back_a_removed_computer() -> TestResult {
     assert!(matches!(keep(&paired), Ok(None)));
     let saved = store.load()?;
     assert_eq!(saved.computers, [desk]);
-    assert_eq!(saved.removed, BTreeSet::from(["s".into()]));
+    assert!(saved.removed.has("s") && !saved.removed.has("d"));
     Ok(())
 }
 

@@ -27,6 +27,8 @@ const MOST_TICKETS: usize = 64;
 const MOST_TICKETS_OF_ONE: usize = 8;
 /// The clients that were revoked last are remembered.
 const MOST_BLOCKED: usize = 256;
+/// More machines than share one folder. Containers may be a new one at every start.
+const MOST_MACHINES: usize = 16;
 const ID_FILE: &str = "computer-id";
 
 /// What a paired device is.
@@ -143,31 +145,77 @@ pub fn computer_id(folder: &Path) -> Option<String> {
     id_on(machine.as_deref(), folder)
 }
 
-/// The ID in `folder` on this `machine`. A folder that was copied from another computer, for
-/// example to set up a new one, gets an ID of its own.
+/// The ID in `folder` on this `machine`. The file has a line for each machine that used the folder:
+/// a new computer that got a copy has an ID of its own, and so has each of several that share it.
 fn id_on(machine: Option<&str>, folder: &Path) -> Option<String> {
     let path = folder.join(ID_FILE);
-    let mark = |id: &str| {
-        machine.map(|machine| hex::encode(sha256_bytes(format!("{id} {machine}").as_bytes())))
-    };
     let made = creso_core::with_settings_lock(&path, || {
-        if let Some(text) = creso_core::private_file::read(&path)? {
-            let mut lines = text.lines();
-            let id = lines.next().unwrap_or_default().trim();
-            let was_on = lines.next().map(str::trim);
-            let is_copy = was_on.zip(mark(id)).is_some_and(|(was, is)| was != is);
-            if is_id(id) && !is_copy {
-                return Ok(id.to_owned());
+        let text = creso_core::private_file::read(&path)?.unwrap_or_default();
+        let mut lines = text.lines().filter_map(IdLine::read).collect::<Vec<_>>();
+        let Some(machine) = machine else {
+            // The system does not say which machine this is, perhaps only this time.
+            match lines.as_slice() {
+                [] => {}
+                [line] => return Ok(Some(line.id.clone())),
+                _ => return Ok(None),
             }
+            let id = generate_hex_secret(16)?;
+            write_ids(&path, &[IdLine::new(id.clone(), None)])?;
+            return Ok(Some(id));
+        };
+        if let Some(line) = lines.iter().find(|line| line.is_of(machine)) {
+            return Ok(Some(line.id.clone()));
         }
-        let id = generate_hex_secret(16)?;
-        std::fs::create_dir_all(folder)?;
-        let text = mark(&id).map_or_else(|| id.clone(), |mark| format!("{id}\n{mark}\n"));
-        creso_core::sharing::replace(&path, text.as_bytes())?;
-        Ok::<_, RemoteError>(id)
+        let unmarked = lines.iter().position(|line| line.mark.is_none());
+        let id = match unmarked {
+            Some(at) => lines.remove(at).id,
+            None => generate_hex_secret(16)?,
+        };
+        lines.push(IdLine::new(id.clone(), Some(machine)));
+        let oldest = lines.len().saturating_sub(MOST_MACHINES);
+        write_ids(&path, lines.get(oldest..).unwrap_or(&lines))?;
+        Ok::<_, RemoteError>(Some(id))
     });
     made.inspect_err(|err| warn!(%err, "This computer has no ID for automatic connections"))
         .ok()
+        .flatten()
+}
+
+/// An ID and the machine it is for. The machine is not named, only marked.
+struct IdLine {
+    id: String,
+    mark: Option<String>,
+}
+
+impl IdLine {
+    fn new(id: String, machine: Option<&str>) -> Self {
+        let mark = machine.map(|machine| Self::mark(&id, machine));
+        Self { id, mark }
+    }
+
+    fn mark(id: &str, machine: &str) -> String {
+        hex::encode(sha256_bytes(format!("{id} {machine}").as_bytes()))
+    }
+
+    fn read(line: &str) -> Option<Self> {
+        let mut words = line.split_whitespace();
+        let id = words.next().filter(|id| is_id(id))?.to_owned();
+        let mark = words.next().map(str::to_owned);
+        Some(Self { id, mark })
+    }
+
+    fn is_of(&self, machine: &str) -> bool {
+        self.mark.as_ref() == Some(&Self::mark(&self.id, machine))
+    }
+}
+
+fn write_ids(path: &Path, lines: &[IdLine]) -> Result<(), RemoteError> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let line = |line: &IdLine| format!("{} {}\n", line.id, line.mark.as_deref().unwrap_or(""));
+    let text: String = lines.iter().map(line).collect();
+    Ok(creso_core::sharing::replace(path, text.as_bytes())?)
 }
 
 impl AuthManager {
@@ -239,12 +287,12 @@ impl AuthManager {
         if self.blocked.contains(&client.id) {
             return Err(ConnectError::Removed);
         }
-        // It needs no help, and its access must not go to a computer that only knows its ID.
-        let paired_by_code = self
-            .devices
-            .iter()
-            .any(|known| known.client.as_ref() == Some(&client) && known.via.is_none());
-        if kind == DeviceKind::Phone && paired_by_code {
+        // It needs no help, and its access must not go to a computer that only knows its ID. One
+        // that was introduced and never came may have lost the answer.
+        let has_access = self.devices.iter().any(|known| {
+            known.client.as_ref() == Some(&client) && (known.via.is_none() || !known.is_new)
+        });
+        if kind == DeviceKind::Phone && has_access {
             return Err(ConnectError::NotAllowed);
         }
         let secret = generate_hex_secret(TICKET_BYTES).map_err(|err| {
@@ -326,13 +374,19 @@ impl AuthManager {
             return false;
         }
         let client = device.client.clone();
+        // Two computers may have asked for the same phone. Who came first stays.
+        let is_guest = device.via.is_some()
+            && client
+                .as_ref()
+                .is_some_and(|client| client.kind == DeviceKind::Phone);
         let before = self.devices.len();
         // Later ones may be on their way to the same client.
         let mut at = 0;
         self.devices.retain(|other| {
             let is_earlier = at < index;
             at += 1;
-            !is_earlier || client.is_none() || other.client != client
+            let stays = is_guest && !other.is_new;
+            !is_earlier || stays || client.is_none() || other.client != client
         });
         self.replaced |= self.devices.len() != before;
         true

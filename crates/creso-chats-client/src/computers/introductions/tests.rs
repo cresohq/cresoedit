@@ -210,10 +210,9 @@ fn what_the_user_removed_or_turned_off_stays_so() -> TestResult {
     assert_eq!(stopped, Err(ConnectError::Refused));
     assert_eq!((a.list()?.len(), b.computers()), (0, 0));
 
-    let id = offer.host_id;
-    a.store.change(|saved| {
-        saved.removed.insert(id);
-    })?;
+    assert_eq!(a.take(&a.offer_of(&b, &phone)?), Ok(true));
+    let id = a.list()?.first().ok_or("no computer")?.id.clone();
+    a.store.change(|saved| drop(saved.remove(&id)))?;
     let offer = a.offer_of(&b, &phone)?;
     assert_eq!(a.take(&offer), Err(ConnectError::Removed));
     assert_eq!(a.list()?, []);
@@ -264,13 +263,13 @@ fn a_connection_that_cannot_be_saved_keeps_the_one_from_before() -> TestResult {
     let offer = a.offer_of(&b, &phone)?;
     // The user removes it in this moment, so the new access is not kept.
     let removed = take_offer(&a.store, &a.visitor(), &offer, || {
-        let removes = |saved: &mut Saved| {
-            saved.removed.insert(offer.host_id.clone());
-        };
-        a.store.change(removes).is_ok()
+        a.store
+            .change(|saved| drop(saved.remove(&known.id)))
+            .is_ok()
     });
     assert_eq!(removed, Err(ConnectError::Removed));
-    assert_eq!(a.store.token(&known.id)?, Some(token.clone()));
+    assert_eq!((a.list()?.len(), a.store.token(&known.id)?), (0, None));
+    // Whoever removed it signs out with the token from before; the new one is gone already.
     assert!(signed_in_at(&known.address, &token).is_ok());
     Ok(())
 }
@@ -278,11 +277,50 @@ fn a_connection_that_cannot_be_saved_keeps_the_one_from_before() -> TestResult {
 #[test]
 fn a_computer_that_was_removed_by_its_address_stays_away() -> TestResult {
     let (a, b) = (Desk::new()?, Desk::new()?);
-    let offer = a.offer_of(&b, &b.phone()?)?;
-    let address = PairingLink::read(&b.address())?.address.to_string();
+    let phone = b.phone()?;
+    let address = PairingLink::read(&b.address())?.address;
+    let older = SavedComputer::new("Desk".into(), address, &[]);
     a.store.change(|saved| {
-        saved.removed.insert(address);
+        saved.put(older.clone());
+        saved.remove(&older.id);
     })?;
+    let offer = a.offer_of(&b, &phone)?;
     assert_eq!(a.take(&offer), Err(ConnectError::Removed));
+
+    // The user pairs with it again, under another address. The old one is no obstacle then.
+    let address = PairingLink::read(&format!("localhost:{}", b.port))?.address;
+    let admission = pair(&address, &b.bridge.start_pairing()?.code, &a.visitor())?;
+    let mut again = SavedComputer::new("Desk".into(), address, &[]);
+    again.host_id = admission.host_id;
+    a.store.keep_token(&again.id, &admission.token)?;
+    a.store.change(|saved| saved.put(again.clone()))?;
+    assert_eq!(a.take(&a.offer_of(&b, &phone)?), Ok(true));
+    assert_eq!(a.list()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_moved_to_a_new_machine_stays_the_same_entry() -> TestResult {
+    let (a, b) = (Desk::new()?, Desk::new()?);
+    let phone = b.phone()?;
+    assert_eq!(a.take(&a.offer_of(&b, &phone)?), Ok(true));
+    let before = a.list()?;
+    let b_id = b.bridge.computer_id().ok_or("no ID")?;
+    let moved = || {
+        a.store.change(|saved| {
+            for known in &mut saved.computers {
+                known.host_id = Some("the-old-machine-01".into());
+            }
+        })
+    };
+    moved()?;
+    assert_eq!(a.take(&a.offer_of(&b, &phone)?), Ok(false));
+    assert_eq!(a.list()?, before);
+
+    moved()?;
+    let old = join(&a.store, TABLET, "the-old-machine-01");
+    assert_eq!(old, Err(ConnectError::Unknown));
+    assert_eq!(a.list()?, before);
+    assert!(join(&a.store, TABLET, &b_id).is_ok());
     Ok(())
 }

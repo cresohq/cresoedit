@@ -186,6 +186,20 @@ fn a_computer_cannot_take_over_the_access_of_a_phone() -> TestResult {
     let refused = Err(ConnectError::NotAllowed);
     assert_eq!(host.auth.introduce(&computer.id, PHONE), refused);
     assert!(host.auth.verify_token(&token).is_some());
+
+    // Neither that of a phone another computer brought.
+    let (second, _) = host.pair("another-computer-01", DeviceKind::Computer)?;
+    let first = host.auth.introduce(&computer.id, TABLET)?;
+    let (_, lost) = host.redeem(&first, TABLET, DeviceKind::Phone)?;
+    let again = host.auth.introduce(&computer.id, TABLET)?;
+    let (_, tablet) = host.redeem(&again, TABLET, DeviceKind::Phone)?;
+    let meanwhile = host.auth.introduce(&second.id, TABLET)?;
+    let (_, other) = host.redeem(&meanwhile, TABLET, DeviceKind::Phone)?;
+    assert!(host.auth.verify_token(&tablet).is_some());
+    assert!(host.auth.verify_token(&lost).is_none());
+    assert!(host.auth.verify_token(&other).is_some());
+    assert!(host.auth.verify_token(&tablet).is_some());
+    assert_eq!(host.auth.introduce(&second.id, TABLET), refused);
     Ok(())
 }
 
@@ -228,7 +242,17 @@ fn copied_files_do_not_make_two_computers_one() -> TestResult {
     assert_eq!(id_on(None, folder.path()), first);
     let second = id_on(Some("second"), folder.path());
     assert!(second.is_some() && second != first);
-    assert_eq!(id_on(Some("second"), folder.path()), second);
+    // They may also share the folder.
+    for (machine, id) in [("first", &first), ("second", &second), ("first", &first)] {
+        assert_eq!(id_on(Some(machine), folder.path()), *id, "{machine}");
+    }
+    assert_eq!(id_on(None, folder.path()), None, "it could be either");
+
+    let folder = tempfile::tempdir()?;
+    let unmarked = id_on(None, folder.path());
+    assert!(unmarked.is_some());
+    assert_eq!(id_on(Some("first"), folder.path()), unmarked);
+    assert_ne!(id_on(Some("second"), folder.path()), unmarked);
     Ok(())
 }
 

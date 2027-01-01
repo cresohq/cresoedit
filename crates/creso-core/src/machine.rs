@@ -14,6 +14,7 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 pub fn machine_id() -> Option<String> {
     if cfg!(target_os = "linux") {
         return std::fs::read_to_string("/etc/machine-id")
+            .inspect_err(|error| tracing::warn!(%error, "Could not tell which machine this is"))
             .ok()
             .and_then(|text| named(text.trim()));
     }

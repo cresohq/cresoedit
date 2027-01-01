@@ -43,14 +43,15 @@ fn known<'a>(
     list.iter().find(same).or_else(|| list.iter().find(older))
 }
 
-/// Asks the computers that an older version added what they call themselves, so that none is added
-/// twice under another address.
-fn learn_ids(store: &ComputerStore, saved: Saved) -> Result<Saved, StoreFailure> {
-    let unnamed = saved
+/// Asks computers what they call themselves, so that none is added twice: those that an older
+/// version added, and those at one of the addresses `at`. One that moved to a new machine with all
+/// its files has a new ID there, and still takes the token.
+fn learn_ids(store: &ComputerStore, saved: Saved, at: &[Address]) -> Result<Saved, StoreFailure> {
+    let asked = saved
         .computers
         .iter()
-        .filter(|known| known.host_id.is_none());
-    let told: Vec<(String, String)> = unnamed
+        .filter(|known| known.host_id.is_none() || at.contains(&known.address));
+    let told: Vec<(String, String)> = asked
         .filter_map(|known| {
             let token = store.token(&known.id).ok().flatten()?;
             Some((known.id.clone(), host_id_at(&known.address, &token)?))
@@ -81,17 +82,19 @@ pub fn take_offer(
 ) -> Result<bool, ConnectError> {
     let mut saved = store.load().map_err(|error| not_saved(&error))?;
     let at = addresses(offer);
-    let was_removed = at.iter().any(|at| saved.removed.contains(&at.to_string()));
-    if was_removed || saved.removed.contains(&offer.host_id) {
+    if saved.removed.has(&offer.host_id) {
         return Err(ConnectError::Removed);
     }
     if visitor.id.is_none() || visitor.id.as_ref() == Some(&offer.host_id) {
         return Err(ConnectError::NotAllowed);
     }
     if known(&saved.computers, offer, &at).is_none() {
-        saved = learn_ids(store, saved).map_err(|error| not_saved(&error))?;
+        saved = learn_ids(store, saved, &at).map_err(|error| not_saved(&error))?;
     }
     let known = known(&saved.computers, offer, &at).cloned();
+    if known.is_none() && saved.removed.has_address(&at) {
+        return Err(ConnectError::Removed);
+    }
     let token = |known: &SavedComputer| store.token(&known.id).map_err(|error| not_saved(&error));
     let old = known.as_ref().map(token).transpose()?.flatten();
     if let Some((known, token)) = known.as_ref().zip(old.as_ref())
@@ -171,12 +174,13 @@ fn keep(
     computer.pairings = computer.pairings.wrapping_add(1);
     let token = store.keep_token(&computer.id, &admission.token);
     token.map_err(|error| not_saved(&error))?;
-    let mut is_removed = false;
+    let (mut is_removed, mut is_listed) = (false, false);
     let id = computer.id.clone();
     let changed = store.change(|saved| {
         // The user may have removed or renamed it meanwhile.
-        is_removed = saved.removed.contains(&offer.host_id);
         let place = saved.computers.iter_mut().find(|known| known.id == id);
+        is_listed = place.is_some();
+        is_removed = saved.removed.has(&offer.host_id) || (known.is_some() && !is_listed);
         match place {
             _ if is_removed => {}
             Some(place) => {
@@ -191,7 +195,10 @@ fn keep(
         Ok(_) => ConnectError::Removed,
         Err(error) => not_saved(&error),
     };
-    let back = old.map_or_else(|| store.forget_token(&id), |old| store.keep_token(&id, old));
+    let is_gone = is_removed && !is_listed;
+    let back = old
+        .filter(|_| !is_gone)
+        .map_or_else(|| store.forget_token(&id), |old| store.keep_token(&id, old));
     if let Err(error) = back {
         error!(%error, "Could not put back the token of a computer");
     }
@@ -202,7 +209,8 @@ fn keep(
 /// never the token of this computer.
 ///
 /// # Errors
-/// When the computer is not known, refuses, or does not answer.
+/// When the computer is not known, refuses, or does not answer. After [`ConnectError::Unknown`]
+/// the list may have changed.
 pub fn join(
     store: &ComputerStore,
     client_id: &str,
@@ -219,7 +227,15 @@ pub fn join(
     let token = token.ok_or(ConnectError::Refused)?;
     let answer = ticket(&computer.address, &token, client_id)?;
     if answer.host_id != host_id {
-        return Err(ConnectError::NotReachable);
+        // It moved to a new machine with its files. The phone hears of it under its new ID.
+        let changed = store.change(|saved| {
+            let known = saved.computers.iter_mut();
+            for known in known.filter(|known| known.id == computer.id) {
+                known.host_id = Some(answer.host_id.clone());
+            }
+        });
+        changed.map_err(|error| not_saved(&error))?;
+        return Err(ConnectError::Unknown);
     }
     let mut addresses = vec![computer.address.to_string()];
     addresses.extend(

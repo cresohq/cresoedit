@@ -83,7 +83,12 @@ pub(super) fn run(call: ConnectCall, cx: &Cx<'_>) {
             } => {
                 let joined =
                     background.spawn(async move { join(&desk.store, &client_id, &host_id) });
-                reply.respond(joined.await);
+                let joined = joined.await;
+                if joined == Err(ConnectError::Unknown) {
+                    // It may have another ID now.
+                    cx.update(list_changed);
+                }
+                reply.respond(joined);
             }
         }
     });
