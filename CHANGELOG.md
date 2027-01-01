@@ -8,6 +8,18 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 5.2.0
+
+### Highlights
+
+- **All your projects in one window:** **All projects** (`⌘⇧P`, `Ctrl+Shift+P`) lists your projects, those of connected computers, and the chats of each. Switch between **Agent**, with the conversation in the middle, and **Editor**, with the code, without losing your place.
+- **Connect all your devices with a few scans:** scan two computers with your phone and they connect with each other, too. A tablet then reaches both with one scan. Turn on **Automatically connect my devices** on every computer.
+- **Reach your computer from anywhere (beta):** Smart Connect finds your paired devices in other networks, without an account or a VPN. Turn on **Use Smart Connect** on your computers and pair your devices once more. The iPhone app follows later.
+- **Large projects open right away on Linux:** the chat, the files, and the tabs switch at once.
+- **Listen to replies your way:** pause a reply and resume from the same sentence, and hear only the final answer or everything.
+
+### Changes
+
 - **Reach your computer from anywhere (beta):** Smart Connect connects paired devices also when they are in different networks, without a VPN: straight where that works, otherwise through an encrypted relay. Turn on **Settings → Remote → Use Smart Connect** and scan the code again with devices you paired before. It works between computers and with the next version of the Android app. It is off until you turn it on. You can also [run the relay yourself](docs/user/own-relay.md). If a Mac uses the relay although both computers are in the same network, CresoEdit says what to do.
 
 - **Connect all your devices with a few scans:** pair two computers with your phone and they connect with each other, too. Scan one of them with a tablet, and it has both. **Automatically connect my devices** is right below **Enable Remote Companion**, in the setup and in **Settings → Remote**. It is on in a new setup and stays off after an update. With Smart Connect on, this works in different networks, too. Each device has its own access that you can revoke, and a computer you remove disappears from the lists of both. It needs the next version of the phone app.
