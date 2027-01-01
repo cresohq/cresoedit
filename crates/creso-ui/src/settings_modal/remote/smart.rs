@@ -7,15 +7,19 @@ use creso_kit::component::{
     input::{Input, InputEvent, InputState},
 };
 use creso_kit::{
-    AppContext as _, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
+    AppContext as _, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div, rems,
 };
-use creso_remote::{SmartRelay, SmartStatus};
+use creso_remote::{PairedDeviceInfo, SmartRelay, SmartStatus};
 use creso_ui_agents::phone::Phones;
 
 use super::super::SettingsModalState;
 use super::super::controls::{setting_field, setting_field_with_button};
 use super::super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
+
+/// What a relay of one's own is good for, and how to run one.
+const RELAY_GUIDE_URL: &str =
+    "https://github.com/cresohq/cresoedit/blob/main/docs/user/own-relay.md";
 
 pub(crate) fn build_relay_input(
     workspace: &CresoWorkspace,
@@ -80,6 +84,14 @@ pub(super) fn render_section(
                         .on_click(cx.listener(|this, _, _, cx| {
                             apply_relay(this, cx);
                         })),
+                )
+                // The guide goes below the field, which leaves the text its width.
+                .max_w(rems(24.0))
+                .child(
+                    Button::new("settings-remote-relay-guide")
+                        .small()
+                        .label(tr!("settings.smart.relay_guide"))
+                        .on_click(|_, _, cx| cx.open_url(RELAY_GUIDE_URL)),
                 ),
                 cx,
             )
@@ -93,6 +105,11 @@ pub(super) fn render_section(
             status.smart.as_ref(),
         );
         smart.child(render_state(text, cx));
+        if workspace.config.remote.has_smart_connect()
+            && let Some(devices) = without_smart_connect(&status.devices)
+        {
+            smart.child(render_state(tr!("settings.smart.pair_again", devices), cx));
+        }
     }
     smart.finish(cx.theme().muted_foreground)
 }
@@ -114,6 +131,16 @@ fn apply_relay(workspace: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspa
         .clone_into(&mut workspace.config.remote.smart_connect_relay);
     workspace.persist_config_async(cx);
     cx.notify();
+}
+
+/// The devices that were paired without Smart Connect, and so have to be paired once more.
+fn without_smart_connect(devices: &[PairedDeviceInfo]) -> Option<String> {
+    let names: Vec<_> = devices
+        .iter()
+        .filter(|device| !device.is_smart)
+        .map(|device| device.label.as_str())
+        .collect();
+    (!names.is_empty()).then(|| names.join(", "))
 }
 
 /// What Smart Connect does on this computer now, or why it does nothing.
@@ -154,6 +181,31 @@ fn render_state(text: String, cx: &Context<'_, CresoWorkspace>) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_without_smart_connect_are_named_until_they_are_paired_again() {
+        let device = |label: &str, is_smart| PairedDeviceInfo {
+            id: label.into(),
+            label: label.into(),
+            created_at_secs: 1,
+            last_seen_at_secs: 1,
+            via: None,
+            is_smart,
+        };
+        let devices = [
+            device("Pixel", false),
+            device("Mac", true),
+            device("iPad", false),
+        ];
+        assert_eq!(
+            without_smart_connect(&devices).as_deref(),
+            Some("Pixel, iPad")
+        );
+        assert_eq!(
+            without_smart_connect(devices.get(1..2).unwrap_or(&[])),
+            None
+        );
+    }
 
     #[test]
     fn every_state_has_a_text_of_its_own() {

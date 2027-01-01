@@ -2,6 +2,7 @@ package dev.creso.edit.session
 
 import dev.creso.edit.api.ApiRequest
 import dev.creso.edit.api.ApiResponse
+import dev.creso.edit.platform.SmartConnect
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,14 +20,27 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
     /** Whether it reaches the other computers. */
     var reachesOthers = true
 
+    /** What it is called with Smart Connect, where that runs. */
+    var smart: String? = null
+
     /** Clients by what they call themselves, each with its token. */
     val clients = mutableMapOf<String, String>()
 
     /** Clients the user revoked. */
     val blocked = mutableSetOf<String>()
+
+    /** How long ago that was. `null`: just now. */
+    var removedAgo: Long? = null
     private val byCode = mutableSetOf<String>()
     private val tickets = mutableMapOf<String, String>()
     private var made = 0
+
+    /** The code or ticket in the [invitation] of Smart Connect, if it is one of this computer. */
+    fun codeIn(invitation: String): String? = invitation.removePrefix("$INVITES$id/").takeIf { it != invitation }
+
+    fun invitation(code: String = computer.code): String = "$INVITES$id/$code"
+
+    private fun invitationJson(ticket: String) = if (smart == null) "" else ""","invitation":"${invitation(ticket)}""""
 
     private val known get() = others.filter { it !== this && id in it.clients }
 
@@ -52,11 +66,11 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
         return when {
             !on -> refusal(403, "off")
             !mayConnect -> refusal(403, "not_allowed")
-            request.path.endsWith("/tickets") -> ticket(text("client_id")!!)?.let {
-                ApiResponse(200, """{"ticket":"$it","host_id":"$id","host_name":"${computer.name}"}""")
+            request.path.endsWith("/tickets") -> ticket(text("client_id")!!, text("scanned_ago_secs")?.toLong())?.let {
+                ApiResponse(200, """{"ticket":"$it","host_id":"$id","host_name":"${computer.name}"${invitationJson(it)}}""")
             } ?: refusal(403, "removed")
             request.path.endsWith("/offers") -> offer(
-                text("host_id")!!, body["addresses"]!!.jsonArray.map { it.jsonPrimitive.content }, text("ticket")!!,
+                text("host_id")!!, body["addresses"]!!.jsonArray.map { it.jsonPrimitive.content }, text("ticket")!!, text("invitation"),
             )
             else -> join(text("host_id")!!, clients.entries.first { it.value == token }.key)
         }
@@ -64,7 +78,9 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
 
     private fun refusal(status: Int, code: String) = ApiResponse(status, """{"error":"No","code":"$code"}""")
 
-    private fun ticket(client: String): String? {
+    private fun ticket(client: String, scannedAgo: Long? = null): String? {
+        // A newer scan brings back what was removed.
+        if (scannedAgo != null && scannedAgo < (removedAgo ?: 0)) blocked -= client
         if (!on || client in blocked || clients[client] in byCode) return null
         made += 1
         return "$id-ticket-$made".also { tickets[it] = client }
@@ -92,10 +108,12 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
         return ApiResponse(200, """{"token":"$token","host_id":"$id","connects":${on && !isTicket}}""")
     }
 
-    private fun offer(host: String, addresses: List<String>, ticket: String): ApiResponse {
+    private fun offer(host: String, addresses: List<String>, ticket: String, invitation: String?): ApiResponse {
         val other = others.first { it.id == host }
         if (!reachesOthers || !other.computer.reachable) return ApiResponse(200, """{"connected":false}""")
-        if (other.address !in addresses || other.tickets.remove(ticket) != id) return refusal(409, "refused")
+        val isInvited = invitation != null && other.codeIn(invitation) == ticket
+        check(addresses.none { it.startsWith(SmartConnect.SCHEME) }) { "nobody can use this address" }
+        if ((!isInvited && other.address !in addresses) || other.tickets.remove(ticket) != id) return refusal(409, "refused")
         other.enter(id)
         return ApiResponse(200, """{"connected":true}""")
     }
@@ -105,7 +123,11 @@ internal class FakeHost(val computer: FakeComputer, val address: String, private
         if (!other.computer.reachable) return refusal(503, "not_reachable")
         val ticket = other.ticket(client) ?: return refusal(409, "refused")
         return ApiResponse(
-            200, """{"host_id":"$host","name":"${other.computer.name}","addresses":["${other.address}"],"ticket":"$ticket"}""",
+            200, """{"host_id":"$host","name":"${other.computer.name}","addresses":["${other.address}"],"ticket":"$ticket"${other.invitationJson(ticket)}}""",
         )
+    }
+
+    companion object {
+        private const val INVITES = "INVITE-"
     }
 }

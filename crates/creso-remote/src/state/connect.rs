@@ -1,7 +1,7 @@
 //! Automatic connections between the user's devices.
 
 use super::RemoteBridge;
-use crate::auth::{ClientIdentity, ConnectError, DeviceKind};
+use crate::auth::{ClientIdentity, ConnectError, DeviceKind, Introducer};
 use crate::protocol::{ConnectDto, KnownComputerDto, RemoteServerStatus, TicketResponse};
 
 impl RemoteBridge {
@@ -60,12 +60,12 @@ impl RemoteBridge {
         })
     }
 
-    /// The ID of the phone `device_id`, if it may bring other devices along.
-    pub(crate) fn introducing_phone(&self, device_id: &str) -> Result<String, ConnectError> {
+    /// The phone `device_id`, if it may bring other devices along.
+    pub(crate) fn introducing_phone(&self, device_id: &str) -> Result<Introducer, ConnectError> {
         let auth = self.inner.auth.read().map_err(|_| ConnectError::Off)?;
-        let client = auth.introducer(device_id)?;
-        (client.kind == DeviceKind::Phone)
-            .then_some(client.id)
+        let introducer = auth.introducer(device_id)?;
+        (introducer.client.kind == DeviceKind::Phone)
+            .then_some(introducer)
             .ok_or(ConnectError::NotAllowed)
     }
 
@@ -74,13 +74,15 @@ impl RemoteBridge {
         &self,
         device_id: &str,
         client_id: &str,
+        scanned_ago: Option<u64>,
     ) -> Result<TicketResponse, ConnectError> {
         let mut auth = self.inner.auth.write().map_err(|_| ConnectError::Off)?;
-        let ticket = auth.introduce(device_id, client_id)?;
+        let ticket = auth.introduce(device_id, client_id, scanned_ago)?;
         let host_id = auth.computer_id().map(str::to_owned);
         drop(auth);
         Ok(TicketResponse {
-            ticket,
+            invitation: self.invitation_with(&ticket.secret, ticket.lasts),
+            ticket: ticket.secret,
             host_id: host_id.ok_or(ConnectError::Off)?,
             host_name: self.host_name().to_owned(),
             address: self.reachable_address(),

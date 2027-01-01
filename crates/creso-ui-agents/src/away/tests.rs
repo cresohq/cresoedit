@@ -6,6 +6,7 @@ use creso_chats_client::computers::PairingLink;
 use creso_chats_client::protocol::{AwayProject, Batch, Change, Command};
 use creso_kit::{AppContext as _, TestAppContext};
 
+use super::smart::TOKENS;
 use super::*;
 
 #[expect(clippy::unwrap_used, reason = "the addresses here are valid")]
@@ -240,7 +241,7 @@ fn what_the_manager_adds_shows_and_what_was_removed_here_stays_away(cx: &TestApp
     };
     cx.update(|cx| {
         crate::test_support::start(cx);
-        take_list(vec![saved("desk", "Desk", 1)], folds, cx);
+        take_list(vec![saved("desk", "Desk", 1)], folds, true, cx);
         assert!(folded(None, cx), "the first list has what is folded");
         let desk = cx.global_mut::<Computers>().list.first_mut();
         if let Some(desk) = desk {
@@ -249,20 +250,27 @@ fn what_the_manager_adds_shows_and_what_was_removed_here_stays_away(cx: &TestApp
         }
         // Two computers may have the same name.
         let list = vec![saved("desk", "Desk", 1), saved("studio", "Desk", 1)];
-        take_list(list.clone(), Folds::default(), cx);
+        take_list(list.clone(), Folds::default(), true, cx);
         assert_eq!(names(cx), ["Mine", "Desk"]);
         assert!(folded(None, cx));
         let state = |cx: &App| computers(cx).first().map(|desk| desk.state.clone());
         assert_eq!(state(cx), Some(ComputerState::Connected), "left alone");
 
         // A phone brought a new token for one of them.
-        take_list(vec![saved("desk", "Desk", 2)], Folds::default(), cx);
+        // It was read before the user added the studio here.
+        take_list(vec![saved("desk", "Desk", 2)], Folds::default(), false, cx);
         assert_eq!(names(cx), ["Mine", "Desk"]);
         assert_eq!(state(cx), Some(ComputerState::Revoked), "connected anew");
 
         cx.global_mut::<Computers>().forget("studio");
-        take_list(list, Folds::default(), cx);
+        take_list(list, Folds::default(), true, cx);
         assert_eq!(names(cx), ["Mine"]);
+
+        // The user removed it from the paired devices, and the manager took it off the list.
+        take_list(Vec::new(), Folds::default(), true, cx);
+        assert!(names(cx).is_empty() && copy("desk", cx).is_none());
+        take_list(vec![saved("desk", "Desk", 3)], Folds::default(), true, cx);
+        assert_eq!(names(cx), ["Desk"], "it is on the list again");
     });
 }
 

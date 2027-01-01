@@ -1,13 +1,14 @@
 //! Computers that a phone introduces to this one, and phones that this one introduces to them.
 //! Everything here waits for the network and the disk.
 
-use creso_remote::{ConnectError, IntroductionDto};
+use creso_core::clock::unix_secs;
+use creso_remote::{ConnectError, IntroductionDto, TicketRequest};
 use tracing::error;
 
 use super::pairing::{NoHelp, signed_in_at, ticket};
 use super::{
     Address, Admission, ComputerStore, PairError, PairingLink, Saved, SavedComputer, StoreFailure,
-    Token, Visitor, host_id_at, pair, sign_out,
+    Token, Visitor, WaitingOffer, host_id_at, pair, pair_invited, sign_out,
 };
 
 impl From<NoHelp> for ConnectError {
@@ -71,20 +72,25 @@ fn learn_ids(store: &ComputerStore, saved: Saved, at: &[Address]) -> Result<Save
     })
 }
 
-/// Connects to the computer of `offer` and adds it to the list. `goes_on` is asked before
-/// anything is kept: the user may have turned it off meanwhile. Returns whether the list changed.
+/// Connects to the computer of `waits` and adds it to the list. Returns whether the list changed.
+///
+/// With `smart` the user allows Smart
+/// Connect, which reaches it from any network and is used first. `goes_on` is asked before anything
+/// is kept: the user may have turned it off meanwhile.
 ///
 /// # Errors
 /// Only after [`ConnectError::NotReachable`] it is worth trying again.
 pub fn take_offer(
     store: &ComputerStore,
     visitor: &Visitor,
-    offer: &IntroductionDto,
+    waits: &WaitingOffer,
+    smart: bool,
     goes_on: impl Fn() -> bool,
 ) -> Result<bool, ConnectError> {
+    let (offer, scanned_at) = (&waits.offer, waits.scanned_at_secs);
     let mut saved = store.load().map_err(|error| not_saved(&error))?;
     let at = addresses(offer);
-    if saved.removed.has(&offer.host_id) {
+    if saved.removed.keeps_away(&offer.host_id, scanned_at) {
         return Err(ConnectError::Removed);
     }
     if visitor.id.is_none() || visitor.id.as_ref() == Some(&offer.host_id) {
@@ -94,27 +100,39 @@ pub fn take_offer(
         saved = learn_ids(store, saved, &at).map_err(|error| not_saved(&error))?;
     }
     let known = known(&saved.computers, offer, &at).cloned();
-    if known.is_none() && saved.removed.has_address(&at) {
+    if known.is_none() && saved.removed.keeps_address_away(&at, scanned_at) {
         return Err(ConnectError::Removed);
     }
-    if known.as_ref().is_some_and(|known| known.address.is_smart()) {
-        // The user paired it with an invitation. An address here would not reach it elsewhere.
+    let invitation = offer.invitation.as_deref().filter(|_| smart);
+    // The same scan may be told twice, and each new pairing interrupts the connection.
+    let is_older = |known: &SavedComputer| scanned_at <= known.paired_at_secs;
+    let is_smart = known.as_ref().is_some_and(|known| known.address.is_smart());
+    if is_smart && (invitation.is_none() || known.as_ref().is_some_and(is_older)) {
+        // An address here would not reach it elsewhere.
         return Ok(false);
     }
+    let gets_smart = invitation.is_some() && !known.as_ref().is_some_and(is_older);
     let token = |known: &SavedComputer| store.token(&known.id).map_err(|error| not_saved(&error));
     let old = known.as_ref().map(token).transpose()?.flatten();
-    if let Some((known, token)) = known.as_ref().zip(old.as_ref())
-        && known.host_id.is_some()
-        && known.introduces
-        && signed_in_at(&known.address, token).is_ok()
-    {
+    let works = known
+        .as_ref()
+        .zip(old.as_ref())
+        .is_some_and(|(known, token)| {
+            known.host_id.is_some()
+                && known.introduces
+                && signed_in_at(&known.address, token).is_ok()
+        });
+    if works && !gets_smart {
         return Ok(false);
     }
     // The address the user chose stays while the computer is there.
     let chosen = known.as_ref().map(|known| known.address.clone());
     let others = at.into_iter().filter(|at| Some(at) != chosen.as_ref());
     let at: Vec<_> = chosen.iter().cloned().chain(others).collect();
-    let (address, admission) = enter(&at, visitor, offer)?;
+    // One that is reached from anywhere must not get an address that only works here. One whose address
+    // works keeps it until Smart Connect gets through, so the introduction waits for that.
+    let at = if is_smart || works { Vec::new() } else { at };
+    let (address, admission) = enter(invitation, &at, visitor, offer)?;
     let fits = admission.host_id.as_ref() == Some(&offer.host_id);
     if !fits || !goes_on() {
         let _ = sign_out(&address, &admission.token);
@@ -122,7 +140,7 @@ pub fn take_offer(
     }
     let kept = keep(
         store,
-        offer,
+        waits,
         known.as_ref(),
         old.as_ref(),
         &address,
@@ -140,16 +158,22 @@ pub fn take_offer(
     Ok(true)
 }
 
-/// Uses the ticket at the first address that takes it.
+/// Uses the ticket with the invitation, or at the first address that takes it.
 fn enter(
+    invitation: Option<&str>,
     at: &[Address],
     visitor: &Visitor,
     offer: &IntroductionDto,
 ) -> Result<(Address, Admission), ConnectError> {
     let mut why = ConnectError::Refused;
-    for address in at {
-        match pair(address, &offer.ticket, visitor) {
-            Ok(admission) => return Ok((address.clone(), admission)),
+    let invited = invitation.map(|invitation| pair_invited(invitation, visitor));
+    let addressed = at.iter().map(|address| {
+        let admission = pair(address, &offer.ticket, visitor)?;
+        Ok((address.clone(), admission))
+    });
+    for entered in invited.into_iter().chain(addressed) {
+        match entered {
+            Ok(entered) => return Ok(entered),
             // Another computer may have this address now.
             Err(PairError::NotReachable(_) | PairError::TooOften) => {
                 why = ConnectError::NotReachable;
@@ -162,12 +186,13 @@ fn enter(
 
 fn keep(
     store: &ComputerStore,
-    offer: &IntroductionDto,
+    waits: &WaitingOffer,
     known: Option<&SavedComputer>,
     old: Option<&Token>,
     address: &Address,
     admission: &Admission,
 ) -> Result<(), ConnectError> {
+    let offer = &waits.offer;
     let saved = store.load().map_err(|error| not_saved(&error))?;
     let name = Some(offer.name.trim()).filter(|name| !name.is_empty());
     let mut computer = known.cloned().unwrap_or_else(|| {
@@ -178,6 +203,8 @@ fn keep(
     computer.host_id = Some(offer.host_id.clone());
     computer.introduces = admission.introduces;
     computer.pairings = computer.pairings.wrapping_add(1);
+    // The clock may have been set back since the scan.
+    computer.paired_at_secs = unix_secs().max(waits.scanned_at_secs);
     let token = store.keep_token(&computer.id, &admission.token);
     token.map_err(|error| not_saved(&error))?;
     let (mut is_removed, mut is_listed) = (false, false);
@@ -186,9 +213,15 @@ fn keep(
         // The user may have removed or renamed it meanwhile.
         let place = saved.computers.iter_mut().find(|known| known.id == id);
         is_listed = place.is_some();
-        is_removed = saved.removed.has(&offer.host_id) || (known.is_some() && !is_listed);
+        let away = (saved.removed).keeps_away(&offer.host_id, waits.scanned_at_secs);
+        is_removed = away || (known.is_some() && !is_listed);
+        if is_removed {
+            return;
+        }
+        saved
+            .removed
+            .forget(computer.host_id.as_ref(), &computer.address);
         match place {
-            _ if is_removed => {}
             Some(place) => {
                 computer.name.clone_from(&place.name);
                 *place = computer;
@@ -211,8 +244,10 @@ fn keep(
     Err(why)
 }
 
-/// Asks the computer `host_id` to let in the phone `client_id`. The phone gets a one-time ticket,
-/// never the token of this computer.
+/// Asks the computer `host_id` to let in the phone `client_id`.
+///
+/// The user paired the phone here at `paired_at`, in Unix time. The phone gets a one-time ticket, never the token of this computer.
+/// Without `smart` a computer of Smart Connect is not asked.
 ///
 /// # Errors
 /// When the computer is not known, refuses, or does not answer. After [`ConnectError::Unknown`]
@@ -220,7 +255,9 @@ fn keep(
 pub fn join(
     store: &ComputerStore,
     client_id: &str,
+    paired_at: u64,
     host_id: &str,
+    smart: bool,
 ) -> Result<IntroductionDto, ConnectError> {
     let saved = store.load().map_err(|error| not_saved(&error))?;
     let mut list = saved.computers.into_iter();
@@ -231,7 +268,14 @@ pub fn join(
         .token(&computer.id)
         .map_err(|error| not_saved(&error))?;
     let token = token.ok_or(ConnectError::Refused)?;
-    let answer = ticket(&computer.address, &token, client_id)?;
+    if token.is_smart() && !smart {
+        return Err(ConnectError::NotReachable);
+    }
+    let asks = TicketRequest {
+        client_id: client_id.to_owned(),
+        scanned_ago_secs: Some(unix_secs().saturating_sub(paired_at)),
+    };
+    let answer = ticket(&computer.address, &token, &asks)?;
     if answer.host_id != host_id {
         // It moved to a new machine with its files. The phone hears of it under its new ID.
         let changed = store.change(|saved| {
@@ -243,7 +287,8 @@ pub fn join(
         changed.map_err(|error| not_saved(&error))?;
         return Err(ConnectError::Unknown);
     }
-    let mut addresses = vec![computer.address.to_string()];
+    let own = Some(&computer.address).filter(|address| !address.is_smart());
+    let mut addresses: Vec<_> = own.map(ToString::to_string).into_iter().collect();
     addresses.extend(
         answer
             .address
@@ -254,6 +299,8 @@ pub fn join(
         name: answer.host_name,
         addresses,
         ticket: answer.ticket,
+        invitation: answer.invitation,
+        scanned_ago_secs: None,
     })
 }
 

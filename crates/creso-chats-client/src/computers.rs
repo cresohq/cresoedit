@@ -4,6 +4,7 @@
 //! token that comes from a one-time code.
 
 mod address;
+mod ending;
 mod introductions;
 mod line;
 mod pairing;
@@ -12,6 +13,7 @@ mod smart;
 mod store;
 
 pub use address::{Address, AddressError, PairingLink};
+pub use ending::{EndedBy, end_with, take_ended};
 pub use introductions::{join, take_offer};
 pub use line::{ComputerEvent, ComputerLine, ComputerState, Path, connect, unique_name};
 pub use pairing::{Admission, PairError, Token, Visitor, host_id_at, pair, sign_out};

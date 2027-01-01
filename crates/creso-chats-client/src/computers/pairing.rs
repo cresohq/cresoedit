@@ -228,6 +228,7 @@ pub(super) enum NoHelp {
 pub(super) fn signed_in_at(address: &Address, token: &Token) -> Result<Option<String>, NoHelp> {
     if address.is_smart() {
         // It has no address that could be asked, and looking for one would tell others its identity.
+        // Its connection hears by itself when the pairing ends.
         return Err(NoHelp::NotReachable);
     }
     let request = agent_within(address, SHORT_TIMEOUT).get(address.url("/api/v1/me"));
@@ -245,24 +246,31 @@ pub fn host_id_at(address: &Address, token: &Token) -> Option<String> {
     signed_in_at(address, token).ok().flatten()
 }
 
-/// Asks the computer at `address` for a ticket for the phone `client_id`.
+const TICKETS: &str = "/api/v1/connect/tickets";
+
+/// Asks the computer at `address` for a ticket for a phone.
 pub(super) fn ticket(
     address: &Address,
     token: &Token,
-    client_id: &str,
+    asks: &TicketRequest,
 ) -> Result<TicketResponse, NoHelp> {
-    let url = address.url("/api/v1/connect/tickets");
+    let not_understood = |error: String| {
+        warn!(%error, "Not the answer of a computer");
+        NoHelp::Refused
+    };
+    #[cfg(feature = "smart-connect")]
+    if let Some(access) = token.access() {
+        let asks = serde_json::to_vec(asks).map_err(|error| not_understood(error.to_string()))?;
+        let answer = super::smart::ask(access, TICKETS, Some(asks))?;
+        return serde_json::from_slice(&answer).map_err(|error| not_understood(error.to_string()));
+    }
+    let url = address.url(TICKETS);
     let request = agent_within(address, SHORT_TIMEOUT).post(url);
     let sent = request
         .header("Authorization", token.header())
-        .send_json(&TicketRequest {
-            client_id: client_id.to_owned(),
-        });
+        .send_json(asks);
     let answer = answered(sent)?.body_mut().read_json();
-    answer.map_err(|_| {
-        warn!("Not the answer of a computer");
-        NoHelp::Refused
-    })
+    answer.map_err(|error| not_understood(error.to_string()))
 }
 
 fn answered(
@@ -272,8 +280,13 @@ fn answered(
         tracing::debug!(%error, "Another computer does not answer");
         NoHelp::NotReachable
     })?;
-    match response.status().as_u16() {
-        200 => Ok(response),
+    helps(response.status().as_u16()).map(|()| response)
+}
+
+/// What the status of an answer means.
+pub(super) const fn helps(status: u16) -> Result<(), NoHelp> {
+    match status {
+        200 => Ok(()),
         401 => Err(NoHelp::SignedOut),
         502..=504 => Err(NoHelp::NotReachable),
         _ => Err(NoHelp::Refused),

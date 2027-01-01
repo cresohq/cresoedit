@@ -288,3 +288,52 @@ fn a_computer_that_is_off_is_connected_when_it_comes_back() -> TestResult {
     b.devices(2)?;
     Ok(())
 }
+
+/// The user removes a computer in one place, and it is gone in every list of both.
+#[test]
+fn a_removed_computer_leaves_every_list_of_both_computers() -> TestResult {
+    for from_list in [false, true] {
+        let (mut a, mut b) = (Desk::new()?, Desk::new()?);
+        let (at_a, at_b) = (a.pair(PHONE)?, b.pair(PHONE)?);
+        for (to, other) in [(&at_a, &at_b), (&at_b, &at_a)] {
+            assert_eq!(to.introduce(other)?, (200, json!({"connected": true})));
+        }
+        // Each one uses what the other gave it.
+        let lines = (a.open()?, b.open()?);
+        a.devices(2)?;
+        b.devices(2)?;
+        for desk in [&mut a, &mut b] {
+            desk.editor.until("the other computer", |editor| {
+                let devices = editor.phone.devices.iter();
+                devices.filter(|device| device.via.is_some()).count() == 1
+                    && editor.phone.has_phones()
+            })?;
+        }
+        let (a_changes, b_changes) = (a.editor.phone.computers, b.editor.phone.computers);
+        if from_list {
+            a.command(PhoneCommand::RemoveComputer {
+                host_id: at_b.host_id.clone(),
+                blocks: true,
+            })?;
+        } else {
+            let devices = a.devices(2)?.into_iter();
+            let mut others = devices.filter(|(via, _)| !via.is_empty());
+            let (_, device_id) = others.next().ok_or("the computer is not listed")?;
+            a.command(PhoneCommand::Revoke { device_id })?;
+        }
+        a.devices(1)?;
+        b.devices(1)?;
+        a.editor
+            .until("the list of A", |editor| editor.phone.computers > a_changes)?;
+        b.editor
+            .until("the list of B", |editor| editor.phone.computers > b_changes)?;
+        assert_eq!((a.computers()?, b.computers()?), (Vec::new(), Vec::new()));
+        drop(lines);
+
+        // The phones stay, and what they said before the removal counts for nothing.
+        assert_eq!((at_a.me()?.0, at_b.me()?.0), (200, 200));
+        assert_eq!(at_a.introduce(&at_b)?.0, 403);
+        assert_eq!(at_b.introduce(&at_a)?.0, 403);
+    }
+    Ok(())
+}

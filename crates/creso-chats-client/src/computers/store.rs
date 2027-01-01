@@ -32,6 +32,14 @@ pub struct SavedComputer {
     /// Counts up with every new token, so that whoever is connected takes the new one.
     #[serde(default)]
     pub pairings: u32,
+    /// When it was paired last, in Unix time. Earlier versions did not write it down.
+    #[serde(default, skip_serializing_if = "is_unknown")]
+    pub paired_at_secs: u64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants a reference")]
+const fn is_unknown(at: &u64) -> bool {
+    *at == 0
 }
 
 /// Folded sections in the Projects sidebar, shared by all windows.
@@ -65,6 +73,9 @@ pub struct WaitingOffer {
     pub offer: IntroductionDto,
     /// Unix time. The ticket is over then.
     pub until_secs: u64,
+    /// When the user scanned the code that led to it, in Unix time.
+    #[serde(default)]
+    pub scanned_at_secs: u64,
 }
 
 /// Why the list or a token could not be read or saved.
@@ -256,6 +267,7 @@ impl SavedComputer {
             host_id: None,
             introduces: false,
             pairings: 0,
+            paired_at_secs: 0,
         }
     }
 }

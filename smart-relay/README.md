@@ -87,8 +87,7 @@ rm /tmp/relay-probe.key
 
 The last one plays a computer and a device on your computer that use the relay only.
 
-To run a relay of your own, change `name` and the address in `wrangler.toml`, deploy it in your account, and enter its address
-under **Settings → Remote → Smart Connect → Your own relay**.
+To run a relay of your own, follow [A relay of your own](../docs/user/own-relay.md).
 
 ## Close it
 

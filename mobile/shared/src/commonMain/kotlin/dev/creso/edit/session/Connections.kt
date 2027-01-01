@@ -45,7 +45,7 @@ internal enum class Entered { Added, NoAnswer, Refused }
 
 /**
  * Connects the user's devices with each other, where their computers allow it: two computers that
- * were both paired here by code, and this phone with the computers that one of them knows.
+ * were both scanned here, and this phone with the computers that one of them knows.
  *
  * Everything happens when a computer answers or the app appears, with single requests. No device
  * ever gets the token of another one, only one-time tickets made for it.
@@ -74,9 +74,13 @@ class Connections internal constructor(
     private val triedAt = mutableMapOf<Any, Long>()
     private var work: Job? = null
 
-    /** The user paired [computer] with its code. */
-    fun pairedByCode(computer: Computer) {
+    /** Computers that were just scanned: those they know may come back, too. */
+    private val scanned = mutableSetOf<String>()
+
+    /** The user scanned [computer] or entered its code. It may have been removed before. */
+    fun pairedByUser(computer: Computer) {
         store.removed -= setOfNotNull(computer.hostId)
+        scanned += computer.id
         missing = missing.filter { it.hostId != computer.hostId }
         if (!computer.connects) return
         val until = nowSecs() + WAITS_SECS
@@ -90,6 +94,7 @@ class Connections internal constructor(
     /** A computer answered, and may know others. */
     fun answered(id: String, me: Me) {
         val known = me.connect?.computers.orEmpty().filter { it.hostId != me.hostId }
+        if (scanned.remove(id)) store.removed -= known.map { it.hostId }.toSet()
         val before = missing.filter { it.via == id }.associateBy { it.hostId }
         val elsewhere = missing.filter { it.via != id }
         val new = known.filter { computer -> isMissing(computer.hostId) && elsewhere.none { it.hostId == computer.hostId } }
@@ -155,9 +160,13 @@ class Connections internal constructor(
             val visitorApi = paired.api(visitor) ?: return true
             // A ticket nobody can take over would only be left behind.
             visitorApi.me()
-            val ticket = (paired.api(host) ?: return true).ticketFor(visitor.hostId ?: return false)
+            // Made with the scan, so its age is the age of the scan.
+            val scannedAgo = (nowSecs() - (introduction.untilSecs - WAITS_SECS)).coerceAtLeast(0)
+            val ticket = (paired.api(host) ?: return true).ticketFor(visitor.hostId ?: return false, scannedAgo)
             val offer = ComputerOffer(
-                ticket.hostId, ticket.hostName, listOfNotNull(host.address, ticket.address).distinct(), ticket.ticket,
+                ticket.hostId, ticket.hostName,
+                listOfNotNull(host.address.takeUnless { host.isSmart }, ticket.address).distinct(),
+                ticket.ticket, ticket.invitation, scannedAgo,
             )
             !visitorApi.offer(offer).connected
         } catch (error: ApiException) {

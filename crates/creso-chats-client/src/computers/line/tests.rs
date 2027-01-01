@@ -161,7 +161,10 @@ fn state(events: &Receiver<ComputerEvent>) -> TestResult<(ComputerState, Vec<Set
         match next(events)? {
             ComputerEvent::State(state) => return Ok((state, settled)),
             ComputerEvent::Settled(requests) => settled.extend(requests),
-            ComputerEvent::Said(_) | ComputerEvent::Path(_) | ComputerEvent::Renewed(_) => {}
+            ComputerEvent::Said(_)
+            | ComputerEvent::Path(_)
+            | ComputerEvent::Renewed(_)
+            | ComputerEvent::Ended => {}
         }
     }
 }
@@ -201,12 +204,20 @@ fn pairing_works_once_and_the_other_side_can_end_it() -> TestResult {
     assert_eq!(state(&events)?.0, ComputerState::Connected);
     assert!(other.bridge.revoke_device(&device.id)?);
     assert_eq!(state(&events)?.0, ComputerState::Revoked);
+    assert!(matches!(next(&events)?, ComputerEvent::Ended));
     assert!(next(&events).is_err(), "nothing is tried any more");
 
     // A token that ended earlier.
     let (_line, events) = other.connect(token)?;
     assert_eq!(state(&events)?.0, ComputerState::Connecting);
     assert_eq!(state(&events)?.0, ComputerState::Revoked);
+    assert!(matches!(next(&events)?, ComputerEvent::Ended));
+
+    // One that it never knew: another computer may have the address now.
+    let (_line, events) = other.connect(Token::new("unknown").ok_or("no token")?)?;
+    assert_eq!(state(&events)?.0, ComputerState::Connecting);
+    assert_eq!(state(&events)?.0, ComputerState::Revoked);
+    assert!(next(&events).is_err());
 
     // Removing the computer here signs it out there.
     let token = other.paired()?;
@@ -230,7 +241,10 @@ fn answered(events: &Receiver<ComputerEvent>, count: usize) -> TestResult<Vec<u6
                 answers.extend(batch.replies.into_iter().map(|reply| reply.request));
             }
             ComputerEvent::Settled(settled) => return Err(format!("{settled:?}").into()),
-            ComputerEvent::State(_) | ComputerEvent::Path(_) | ComputerEvent::Renewed(_) => {}
+            ComputerEvent::State(_)
+            | ComputerEvent::Path(_)
+            | ComputerEvent::Renewed(_)
+            | ComputerEvent::Ended => {}
         }
     }
     Ok(answers)

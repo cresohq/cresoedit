@@ -54,7 +54,7 @@ class SmartTransportTest {
         }).build()
         val smart = object : SmartConnect {
             override fun relayOf(text: String): String? = null
-            override suspend fun pair(invitation: String, deviceName: String) = SmartPairing.Problem.Damaged
+            override suspend fun pair(invitation: String, deviceName: String, clientId: String?) = SmartPairing.Problem.Damaged
             override suspend fun signOut(access: String) = false
             override fun client(address: String, access: String): HttpClient = createHttpClient(OkHttp.create { preconfigured = client })
             override fun useOnlyRelay(address: String, onlyRelay: Boolean) = Unit

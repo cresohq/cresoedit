@@ -87,7 +87,7 @@ pub enum ComputerState {
         /// The release of the other program, if it names one.
         release: Option<String>,
     },
-    /// The other computer does not list this one any more. Only pairing again helps.
+    /// Whoever answers at the address does not list this computer. Only pairing again helps.
     Revoked,
     /// It is only reached with Smart Connect, which the user turned off here.
     SmartOff,
@@ -102,6 +102,9 @@ pub enum ComputerEvent {
     Settled(Vec<(u64, Result<(), ChatError>)>),
     /// The connection takes another way, or none is known any more.
     Path(Option<Path>),
+    /// The computer itself ended the pairing, which [`ComputerState::Revoked`] alone does not say:
+    /// another one may have its address by now.
+    Ended,
     /// The computer is reached in another way from now on. It has to be kept instead of the one
     /// before.
     Renewed(Token),
@@ -209,7 +212,10 @@ enum End {
     /// The user wants it to go another way.
     Moves,
     Lost(String),
-    Revoked,
+    /// The token is not valid. Another computer may have the address now, unless this is `certain`.
+    Revoked {
+        certain: bool,
+    },
     NeedsUpdate {
         this: bool,
         release: Option<String>,
@@ -301,10 +307,14 @@ impl Runner {
                         ComputerState::NotReachable(why)
                     }
                 }
-                End::Revoked => {
+                End::Revoked { certain } => {
                     info!("Another computer ended the pairing");
                     self.tell(ComputerEvent::State(ComputerState::Revoked));
                     self.settle(self.open.all(), &ChatError::ComputerNotReachable);
+                    // Who answers with Smart Connect has proved who it is.
+                    if certain || self.token.is_smart() {
+                        self.tell(ComputerEvent::Ended);
+                    }
                     return;
                 }
                 End::NeedsUpdate { this, release } => ComputerState::NeedsUpdate { this, release },
@@ -526,7 +536,7 @@ fn read(message: Option<Result<Message, SocketError>>) -> Result<Option<String>,
         Some(Ok(Message::Text(text))) => Ok(Some(text.as_str().to_owned())),
         Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => Ok(None),
         Some(Ok(Message::Close(Some(frame)))) if u16::from(frame.code) == CLOSE_CODE_REVOKED => {
-            Err(End::Revoked)
+            Err(End::Revoked { certain: true })
         }
         Some(Ok(Message::Close(_) | Message::Binary(_))) | None => {
             Err(End::Lost("the connection was closed".to_owned()))
@@ -541,7 +551,9 @@ fn ended(error: &SocketError) -> End {
         return End::Lost(error.to_string());
     };
     match response.status().as_u16() {
-        401 => End::Revoked,
+        401 => End::Revoked { certain: false },
+        // It knows the token, and that it ended.
+        410 => End::Revoked { certain: true },
         // CresoEdit runs there, but does not know the route yet.
         200 | 400 | 404 | 405 | 426 => End::NeedsUpdate {
             this: false,

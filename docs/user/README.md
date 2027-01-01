@@ -16,6 +16,7 @@ How to use CresoEdit, written for users. Agents in CresoEdit chats read these fi
 | [git-and-github](git-and-github.md) | Git panel, branches, Git profiles, pull requests, Actions |
 | [local-history](local-history.md) | Restoring earlier versions and undoing an agent message |
 | [remote-companion](remote-companion.md) | Using CresoEdit from your phone |
+| [own-relay](own-relay.md) | Running your own relay for Smart Connect, and why you do not need one |
 | [ssh-projects](ssh-projects.md) | Working in folders on other machines |
 | [speech-input](speech-input.md) | Dictation with a local Whisper model, reading replies aloud |
 | [updates](updates.md) | App, agent CLI, and extension updates |

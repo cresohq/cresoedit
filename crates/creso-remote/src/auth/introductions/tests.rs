@@ -59,6 +59,12 @@ impl Host {
         Ok(paired.map_err(|err| format!("{err:?}"))?)
     }
 
+    /// What an older phone asks for.
+    fn introduce(&mut self, device_id: &str, client_id: &str) -> Result<String, ConnectError> {
+        let made = self.auth.introduce(device_id, client_id, None);
+        made.map(|ticket| ticket.secret)
+    }
+
     fn labels(&self) -> Vec<Option<String>> {
         let devices = self.auth.list_devices().into_iter();
         devices.map(|device| device.via).collect()
@@ -69,7 +75,7 @@ impl Host {
 fn a_ticket_works_once_for_its_client_and_outlives_a_restart() -> TestResult {
     let mut host = Host::new(true)?;
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    let ticket = host.auth.introduce(&phone.id, OTHER)?;
+    let ticket = host.introduce(&phone.id, OTHER)?;
     assert!(!std::fs::read_to_string(&host.path)?.contains(&ticket));
     let id = host.auth.computer_id().map(str::to_owned);
     host.restart();
@@ -97,61 +103,123 @@ fn a_ticket_works_once_for_its_client_and_outlives_a_restart() -> TestResult {
 fn only_devices_paired_by_code_with_the_setting_on_introduce_others() -> TestResult {
     let mut host = Host::new(false)?;
     let (before, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    assert_eq!(
-        host.auth.introduce(&before.id, OTHER),
-        Err(ConnectError::Off)
-    );
+    assert_eq!(host.introduce(&before.id, OTHER), Err(ConnectError::Off));
     // Turning it on gives an existing pairing nothing.
     host.auth.set_connects(true);
     let refused = Err(ConnectError::NotAllowed);
-    assert_eq!(host.auth.introduce(&before.id, OTHER), refused);
+    assert_eq!(host.introduce(&before.id, OTHER), refused);
     let code = host.auth.start_pairing()?.code;
     let old_app = host.auth.redeem_pairing(IP, &code, Some("Old app"), None);
     let (old_app, _) = old_app.map_err(|err| format!("{err:?}"))?;
-    assert_eq!(host.auth.introduce(&old_app.id, OTHER), refused);
+    assert_eq!(host.introduce(&old_app.id, OTHER), refused);
 
     // Pairing by code again does.
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    let ticket = host.auth.introduce(&phone.id, OTHER)?;
+    let ticket = host.introduce(&phone.id, OTHER)?;
     let (computer, _) = host.redeem(&ticket, OTHER, DeviceKind::Computer)?;
     // The computer brings a tablet, and the tablet nobody.
-    let ticket = host.auth.introduce(&computer.id, TABLET)?;
+    let ticket = host.introduce(&computer.id, TABLET)?;
     let (tablet, _) = host.redeem(&ticket, TABLET, DeviceKind::Phone)?;
-    assert_eq!(
-        host.auth.introduce(&tablet.id, "another-computer-01"),
-        refused
-    );
+    assert_eq!(host.introduce(&tablet.id, "another-computer-01"), refused);
     // Nobody is introduced to itself.
     let own = host.auth.computer_id().map(str::to_owned);
     let own = own.ok_or("no ID")?;
-    assert_eq!(host.auth.introduce(&phone.id, &own), refused);
+    assert_eq!(host.introduce(&phone.id, &own), refused);
     Ok(())
 }
 
-/// Whatever a device of an invitation (Smart Connect) says about itself.
 #[test]
-fn an_invitation_gives_no_right_to_introduce_and_replaces_nobody() -> TestResult {
+fn an_invitation_counts_like_a_code_and_a_ticket_works_through_one() -> TestResult {
     let mut host = Host::new(true)?;
-    let (phone, token) = host.pair(PHONE, DeviceKind::Phone)?;
-    let ticket = host.auth.introduce(&phone.id, OTHER)?;
+    let (_, token) = host.pair(PHONE, DeviceKind::Phone)?;
     let proven = Some("key");
-    let computer = client(OTHER, DeviceKind::Computer);
-    let by_ticket = host.auth.redeem_pairing(IP, &ticket, computer, proven);
-    assert_eq!(by_ticket, Err(PairFailure::InvalidOrExpired));
-
     let code = host.auth.start_pairing()?.code;
     let claims = client(PHONE, DeviceKind::Phone);
     let invited = host.auth.redeem_pairing(IP, &code, claims, proven);
     let (invited, its_token) = invited.map_err(|err| format!("{err:?}"))?;
     assert!(host.auth.verify_token(&its_token).is_some());
     assert!(
-        host.auth.verify_token(&token).is_some(),
-        "it only claims to be the phone"
+        host.auth.verify_token(&token).is_none(),
+        "the phone is listed once"
     );
-    let refused = Err(ConnectError::NotAllowed);
-    assert_eq!(host.auth.introduce(&invited.id, OTHER), refused);
-    // The introduction by the phone stays open.
-    host.redeem(&ticket, OTHER, DeviceKind::Computer)?;
+
+    let ticket = host.introduce(&invited.id, OTHER)?;
+    let computer = client(OTHER, DeviceKind::Computer);
+    let paired = host
+        .auth
+        .redeem_pairing(IP, &ticket, computer, Some("its key"));
+    paired.map_err(|err| format!("{err:?}"))?;
+    let listed = host.auth.devices.last().ok_or("not listed")?;
+    assert_eq!(listed.identity.as_deref(), Some("its key"));
+    assert!(listed.introduces);
+    Ok(())
+}
+
+#[test]
+fn only_a_scan_after_the_removal_brings_a_device_back() -> TestResult {
+    let mut host = Host::new(true)?;
+    let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
+    host.auth.block_client(OTHER);
+    for at in host.auth.blocked_at.values_mut() {
+        *at -= 60;
+    }
+    for ago in [59, 60, 600, u64::MAX] {
+        let asked = host.auth.introduce(&phone.id, OTHER, Some(ago)).map(drop);
+        assert_eq!(asked, Err(ConnectError::Removed), "{ago} seconds ago");
+    }
+    host.auth.introduce(&phone.id, OTHER, Some(30))?;
+    // It is not removed any more, whatever comes late.
+    host.auth.introduce(&phone.id, OTHER, Some(600))?;
+
+    // An older phone does not say when: its own pairing counts.
+    host.auth.block_client(OTHER);
+    assert_eq!(host.introduce(&phone.id, OTHER), Err(ConnectError::Removed));
+    // Removed with a version that did not write down when.
+    host.auth.blocked_at.clear();
+    host.introduce(&phone.id, OTHER)?;
+
+    // A computer only passes on what it knows.
+    let (computer, _) = host.pair(OTHER, DeviceKind::Computer)?;
+    host.auth.block_client(TABLET);
+    host.auth.blocked_at.clear();
+    assert_eq!(
+        host.introduce(&computer.id, TABLET),
+        Err(ConnectError::Removed)
+    );
+    host.auth.introduce(&computer.id, TABLET, Some(30))?;
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_is_removed_loses_everything_and_others_nothing() -> TestResult {
+    let mut host = Host::new(true)?;
+    let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
+    let (_, token) = host.pair(OTHER, DeviceKind::Computer)?;
+    let unused = host.introduce(&phone.id, OTHER)?;
+    assert_eq!(host.auth.computer_with(&token), None, "it never came");
+    assert!(host.auth.verify_token(&token).is_some());
+    assert_eq!(host.auth.computer_with(&token).as_deref(), Some(OTHER));
+
+    let mut other = host.auth.list_devices().into_iter().map(|device| device.id);
+    let other = other.next_back().ok_or("no computer")?;
+    let for_tablet = host.introduce(&other, "tablet-0000-0000-0001")?;
+
+    assert!(!host.auth.was_ended(&token));
+    assert!(host.auth.remove_client(OTHER, false)?);
+    assert!(host.auth.verify_token(&token).is_none());
+    let tablet = client("tablet-0000-0000-0001", DeviceKind::Phone);
+    let late = host.auth.redeem_pairing(IP, &for_tablet, tablet, None);
+    assert!(late.is_err(), "nobody vouches for it any more");
+    let computer = || client(OTHER, DeviceKind::Computer);
+    let late = host.auth.redeem_pairing(IP, &unused, computer(), None);
+    assert!(late.is_err());
+    // The other side ended it, so nothing keeps it away.
+    host.introduce(&phone.id, OTHER)?;
+    assert!(!host.auth.remove_client(OTHER, true)?);
+    host.restart();
+    assert!(host.auth.was_ended(&token) && !host.auth.was_ended("other"));
+    assert_eq!(host.introduce(&phone.id, OTHER), Err(ConnectError::Removed));
+    assert!(host.auth.has_device(&phone.id));
     Ok(())
 }
 
@@ -159,9 +227,9 @@ fn an_invitation_gives_no_right_to_introduce_and_replaces_nobody() -> TestResult
 fn a_removed_device_comes_back_only_by_code() -> TestResult {
     let mut host = Host::new(true)?;
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    let ticket = host.auth.introduce(&phone.id, OTHER)?;
+    let ticket = host.introduce(&phone.id, OTHER)?;
     let (computer, token) = host.redeem(&ticket, OTHER, DeviceKind::Computer)?;
-    let open = host.auth.introduce(&computer.id, TABLET)?;
+    let open = host.introduce(&computer.id, TABLET)?;
     assert!(host.auth.revoke_device(&computer.id)?);
     assert!(host.auth.verify_token(&token).is_none());
     // What it had started is over as well.
@@ -169,17 +237,17 @@ fn a_removed_device_comes_back_only_by_code() -> TestResult {
     assert!(host.auth.redeem_pairing(IP, &open, tablet, None).is_err());
     host.restart();
     let removed = Err(ConnectError::Removed);
-    assert_eq!(host.auth.introduce(&phone.id, OTHER), removed);
+    assert_eq!(host.introduce(&phone.id, OTHER), removed);
 
     let (_, token) = host.pair(OTHER, DeviceKind::Computer)?;
-    host.auth.introduce(&phone.id, OTHER)?;
+    host.introduce(&phone.id, OTHER)?;
     // One that leaves by itself may come back.
     assert!(host.auth.sign_out(&token)?);
-    host.auth.introduce(&phone.id, OTHER)?;
+    host.introduce(&phone.id, OTHER)?;
 
     host.auth.revoke_all()?;
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    host.auth.introduce(&phone.id, OTHER)?;
+    host.introduce(&phone.id, OTHER)?;
     Ok(())
 }
 
@@ -213,22 +281,22 @@ fn a_computer_cannot_take_over_the_access_of_a_phone() -> TestResult {
     let (_, token) = host.pair(PHONE, DeviceKind::Phone)?;
     let (computer, _) = host.pair(OTHER, DeviceKind::Computer)?;
     let refused = Err(ConnectError::NotAllowed);
-    assert_eq!(host.auth.introduce(&computer.id, PHONE), refused);
+    assert_eq!(host.introduce(&computer.id, PHONE), refused);
     assert!(host.auth.verify_token(&token).is_some());
 
     // Neither that of a phone another computer brought.
     let (second, _) = host.pair("another-computer-01", DeviceKind::Computer)?;
-    let first = host.auth.introduce(&computer.id, TABLET)?;
+    let first = host.introduce(&computer.id, TABLET)?;
     let (_, lost) = host.redeem(&first, TABLET, DeviceKind::Phone)?;
-    let again = host.auth.introduce(&computer.id, TABLET)?;
+    let again = host.introduce(&computer.id, TABLET)?;
     let (_, tablet) = host.redeem(&again, TABLET, DeviceKind::Phone)?;
-    let meanwhile = host.auth.introduce(&second.id, TABLET)?;
+    let meanwhile = host.introduce(&second.id, TABLET)?;
     let (_, other) = host.redeem(&meanwhile, TABLET, DeviceKind::Phone)?;
     assert!(host.auth.verify_token(&tablet).is_some());
     assert!(host.auth.verify_token(&lost).is_none());
     assert!(host.auth.verify_token(&other).is_some());
     assert!(host.auth.verify_token(&tablet).is_some());
-    assert_eq!(host.auth.introduce(&second.id, TABLET), refused);
+    assert_eq!(host.introduce(&second.id, TABLET), refused);
     Ok(())
 }
 
@@ -236,7 +304,7 @@ fn a_computer_cannot_take_over_the_access_of_a_phone() -> TestResult {
 fn a_ticket_ends_with_its_issuer_also_after_that_paired_again() -> TestResult {
     let mut host = Host::new(true)?;
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    let open = host.auth.introduce(&phone.id, OTHER)?;
+    let open = host.introduce(&phone.id, OTHER)?;
     let (phone, token) = host.pair(PHONE, DeviceKind::Phone)?;
     assert!(host.auth.verify_token(&token).is_some());
     host.auth.revoke_device(&phone.id)?;
@@ -249,13 +317,13 @@ fn a_ticket_ends_with_its_issuer_also_after_that_paired_again() -> TestResult {
 fn a_ticket_that_waits_outlives_a_few_new_ones() -> TestResult {
     let mut host = Host::new(true)?;
     let (phone, _) = host.pair(PHONE, DeviceKind::Phone)?;
-    let waits = host.auth.introduce(&phone.id, OTHER)?;
-    let unused = host.auth.introduce(&phone.id, OTHER)?;
+    let waits = host.introduce(&phone.id, OTHER)?;
+    let unused = host.introduce(&phone.id, OTHER)?;
     host.redeem(&waits, OTHER, DeviceKind::Computer)?;
     let again = client(OTHER, DeviceKind::Computer);
     assert!(host.auth.redeem_pairing(IP, &unused, again, None).is_err());
     for _ in 0..2 * MOST_TICKETS {
-        host.auth.introduce(&phone.id, OTHER)?;
+        host.introduce(&phone.id, OTHER)?;
     }
     assert_eq!(host.auth.tickets.len(), MOST_TICKETS_OF_ONE);
     Ok(())
@@ -289,7 +357,7 @@ fn copied_files_do_not_make_two_computers_one() -> TestResult {
 fn turning_it_off_ends_open_introductions() -> TestResult {
     let mut host = Host::new(true)?;
     let (phone, token) = host.pair(PHONE, DeviceKind::Phone)?;
-    let ticket = host.auth.introduce(&phone.id, OTHER)?;
+    let ticket = host.introduce(&phone.id, OTHER)?;
     host.auth.set_connects(false);
     host.auth.set_connects(true);
     let computer = client(OTHER, DeviceKind::Computer);

@@ -89,6 +89,7 @@ mod tests {
             created_at_secs: 1_000,
             last_seen_at_secs: 1_000 + 3 * 86_400,
             via: None,
+            is_smart: false,
         }
     }
 

@@ -272,13 +272,28 @@ data class KnownComputer(val hostId: String, val name: String = "")
 
 /** A one-time ticket for one other device, in place of a code. */
 @Serializable
-data class Ticket(val ticket: String, val hostId: String, val hostName: String = "", val address: String? = null) {
+data class Ticket(
+    val ticket: String,
+    val hostId: String,
+    val hostName: String = "",
+    val address: String? = null,
+    /** The same ticket for Smart Connect, which works from any network. */
+    val invitation: String? = null,
+) {
     override fun toString(): String = "Ticket(hostId=$hostId, ticket=hidden)"
 }
 
 /** A computer that lets another device in, with the ticket for it. */
 @Serializable
-data class ComputerOffer(val hostId: String, val name: String, val addresses: List<String>, val ticket: String) {
+data class ComputerOffer(
+    val hostId: String,
+    val name: String,
+    val addresses: List<String>,
+    val ticket: String,
+    val invitation: String? = null,
+    /** How long ago the user scanned the code that led to this: what was removed before comes back. */
+    val scannedAgoSecs: Long? = null,
+) {
     override fun toString(): String = "ComputerOffer(hostId=$hostId, ticket=hidden)"
 }
 

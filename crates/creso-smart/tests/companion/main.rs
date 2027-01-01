@@ -3,6 +3,7 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+mod connects;
 mod on_demand;
 
 use std::io::{Read as _, Write as _};
@@ -34,7 +35,7 @@ fn an_invitation_pairs_one_device_which_then_connects_until_it_is_removed() -> T
     let token = admission.token;
     assert!(address.is_smart());
     assert_eq!(admission.host_id, computer.bridge.computer_id());
-    assert!(!admission.introduces, "an invitation is for one device");
+    assert!(!admission.introduces, "automatic connections are off there");
     let devices = computer.bridge.list_devices();
     let [device] = devices.as_slice() else {
         return Err(format!("{devices:?}").into());
@@ -178,6 +179,26 @@ fn a_removed_device_does_not_stay_because_another_one_is_invited() -> TestResult
     let device = devices.first().ok_or("no device")?;
     assert!(computer.bridge.revoke_device(&device.id)?);
     until("the end", || program.events.is_closed().then_some(()))
+}
+
+#[test]
+fn guests_never_use_up_the_connections_of_paired_devices() -> TestResult {
+    let computer = Computer::new(NO_RELAY, None)?;
+    let (address, token) = computer.paired()?;
+    let invitation = Invitation::read(&computer.invites()?)?;
+    let runtime = tokio::runtime::Runtime::new()?;
+    let mut guests = Vec::new();
+    while let Ok(line) = runtime.block_on(async {
+        let line = Line::open(&creso_smart::Reach::invited(&invitation)?).await?;
+        TestResult::Ok(line)
+    }) {
+        guests.push(line);
+        assert!(guests.len() < 16, "there is no end");
+    }
+    let program = Program::connects(&address, &token)?;
+    let _caller = computer.greets()?;
+    program.is(&ComputerState::Connected)?;
+    Ok(())
 }
 
 /// What the private file of the device has.

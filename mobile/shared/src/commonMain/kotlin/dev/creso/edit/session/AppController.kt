@@ -342,7 +342,8 @@ class AppController(
     }
 
     private suspend fun pairInvited(smart: SmartConnect, invitation: String, deviceName: String): PairingProblem? {
-        val paired = when (val result = smart.pair(invitation, deviceName)) {
+        val clientId = withContext(work) { store.clientId(::newId) }
+        val paired = when (val result = smart.pair(invitation, deviceName, clientId)) {
             is SmartPairing.Paired -> result
             SmartPairing.Problem.Damaged -> return PairingProblem("The invitation is not complete. Copy it again on the computer.")
             SmartPairing.Problem.Used ->
@@ -355,6 +356,8 @@ class AppController(
         }
         // The first connection may renew the new access in the store, so the one from before is read now.
         val old = computers.find { it.address == paired.address }?.let { known -> withContext(work) { store.token(known.id) } }
+        // The first use of the new access ends the old one, which is not the end of the pairing.
+        val left = known(paired.address, paired.hostId)?.also(::leaveSession)
         val me = try {
             api(paired.address, paired.access).me()
         } catch (_: ApiException) {
@@ -362,16 +365,16 @@ class AppController(
             null
         }
         val added = add(paired.address, paired.access, old) {
-            // An invitation gives no right to connect other devices, also where an address did before.
-            it.copy(connects = false).with(me)
+            it.copy(hostId = paired.hostId ?: it.hostId, connects = paired.connects).with(me)
         }
         if (added != null) {
             if (selectedId == added.id) showSelected() else select(added.id)
-            connections.pairedByCode(added)
+            connections.pairedByUser(added)
             return null
         }
         smart.forget(paired.address)
         smart.signOut(paired.access)
+        if (left != null && left.id == selectedId) showSelected()
         return PairingProblem("This ${platform.device.word} could not store the access token.")
     }
 
@@ -394,7 +397,7 @@ class AppController(
             if (added != null) {
                 if (selectedId == added.id) showSelected() else select(added.id)
                 left = null
-                connections.pairedByCode(added)
+                connections.pairedByUser(added)
                 return null
             }
             logout(target, token)
@@ -439,7 +442,8 @@ class AppController(
         computers.filter { it.hostId == null && !it.isDemo && !it.revoked }.forEach { check(it) }
         if (computers.any { it.hostId == offer.hostId }) return Entered.Added
         val clientId = withContext(work) { store.clientId(::newId) } ?: return Entered.NoAnswer
-        var entered = Entered.Refused
+        var entered = enterInvited(offer, deviceLabel, clientId)
+        if (entered == Entered.Added) return entered
         for (address in offer.addresses.mapNotNull(Address::normalize).distinct()) {
             if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(address)) continue
             if (Address.isLocalAddress(address) && !platform.localNetwork.isGranted) {
@@ -470,6 +474,34 @@ class AppController(
             }
         }
         return entered
+    }
+
+    /** The same with Smart Connect. Unless it is added, an address may still help. */
+    private suspend fun enterInvited(offer: ComputerOffer, deviceLabel: String, clientId: String): Entered {
+        val smart = platform.smartConnect ?: return Entered.Refused
+        val invitation = offer.invitation ?: return Entered.Refused
+        // The ticket works once, so this may not end halfway.
+        return withContext(NonCancellable) {
+            val paired = when (val answer = smart.pair(invitation, deviceLabel, clientId)) {
+                is SmartPairing.Paired -> answer
+                SmartPairing.Problem.NotReachable, SmartPairing.Problem.TooOften -> return@withContext Entered.NoAnswer
+                else -> return@withContext Entered.Refused
+            }
+            val known = if (paired.hostId == offer.hostId) {
+                add(paired.address, paired.access) {
+                    it.copy(hostName = it.hostName.ifEmpty { offer.name }, hostId = paired.hostId, connects = paired.connects)
+                }
+            } else {
+                null
+            }
+            if (known == null) {
+                smart.forget(paired.address)
+                smart.signOut(paired.access)
+                return@withContext Entered.NoAnswer
+            }
+            if (known.id == selectedId) showSelected()
+            Entered.Added
+        }
     }
 
     /** Adds the sample computer and shows it. */

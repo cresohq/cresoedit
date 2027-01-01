@@ -10,6 +10,7 @@ mod saving;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::Receiver;
 use creso_chats_client::away;
@@ -30,12 +31,15 @@ use crate::phone::{self, Phones};
 use saving::{Looks, Paired, SAVES, keep};
 
 mod folded;
+mod removing;
 mod smart;
 
 use folded::folds;
 pub use folded::{folded, toggle_projects};
-use smart::{TOKENS, is_smart_allowed, keep_soon, may_sign_out, set_path};
+pub use removing::remove;
+use removing::{ended, take_off};
 pub use smart::{allow_smart, use_only_relay};
+use smart::{is_smart_allowed, keep_soon, may_sign_out, set_path};
 
 /// A computer the user added.
 #[derive(Debug, Clone)]
@@ -63,6 +67,10 @@ pub struct Computers {
     /// The ones the user removed here, which the list on the disk may still have for a moment.
     gone: BTreeSet<String>,
     was_read: bool,
+    /// Counts the computers the user added here, which a list read before does not have.
+    added: u64,
+    /// The last reading of the list that counted.
+    reading: u64,
     /// The list cannot be read, so nothing may be saved over it.
     pub broken: Option<String>,
 }
@@ -140,6 +148,8 @@ fn by_id<'a>(id: &str, cx: &'a App) -> Option<&'a Computer> {
 /// Reads the list and connects to every computer that is not connected yet, or that was paired
 /// anew. Returns at once. The chat manager adds computers too, and says so.
 pub fn load(cx: &App) {
+    static READINGS: AtomicU64 = AtomicU64::new(1);
+    let reading = READINGS.fetch_add(1, Ordering::Relaxed);
     let read = cx.background_executor().spawn(async {
         let store = ComputerStore::of_user()?;
         let saved = store.load()?;
@@ -152,10 +162,20 @@ pub fn load(cx: &App) {
         });
         Ok::<_, StoreFailure>((with_token.collect::<Vec<_>>(), saved.folds))
     });
+    let added = cx.try_global::<Computers>().map_or(0, |all| all.added);
     cx.spawn(async move |cx| {
         let read = read.await;
         cx.update(|cx| match read {
-            Ok((list, folds)) => take_list(list, folds, cx),
+            // Each change is followed by a reading, so a later one knows everything this one does.
+            Ok(_) if cx.default_global::<Computers>().reading > reading => {}
+            Ok((list, folds)) => {
+                cx.default_global::<Computers>().reading = reading;
+                let is_current = cx.default_global::<Computers>().added == added;
+                take_list(list, folds, is_current, cx);
+                if !is_current {
+                    load(cx);
+                }
+            }
             Err(error) => {
                 tracing::error!(%error, "Could not read the list of computers");
                 cx.default_global::<Computers>().broken = Some(error.to_string());
@@ -165,7 +185,8 @@ pub fn load(cx: &App) {
     .detach();
 }
 
-/// The manager changed the list, for example because a phone introduced a computer.
+/// The manager changed the list, for example because a phone introduced a computer, or the user
+/// removed one from the paired devices.
 pub(crate) fn list_changed(cx: &App) {
     // The program reads it at the start anyway.
     if cx.try_global::<Computers>().is_some_and(|all| all.was_read) {
@@ -173,7 +194,13 @@ pub(crate) fn list_changed(cx: &App) {
     }
 }
 
-fn take_list(list: Vec<(SavedComputer, Option<Token>)>, folds: Folds, cx: &mut App) {
+/// Takes over the list on the disk. While `is_current`, a computer that is not on it is gone.
+fn take_list(
+    list: Vec<(SavedComputer, Option<Token>)>,
+    folds: Folds,
+    is_current: bool,
+    cx: &mut App,
+) {
     let all = cx.try_global::<Computers>();
     if all.is_none_or(|all| !all.was_read || all.broken.is_some()) {
         let all = cx.default_global::<Computers>();
@@ -182,6 +209,16 @@ fn take_list(list: Vec<(SavedComputer, Option<Token>)>, folds: Folds, cx: &mut A
         }
         all.was_read = true;
         all.broken = None;
+    }
+    if is_current {
+        let is_listed = |id: &str| list.iter().any(|(listed, _)| listed.id == id);
+        let known = computers(cx).iter().map(|known| known.id.clone());
+        let gone: Vec<_> = known.filter(|id| !is_listed(id)).collect();
+        for id in gone {
+            take_off(&id, cx);
+            // It may come back, and nothing says any more that it is there.
+            cx.default_global::<Computers>().gone.remove(&id);
+        }
     }
     for (mut computer, token) in list {
         let all = cx.default_global::<Computers>();
@@ -322,7 +359,9 @@ pub fn add(
                 }
                 disconnect(&id, cx);
                 // It may have been removed while it was paired.
-                cx.default_global::<Computers>().gone.remove(&id);
+                let computers = cx.default_global::<Computers>();
+                computers.gone.remove(&id);
+                computers.added += 1;
                 enlist(paired.computer, Some(paired.token), cx);
                 tell_manager(cx);
                 if let Some(old) = old.filter(|old| may_sign_out(old, cx)) {
@@ -387,49 +426,6 @@ pub fn rename(id: &str, name: &str, cx: &mut App) -> bool {
     true
 }
 
-/// Forgets a computer and signs out of it, if it can be reached.
-pub fn remove(id: &str, cx: &mut App) {
-    let Some(address) = by_id(id, cx).map(|computer| computer.address.clone()) else {
-        return;
-    };
-    disconnect(id, cx);
-    let computers = cx.default_global::<Computers>();
-    computers.forget(id);
-    cx.default_global::<Copies>().0.remove(id);
-    let id = id.to_owned();
-    let smart_allowed = is_smart_allowed(cx);
-    let forget = cx.background_executor().spawn(async move {
-        let store = match ComputerStore::of_user() {
-            Ok(store) => store,
-            Err(error) => {
-                tracing::error!(%error, "Could not sign out of a computer");
-                return;
-            }
-        };
-        if let Err(error) = saving::forget(&store, &id) {
-            tracing::error!(%error, "Could not save the list of computers");
-        }
-        match store.token(&id) {
-            Ok(Some(token)) if token.is_smart() && !smart_allowed => {
-                tracing::info!(
-                    "Smart Connect is off, so the computer is not told that it was removed"
-                );
-            }
-            Ok(Some(token)) => drop(sign_out(&address, &token)),
-            Ok(None) => {}
-            Err(error) => tracing::warn!(%error, "Could not read the token of a computer"),
-        }
-        if let Err(error) = TOKENS.write(&id, TOKENS.next(), || store.forget_token(&id)) {
-            tracing::error!(%error, "Could not delete the token of a computer");
-        }
-    });
-    cx.spawn(async move |cx| {
-        forget.await;
-        cx.update(tell_manager);
-    })
-    .detach();
-}
-
 /// Does not wait for the next attempt to reach a computer.
 pub fn try_now(id: &str, cx: &mut App) {
     if let Some(line) = cx.default_global::<Lines>().0.get(id) {
@@ -473,6 +469,7 @@ fn hear(id: &str, event: ComputerEvent, cx: &mut App) {
             }
         }
         ComputerEvent::Path(path) => set_path(id, path, cx),
+        ComputerEvent::Ended => ended(id, cx),
         ComputerEvent::Renewed(token) => {
             if let Some(line) = cx.default_global::<Lines>().0.get_mut(id) {
                 // The user may have changed the way meanwhile.

@@ -1,7 +1,7 @@
 //! Cryptographic device pairing, SHA-256 token verification, persistent device registry, and
 //! sliding-window rate limiting.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,10 @@ mod introductions;
 mod push;
 
 use introductions::Ticket;
-pub use introductions::{ClientIdentity, ConnectError, DeviceKind, Newcomer, computer_id};
+pub use introductions::{
+    ClientIdentity, ConnectError, DeviceKind, Introducer, NewTicket, Newcomer, computer_id,
+    is_scan_newer,
+};
 
 /// Schema version for `remote-devices.json`.
 const DEVICE_STORE_SCHEMA_VERSION: u32 = 1;
@@ -84,6 +87,9 @@ pub struct PairedDeviceInfo {
     /// The label of the device that brought it along, when the user did not pair it by code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
+    /// Whether it was paired through Smart Connect, and so also connects from other networks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_smart: bool,
 }
 
 impl From<&PairedDevice> for PairedDeviceInfo {
@@ -94,6 +100,7 @@ impl From<&PairedDevice> for PairedDeviceInfo {
             created_at_secs: device.created_at_secs,
             last_seen_at_secs: device.last_seen_at_secs,
             via: device.via.clone(),
+            is_smart: device.identity.is_some(),
         }
     }
 }
@@ -106,6 +113,12 @@ struct PersistedDeviceStore {
     /// The client IDs of devices the user removed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     blocked: Vec<String>,
+    /// When they were removed, in Unix time.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    blocked_at: BTreeMap<String, u64>,
+    /// The hashes of the last tokens the user ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ended: Vec<String>,
     /// Introductions that were not used yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tickets: Vec<Ticket>,
@@ -117,6 +130,8 @@ impl Default for PersistedDeviceStore {
             schema_version: DEVICE_STORE_SCHEMA_VERSION,
             devices: Vec::new(),
             blocked: Vec::new(),
+            blocked_at: BTreeMap::new(),
+            ended: Vec::new(),
             tickets: Vec::new(),
         }
     }
@@ -203,8 +218,10 @@ pub struct AuthManager {
     computer_id: Option<String>,
     /// Whether the user wants automatic connections.
     connects: bool,
-    /// The client IDs of devices the user removed: only a code brings them back.
+    /// The client IDs of devices the user removed: only pairing or a newer scan brings them back.
     blocked: Vec<String>,
+    blocked_at: BTreeMap<String, u64>,
+    ended: Vec<String>,
     tickets: Vec<Ticket>,
     /// A device that paired again took the place of its older self.
     replaced: bool,
@@ -230,6 +247,8 @@ impl AuthManager {
             computer_id,
             connects: false,
             blocked: stored.blocked,
+            blocked_at: stored.blocked_at,
+            ended: stored.ended,
             tickets: stored.tickets,
             replaced: false,
         }
@@ -244,6 +263,8 @@ impl AuthManager {
                 if let Some(stored) = parse_devices(&raw) {
                     self.devices = stored.devices;
                     self.blocked = stored.blocked;
+                    self.blocked_at = stored.blocked_at;
+                    self.ended = stored.ended;
                     self.tickets = stored.tickets;
                 } else {
                     warn!("Paired remote devices unreadable; keeping the known devices");
@@ -306,12 +327,8 @@ impl AuthManager {
         newcomer: impl Into<Newcomer<'a>>,
         identity: Option<&str>,
     ) -> Result<(PairedDeviceInfo, String), PairFailure> {
-        let mut newcomer = newcomer.into();
-        if identity.is_some() {
-            // An invitation is for one device. What the device says about itself is no proof, so
-            // it takes the place of no other one, and brings none along.
-            newcomer.identity = None;
-        }
+        // Through an invitation as well as with a code, the user decided about this device.
+        let newcomer = newcomer.into();
         // Nobody guesses a ticket, so it does not count as an attempt, and the code stays.
         if Self::is_ticket(submitted_code) {
             let ticket = self.take_ticket(submitted_code, &newcomer);
@@ -545,6 +562,8 @@ impl AuthManager {
             schema_version: DEVICE_STORE_SCHEMA_VERSION,
             devices: self.devices.clone(),
             blocked: self.blocked.clone(),
+            blocked_at: self.blocked_at.clone(),
+            ended: self.ended.clone(),
             tickets: self.tickets.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&store)?;

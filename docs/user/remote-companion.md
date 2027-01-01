@@ -50,11 +50,11 @@ With **Automatically connect my devices** (`remote.connect_devices`), three scan
 **What it means:** every device you pair while it is on can use your other participating computers, and these computers can use each other: see the shared projects, read and answer chats, and start agents there, as far as each computer allows it. Phones and tablets never connect with each other.
 
 - **On or off:** it is on in a new setup, and CresoEdit remembers when you turn it off. After an update from a version without it, it is off. Each computer decides for itself: one with the checkbox off is never connected automatically.
-- **Devices from before** keep working as they are and connect nothing else. Pair one again with a code to include it. CresoEdit never connects two computers only because one phone can reach both.
+- **Devices from before** keep working as they are and connect nothing else. Scan the code again to include one; you do not have to revoke it first. CresoEdit never connects two computers only because one phone can reach both.
 - **Turning it off** ends connections that are still to come. Devices that are connected stay under **Paired devices**, where a line says through which device each one came. Revoke them one by one.
-- **Revoking** a device ends its connection at once, and no other device brings it back. Only a new code does. The same goes for a computer you remove from **All projects** or in the phone app.
+- **Revoking** a device ends its connection at once, and no other device brings it back by itself. Two computers forget each other completely: revoke or remove one, and it disappears from **Paired devices** and **All projects** on both, or on the other one as soon as it connects again. To connect them again, scan both codes with your phone once more, or pair them with a code.
 - **A computer that is off** is connected later without another scan, when both are on again: as soon as it connects to the other one, when the Companion starts, or when you open the phone app. The list of computers in the app says what is still missing, and which computer needs its own code.
-- **Different networks:** the computers have to reach each other at the address the phone uses, or at their own one.
+- **Different networks:** turn on [Smart Connect](#smart-connect-beta) on both computers before you scan. Then they also connect with each other from anywhere. Without it, they have to reach each other at the address the phone uses, or at their own one.
 - It needs this version of CresoEdit on every computer, and the newest version of the phone app. Older ones pair one by one as before.
 
 To connect only single devices, turn the checkbox off before you pair.
@@ -225,7 +225,7 @@ All windows share these choices. CresoEdit remembers them across restarts, renam
 2. On this computer, open **All projects** (`⌘⇧P`, `Ctrl+Shift+P` on Linux and Windows) and click **Connect to another computer…**.
 3. Enter the address and the one-time code. The link of **Copy Link** works as well. The addresses are the same as for the phone: `http://` in your network, Tailscale, or `https://` behind a reverse proxy (see [Using it away from home](#using-it-away-from-home)).
 
-You do this once per computer. The list then shows a section for each computer with its name and whether it is connected, connecting, not reachable, or needs an update. The **…** menu renames it, pairs it again, or removes it. Removing it also signs this computer out over there, if the other one can be reached.
+You do this once per computer. The list then shows a section for each computer with its name and whether it is connected, connecting, not reachable, or needs an update. The **…** menu renames it, pairs it again, or removes it. Removing it also signs this computer out over there and removes it from the list there, if the other one can be reached.
 
 The other computer lists this one under **Paired devices** and can revoke it at any time. The connection then ends at once, and the window says why; **Pair again** connects it with a new code.
 
@@ -298,11 +298,11 @@ It works between computers and with the Android app. The iPhone app does not hav
 1. In **Settings → Remote**, turn on **Enable Remote Companion** and **Use Smart Connect**. The line below says when the relay is connected.
 2. Click **Pair Device**. Scan the QR code with the Android app (the iPhone app reads the same code and uses the local network), or click **Copy Invitation** and paste it in the app or in **Connect to a Computer** of CresoEdit on another computer, where **Use Smart Connect** has to be on, too. An invitation works once and for two minutes. Send it only to yourself: who has it can pair.
 
-Devices you paired before keep using the address. Pair them again to reach the computer from elsewhere.
+**Devices you paired before have to be paired once more.** Until then they keep using the address and only connect where they did before. Scan the new QR code with them: it takes the place of the old pairing, so you do not have to revoke anything first. **Settings → Remote** names the devices that are still missing.
 
 Pairing with the address and the code works as before. A computer is listed once: pairing with it again in the other way replaces the way before.
 
-[Automatic connections](#connect-all-your-devices) use only addresses. A device you pair with an invitation brings no other devices along, and a computer you reach with an invitation keeps this way.
+**Two computers and a phone:** turn on **Automatically connect my devices** and **Use Smart Connect** on both computers, then scan the QR code of each with the Android app. The computers [connect with each other](#connect-all-your-devices), also in different networks.
 
 The word next to the name of the computer says how the data gets there, in **All projects** and at the top of the phone app:
 
@@ -324,7 +324,7 @@ If it does not work:
 - **Connecting… for half a minute after the network failed:** a lost relay is noticed only then. What you sent meanwhile is sent once when the connection is back.
 - **Always Relay:** many routers allow no straight connection. This is normal.
 
-To stop, turn off **Use Smart Connect**. Devices that were paired with an invitation are then not connected until you turn it on or pair them again with the address. When you remove such a computer while Smart Connect is off, it is not told: revoke the device there, too. How it works, and how to run a relay of your own, is in [docs/smart-connect.md](https://github.com/cresohq/cresoedit/blob/main/docs/smart-connect.md).
+To stop, turn off **Use Smart Connect**. Devices that were paired with an invitation are then not connected until you turn it on or pair them again with the address. When you remove such a computer while Smart Connect is off, it is not told: revoke the device there, too. **Your own relay** can stay empty; [A relay of your own](own-relay.md) says what it is for. How Smart Connect works is in [docs/smart-connect.md](https://github.com/cresohq/cresoedit/blob/main/docs/smart-connect.md).
 
 ## Keeping the computer awake
 

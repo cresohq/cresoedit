@@ -240,6 +240,14 @@
     },
     {
       "phone": {
+        "remove_computer": {
+          "blocks": true,
+          "host_id": "0123456789abcdef"
+        }
+      }
+    },
+    {
+      "phone": {
         "follow": {
           "projects": [
             "/work/example"

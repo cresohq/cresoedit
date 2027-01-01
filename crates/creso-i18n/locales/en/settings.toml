@@ -690,9 +690,11 @@ type_in_chat_to_see_saved = "Type / in chat to see saved skills. Press Enter to 
 [smart]
 title = "Smart Connect (beta)"
 turn_on = "Use Smart Connect"
-explained = "Connects paired devices also when they are in different networks: straight where that works, otherwise through a relay. The relay carries encrypted data that it cannot read, but it sees the IP addresses of your devices, when they are connected, and how much they send. CresoEdit may ask your router to open a port for the straight way. Off means none of this happens."
+explained = "Connects paired devices also when they are in different networks: straight where that works, otherwise through a relay. The relay carries encrypted data that it cannot read, but it sees the IP addresses of your devices, when they are connected, and how much they send. CresoEdit may ask your router to open a port for the straight way. Off means none of this happens. Devices you paired before have to be paired once more."
 relay = "Your own relay"
-relay_explained = "Leave this empty to use the relay of CresoEdit at Cloudflare."
+relay_explained = "Leave this empty: CresoEdit then uses its own relay, free and without an account. Only for those who want to run the server in between themselves."
+relay_guide = "How It Works ↗"
+pair_again = "Still without Smart Connect: {devices}. Click Pair Device below and scan the new QR code with them. It replaces the old pairing, so you do not have to revoke anything. The iPhone app cannot use Smart Connect yet."
 off = "Smart Connect is off. Nothing is sent to a relay."
 companion_off = "Other computers that were paired with an invitation are reached. To be reached from elsewhere, turn on Remote Companion."
 other_way = "This computer is only reached the way you chose under Network & Security. Choose “Local Network (LAN)” and leave the public URL empty to use Smart Connect."

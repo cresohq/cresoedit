@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use creso_smart::{Access, Event, Invitation, LineError, OnDemand, Path};
+use creso_smart::{Access, Event, Invitation, LineError, Newcomer, OnDemand, Path};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -21,12 +21,18 @@ async fn path(events: &mut UnboundedReceiver<Event>) -> TestResult<Option<Path>>
     }
 }
 
+const PHONE: Newcomer<'_> = Newcomer {
+    label: "Phone",
+    client_id: None,
+    kind: "phone",
+};
+
 #[test]
 fn it_is_there_while_somebody_uses_it() -> TestResult {
     let computer = Computer::new(NO_RELAY, None)?;
     let invitation = Invitation::read(&computer.invites()?)?;
     tokio::runtime::Runtime::new()?.block_on(async {
-        let access = Access::pair(&invitation, "Phone").await?.access;
+        let access = Access::pair(&invitation, PHONE).await?.access;
         let (way, mut events) = OnDemand::new(access.clone(), Duration::from_millis(50));
         let mut first = way.stream().await?;
         assert_eq!(path(&mut events).await?, Some(Path::Lan));

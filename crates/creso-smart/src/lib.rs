@@ -18,7 +18,7 @@ mod ticket;
 #[cfg(test)]
 mod tests;
 
-pub use access::{Access, Invited, PairingError, WAY_ROUTE, Way};
+pub use access::{Access, Invited, Newcomer, PairingError, WAY_ROUTE, Way};
 pub use host::{Admit, Arrived, Host, HostOptions, Peer, read_key, write_key};
 pub use http::{Answer, HttpError, request};
 pub use invitation::{Invitation, InvitationError};

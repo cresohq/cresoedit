@@ -7,6 +7,7 @@
 
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use creso_core::clock::unix_secs;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,9 @@ const PHONE_TICKET_SECS: u64 = 10 * 60;
 const MOST_TICKETS: usize = 64;
 /// A phone that tries again gets another ticket, while an earlier one may be waiting to be used.
 const MOST_TICKETS_OF_ONE: usize = 8;
+/// A scan this close to a removal was not made because of it: both are only known to the second, and
+/// the message about the scan took a while.
+const SAME_MOMENT_SECS: u64 = 2;
 /// The clients that were revoked last are remembered.
 const MOST_BLOCKED: usize = 256;
 /// More machines than share one folder. Containers may be a new one at every start.
@@ -91,8 +95,8 @@ pub enum ConnectError {
     /// The device was paired without this right.
     #[error("This device may not add other devices.")]
     NotAllowed,
-    /// The user removed the other device here. Only pairing by code brings it back.
-    #[error("The device was removed on this computer. Pair it again with a code.")]
+    /// The user removed the other device here. Only pairing or a newer scan brings it back.
+    #[error("The device was removed on this computer. Pair it again.")]
     Removed,
     /// The other computer refuses, or the ticket is used up.
     #[error("The other computer refused the connection.")]
@@ -121,6 +125,36 @@ impl ConnectError {
             Self::Unknown => "unknown",
             Self::NotSaved => "not_saved",
         }
+    }
+}
+
+/// Whether the user paired a device on purpose after something was removed. Both are Unix times.
+#[must_use]
+pub const fn is_scan_newer(scanned_at: u64, removed_at: u64) -> bool {
+    scanned_at > removed_at.saturating_add(SAME_MOMENT_SECS)
+}
+
+/// A device that may bring others along.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Introducer {
+    /// Who it is.
+    pub client: ClientIdentity,
+    /// When the user paired it here, in Unix time.
+    pub paired_at_secs: u64,
+}
+
+/// A ticket that was just made.
+#[derive(Clone, PartialEq, Eq)]
+pub struct NewTicket {
+    /// Takes the place of a code.
+    pub secret: String,
+    /// How long it is good.
+    pub lasts: Duration,
+}
+
+impl std::fmt::Debug for NewTicket {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("NewTicket(…)")
     }
 }
 
@@ -235,9 +269,17 @@ impl AuthManager {
         }
     }
 
-    /// Whether introductions are open.
+    /// Whether introductions are open, also some that ran out.
     pub(crate) const fn has_tickets(&self) -> bool {
         !self.tickets.is_empty()
+    }
+
+    /// Whether a device may come with a ticket now.
+    #[cfg(feature = "smart-connect")]
+    pub(crate) fn expects_guests(&self) -> bool {
+        let now = unix_secs();
+        let mut tickets = self.tickets.iter();
+        self.connects && tickets.any(|ticket| ticket.expires_at_secs > now)
     }
 
     /// Whether the user wants automatic connections.
@@ -246,18 +288,23 @@ impl AuthManager {
         self.connects
     }
 
-    /// The identity of the device `device_id`, if it may bring others along now.
+    /// The device `device_id`, if it may bring others along now.
     ///
     /// # Errors
     /// Says why it may not.
-    pub fn introducer(&self, device_id: &str) -> Result<ClientIdentity, ConnectError> {
+    pub fn introducer(&self, device_id: &str) -> Result<Introducer, ConnectError> {
         if !self.connects {
             return Err(ConnectError::Off);
         }
         let device = self.devices.iter().find(|device| device.id == device_id);
         device
             .filter(|device| device.introduces)
-            .and_then(|device| device.client.clone())
+            .and_then(|device| {
+                Some(Introducer {
+                    client: device.client.clone()?,
+                    paired_at_secs: device.created_at_secs,
+                })
+            })
             .ok_or(ConnectError::NotAllowed)
     }
 
@@ -269,12 +316,21 @@ impl AuthManager {
     }
 
     /// Makes a one-time ticket for the client `client_id`: a computer if a phone asks, and a phone
-    /// if a computer asks.
+    /// if a computer asks. The user scanned a code for it `scanned_ago` seconds ago: that brings back
+    /// a client that was removed before. Older phones do not say it, and count from their own pairing.
     ///
     /// # Errors
     /// Says why there is none.
-    pub fn introduce(&mut self, device_id: &str, client_id: &str) -> Result<String, ConnectError> {
-        let issuer = self.introducer(device_id)?;
+    pub fn introduce(
+        &mut self,
+        device_id: &str,
+        client_id: &str,
+        scanned_ago: Option<u64>,
+    ) -> Result<NewTicket, ConnectError> {
+        let Introducer {
+            client: issuer,
+            paired_at_secs,
+        } = self.introducer(device_id)?;
         let (kind, lasts) = match issuer.kind {
             DeviceKind::Phone => (DeviceKind::Computer, COMPUTER_TICKET_SECS),
             DeviceKind::Computer => (DeviceKind::Phone, PHONE_TICKET_SECS),
@@ -284,8 +340,17 @@ impl AuthManager {
         if self.computer_id() == Some(client_id) {
             return Err(ConnectError::NotAllowed);
         }
-        if self.blocked.contains(&client.id) {
-            return Err(ConnectError::Removed);
+        let now = unix_secs();
+        let scanned_at = match (scanned_ago, issuer.kind) {
+            (Some(ago), _) => now.saturating_sub(ago),
+            (None, DeviceKind::Phone) => paired_at_secs,
+            (None, DeviceKind::Computer) => 0,
+        };
+        if let Some(removed_at) = self.blocked_at(&client.id) {
+            if !is_scan_newer(scanned_at, removed_at) {
+                return Err(ConnectError::Removed);
+            }
+            self.unblock(&client.id);
         }
         // It needs no help, and its access must not go to a computer that only knows its ID. One
         // that was introduced and never came may have lost the answer.
@@ -299,7 +364,6 @@ impl AuthManager {
             warn!(%err, "Could not create a ticket for another device");
             ConnectError::NotSaved
         })?;
-        let now = unix_secs();
         let before = self.tickets.clone();
         self.tickets.retain(|ticket| ticket.expires_at_secs > now);
         let same = |ticket: &Ticket| ticket.client == client;
@@ -325,7 +389,10 @@ impl AuthManager {
             self.tickets = before;
             return Err(ConnectError::NotSaved);
         }
-        Ok(secret)
+        Ok(NewTicket {
+            secret,
+            lasts: Duration::from_secs(lasts),
+        })
     }
 
     /// Whether `code` is a ticket and no code somebody typed.
@@ -355,7 +422,7 @@ impl AuthManager {
             return;
         };
         let Some(ticket) = ticket else {
-            self.blocked.retain(|blocked| *blocked != client.id);
+            self.unblock(&client.id);
             self.tickets.retain(|ticket| ticket.client.id != client.id);
             device.introduces = self.connects;
             return;
@@ -400,14 +467,82 @@ impl AuthManager {
     /// Nobody brings the removed `device` back, and it brings nobody along any more.
     pub(super) fn block(&mut self, device: &PairedDevice) {
         self.forget_tickets_of(device);
-        if let Some(client) = &device.client
-            && !self.blocked.contains(&client.id)
-        {
-            if self.blocked.len() >= MOST_BLOCKED {
-                self.blocked.remove(0);
-            }
-            self.blocked.push(client.id.clone());
+        self.remember_ended([device.token_hash.clone()]);
+        if let Some(client) = &device.client {
+            self.block_client(&client.id);
         }
+    }
+
+    pub(super) fn block_client(&mut self, client_id: &str) {
+        self.unblock(client_id);
+        if self.blocked.len() >= MOST_BLOCKED {
+            let oldest = self.blocked.remove(0);
+            self.blocked_at.remove(&oldest);
+        }
+        self.blocked.push(client_id.to_owned());
+        self.blocked_at.insert(client_id.to_owned(), unix_secs());
+    }
+
+    fn unblock(&mut self, client_id: &str) {
+        self.blocked.retain(|blocked| blocked != client_id);
+        self.blocked_at.remove(client_id);
+    }
+
+    /// When the client was removed. Earlier versions did not write it down: that was long ago.
+    fn blocked_at(&self, client_id: &str) -> Option<u64> {
+        let is_blocked = self.blocked.iter().any(|blocked| blocked == client_id);
+        is_blocked.then(|| self.blocked_at.get(client_id).copied().unwrap_or_default())
+    }
+
+    /// Removes what the computer `client_id` can use here. `blocks` keeps it away until the user scans
+    /// it again. Returns whether it had access.
+    ///
+    /// # Errors
+    /// It has no access any more, but that could not be saved.
+    pub fn remove_client(&mut self, client_id: &str, blocks: bool) -> Result<bool, RemoteError> {
+        let is_it = |client: &ClientIdentity| client.id == client_id;
+        let (gone, left) = std::mem::take(&mut self.devices)
+            .into_iter()
+            .partition::<Vec<_>, _>(|device| device.client.as_ref().is_some_and(is_it));
+        self.devices = left;
+        let had_access = !gone.is_empty();
+        self.remember_ended(gone.into_iter().map(|device| device.token_hash));
+        self.tickets
+            .retain(|ticket| !is_it(&ticket.client) && ticket.issuer != client_id);
+        if blocks {
+            self.block_client(client_id);
+        }
+        self.save().inspect_err(|err| {
+            warn!(%err, "Could not save that another computer was removed");
+        })?;
+        Ok(had_access)
+    }
+
+    fn remember_ended(&mut self, hashes: impl IntoIterator<Item = String>) {
+        self.ended.extend(hashes);
+        let too_many = self.ended.len().saturating_sub(MOST_BLOCKED);
+        self.ended.drain(..too_many);
+    }
+
+    /// Whether the user ended the access `raw_token`. Only this computer can know that, so the other
+    /// one learns that it asked the right one.
+    pub(crate) fn was_ended(&self, raw_token: &str) -> bool {
+        let hash = hex::encode(sha256_bytes(raw_token.as_bytes()));
+        self.ended.contains(&hash)
+    }
+
+    /// The computer that used the access `raw_token`. `None` for one that never did: its pairing was
+    /// given up before anything came of it.
+    pub(crate) fn computer_with(&self, raw_token: &str) -> Option<String> {
+        let device = self.devices.get(self.position_of_token(raw_token)?)?;
+        let client = device.client.as_ref().filter(|_| !device.is_new)?;
+        (client.kind == DeviceKind::Computer).then(|| client.id.clone())
+    }
+
+    /// Whether the client `client_id` is listed.
+    pub(crate) fn has_client(&self, client_id: &str) -> bool {
+        let mut clients = self.devices.iter().filter_map(|it| it.client.as_ref());
+        clients.any(|client| client.id == client_id)
     }
 
     pub(super) fn forget_tickets_of(&mut self, device: &PairedDevice) {

@@ -17,11 +17,14 @@ part of every build, and off until the user turns it on. How to use it is in
   the code: it works once and for two minutes.
   The QR code has it behind the `#` of the usual link (`build_pairing_qr_text`), so an app that does not know invitations reads
   the link.
+- **Automatic connections** use it too. A device that was paired with an invitation may bring others along like one with a code.
+  The ticket it carries to another computer then comes with an invitation of the same lifetime (a computer 7 days, a phone 10
+  minutes), and while such a ticket is open, the computer lets an unknown device as far as the pairing.
 - **The way** is chosen by iroh and can change at any time: straight in the same network, straight through the internet, or
   the relay. CresoEdit shows what is in use. It tries nothing else when a computer refuses a device or is another one
   than at pairing.
 - **The relay** is our own ([`smart-relay/`](../smart-relay/README.md)), at `https://relay.creso.dev` (`SMART_RELAY` in
-  `creso-core`), or the one in the settings. The public relays of iroh, its DNS, and its discovery are turned off in
+  `creso-core`), or [the one in the settings](user/own-relay.md). The public relays of iroh, its DNS, and its discovery are turned off in
   `crates/creso-smart`.
 
 ### When a straight connection works

@@ -87,9 +87,12 @@ fn text<'a>(env: &mut Env<'a>, text: Option<String>) -> Result<JString<'a>, Erro
 
 export!(
     Java_dev_creso_edit_NativeSmart_pair,
-    |env, invitation: JString<'a>, label: JString<'a>| -> JString<'a> {
+    |env, invitation: JString<'a>, label: JString<'a>, client_id: JString<'a>| -> JString<'a> {
         let (invitation, label) = (invitation.try_to_string(env)?, label.try_to_string(env)?);
-        text(env, Some(computers::pair(&invitation, &label)?))
+        // Without an ID it is an empty text.
+        let client_id = Some(client_id.try_to_string(env)?).filter(|id| !id.is_empty());
+        let paired = computers::pair(&invitation, &label, client_id.as_deref())?;
+        text(env, Some(paired))
     }
 );
 

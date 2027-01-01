@@ -50,6 +50,7 @@ pub(super) fn entry(
     computer.host_id.clone_from(&admission.host_id);
     computer.introduces = admission.introduces;
     computer.pairings = computer.pairings.wrapping_add(1);
+    computer.paired_at_secs = creso_core::clock::unix_secs();
     computer
 }
 
@@ -85,20 +86,25 @@ pub(super) fn keep(paired: &Paired) -> Result<Option<Token>, AddError> {
 }
 
 /// Takes a computer off the list. It does not come back by itself, only when the user pairs with
-/// it again.
-pub(super) fn forget(store: &ComputerStore, id: &str) -> Result<(), StoreFailure> {
+/// it again. Returns what it calls itself.
+pub(super) fn forget(store: &ComputerStore, id: &str) -> Result<Option<String>, StoreFailure> {
     let token = store.token(id).ok().flatten();
     let mut gone = None;
     store.change(|saved| gone = saved.remove(id))?;
     // One that an older version added never said what it calls itself, and it may be reached under
     // other addresses, too. This comes last, because it takes a while.
-    let unnamed = gone.filter(|gone| gone.host_id.is_none());
-    if let Some((gone, token)) = unnamed.zip(token)
-        && let Some(host_id) = host_id_at(&gone.address, &token)
-    {
-        store.change(|saved| saved.name_removed(&gone.address, host_id))?;
+    let Some(gone) = gone else {
+        return Ok(None);
+    };
+    if gone.host_id.is_some() {
+        return Ok(gone.host_id);
     }
-    Ok(())
+    let Some(host_id) = token.and_then(|token| host_id_at(&gone.address, &token)) else {
+        return Ok(None);
+    };
+    let mut is_gone = false;
+    store.change(|saved| is_gone = saved.name_removed(&gone.address, host_id.clone()))?;
+    Ok(is_gone.then_some(host_id))
 }
 
 /// What the user chose about the computers and the list.

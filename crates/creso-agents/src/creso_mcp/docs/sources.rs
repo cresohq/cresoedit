@@ -50,6 +50,7 @@ pub const SOURCES: &[DocSource] = &[
     user_topic!("git-and-github"),
     user_topic!("local-history"),
     user_topic!("remote-companion"),
+    user_topic!("own-relay"),
     user_topic!("ssh-projects"),
     user_topic!("speech-input"),
     user_topic!("updates"),
