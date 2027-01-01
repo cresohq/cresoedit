@@ -38,9 +38,9 @@ impl Pace {
         SentencePace {
             pace: self,
             waits_for_end: speed.is_some_and(|speed| speed / tempo.factor() < GOOD_SPEED),
-            lead: speed.map_or(Duration::ZERO, |speed| {
-                PIECE.div_f64(speed.max(SLOWEST_SPEED))
-            }),
+            // The first pieces are much shorter than the later ones. Nobody measured this voice yet,
+            // and a new one or a busy computer needs longer for the second than the first plays.
+            lead: speed.map_or(PIECE, |speed| PIECE.div_f64(speed.max(SLOWEST_SPEED))),
             has_started: false,
             is_resuming: false,
             held: Vec::new(),

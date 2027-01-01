@@ -47,10 +47,49 @@ fn gaps(arrivals: &[(u64, usize)]) -> usize {
 
 #[test]
 fn a_fast_voice_is_heard_at_once() {
-    for speed in [None, Some(18.0)] {
-        let played = arrivals(speed, |_| 10);
-        assert_eq!(played.first(), Some(&(10, 1)));
-        assert_eq!(played.len(), 20);
+    let played = arrivals(Some(18.0), |_| 10);
+    assert_eq!(played.first(), Some(&(10, 1)));
+    assert_eq!(played.len(), 20);
+}
+
+/// Measured on a Mac: when each piece arrives, and how much sound there is then, in milliseconds.
+#[test]
+fn an_unmeasured_voice_does_not_stop_after_its_first_syllable() {
+    let new = [
+        (810, 80),
+        (990, 240),
+        (1220, 560),
+        (1540, 1200),
+        (1730, 1840),
+        (1940, 2480),
+    ];
+    let busy = [
+        (60, 80),
+        (120, 240),
+        (370, 560),
+        (620, 1200),
+        (860, 1840),
+        (1090, 2480),
+    ];
+    for (name, pieces, starts) in [("new", new, 1540), ("busy", busy, 620)] {
+        let start = Instant::now();
+        let mut pace = Pace::default();
+        let mut sentence = pace.sentence(None, Tempo::NORMAL);
+        let mut before = 0;
+        let mut played = Vec::new();
+        for (at, total) in pieces {
+            let sound = 3000_i16.to_le_bytes().repeat((total - before) * 24);
+            before = total;
+            let sound = sentence.push(sound, start + Duration::from_millis(at));
+            if !sound.is_empty() {
+                played.push((at, sound.len() / 48));
+            }
+        }
+        assert_eq!(
+            played,
+            [(starts, 1200), (pieces[4].0, 640), (pieces[5].0, 640)],
+            "{name}"
+        );
     }
 }
 
@@ -89,7 +128,7 @@ fn a_voice_that_gets_slow_pauses_once() {
 fn a_pause_of_the_speaker_is_not_a_gap() {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let mut sentence = pace.sentence(None, Tempo::NORMAL);
+    let mut sentence = pace.sentence(Some(18.0), Tempo::NORMAL);
     assert_eq!(sentence.push(sound(), start).len(), 4800);
     let mut after_pause = vec![0; 4800 * 4];
     after_pause.extend(sound());
@@ -105,9 +144,11 @@ fn a_pause_of_the_speaker_is_not_a_gap() {
 fn a_dropped_sentence_does_not_count_for_the_next() {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let _ = pace.sentence(None, Tempo::NORMAL).push(sound(), start);
+    let _ = pace
+        .sentence(Some(18.0), Tempo::NORMAL)
+        .push(sound(), start);
     pace.silence();
-    let mut next = pace.sentence(None, Tempo::NORMAL);
+    let mut next = pace.sentence(Some(18.0), Tempo::NORMAL);
     let later = start + Duration::from_secs(9);
     assert_eq!(next.push(sound(), later).len(), 4800);
 }
