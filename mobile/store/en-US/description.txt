@@ -15,10 +15,10 @@ WHAT YOU CAN DO
 • Dictate a message with the speech model of your computer, and hear the answer
 
 PAIRING
-In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.
+In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. To reach it from elsewhere, turn on Smart Connect (beta) there before you scan, or use an https:// address of your own.
 
 PRIVATE BY DESIGN
-• The app connects only to the computers you pair, without an account.
+• The app connects only to the computers you pair, without an account. With Smart Connect, our relay may pass the data on. It is encrypted between your devices, and we cannot read it.
 • Notifications are off until you turn them on. Your computer encrypts them, so neither our server, which passes them on, nor Apple can read them.
 • No ads, no tracking, no analytics
 • Access tokens stay in the Keychain of your device and are not part of backups

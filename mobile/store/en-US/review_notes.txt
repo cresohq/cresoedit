@@ -1,31 +1,34 @@
 HOW TO REVIEW WITHOUT A COMPUTER
 1. Open the app. The first screen is "Pair a computer".
 2. Scroll down and tap "Try the Demo". No account, no computer, and no network connection are needed.
-3. You see a sample computer with two projects. Open "Fix the flaky upload test" and tap "Allow" to approve a command. Open "Coupons in the checkout" to accept a plan. Write a message in any chat: a sample answer appears.
+3. You see a sample computer with two projects. Open "Fix the flaky upload test" and tap "Allow" to approve a command. Write a message in any chat: a sample answer appears.
 4. The tabs at the bottom show the archive, Git, Pilot, and routines. The gear opens the settings, with the licenses and the address of the source code.
 
-There is no login, so we give no demo account.
+There is no login.
 
 WHAT THE APP IS
-CresoEdit is a free, open-source code editor for macOS, Linux, and Windows (https://github.com/cresohq/cresoedit). Coding agents work in it on the user's own computer. The "Remote Companion" is a part of the editor: when the user turns it on, the editor answers requests in the user's own network. This app is the client for it. It shows the chats of that computer and sends the user's answers. It is paired with a QR code or a one-time code that expires after two minutes.
+CresoEdit is a free, open-source code editor for macOS, Linux, and Windows (https://github.com/cresohq/cresoedit). Coding agents work in it on the user's own computer. The "Remote Companion" is a part of the editor: when the user turns it on, the editor answers requests in the user's own network. This app is the client for it. With Smart Connect, which is off until the user turns it on in the editor, it also answers from other networks. It shows the chats of that computer and sends the user's answers. It is paired with a QR code or a one-time code that expires after two minutes.
 
-The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, and has no account: it connects only to the computers the user paired. Notifications are the one thing that passes through a server of ours, see below.
+The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, and has no account: it connects only to the computers the user paired. Two things can pass through a server of ours, both encrypted so that we cannot read them: notifications, and the connection of Smart Connect, see below.
 
 WHY PLAIN HTTP IS ALLOWED IN THE LOCAL NETWORK (NSAppTransportSecurity)
-The editor runs on a private computer in the user's home or office network. It has no public name, so it cannot get a certificate that iOS trusts. Therefore the app allows HTTP for local connections only:
+The editor runs on a private computer in the user's home or office network. It cannot get a certificate that iOS trusts. So the app allows HTTP for local connections only:
 - NSAllowsLocalNetworking: private IP addresses, .local names, and names without a dot.
-- NSExceptionDomains: fritz.box, home, home.arpa, internal, and lan. Home routers give devices in the local network names under these domains. home, home.arpa, internal, and lan do not exist on the public internet; fritz.box belongs to the maker of the FRITZ!Box routers and stands for the user's own router.
+- NSExceptionDomains: fritz.box, home, home.arpa, internal, and lan. Home routers give local devices names under these domains.
 NSAllowsArbitraryLoads is not set. Every other address needs HTTPS with a valid certificate.
 
 PERMISSIONS
 - Local network: asked at the first connection to a paired computer, never in the demo.
 - Camera: to scan the pairing code and to take a photo for a message.
-- Microphone, for dictation: asked when the user taps the microphone in the message field. The app records only while the recording bar shows, sends the sound to the paired computer, and gets the text back. It does not use the Speech framework for this. The demo answers with a sample text.
-- Microphone and speech recognition, for Live: asked when the user starts a Live call, a spoken conversation with an agent on a paired computer. The app turns speech into text with the Speech framework, sends the text to that computer, and plays the voice it sends back. If the user set up a speech model on that computer, the app also sends it the sound of the sentences, and the computer writes them down more accurately. Neither stores the audio.
-- Background audio: only during a Live call, to go on with the screen locked. A Live Activity shows the state, the duration, and Hang Up, never what is said. Live needs a paired computer with the voice, so not in the demo.
-- Share sheet: text, links, and images that the user shares to CresoEdit stay on the phone, in a folder that only the app and its extensions can read, until the user picks a chat in the app. The extension connects to nothing.
+- Microphone, for dictation: asked when the user taps the microphone in the message field. It records only while the recording bar shows and sends the sound to the paired computer, which answers with the text.
+- Microphone and speech recognition, for Live: asked when the user starts a Live call, a spoken conversation with an agent on a paired computer. The app turns speech into text with the Speech framework, sends the text to that computer, and plays the voice it sends back. If that computer has a speech model, the app also sends it the sound. Neither stores the audio.
+- Background audio: only during a Live call, to go on with the screen locked. A Live Activity shows the state and Hang Up. Not in the demo.
+- Share sheet: text, links, and images stay on the phone until the user picks a chat in the app. The extension connects to nothing.
 - Photos: the app uses the system's photo picker and gets only the pictures the user chooses.
-- Notifications: after pairing, the app asks once whether the user wants them; only then iOS asks. They say that an agent needs an answer or is done. The computer encrypts each one, our server passes it to Apple and can neither read nor store it, and an extension in the app decrypts it. The demo has none.
+- Notifications: after pairing, the app asks once whether the user wants them; only then iOS asks. The computer encrypts each one, our server passes it to Apple and can neither read nor store it, and an extension in the app decrypts it. The demo has none.
 
 ENCRYPTION
-The app uses only the encryption of iOS: HTTPS, the Keychain, and CryptoKit.
+The app uses the encryption of iOS (HTTPS, the Keychain, and CryptoKit). For Smart Connect it also contains standard TLS 1.3 (the open-source libraries rustls and ring), inside QUIC. There is no encryption of our own. So it is not offered in France until the French declaration is done.
+
+SMART CONNECT (BETA)
+With it the app reaches the paired computer also from other networks. The two connect straight where the networks allow it. Otherwise our relay relay.creso.dev passes the encrypted data on. It is not a VPN: no traffic of other apps goes through it. Not in the demo.
