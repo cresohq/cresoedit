@@ -1,6 +1,6 @@
-//! Settings → Extensions: the settings enabled extensions declare (`[[settings]]`) and the MCP
-//! servers they offer to agent chats (`[[mcp_servers]]`). Its own entity, created when the page
-//! opens, so nothing here runs while the page is closed.
+//! The details in Settings → Extensions: the settings an enabled extension declares (`[[settings]]`) and the MCP
+//! servers it offers to agent chats (`[[mcp_servers]]`). Its own entity, created when the details
+//! open, so nothing here runs while they are closed.
 
 mod mcp;
 mod model;
@@ -19,8 +19,8 @@ use serde_json::Value;
 pub(crate) use self::model::Scope;
 use crate::workspace::CresoWorkspace;
 
-/// One extension with settings, as listed on the page.
-#[derive(Debug, Clone)]
+/// One extension with settings or MCP servers.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ExtensionEntry {
     pub(crate) id: String,
     pub(crate) name: String,
@@ -42,16 +42,16 @@ struct Field {
     error: Option<String>,
 }
 
-/// The editor shown on the Settings → Extensions page.
+/// The editor of one extension.
 pub(crate) struct ExtensionSettingsEditor {
     workspace: WeakEntity<CresoWorkspace>,
-    extensions: Vec<ExtensionEntry>,
+    entry: ExtensionEntry,
     /// The open project's folder, for overrides.
     root: Option<String>,
     /// Copy of the config's values, kept in step with every edit made here.
     stored: ExtensionSettings,
-    /// Setting ids with a stored secret, per extension; `None` while they are read.
-    secrets: Option<HashMap<String, BTreeSet<String>>>,
+    /// Setting ids with a stored secret; `None` while they are read.
+    secrets: Option<BTreeSet<String>>,
     fields: HashMap<FieldKey, Field>,
     subscriptions: Vec<Subscription>,
 }
@@ -59,7 +59,7 @@ pub(crate) struct ExtensionSettingsEditor {
 impl ExtensionSettingsEditor {
     pub(crate) fn new(
         workspace: WeakEntity<CresoWorkspace>,
-        extensions: Vec<ExtensionEntry>,
+        entry: ExtensionEntry,
         root: Option<String>,
         stored: ExtensionSettings,
         window: &mut Window,
@@ -67,7 +67,7 @@ impl ExtensionSettingsEditor {
     ) -> Self {
         let mut editor = Self {
             workspace,
-            extensions,
+            entry,
             root,
             stored,
             secrets: None,
@@ -79,28 +79,31 @@ impl ExtensionSettingsEditor {
         editor
     }
 
+    /// Whether it still shows exactly what the extension declares.
+    pub(crate) fn shows(&self, entry: &ExtensionEntry) -> bool {
+        self.entry == *entry
+    }
+
     fn create_fields(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let mut keys = Vec::new();
-        for entry in &self.extensions {
-            for setting in &entry.schema {
-                let key = |scope| FieldKey {
-                    extension: entry.id.clone(),
-                    setting: setting.id.clone(),
-                    scope,
-                };
-                match setting.kind {
-                    SettingType::String | SettingType::Number => {
-                        keys.push((key(Scope::Global), false));
-                        if setting.scope
-                            == creso_extensions::addons::settings::SettingScope::Project
-                            && self.root.is_some()
-                        {
-                            keys.push((key(Scope::Project), false));
-                        }
+        let entry = &self.entry;
+        for setting in &entry.schema {
+            let key = |scope| FieldKey {
+                extension: entry.id.clone(),
+                setting: setting.id.clone(),
+                scope,
+            };
+            match setting.kind {
+                SettingType::String | SettingType::Number => {
+                    keys.push((key(Scope::Global), false));
+                    if setting.scope == creso_extensions::addons::settings::SettingScope::Project
+                        && self.root.is_some()
+                    {
+                        keys.push((key(Scope::Project), false));
                     }
-                    SettingType::Secret => keys.push((key(Scope::Global), true)),
-                    SettingType::Boolean | SettingType::Choice => {}
                 }
+                SettingType::Secret => keys.push((key(Scope::Global), true)),
+                SettingType::Boolean | SettingType::Choice => {}
             }
         }
         for (key, masked) in keys {
@@ -137,43 +140,26 @@ impl ExtensionSettingsEditor {
 
     /// Reads which secrets are stored, without their values.
     fn load_secrets(&mut self, cx: &Context<'_, Self>) {
-        let with_secrets: Vec<String> = self
-            .extensions
-            .iter()
-            .filter(|entry| {
-                entry
-                    .schema
-                    .iter()
-                    .any(|setting| setting.kind == SettingType::Secret)
-            })
-            .map(|entry| entry.id.clone())
-            .collect();
-        if with_secrets.is_empty() {
-            self.secrets = Some(HashMap::new());
+        let declared = |setting: &SettingContribution| setting.kind == SettingType::Secret;
+        if !self.entry.schema.iter().any(declared) {
+            self.secrets = Some(BTreeSet::new());
             return;
         }
+        let id = self.entry.id.clone();
         cx.spawn(async move |this, cx| {
             let stored = cx
                 .background_executor()
                 .spawn(async move {
-                    let store = SecretStore::for_user();
-                    with_secrets
-                        .into_iter()
-                        .map(|id| {
-                            let ids = store
-                                .as_ref()
-                                .and_then(|store| {
-                                    store
-                                        .stored(&id)
-                                        .inspect_err(|err| {
-                                            tracing::warn!(%id, %err, "Could not read which secrets are set");
-                                        })
-                                        .ok()
+                    SecretStore::for_user()
+                        .and_then(|store| {
+                            store
+                                .stored(&id)
+                                .inspect_err(|err| {
+                                    tracing::warn!(%id, %err, "Could not read which secrets are set");
                                 })
-                                .unwrap_or_default();
-                            (id, ids)
+                                .ok()
                         })
-                        .collect::<HashMap<_, _>>()
+                        .unwrap_or_default()
                 })
                 .await;
             let _ = this.update(cx, |editor, cx| {
@@ -184,13 +170,8 @@ impl ExtensionSettingsEditor {
         .detach();
     }
 
-    fn setting(&self, extension: &str, setting: &str) -> Option<&SettingContribution> {
-        self.extensions
-            .iter()
-            .find(|entry| entry.id == extension)?
-            .schema
-            .iter()
-            .find(|item| item.id == setting)
+    fn setting(&self, setting: &str) -> Option<&SettingContribution> {
+        self.entry.schema.iter().find(|item| item.id == setting)
     }
 
     /// The value stored for `key` itself, if it fits the setting.
@@ -203,14 +184,14 @@ impl ExtensionSettingsEditor {
                 .and_then(|root| self.stored.project(root, &key.extension)),
         }?;
         let value = values.get(&key.setting)?;
-        self.setting(&key.extension, &key.setting)
+        self.setting(&key.setting)
             .filter(|setting| setting.accepts(value))
             .map(|_| value)
     }
 
     /// What applies when `key` has no value: the default (global) or the global value (project).
     fn inherited(&self, key: &FieldKey) -> Option<&Value> {
-        let setting = self.setting(&key.extension, &key.setting)?;
+        let setting = self.setting(&key.setting)?;
         match key.scope {
             Scope::Global => setting.default.as_ref(),
             Scope::Project => setting.effective(self.stored.global(&key.extension), None),
@@ -218,7 +199,7 @@ impl ExtensionSettingsEditor {
     }
 
     fn placeholder(&self, key: &FieldKey) -> String {
-        match self.setting(&key.extension, &key.setting) {
+        match self.setting(&key.setting) {
             Some(setting) if setting.kind == SettingType::Secret => {
                 tr!("extensions.extension_settings.enter_a_new_value").into()
             }
@@ -228,10 +209,8 @@ impl ExtensionSettingsEditor {
     }
 
     fn commit(&mut self, key: &FieldKey, cx: &mut Context<'_, Self>) {
-        let (Some(setting), Some(field)) = (
-            self.setting(&key.extension, &key.setting),
-            self.fields.get(key),
-        ) else {
+        let (Some(setting), Some(field)) = (self.setting(&key.setting), self.fields.get(key))
+        else {
             return;
         };
         let text = field.input.read(cx).value().to_string();
@@ -319,11 +298,7 @@ impl ExtensionSettingsEditor {
             let _ = this.update(cx, |editor, cx| {
                 match result {
                     Ok(()) => {
-                        let ids = editor
-                            .secrets
-                            .get_or_insert_default()
-                            .entry(key.extension.clone())
-                            .or_default();
+                        let ids = editor.secrets.get_or_insert_default();
                         if set {
                             ids.insert(key.setting.clone());
                         } else {
@@ -351,26 +326,15 @@ impl ExtensionSettingsEditor {
     }
 }
 
-/// Creates the editor when Settings → Extensions opens.
-pub(crate) fn open_settings_page(
-    ws: &mut CresoWorkspace,
+/// The settings of one extension, created when its details open in Settings → Extensions.
+pub(crate) fn editor(
+    ws: &CresoWorkspace,
+    entry: ExtensionEntry,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
-) {
-    let opened = ws
-        .modal
-        .settings()
-        .is_some_and(|settings| settings.extensions.is_some());
-    if opened {
-        return;
-    }
-    let entries = crate::workspace::extension_settings_entries(ws);
+) -> Entity<ExtensionSettingsEditor> {
     let root = crate::workspace::extension_settings_root(ws);
     let stored = ws.config.extension_settings.clone();
     let workspace = cx.weak_entity();
-    let editor =
-        cx.new(|cx| ExtensionSettingsEditor::new(workspace, entries, root, stored, window, cx));
-    if let Some(settings) = ws.modal.settings_mut() {
-        settings.extensions = Some(editor);
-    }
+    cx.new(|cx| ExtensionSettingsEditor::new(workspace, entry, root, stored, window, cx))
 }

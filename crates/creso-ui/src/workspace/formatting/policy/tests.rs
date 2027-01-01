@@ -47,27 +47,17 @@ fn checks_formatter_support_before_the_addon() {
 }
 
 #[test]
-fn missing_language_hint_points_to_the_extensions_languages_list() {
+fn missing_language_hint_points_to_the_languages_page() {
     assert_eq!(
         language_missing_message(LanguageId::Rust),
-        "Install Rust from Extensions → Languages to format this file"
+        "Install Rust under Settings → Languages to format this file"
     );
     // Format Document and the format-on-save note name the same place.
     let note = FormatProblem::AddonMissing(LanguageId::Rust).save_note();
-    assert!(note.contains("Extensions → Languages"), "{note}");
-    assert!(!note.contains("Settings"), "{note}");
-    assert_eq!(
-        language_extension_filter(LanguageId::Rust),
-        "type:language id:rust"
-    );
-    assert_eq!(
-        language_extension_filter(LanguageId::Tsx),
-        "type:language id:typescript"
-    );
-    assert_eq!(
-        language_extension_filter(LanguageId::PlainText),
-        "type:language"
-    );
+    assert!(note.contains("Settings → Languages"), "{note}");
+    assert_eq!(language_extension_filter(LanguageId::Rust), "id:rust");
+    assert_eq!(language_extension_filter(LanguageId::Tsx), "id:typescript");
+    assert_eq!(language_extension_filter(LanguageId::PlainText), "");
     let inactive = plan_outcome(
         FormatTrigger::Manual,
         FormatResult::Failed(FormatProblem::AddonMissing(LanguageId::Rust)),
@@ -111,7 +101,7 @@ fn save_notes_are_short() {
         (FormatProblem::Unsupported("SQL"), "no formatter for SQL"),
         (
             FormatProblem::AddonMissing(LanguageId::Rust),
-            "install Rust from Extensions → Languages",
+            "install Rust under Settings → Languages",
         ),
         (MISSING_RUSTFMT, "rustfmt not found"),
         (

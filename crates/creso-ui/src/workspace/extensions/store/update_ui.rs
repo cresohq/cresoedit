@@ -1,4 +1,4 @@
-//! The start toast for extension updates and the **Update all** button of the Extensions sidebar.
+//! The start toast for extension updates and the **Update all** button of Settings → Extensions.
 
 use creso_kit::component::button::Button;
 use creso_kit::component::{Disableable, Sizable};
@@ -9,7 +9,7 @@ use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 use super::{Change, CresoWorkspace, recovery, update_all};
 use crate::language_addons::LanguageAddons;
 
-pub(in crate::workspace) const fn update_count(ws: &CresoWorkspace) -> usize {
+pub(crate) const fn update_count(ws: &CresoWorkspace) -> usize {
     ws.extensions.addons.updates.count
 }
 
@@ -54,7 +54,7 @@ fn run(
                 .spawn(async move { update_all::save_dismissed(&toast.key) })
                 .detach();
         }
-        ToastAction::Show => ws.open_filtered_extensions("", window, cx),
+        ToastAction::Show => super::pages::show_extensions(ws, "", window, cx),
         ToastAction::UpdateAll => recovery::confirm_updates(ws, toast.releases, window, cx),
     }
 }
@@ -99,7 +99,7 @@ pub(in crate::workspace) fn render_toast(
     ))
 }
 
-/// **Update all (N)** for the Extensions header while the loaded catalog offers updates.
+/// **Update all (N)** for Settings → Extensions while the loaded catalog offers updates.
 pub(in crate::workspace::extensions) fn render_update_all_button(
     ws: &CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,

@@ -532,6 +532,8 @@ fn write_user_files(
         minimap: false,
         // Never update the CLIs of the machine the scenarios run on.
         auto_update_agent_clis: false,
+        // Nor download language packs for the files they open.
+        suggest_language_packs: false,
         ..AppConfig::default()
     };
     configure(&mut config);

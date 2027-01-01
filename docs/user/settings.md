@@ -1,6 +1,6 @@
 # Settings
 
-Open Settings with `⌘,` (`Ctrl+,` on Linux and Windows), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
+Open Settings with `⌘,` (`Ctrl+,` on Linux and Windows), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Languages, Remote, Application).
 
 - **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back. In a small window or with a large interface zoom, the search field has a row of its own, and long page names in the left column are shortened with `…`.
 - **Modified** lists the common preferences you changed, next to their defaults, with a reset button for each.
@@ -38,8 +38,8 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | `soft_wrap_extensions` | `["md", "txt"]` | **Always wrap file extensions**: files with these extensions wrap even with `soft_wrap` off. |
 | `format_on_save` | `false` | **Format on save**: explicit saves (`⌘S`, Save & Close) run the formatter first. Autosave never formats. |
 | `formatter_prompts_dismissed` | `[]` | **Missing formatter prompts**: formatters whose "not installed" prompt you turned off with "Don't show again"; saves skip them silently. |
-| `suggest_language_packs` | `true` | **Suggest missing language packs**: opening a file whose language pack is not installed shows a corner toast that offers to install it. Turning on the switch in Settings also clears `language_prompts_dismissed`. |
-| `language_prompts_dismissed` | `[]` | Language packs you answered with **Don't ask again** in that toast. |
+| `suggest_language_packs` | `true` | **Install missing languages automatically** (Settings → Languages): opening a file whose language pack is missing downloads it. Turning on the switch in Settings also clears `language_prompts_dismissed`. |
+| `language_prompts_dismissed` | `[]` | Language packs that are not installed automatically: you removed them, or chose **Don't ask again** when one failed. |
 | `formatters` | none | **Formatters**: the formatter picked per language, `"builtin"` or `"<extension>/<tool>"`, for example `formatters = { rust = "builtin" }`. Languages without an entry use the default. |
 | `local_formatters` | none | Per project folder: whether the project's own formatter (for example `node_modules/.bin/prettier`) may run. Asked the first time. |
 | `show_whitespace` | `false` | **Show whitespace**: faint markers for spaces and tabs. |
@@ -77,7 +77,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Sound files always wait for Play. Video needs `ffmpeg`; the tab offers to install it when it is missing. |
 | `extension_editor_recovery` | `false` | **Recover unsaved edits**: keep edits in extension editor tabs (Hex Editor, Creso Tables, Image Editor) in memory in case the extension stops. Applies to newly opened tabs. |
 
-Language packs are managed under **Editor → Manage language extensions**, which opens the Extensions sidebar filtered to `type:language`.
+Languages have their own page, **Settings → Languages** (see [Language packs](extensions.md#language-packs)).
 
 ## Appearance
 
@@ -304,9 +304,9 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 
 | Key | Default | Meaning |
 |---|---|---|
-| `extension_settings` | none | Settings of installed extensions, globally and per project, changed under **Settings → Extensions**. Secret values are stored in a private file instead. |
+| `extension_settings` | none | Settings of installed extensions, globally and per project, changed in the details of an extension under **Settings → Extensions**. Secret values are stored in a private file instead. |
 | `extension_status_hidden` | none | Per project folder: extension status bar items you hid (right-click the status bar). |
-| `auto_check_extension_updates` | `true` | **Check extensions for updates automatically** (Settings → Extensions → Updates): each start compares your installed catalog extensions and language packs with the online catalog once and shows a corner toast when newer versions are available. Off: no catalog request at start; **Update all** in the Extensions sidebar still works after you open it. |
+| `auto_check_extension_updates` | `true` | **Check extensions for updates automatically** (Settings → Extensions → Updates): each start compares your installed catalog extensions and language packs with the online catalog once and shows a corner toast when newer versions are available. Off: no catalog request at start; **Update all** on that page still works after you open it. |
 
 ## Remote
 

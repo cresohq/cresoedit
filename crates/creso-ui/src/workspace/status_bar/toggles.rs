@@ -5,8 +5,9 @@ use creso_kit::assets::IconName;
 use creso_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
 use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div,
+    Styled, div, prelude::FluentBuilder as _,
 };
+use creso_ui_shared::count_badge::count_badge as update_badge;
 
 impl StatusBarView {
     pub(super) fn render_status_right_toggles(
@@ -95,24 +96,41 @@ impl StatusBarView {
         }
 
         if items.settings {
-            row = row.child(
-                div()
-                    .id("status-settings-btn")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p_0p5()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, window, cx| {
-                        this.open_settings_modal(window, cx);
-                    }))
-                    .child(Icon::new(IconName::Settings).small()),
-            );
+            row = row.child(self.settings_gear(model.extension_updates, cx));
         }
 
         row
+    }
+
+    /// Opens Settings; a number says how many extension updates wait there.
+    fn settings_gear(&self, updates: usize, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let active_text = cx.theme().foreground;
+        let hover_surface = cx.theme().secondary_hover;
+        div()
+            .id("status-settings-btn")
+            .debug_selector(|| "status-settings-btn".into())
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_0p5()
+            .p_0p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_surface).text_color(active_text))
+            .on_click(self.listener(|this, _, window, cx| {
+                this.open_settings_modal(window, cx);
+            }))
+            .child(Icon::new(IconName::Settings).small())
+            .when(updates > 0, |gear| {
+                gear.child(update_badge(updates, cx))
+                    .tooltip(move |window, cx| {
+                        Tooltip::new(tr_n!(
+                            "extensions.update_all.extension_updates_available",
+                            updates
+                        ))
+                        .build(window, cx)
+                    })
+            })
     }
 
     fn workspace_view_switch(&self, chat: bool, cx: &Context<'_, Self>) -> impl IntoElement {

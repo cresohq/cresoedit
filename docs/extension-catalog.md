@@ -63,7 +63,7 @@ Export a linear 32-bit memory named `memory` and two functions:
 
 The request is a JSON object such as `{"command":"insert","language":"text","selection":"world"}`. Without permission, `language` and `selection` are `null`. Possible responses are `{"type":"none"}`, `{"type":"message","text":"Done"}`, and `{"type":"replace_selection","text":"Hello"}`. Each command runs in a fresh Wasm instance. The host caps execution at 5 million Wasm fuel units and 16 MiB of linear memory. The module must not declare imports.
 
-The [Rust example](../crates/creso-extensions/examples/write-editor-addon.rs) builds an installable package. Run the command in the repository, install the ZIP under **Extensions**, and start **Greeting: Insert Greeting** from Quick Open.
+The [Rust example](../crates/creso-extensions/examples/write-editor-addon.rs) builds an installable package. Run the command in the repository, install the ZIP under **Settings → Extensions**, and start **Greeting: Insert Greeting** from Quick Open.
 
 ```sh
 cargo run --locked -p creso-extensions --example write-editor-addon -- target/example.greeting.zip

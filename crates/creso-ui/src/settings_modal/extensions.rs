@@ -1,23 +1,13 @@
-//! Settings → Extensions: update checks and the settings that enabled extensions declare.
+//! Settings → Extensions: the list or the details of one extension, and the check for updates.
 
 use creso_kit::component::ActiveTheme;
-use creso_kit::{Context, Div, div};
+use creso_kit::{Context, Div};
 
 use super::SettingsModalState;
-use super::section::{SettingsSection, settings_page};
-use crate::workspace::CresoWorkspace;
+use super::section::{SettingsSection, settings_page, settings_query_matches};
+use crate::workspace::{CresoWorkspace, extension_pages};
 
-const KEYWORDS: &[&str] = &[
-    "extension",
-    "extensions",
-    "plugin",
-    "token",
-    "api key",
-    "secret",
-    "mcp",
-    "mcp server",
-    "agent tools",
-];
+const KEYWORDS: &[&str] = &["extension", "extensions", "plugin", "add-on", "mcp server"];
 
 /// Settings → Extensions page (a free function so `CresoWorkspace` gains no `impl` file).
 pub(super) fn render_settings_extensions(
@@ -26,27 +16,19 @@ pub(super) fn render_settings_extensions(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let muted = cx.theme().muted_foreground;
-    let mut section = SettingsSection::new(
-        tr_key!("settings.extensions.extension_settings"),
-        query,
-        KEYWORDS,
-    );
-    match &settings.extensions {
-        Some(editor) if section.query().is_empty() => section.child(editor.clone()),
-        _ => section.row(
-            tr_key!("settings.extensions.extension_settings"),
-            KEYWORDS,
-            |label| {
-                ws.render_setting_row(
-                    label,
-                    tr!("settings.extensions.settings_secrets_and_mcp_servers_that"),
-                    div(),
-                    cx,
-                )
-            },
-        ),
+    let pages = &settings.extensions;
+    if query.is_empty()
+        && let Some(details) = extension_pages::render_details(ws, pages, cx)
+    {
+        return Some(details);
     }
+    // A search for the page itself shows all of it, one for an extension only that extension.
+    let filter = if settings_query_matches(query, KEYWORDS) {
+        ""
+    } else {
+        query
+    };
+    let list = extension_pages::render_extensions(ws, pages, filter, cx);
     let mut updates = SettingsSection::new(
         tr_key!("settings.shared.updates"),
         query,
@@ -66,5 +48,5 @@ pub(super) fn render_settings_extensions(
             )
         },
     );
-    settings_page([updates.finish(muted), section.finish(muted)])
+    settings_page([list, updates.finish(cx.theme().muted_foreground)])
 }

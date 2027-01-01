@@ -18,7 +18,6 @@ pub(super) struct SidebarChrome {
     /// Width in pixels at the window's interface zoom.
     pub(super) width: f32,
     pub(super) git_changes: usize,
-    pub(super) extension_updates: usize,
     /// Whether the switcher has an Outline button ("Outline in sidebar").
     pub(super) outline: bool,
     /// One switcher button per extension that contributes a sidebar panel.
@@ -36,7 +35,7 @@ pub(super) struct ExtensionButton {
 
 impl SidebarChrome {
     pub(super) fn from_workspace(ws: &CresoWorkspace) -> Self {
-        let chrome = Self::new(
+        Self::new(
             ws.sidebar_tab,
             ws.config.sidebar_position,
             ws.config.sidebar_width * ws.config.ui_scale,
@@ -45,11 +44,7 @@ impl SidebarChrome {
             ws.extensions.panel_extensions(),
             ws.extensions.active_id(),
         )
-        .with_tree_views(ws);
-        Self {
-            extension_updates: crate::workspace::extensions::update_count(ws),
-            ..chrome
-        }
+        .with_tree_views(ws)
     }
 
     /// Adds one switcher button per tree view that applies in this window.
@@ -91,7 +86,6 @@ impl SidebarChrome {
             .collect();
         Self {
             tab,
-            extension_updates: 0,
             position,
             width,
             git_changes,

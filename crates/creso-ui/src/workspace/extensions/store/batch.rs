@@ -1,7 +1,7 @@
 //! Sequential background installation queue for setup and catalog updates.
 //!
 //! Each item uses its usual installer so progress, installed state, and failures show
-//! in the Extensions sidebar. Language packs also activate in all open windows.
+//! in Settings → Extensions. Language packs also activate in all open windows.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;

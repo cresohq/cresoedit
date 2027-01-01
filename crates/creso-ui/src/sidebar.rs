@@ -57,7 +57,6 @@ impl CresoWorkspace {
             // Drawn by their own views, which do not read the workspace.
             SidebarTab::Files | SidebarTab::Git | SidebarTab::Outline => body,
             SidebarTab::Search => body.child(self.render_search_panel(cx)),
-            SidebarTab::Extensions => body.child(self.render_extensions_panel(cx)),
             SidebarTab::Extension
                 if crate::workspace::extensions::views::active_extension_panel(self).is_some() =>
             {

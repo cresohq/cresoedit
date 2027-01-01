@@ -8,7 +8,7 @@ use creso_kit::{Context, Div, ParentElement, Styled, div};
 use super::super::panel::message;
 use crate::workspace::CresoWorkspace;
 
-/// A row under a third-party catalog extension, or `None` for CresoEdit's own extensions.
+/// The line in the details of a third-party catalog extension, or `None` for CresoEdit's own extensions.
 pub(super) fn render_community(release: &Release, cx: &Context<'_, CresoWorkspace>) -> Option<Div> {
     if !release.is_community() {
         return None;
@@ -33,7 +33,7 @@ pub(super) fn render_community(release: &Release, cx: &Context<'_, CresoWorkspac
 }
 
 /// `Community · by <author>`, or just `Community` without a recorded source.
-fn community_label(source: Option<&CatalogSource>) -> String {
+pub(super) fn community_label(source: Option<&CatalogSource>) -> String {
     source.map_or_else(
         || tr!("extensions.community.community").to_owned(),
         |source| {

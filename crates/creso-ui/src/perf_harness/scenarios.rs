@@ -58,6 +58,8 @@ mod extension_commands;
 #[cfg(unix)]
 mod extension_documents;
 mod extension_fixture;
+// Settings → Extensions and Languages; checks state, not render counts.
+mod extension_pages;
 // The scenarios below, up to `extensions`, are not recorded in `perf-baseline-linux.json` yet:
 // record them on Linux with `./scripts/perf-check.sh --update`, then drop these `cfg`s and the
 // matching ones on the hooks (`custom_editor/perf.rs`, `extensions/perf.rs`,

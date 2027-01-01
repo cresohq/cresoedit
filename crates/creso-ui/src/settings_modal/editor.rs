@@ -82,7 +82,6 @@ impl CresoWorkspace {
             self.render_settings_tab_bar_rows(query, cx),
             previews.finish(muted),
             extensions.finish(muted),
-            self.render_settings_languages(query, cx),
         ])
     }
 

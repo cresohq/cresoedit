@@ -27,7 +27,7 @@ impl HintExtension {
         }
     }
 
-    /// Search text that finds the extension in the Extensions sidebar.
+    /// Search text that finds the extension under Settings → Extensions.
     pub(crate) const fn filter(self) -> &'static str {
         match self {
             Self::PdfViewer => "pdf viewer",
@@ -182,7 +182,7 @@ pub(crate) fn dismiss_notice(ws: &mut CresoWorkspace, cx: &mut Context<'_, Creso
     }
 }
 
-/// Opens the Extensions sidebar at the extension the binary file hint names.
+/// Opens Settings → Extensions at the extension the binary file hint names.
 pub(crate) fn show_extension(
     ws: &mut CresoWorkspace,
     extension: HintExtension,
@@ -191,7 +191,7 @@ pub(crate) fn show_extension(
 ) {
     ws.status.notice_held_until = None;
     ws.status.notice = None;
-    ws.open_filtered_extensions(extension.filter(), window, cx);
+    crate::workspace::extension_pages::show_extensions(ws, extension.filter(), window, cx);
 }
 
 #[cfg(test)]

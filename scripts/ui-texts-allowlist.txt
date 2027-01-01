@@ -124,7 +124,6 @@ crates/creso-ui/src/workspace/custom_editor/binary.rs	pdf viewer
 crates/creso-ui/src/workspace/extensions/store.rs	https://github.com/owner/repository/releases/tag/v1.0.0
 crates/creso-ui/src/workspace/external_terminal/windows.rs	-NoLogo
 crates/creso-ui/src/workspace/focus_fallback.rs	Sidebar
-crates/creso-ui/src/workspace/formatting/policy.rs	type:language id:{}
 crates/creso-ui/src/workspace/commit_message.rs	Write a concise git commit message for the following diff. The diff below is complete — do not use tools, read other files, or explore the repository. Reply with ONLY the commit message text (optional body), no quotes, no markdown fences, no explanation.\n\n{diff}
 crates/creso-ui/src/workspace/git_profiles.rs	user.email
 crates/creso-ui/src/workspace/git_profiles.rs	user.name

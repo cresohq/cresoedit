@@ -15,12 +15,12 @@ optional_download_a_whisper_model_to = "可选：下载 Whisper 模型，用语�
 [extensions]
 choose_any_official_extensions_to = "选择要在设置完成后于后台安装的官方扩展。默认不选中任何扩展。"
 extension_will_download_and_install_in = { other = "完成设置后，将在后台下载并安装 {count} 个扩展。" }
-install_later_in_extensions = "稍后在“扩展”中安装"
+install_later_in_extensions = "稍后在“设置”中安装"
 loading_official_extensions_from_the = "正在从已签名的目录加载官方扩展…"
 no_additional_official_extensions_are = "目前没有适用于此平台的其他官方扩展。"
 no_connection_to_the_extension_catalog = "无法连接到扩展目录"
 optional_official_extensions = "可选的官方扩展"
-you_appear_to_be_offline_or = "你可能处于离线状态，或者无法访问扩展目录。你可以稍后在“扩展”中安装官方扩展。"
+you_appear_to_be_offline_or = "你可能处于离线状态，或者无法访问扩展目录。你可以稍后在“设置 → 扩展”中安装官方扩展。"
 
 [footer]
 get_started = "开始使用"

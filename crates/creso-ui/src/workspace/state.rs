@@ -274,7 +274,7 @@ impl ModalWorkspaceState {
 }
 
 pub(crate) struct ModalWorkspaceState {
-    /// Missing language packs this window no longer offers.
+    /// Missing language packs this window leaves alone.
     pub(crate) language_prompts: super::language_prompt::LanguagePrompts,
     pub(crate) pending_close: Option<DocumentId>,
     pub(crate) active: Option<ActiveModal>,

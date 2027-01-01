@@ -50,4 +50,4 @@ Turn automatic installs off under **Settings → Application → Updates → Upd
 
 ## Extensions
 
-The **Extensions** icon counts updates for both extensions and language packs. Open the sidebar to compare versions and choose **Update** or **Update all**. See [Updating extensions](extensions.md#updating) for the startup notification and automatic check setting.
+A number on the gear in the status bar counts updates for extensions and language packs. Open **Settings → Extensions** or **Settings → Languages** to compare versions and choose **Update** or **Update all**. See [Updating extensions](extensions.md#updating) for the startup notification and automatic check setting.

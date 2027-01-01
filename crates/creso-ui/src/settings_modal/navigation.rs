@@ -7,6 +7,7 @@ use creso_kit::{
     Context, InteractiveElement, IntoElement, ParentElement, Rems, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
+use creso_ui_shared::count_badge::count_badge;
 
 pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, creso_i18n::Key, &str)] = &[
     (
@@ -95,6 +96,11 @@ pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, creso_i18n::Key, &str
         "settings-nav-extensions",
     ),
     (
+        SettingsCategory::Languages,
+        tr_key!("settings.languages.languages"),
+        "settings-nav-languages",
+    ),
+    (
         SettingsCategory::Remote,
         tr_key!("settings.shared.remote"),
         "settings-nav-remote",
@@ -129,6 +135,7 @@ impl SettingsCategory {
             Self::Skills => (tr!("settings.navigation.ai"), IconName::WandSparkles),
             Self::Speech => (tr!("settings.navigation.ai"), IconName::Mic),
             Self::Extensions => (tr!("settings.shared.system"), IconName::Puzzle),
+            Self::Languages => (tr!("settings.shared.system"), IconName::FileCode),
             Self::Remote => (tr!("settings.shared.system"), IconName::Globe),
             Self::Application => (tr!("settings.shared.system"), IconName::Settings),
         }
@@ -142,6 +149,7 @@ pub(super) fn render_settings_category_nav(
     settings: &SettingsModalState,
     searching: bool,
     pages: &[SettingsPage],
+    extension_updates: usize,
     cx: &Context<'_, CresoWorkspace>,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -221,7 +229,11 @@ pub(super) fn render_settings_category_nav(
                 })
                 .when(!active, |row| row.hover(move |s| s.bg(hover)))
                 .child(Icon::new(icon).xsmall())
-                .child(div().min_w(px(0.)).truncate().child(label.text()))
+                .child(div().flex_1().min_w(px(0.)).truncate().child(label.text()))
+                .when(
+                    category == SettingsCategory::Extensions && extension_updates > 0,
+                    |row| row.child(count_badge(extension_updates, cx)),
+                )
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if filtering {
                         if let Some(state) = ws.modal.settings_mut() {

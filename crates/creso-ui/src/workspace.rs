@@ -26,6 +26,7 @@ pub(crate) use explorer::ExplorerListing;
 mod explorer;
 pub(crate) mod extensions;
 pub(crate) use extensions::command_menus::matching_addon_commands;
+pub(crate) use extensions::pages as extension_pages;
 pub(crate) use extensions::settings_sync::{
     installed as installed_addons, page_entries as extension_settings_entries,
     project_key as extension_settings_root, push_extension as push_extension_settings,
@@ -117,6 +118,7 @@ fn install_view_syncs(
 ) {
     status_bar::WorkspaceStatus::install(subscriptions, window, cx);
     sidebar::SidebarView::install(subscriptions, window, cx);
+    subscriptions.push(cx.observe_self(language_prompt::install_missing));
 }
 
 const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
@@ -134,8 +136,8 @@ enum StatusLevel {
     /// A binary file (or a PDF) could not open as text and no extension editor takes it; links
     /// to the extension that would open it.
     BinaryHint(custom_editor::binary::HintExtension),
-    /// Format Document stopped because the language extension is missing; links to it in the
-    /// Extensions panel.
+    /// Format Document stopped because the language extension is missing; links to it in
+    /// Settings → Languages.
     LanguageHint(creso_core::LanguageId),
 }
 

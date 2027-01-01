@@ -1,245 +1,303 @@
+//! The list of Settings → Languages: one line per language pack. Packs install on their own when
+//! a file needs them ([`crate::workspace::language_prompt`]), so a row says little: a version
+//! only with an update, and an error when something failed.
+
 use std::sync::Arc;
 
 use creso_core::language_addons::AddonSpec;
 use creso_extensions::addons::{Release, StoreCatalog};
 use creso_kit::assets::IconName;
 use creso_kit::component::button::{Button, ButtonVariants};
-use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use creso_kit::component::tooltip::Tooltip;
+use creso_kit::component::input::Input;
 use creso_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use creso_kit::{
-    Anchor, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, rems,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled,
+    div, rems,
 };
 
 use crate::language_addons::{AddonState, LanguageAddons};
 
-use super::filter::matches_type;
-use super::{CresoWorkspace, message};
+use super::filter::matches;
+use super::pages::{ExtensionPages, heading, search_text};
+use super::{CresoWorkspace, message, update_ui};
 
-impl CresoWorkspace {
-    pub(in crate::workspace::extensions) fn render_language_extensions(
-        &self,
-        filter: &str,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let catalog = self.extensions.addons.catalog.as_ref();
-        let mut matches = cx
-            .global::<LanguageAddons>()
-            .specs()
-            .filter(|spec| {
-                let manifest = catalog
-                    .and_then(|catalog| catalog.language_release(spec.id))
-                    .map(|release| &release.manifest);
-                matches_type(
-                    filter,
-                    "language",
-                    &[
-                        spec.name,
-                        spec.id,
-                        spec.file_types,
-                        manifest.map_or_else(
-                            || tr!("extensions.languages.syntax_highlighting"),
-                            |manifest| &manifest.description,
-                        ),
-                    ],
-                )
-            })
-            .peekable();
-        matches.peek()?;
-
-        let theme = cx.theme();
-        let header = div()
-            .flex()
-            .items_center()
-            .gap_1p5()
-            .border_b_1()
-            .border_color(theme.border)
-            .pb_0p5()
-            .child(
-                div()
-                    .flex_1()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child(tr!("extensions.languages.languages")),
+/// The list. `query` is the search across all settings: with one, only the languages it finds
+/// are listed, without the page's own controls.
+pub(crate) fn render(
+    ws: &CresoWorkspace,
+    pages: &ExtensionPages,
+    query: &str,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Option<Div> {
+    let typed;
+    let own_search = query.is_empty();
+    let filter = if own_search {
+        typed = search_text(pages.language_search(), cx);
+        typed.as_str()
+    } else {
+        query
+    };
+    let addons = cx.global::<LanguageAddons>();
+    let mut specs: Vec<_> = addons
+        .specs()
+        .filter(|spec| {
+            matches(
+                filter,
+                &[
+                    spec.name,
+                    spec.id,
+                    spec.file_types,
+                    tr!("extensions.languages.syntax_highlighting"),
+                ],
             )
-            .child(
-                Button::new("extensions-install-all-languages")
-                    .xsmall()
-                    .label(tr!("extensions.languages.install_all"))
-                    .accessibility_label(tr!("extensions.languages.install_all_languages"))
-                    .disabled(!cx.global::<LanguageAddons>().can_install_all())
-                    .on_click(|_, _, cx| LanguageAddons::install_all(cx)),
-            );
+        })
+        .collect();
+    if specs.is_empty() && !own_search {
+        return None;
+    }
+    specs.sort_by_cached_key(|spec| spec.name.to_lowercase());
+    let (installed, available): (Vec<_>, Vec<_>) = specs
+        .into_iter()
+        .partition(|spec| addons.status(spec.id).on_computer());
 
-        Some(
+    let mut page = div().flex().flex_col().gap_3();
+    if own_search {
+        page = page.child(controls(ws, pages, cx));
+    }
+    if installed.is_empty() && available.is_empty() {
+        return Some(page.child(message(
+            tr!("extensions.languages.no_matching_languages"),
+            cx,
+        )));
+    }
+    let groups = [
+        (tr!("extensions.shared.installed"), installed),
+        (tr!("extensions.pages.available"), available),
+    ];
+    Some(
+        page.children(
+            groups
+                .into_iter()
+                .filter(|(_, specs)| !specs.is_empty())
+                .map(|(title, specs)| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(heading(title, cx))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .rounded_md()
+                                .bg(cx.theme().sidebar)
+                                .py_1()
+                                .children(
+                                    specs.into_iter().map(|spec| render_language(ws, spec, cx)),
+                                ),
+                        )
+                }),
+        ),
+    )
+}
+
+fn controls(ws: &CresoWorkspace, pages: &ExtensionPages, cx: &Context<'_, CresoWorkspace>) -> Div {
+    let addons = &ws.extensions.addons;
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
             div()
                 .flex()
-                .flex_col()
-                .child(header)
-                .children(matches.map(|spec| self.render_language_extension(spec, cx))),
-        )
-    }
-
-    fn render_language_extension(&self, spec: &'static AddonSpec, cx: &Context<'_, Self>) -> Div {
-        let status = cx.global::<LanguageAddons>().status(spec.id);
-        let busy = |text| (message(text, cx).into_any_element(), None, None);
-        let (action, version, error) = match status {
-            AddonState::Installed {
-                version,
-                operation_error,
-            } => {
-                let update = self.extensions.addons.catalog.as_ref().and_then(|catalog| {
-                    let release = catalog.language_release(spec.id)?;
-                    status.update_from(&release.manifest)?;
-                    Some((Arc::clone(catalog), release.clone()))
-                });
-                let label = update.as_ref().map_or_else(
-                    || version.clone(),
-                    |(_, release)| format!("{version} → {}", release.manifest.version),
-                );
-                (
-                    Self::render_installed_language_actions(spec, update).into_any_element(),
-                    Some((version.as_str(), label)),
-                    operation_error.as_deref(),
+                .items_center()
+                .gap_1()
+                .children(
+                    pages
+                        .language_search()
+                        .map(|input| div().flex_1().min_w_0().child(Input::new(input))),
                 )
+                .children(update_ui::render_update_all_button(ws, cx))
+                .child(
+                    Button::new("languages-install-all")
+                        .small()
+                        .label(tr!("extensions.languages.install_all"))
+                        .accessibility_label(tr!("extensions.languages.install_all_languages"))
+                        .disabled(!cx.global::<LanguageAddons>().can_install_all())
+                        .on_click(cx.listener(|ws, _, _, cx| {
+                            if !ws.config.language_prompts_dismissed.is_empty() {
+                                ws.config.language_prompts_dismissed.clear();
+                                ws.persist_config_async(cx);
+                            }
+                            LanguageAddons::install_all(cx);
+                        })),
+                ),
+        )
+        // New languages and updates come from the catalog; the installed ones work without it.
+        .children(
+            addons
+                .catalog_error
+                .iter()
+                .chain(&addons.preparing)
+                .map(|text| message(text, cx)),
+        )
+}
+
+/// What the right side of a row offers.
+struct RowState {
+    text: Option<String>,
+    action: Option<AnyElement>,
+    error: Option<String>,
+}
+
+fn row_state(
+    ws: &CresoWorkspace,
+    spec: &'static AddonSpec,
+    cx: &Context<'_, CresoWorkspace>,
+) -> RowState {
+    let status = cx.global::<LanguageAddons>().status(spec.id);
+    let busy = |text: &'static str| RowState {
+        text: Some(text.to_owned()),
+        action: None,
+        error: None,
+    };
+    match status {
+        AddonState::Installed {
+            version,
+            operation_error,
+        } => {
+            let update = ws.extensions.addons.catalog.as_ref().and_then(|catalog| {
+                let release = catalog.language_release(spec.id)?;
+                status.update_from(&release.manifest)?;
+                Some((Arc::clone(catalog), release.clone()))
+            });
+            RowState {
+                text: update
+                    .as_ref()
+                    .map(|(_, release)| format!("{version} → {}", release.manifest.version)),
+                action: Some(installed_actions(spec, update, cx).into_any_element()),
+                error: operation_error.clone(),
             }
-            AddonState::Available => (
-                install_button(spec, tr!("common.install")).into_any_element(),
-                None,
-                None,
-            ),
-            AddonState::Failed(error) => (
-                install_button(spec, tr!("common.retry")).into_any_element(),
-                None,
-                Some(error.as_str()),
-            ),
-            AddonState::Loading => busy(tr!("extensions.languages.checking")),
-            AddonState::Installing => busy(tr!("extensions.languages.installing")),
-            AddonState::Updating(_) => busy(tr!("extensions.languages.updating")),
-            AddonState::Removing(_) => busy(tr!("extensions.languages.removing")),
-        };
-
-        let theme = cx.theme();
-        div()
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .border_b_1()
-            .border_color(theme.border.opacity(0.65))
-            .px_1()
-            .py_1()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.foreground)
-                            .child(spec.name),
-                    )
-                    .child(div().flex_shrink_0().child(action)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap_2()
-                    .text_xs()
-                    .line_height(rems(1.0))
-                    .text_color(theme.muted_foreground)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_family(theme.mono_font_family.clone())
-                            .child(spec.file_types),
-                    )
-                    .children(
-                        version.map(|(version, label)| version_label(spec, version, label, cx)),
-                    ),
-            )
-            .children(error.map(|error| {
-                div()
-                    .text_xs()
-                    .text_color(theme.danger)
-                    .child(error.to_owned())
-            }))
-    }
-
-    fn render_installed_language_actions(
-        spec: &'static AddonSpec,
-        update: Option<(Arc<StoreCatalog>, Release)>,
-    ) -> Div {
-        let manage_label = tr!("extensions.languages.manage", spec = spec.name);
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .children(update.map(|(catalog, release)| {
-                Button::new(format!("extension-update-language-{}", spec.id))
-                    .xsmall()
-                    .label(tr!("common.update"))
-                    .accessibility_label(tr!("extensions.languages.update", spec = spec.name))
-                    .on_click(move |_, _, cx| {
-                        if let Some(task) =
-                            LanguageAddons::update(spec, Arc::clone(&catalog), release.clone(), cx)
-                        {
-                            task.detach();
-                        }
-                    })
-            }))
-            .child(
-                Button::new(format!("extension-manage-language-{}", spec.id))
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(IconName::Ellipsis))
-                    .accessibility_label(manage_label.clone())
-                    .tooltip(manage_label)
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        menu.item(PopupMenuItem::new(tr!("common.remove")).on_click(
-                            move |_, _, cx| {
-                                LanguageAddons::remove(spec, cx);
-                            },
-                        ))
-                    }),
-            )
+        }
+        AddonState::Available => RowState {
+            text: None,
+            action: Some(install_button(spec, tr!("common.install"), cx).into_any_element()),
+            error: None,
+        },
+        AddonState::Failed(error) => RowState {
+            text: None,
+            action: Some(install_button(spec, tr!("common.retry"), cx).into_any_element()),
+            error: Some(error.clone()),
+        },
+        AddonState::Loading => busy(tr!("extensions.languages.checking")),
+        AddonState::Installing => busy(tr!("extensions.languages.installing")),
+        AddonState::Updating(_) => busy(tr!("extensions.languages.updating")),
+        AddonState::Removing(_) => busy(tr!("extensions.languages.removing")),
     }
 }
 
-fn version_label(
-    spec: &AddonSpec,
-    version: &str,
-    label: String,
-    cx: &creso_kit::App,
-) -> impl IntoElement {
+fn render_language(
+    ws: &CresoWorkspace,
+    spec: &'static AddonSpec,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
     let theme = cx.theme();
-    let tooltip = tr!("extensions.languages.installed", version);
+    let state = row_state(ws, spec, cx);
     div()
-        .id(format!("language-version-{}", spec.id))
+        .debug_selector(|| format!("language-row-{}", spec.id))
+        .flex()
+        .flex_col()
+        .px_2p5()
+        .py_0p5()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .min_h(rems(1.625))
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(
+                    div()
+                        .w(rems(10.))
+                        .flex_shrink_0()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.foreground)
+                        .child(spec.name),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(theme.mono_font_family.clone())
+                        .child(spec.file_types),
+                )
+                .children(state.text.map(|text| div().flex_shrink_0().child(text)))
+                .children(state.action),
+        )
+        .children(
+            state
+                .error
+                .map(|error| div().text_xs().text_color(theme.danger).child(error)),
+        )
+}
+
+fn installed_actions(
+    spec: &'static AddonSpec,
+    update: Option<(Arc<StoreCatalog>, Release)>,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let remove = tr!("extensions.languages.remove", spec = spec.name);
+    div()
         .flex()
         .flex_shrink_0()
         .items_center()
         .gap_1()
-        .child(
-            Icon::new(IconName::Check)
+        .children(update.map(|(catalog, release)| {
+            Button::new(format!("language-update-{}", spec.id))
                 .xsmall()
-                .text_color(theme.success),
+                .label(tr!("common.update"))
+                .accessibility_label(tr!("extensions.languages.update", spec = spec.name))
+                .on_click(move |_, _, cx| {
+                    if let Some(task) =
+                        LanguageAddons::update(spec, Arc::clone(&catalog), release.clone(), cx)
+                    {
+                        task.detach();
+                    }
+                })
+        }))
+        .child(
+            Button::new(format!("language-remove-{}", spec.id))
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(IconName::Trash))
+                .accessibility_label(remove.clone())
+                .tooltip(remove)
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    // Without this, the next file of the language would bring it back.
+                    if ws.config.dismiss_language_prompt(spec.id) {
+                        ws.persist_config_async(cx);
+                    }
+                    LanguageAddons::remove(spec, cx);
+                })),
         )
-        .child(div().max_w(rems(9.0)).truncate().child(label))
-        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
 }
 
-fn install_button(spec: &'static AddonSpec, label: &'static str) -> Button {
-    Button::new(format!("extension-install-language-{}", spec.id))
+fn install_button(
+    spec: &'static AddonSpec,
+    label: &'static str,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Button {
+    Button::new(format!("language-install-{}", spec.id))
         .xsmall()
         .label(label)
         .accessibility_label(format!("{label} {}", spec.name))
-        .on_click(move |_, _, cx| LanguageAddons::install(spec, cx))
+        .on_click(cx.listener(move |ws, _, _, cx| {
+            if ws.config.allow_language_prompt(spec.id) {
+                ws.persist_config_async(cx);
+            }
+            LanguageAddons::install(spec, cx);
+        }))
 }

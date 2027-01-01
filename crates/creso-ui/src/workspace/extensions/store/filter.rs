@@ -1,17 +1,12 @@
-//! Extensions search: words match name, ID, or description; `type:` filters by kind, and
+//! Search of the extensions and languages lists: words match name, ID, or description, and
 //! `id:` keeps only entries whose name or ID equals the value.
 
 pub(in crate::workspace::extensions) use crate::settings_modal::section::settings_query_matches as matches_query;
 
-pub(super) fn matches_type(query: &str, kind: &str, fields: &[&str]) -> bool {
+pub(super) fn matches(query: &str, fields: &[&str]) -> bool {
     query.split_whitespace().all(|word| {
-        word.strip_prefix("type:").map_or_else(
-            || {
-                word.strip_prefix("id:")
-                    .map_or_else(|| matches_query(word, fields), |id| matches_id(id, fields))
-            },
-            |filter| filter == kind,
-        )
+        word.strip_prefix("id:")
+            .map_or_else(|| matches_query(word, fields), |id| matches_id(id, fields))
     })
 }
 
@@ -25,49 +20,23 @@ fn matches_id(id: &str, fields: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::matches_type;
+    use super::matches;
 
     #[test]
-    fn filters_extension_types_and_matches_file_endings() {
-        assert!(matches_type(
-            "type:language .py",
-            "language",
-            &["Python", ".py, .pyi"]
-        ));
-        assert!(!matches_type(
-            "type:extension python",
-            "language",
-            &["Python"]
-        ));
-        assert!(matches_type(
-            "type:extension color",
-            "extension",
-            &["Color Picker"]
-        ));
-        assert!(!matches_type(
-            "type:language wrong",
-            "language",
-            &["Python"]
-        ));
+    fn words_match_names_and_file_endings() {
+        assert!(matches(".py", &["Python", "python", ".py, .pyi"]));
+        assert!(matches("", &["Python"]));
+        assert!(!matches("python wrong", &["Python"]));
     }
 
     #[test]
-    fn id_filter_matches_only_the_exact_name_or_id() {
-        assert!(matches_type(
-            "type:language id:c",
-            "language",
-            &["C", "c", ".c, .h"]
-        ));
-        assert!(!matches_type(
-            "type:language id:c",
-            "language",
-            &["CSS", "css", ".css"]
-        ));
-        assert!(!matches_type(
-            "type:language id:c",
-            "language",
+    fn id_matches_only_the_exact_name_or_id() {
+        assert!(matches("id:c", &["C", "c", ".c, .h"]));
+        assert!(!matches("id:c", &["CSS", "css", ".css"]));
+        assert!(!matches(
+            "id:c",
             &["JavaScript", "javascript", ".js, .cjs", "c"]
         ));
-        assert!(matches_type("id:rust", "language", &["Rust", "rust"]));
+        assert!(matches("id:rust", &["Rust", "rust"]));
     }
 }

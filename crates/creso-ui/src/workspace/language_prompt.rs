@@ -1,7 +1,8 @@
-//! Offers the missing language pack of the open file in a corner toast.
+//! Installs the missing language pack of the open file, and says in a corner toast when that
+//! failed.
 //!
-//! The toast follows the active tab: nothing is stored about it except which languages the user
-//! closed it for, so it needs no hook in the many places that open or switch files.
+//! Both follow the active tab: nothing is stored about them except which languages the user
+//! closed it for, so they need no hook in the many places that open or switch files.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -13,7 +14,7 @@ use super::CresoWorkspace;
 use crate::language_addons::{AddonState, LanguageAddons};
 use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
-/// Language packs this window does not offer again until the next start.
+/// Language packs this window leaves alone until the next start.
 #[derive(Debug, Default)]
 pub(crate) struct LanguagePrompts {
     hidden: BTreeSet<&'static str>,
@@ -24,7 +25,7 @@ impl LanguagePrompts {
         self.hidden.insert(id);
     }
 
-    /// Offers every missing pack again when the setting goes from off to on, also when another
+    /// Installs every missing pack again when the setting goes from off to on, also when another
     /// window or `config.toml` changed it.
     pub(super) fn setting_changed(&mut self, was_on: bool, is_on: bool) {
         if is_on && !was_on {
@@ -58,32 +59,10 @@ struct PromptModel {
     actions: Vec<(&'static str, PromptAction)>,
 }
 
-/// The toast for the pack `name` in `state` while `file` is open. `None` when there is nothing to
-/// offer: the pack is installed, on its way in or out, or not looked up yet.
-fn prompt_model(name: &str, file: &str, state: &AddonState) -> Option<PromptModel> {
+/// The toast for the pack `name` in `state`: only a failed install is worth one. A missing pack
+/// installs on its own ([`install_missing`]) and the colors say when it is there.
+fn prompt_model(name: &str, state: &AddonState) -> Option<PromptModel> {
     match state {
-        AddonState::Available => Some(PromptModel {
-            title: tr!("workspace.language_prompt.install_the_language_pack", name),
-            detail: tr!(
-                "workspace.language_prompt.has_no_syntax_highlighting_without_it",
-                file
-            ),
-            actions: vec![
-                (
-                    tr!("workspace.language_prompt.dont_ask_again"),
-                    PromptAction::DontAskAgain,
-                ),
-                (tr!("common.install"), PromptAction::Install),
-            ],
-        }),
-        AddonState::Installing => Some(PromptModel {
-            title: tr!(
-                "workspace.language_prompt.installing_the_language_pack",
-                name
-            ),
-            detail: tr!("workspace.language_prompt.gets_its_colors_as_soon_as", file),
-            actions: Vec::new(),
-        }),
         AddonState::Failed(error) => Some(PromptModel {
             title: tr!(
                 "workspace.language_prompt.the_language_pack_is_not_working",
@@ -102,14 +81,16 @@ fn prompt_model(name: &str, file: &str, state: &AddonState) -> Option<PromptMode
             ],
         }),
         AddonState::Loading
+        | AddonState::Available
+        | AddonState::Installing
         | AddonState::Updating(_)
         | AddonState::Installed { .. }
         | AddonState::Removing(_) => None,
     }
 }
 
-/// The pack `doc` could use, unless the user turned the offer off.
-fn offered_pack(
+/// The pack `doc` could use, unless the user does not want it.
+fn missing_pack(
     ws: &CresoWorkspace,
     doc: &Document,
     cx: &Context<'_, CresoWorkspace>,
@@ -126,8 +107,7 @@ fn offered_pack(
     let quiet = ws.installed_languages.contains_key(spec.id)
         || ws.modal.language_prompts.hidden.contains(spec.id)
         || ws.config.language_prompt_dismissed(spec.id);
-    // Last, because it reads the text: files too large for highlighting gain nothing from a pack.
-    (!quiet && doc.allows_syntax_highlighting()).then_some(spec)
+    (!quiet).then_some(spec)
 }
 
 fn run(
@@ -147,23 +127,47 @@ fn run(
     cx.notify();
 }
 
-/// The toast for the active file, when its language pack is missing.
-pub(super) fn render_toast(
-    ws: &CresoWorkspace,
+/// The file on screen and the pack it lacks, with the setting on.
+fn visible_gap<'a>(
+    ws: &'a CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,
-) -> Option<impl IntoElement + use<>> {
+) -> Option<(&'a Document, &'static AddonSpec)> {
     // The agent view and a diff take the editor's place, so the file is not on screen.
     let covered = ws.agent_fullscreen_open || ws.git.active_diff.is_some();
     if !ws.config.suggest_language_packs || covered {
         return None;
     }
     let doc = ws.tabs.document(ws.active_focused_doc_id()?)?;
-    let spec = offered_pack(ws, doc, cx)?;
-    let model = prompt_model(
-        spec.name,
-        &doc.display_name(),
-        cx.global::<LanguageAddons>().status(spec.id),
-    )?;
+    Some((doc, missing_pack(ws, doc, cx)?))
+}
+
+/// Installs the pack the file on screen lacks. Runs on every change of the workspace, so the
+/// cheap questions come first.
+pub(super) fn install_missing(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
+    let Some((doc, spec)) = visible_gap(ws, cx) else {
+        return;
+    };
+    // Last, because it reads the text: files too large for highlighting gain nothing from a pack.
+    if installs_itself(cx.global::<LanguageAddons>().status(spec.id))
+        && doc.allows_syntax_highlighting()
+    {
+        LanguageAddons::install(spec, cx);
+    }
+}
+
+/// Whether a missing pack in `state` is installed without asking. A failed one is not tried
+/// again on its own: the toast offers it.
+const fn installs_itself(state: &AddonState) -> bool {
+    matches!(state, AddonState::Available)
+}
+
+/// The toast for the file on screen, when its language pack could not be installed.
+pub(super) fn render_toast(
+    ws: &CresoWorkspace,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Option<impl IntoElement + use<>> {
+    let (_, spec) = visible_gap(ws, cx)?;
+    let model = prompt_model(spec.name, cx.global::<LanguageAddons>().status(spec.id))?;
     let close =
         close_button("language-prompt-dismiss", cx).on_click(cx.listener(move |ws, _, _, cx| {
             cx.stop_propagation();
@@ -194,8 +198,8 @@ pub(super) fn render_toast(
     ))
 }
 
-/// Settings → Editor → Languages: turns the offer on or off. Turning it on also asks again about
-/// languages answered with "Don't ask again".
+/// Settings → Languages: turns installing missing packs on or off. Turning it on also covers
+/// languages that were removed or answered with "Don't ask again".
 pub(crate) fn toggle_suggestions(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     let on = !ws.config.suggest_language_packs;
     ws.config.suggest_language_packs = on;
@@ -212,40 +216,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn offers_a_missing_pack_and_names_the_file() {
-        let model = prompt_model("Fish", "config.fish", &AddonState::Available);
+    fn only_a_failed_install_shows_a_toast() {
+        let failed = prompt_model("Fish", &AddonState::Failed("offline".into()));
         assert_eq!(
-            model,
+            failed,
             Some(PromptModel {
-                title: "Install the Fish language pack?".into(),
-                detail: "“config.fish” has no syntax highlighting without it.".into(),
+                title: "The Fish language pack is not working".into(),
+                detail: "offline".into(),
                 actions: vec![
                     ("Don't ask again", PromptAction::DontAskAgain),
-                    ("Install", PromptAction::Install),
+                    ("Try again", PromptAction::Install),
                 ],
             })
         );
-    }
-
-    #[test]
-    fn shows_progress_and_the_error_of_a_failed_install() {
-        let installing = prompt_model("Fish", "config.fish", &AddonState::Installing);
-        assert!(installing.is_some_and(|model| model.actions.is_empty()));
-
-        let failed = prompt_model("Fish", "a.fish", &AddonState::Failed("offline".into()));
-        assert!(failed.is_some_and(|model| {
-            model.detail == "offline"
-                && model
-                    .actions
-                    .iter()
-                    .any(|(_, action)| *action == PromptAction::Install)
-        }));
-    }
-
-    #[test]
-    fn stays_quiet_while_loading_and_for_installed_packs() {
         for state in [
             AddonState::Loading,
+            AddonState::Available,
+            AddonState::Installing,
             AddonState::Updating("1.0.0".into()),
             AddonState::Removing("1.0.0".into()),
             AddonState::Installed {
@@ -253,8 +240,15 @@ mod tests {
                 operation_error: None,
             },
         ] {
-            assert_eq!(prompt_model("Fish", "a.fish", &state), None, "{state:?}");
+            assert_eq!(prompt_model("Fish", &state), None, "{state:?}");
         }
+    }
+
+    #[test]
+    fn a_missing_pack_installs_itself_and_a_failed_one_does_not() {
+        assert!(installs_itself(&AddonState::Available));
+        assert!(!installs_itself(&AddonState::Failed("offline".into())));
+        assert!(!installs_itself(&AddonState::Installing));
     }
 
     #[test]

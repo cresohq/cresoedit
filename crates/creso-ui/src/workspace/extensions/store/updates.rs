@@ -70,8 +70,8 @@ mod tests {
             Incompatibility::OlderApi,
         ] {
             assert!(reason(why, false).contains("No compatible"));
-            assert!(!reason(why, false).contains("Install"));
-            assert!(reason(why, true).contains("Install"));
+            assert!(!reason(why, false).contains("Update it"));
+            assert!(reason(why, true).contains("Update it"));
         }
         Ok(())
     }

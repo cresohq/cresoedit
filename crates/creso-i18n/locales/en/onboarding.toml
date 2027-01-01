@@ -15,12 +15,12 @@ optional_download_a_whisper_model_to = "Optional: download a Whisper model to sp
 [extensions]
 choose_any_official_extensions_to = "Choose any official extensions to install in the background after setup. Nothing is preselected."
 extension_will_download_and_install_in = { one = "{count} extension will download and install in the background when you finish.", other = "{count} extensions will download and install in the background when you finish." }
-install_later_in_extensions = "Install later in Extensions"
+install_later_in_extensions = "Install later in Settings"
 loading_official_extensions_from_the = "Loading official extensions from the signed catalog…"
 no_additional_official_extensions_are = "No additional official extensions are available for this platform right now."
 no_connection_to_the_extension_catalog = "No connection to the extension catalog"
 optional_official_extensions = "Optional official extensions"
-you_appear_to_be_offline_or = "You appear to be offline or the catalog could not be reached. You can install official extensions later in Extensions."
+you_appear_to_be_offline_or = "You appear to be offline or the catalog could not be reached. You can install official extensions later in Settings → Extensions."
 
 [footer]
 get_started = "Get started"

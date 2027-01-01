@@ -17,6 +17,7 @@ pub mod clipboard;
 pub mod clock_format;
 pub mod coalesced_writer;
 pub mod confirm_dialog;
+pub mod count_badge;
 pub mod dates;
 pub mod documentation;
 pub mod drag;

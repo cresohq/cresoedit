@@ -64,7 +64,7 @@ preferences! {
     bracket_pair_colors => tr_key!("settings.shared.bracket_pair_colors"),
     surround_selection => tr_key!("settings.shared.surround_selection_with_quotes_and"),
     snippets => tr_key!("settings.shared.snippets_in_completion"),
-    suggest_language_packs => tr_key!("settings.shared.suggest_missing_language_packs"),
+    suggest_language_packs => tr_key!("settings.shared.install_missing_languages_automatically"),
     extension_language_tools => tr_key!("settings.shared.extension_language_tools"),
     extension_decorations => tr_key!("settings.shared.extension_decorations"),
     preview_tabs => tr_key!("settings.shared.preview_tabs"),

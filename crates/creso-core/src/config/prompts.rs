@@ -26,16 +26,24 @@ impl AppConfig {
         changed
     }
 
-    /// Whether the language pack `id` is no longer offered ("Don't ask again").
+    /// Whether the language pack `id` stays away: the user removed it or chose "Don't ask again".
     pub fn language_prompt_dismissed(&self, id: &str) -> bool {
         self.language_prompts_dismissed
             .iter()
             .any(|dismissed| dismissed == id)
     }
 
-    /// Stops offering the language pack `id`. Returns whether the list changed.
+    /// Stops installing the language pack `id` on its own. Returns whether the list changed.
     pub fn dismiss_language_prompt(&mut self, id: &str) -> bool {
         remember(&mut self.language_prompts_dismissed, id)
+    }
+
+    /// Lets the language pack `id` install itself again. Returns whether the list changed.
+    pub fn allow_language_prompt(&mut self, id: &str) -> bool {
+        let before = self.language_prompts_dismissed.len();
+        self.language_prompts_dismissed
+            .retain(|dismissed| dismissed != id);
+        before != self.language_prompts_dismissed.len()
     }
 
     /// Remembers that the user declined the watcher helper on `host`, so CresoEdit does not ask
@@ -67,9 +75,12 @@ mod tests {
         let mut config = old;
         assert!(config.dismiss_language_prompt("fish"));
         assert!(!config.dismiss_language_prompt("fish"));
-        let loaded: AppConfig = toml::from_str(&toml::to_string(&config)?)?;
+        let mut loaded: AppConfig = toml::from_str(&toml::to_string(&config)?)?;
         assert!(loaded.language_prompt_dismissed("fish"));
         assert!(!loaded.language_prompt_dismissed("rust"));
+        assert!(!loaded.allow_language_prompt("rust"));
+        assert!(loaded.allow_language_prompt("fish"));
+        assert!(!loaded.language_prompt_dismissed("fish"));
         Ok(())
     }
 

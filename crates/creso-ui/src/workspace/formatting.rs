@@ -530,7 +530,7 @@ pub(in crate::workspace) fn replace_preserving_selection(
     editor.set_selected_range_with_direction(start..end, reversed, cx);
 }
 
-/// Opens the Extensions panel at the language extension the missing-language hint names.
+/// Opens Settings → Languages at the language the missing-language hint names.
 pub(crate) fn show_language_extension(
     ws: &mut CresoWorkspace,
     language: LanguageId,
@@ -539,5 +539,10 @@ pub(crate) fn show_language_extension(
 ) {
     ws.status.notice_held_until = None;
     ws.status.notice = None;
-    ws.open_filtered_extensions(&language_extension_filter(language), window, cx);
+    crate::workspace::extension_pages::show_language(
+        ws,
+        &language_extension_filter(language),
+        window,
+        cx,
+    );
 }

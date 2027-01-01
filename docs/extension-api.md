@@ -33,18 +33,18 @@ The [template](../crates/creso-extension-api/template) is a complete extension i
 
 1. Copy `crates/creso-extension-api/template` into a new repository (or download it from GitHub; no checkout of the app is needed). Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
 2. Run `cargo build`.
-3. Open **Extensions → Load Extension Folder…** and choose the folder. CresoEdit reads `extension.toml` and runs the executable that `dev_binary` names (the `cargo build` output, relative to the folder) in place. The extension is listed as **Development**. CresoEdit remembers the folder across restarts until you choose **··· → Remove**, which keeps the files.
+3. Open **Settings → Extensions → ⋯ → Load Extension Folder…** and choose the folder. CresoEdit reads `extension.toml` and runs the executable that `dev_binary` names (the `cargo build` output, relative to the folder) in place. The extension is listed as **Development**. CresoEdit remembers the folder across restarts until you choose **Remove** in its details, which keeps the files.
 4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes when the manifest or the executable changed. A development folder always runs on your machine, whatever `platform` says, so the value there does not matter while you only load a folder; `package-addon.py` replaces it with the build machine's platform when you package. A development folder only loads `kind = "extension"`.
-5. **··· → Show Log** opens what the extension wrote to stderr (the last 500 lines) and its last 100 errors, crashes, and timeouts, with time stamps. The log is kept in memory for extensions that ran since CresoEdit started and never leaves your machine.
+5. **Show Log** in the details of the extension opens what the extension wrote to stderr (the last 500 lines) and its last 100 errors, crashes, and timeouts, with time stamps. The log is kept in memory for extensions that ran since CresoEdit started and never leaves your machine.
 
 A mistake in `extension.toml` names the field and the reason, on load and in the Extensions list, for example `` Invalid add-on: commands[2].keybinding: unknown key `cmdd` ``. Indices count `[[commands]]` entries from 0.
 
-To publish, set `version`, commit, and push the matching tag (`git tag v0.1.0 && git push origin v0.1.0`). The workflow attaches `<id>-<version>-<platform>.zip` for each platform to the release. Others install it with **Extensions → Install from URL…** and one of these links:
+To publish, set `version`, commit, and push the matching tag (`git tag v0.1.0 && git push origin v0.1.0`). The workflow attaches `<id>-<version>-<platform>.zip` for each platform to the release. Others install it with **Settings → Extensions → ⋯ → Install from URL…** and one of these links:
 
 - the release page, `https://github.com/<owner>/<repo>/releases/tag/<tag>`, or the repository or `…/releases/latest` for the latest release: CresoEdit picks the ZIP whose name ends in `-<os>-<arch>.zip` for their machine
 - one asset, `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>.zip`
 
-CresoEdit downloads the package, shows its name, version, and repository in the same trust dialog as **Install Trusted Native ZIP…**, and installs it only when the user agrees. **··· → Check for Updates** on that extension looks at the latest release of the same repository. Tags such as `v1.2.0` let CresoEdit skip the download when nothing is newer.
+CresoEdit downloads the package, shows its name, version, and repository in the same trust dialog as **Install Trusted Native ZIP…**, and installs it only when the user agrees. In the details of the extension, **Check for Updates** on that extension looks at the latest release of the same repository. Tags such as `v1.2.0` let CresoEdit skip the download when nothing is newer.
 
 ## Publish your extension
 
@@ -101,12 +101,12 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/text_tools
 ```
 
-Open **Extensions → Install Trusted Native ZIP…** and choose the generated ZIP. The editor displays its name and commands without running the executable.
+Open **Settings → Extensions → ⋯ → Install Trusted Native ZIP…** and choose the generated ZIP. The editor displays its name and commands without running the executable.
 
 1. Select the three words `Hello Rust world` in a text editor. Click **Count words** in the status bar. The button changes to **3 words**.
 2. Open Quick Open and type `>Text Tools`. Run **Uppercase Selection**. Undo restores the original text. **Sort Lines** works on the whole document, or on the lines you selected.
 3. Open **Text Tools** in the sidebar. Search for `guide` and open **Text Tools Guide**. The example returns a bundled Markdown page and rejects saves with an explanation.
-4. Disable the package in Extensions. Its commands, button and sidebar entry disappear. Re-enable it to restore them.
+4. Turn the package off under **Settings → Extensions**. Its commands, button and sidebar entry disappear. Turn it on again to restore them.
 
 See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.toml) and the [whole implementation](../crates/creso-extension-api/examples/text_tools/main.rs).
 
@@ -740,7 +740,7 @@ An enabled native extension can offer a destination for new agent chats in a loc
 The [worktree example](../crates/creso-extension-api/examples/worktree_target) uses Git and a temporary directory.
 Build with `cargo build -p creso-extension-api --example worktree_target`.
 Copy the manifest and the resulting binary into an empty folder, naming the binary
-`plugin`. Set `platform` to your platform and use **Extensions → Load Extension Folder…**.
+`plugin`. Set `platform` to your platform and use **Settings → Extensions → ⋯ → Load Extension Folder…**.
 Worktrees share repository metadata. They provide no security boundary.
 
 ```toml
@@ -822,7 +822,7 @@ Names are uppercase, at most 16 per package. Each variable is passed only when i
 
 ## Capabilities
 
-Declare what your extension can do besides working on the document CresoEdit opens with it. CresoEdit shows the declaration in the trust dialog (**Install Trusted Native ZIP…**, **Install from URL…**, installing from the catalog) and under **Details** in **Extensions**, together with the commands, views, editors, document search and language tools the extension adds:
+Declare what your extension can do besides working on the document CresoEdit opens with it. CresoEdit shows the declaration in the trust dialog (**Install Trusted Native ZIP…**, **Install from URL…**, installing from the catalog) and in the details under **Settings → Extensions**, together with the commands, views, editors, document search and language tools the extension adds:
 
 ```toml
 [capabilities]

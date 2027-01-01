@@ -1,4 +1,4 @@
-//! Rendering of the Settings → Extensions editor.
+//! Rendering of the settings of one extension.
 
 use creso_extensions::addons::settings::{SettingContribution, SettingScope, SettingType};
 use creso_kit::component::button::{Button, ButtonVariants as _};
@@ -15,29 +15,8 @@ use super::{ExtensionEntry, ExtensionSettingsEditor, FieldKey};
 
 impl Render for ExtensionSettingsEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        if self.extensions.is_empty() {
-            return div().text_xs().text_color(muted).child(tr!(
-                "extensions.extension_settings.no_enabled_extension_declares_settings"
-            ));
-        }
-        let mut page = div().flex().flex_col().gap_4();
-        for entry in &self.extensions {
-            page = page.child(self.render_extension(entry, cx));
-        }
-        page
-    }
-}
-
-impl ExtensionSettingsEditor {
-    fn render_extension(&self, entry: &ExtensionEntry, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let mut rows = div().flex().flex_col().gap_2().child(
-            div()
-                .text_sm()
-                .text_color(theme.foreground)
-                .child(entry.name.clone()),
-        );
+        let entry = &self.entry;
+        let mut rows = div().flex().flex_col().gap_2();
         for setting in &entry.schema {
             rows = rows.child(self.render_setting(entry, setting, cx));
         }
@@ -46,7 +25,9 @@ impl ExtensionSettingsEditor {
         }
         rows
     }
+}
 
+impl ExtensionSettingsEditor {
     fn render_setting(
         &self,
         entry: &ExtensionEntry,
@@ -256,11 +237,7 @@ impl ExtensionSettingsEditor {
         cx: &Context<'_, Self>,
     ) -> Div {
         let muted = cx.theme().muted_foreground;
-        let stored = self.secrets.as_ref().map(|secrets| {
-            secrets
-                .get(&key.extension)
-                .is_some_and(|ids| ids.contains(&key.setting))
-        });
+        let stored = self.secrets.as_ref().map(|ids| ids.contains(&key.setting));
         let status = match stored {
             None => tr!("common.loading"),
             Some(true) => tr!("extensions.extension_settings.stored"),

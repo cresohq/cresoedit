@@ -385,6 +385,14 @@ impl AddonState {
         matches!(self, Self::Available | Self::Failed(_))
     }
 
+    /// Whether a version of it is on this computer, also while that changes.
+    pub(crate) const fn on_computer(&self) -> bool {
+        matches!(
+            self,
+            Self::Installed { .. } | Self::Updating(_) | Self::Removing(_)
+        )
+    }
+
     const fn installed(version: String) -> Self {
         Self::Installed {
             version,

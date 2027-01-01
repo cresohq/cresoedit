@@ -252,7 +252,7 @@ impl CresoWorkspace {
             remote_saved_folders: crate::settings_modal::SavedProjectFolders::default(),
             environments: None,
             profiles: None,
-            extensions: None,
+            extensions: crate::workspace::extension_pages::ExtensionPages::default(),
             pilot: None,
             _subscriptions: subs,
         })));

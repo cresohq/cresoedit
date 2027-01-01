@@ -1,4 +1,4 @@
-//! The sidebar (Explorer, Git, Search, Projects, Extensions) as retained views.
+//! The sidebar (Explorer, Git, Search, Outline, extension panels) as retained views.
 //!
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
 //! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
@@ -163,7 +163,7 @@ impl SidebarView {
         workspace_listener(&self.workspace, handler)
     }
 
-    fn render_tab_switcher(&self, chrome: &SidebarChrome, cx: &App) -> impl IntoElement {
+    fn render_tab_switcher(&self, chrome: &SidebarChrome) -> impl IntoElement {
         let button = |id: String, icon: Icon, label: String, active: bool| {
             Button::new(id)
                 .icon(icon)
@@ -237,55 +237,8 @@ impl SidebarView {
                     .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
                 )
             })
-            .child(extension_button(
-                button(
-                    "sidebar-extensions".into(),
-                    Icon::new(IconName::Package),
-                    tr!("explorer.sidebar.extensions").into(),
-                    tab == SidebarTab::Extensions,
-                )
-                .min_w(px(30.0))
-                .on_click(
-                    self.listener(|ws, _, window, cx| ws.open_extensions_manager(window, cx)),
-                ),
-                chrome.extension_updates,
-                cx,
-            ))
             .children(extensions)
     }
-}
-
-fn extension_button(button: Button, count: usize, cx: &App) -> impl IntoElement {
-    if count == 0 {
-        return button.into_any_element();
-    }
-    // The button clips its contents. Keep the counter outside its label.
-    let badge = div()
-        .absolute()
-        .top(px(-3.))
-        .right(px(-2.))
-        .rounded_full()
-        .min_w(px(14.))
-        .px(px(3.))
-        .bg(cx.theme().primary)
-        .text_color(cx.theme().primary_foreground)
-        .text_size(px(10.))
-        .line_height(px(14.))
-        .text_center()
-        .child(count.to_string());
-    let tooltip = format!(
-        "{} · {}",
-        tr!("explorer.sidebar.extensions"),
-        tr_n!("extensions.update_all.extension_updates_available", count)
-    );
-    div()
-        .relative()
-        .flex()
-        .flex_1()
-        .min_w(px(38.))
-        .child(button.tooltip(tooltip))
-        .child(badge)
-        .into_any_element()
 }
 
 impl Render for SidebarView {
@@ -326,7 +279,7 @@ impl Render for SidebarView {
         };
         container
             .children(strip)
-            .child(self.render_tab_switcher(chrome, cx))
+            .child(self.render_tab_switcher(chrome))
             .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
             .child({
@@ -345,7 +298,7 @@ impl Render for SidebarView {
                             self.body.clone().cached(slot).into_any_element()
                         }
                     }
-                    _ => self.body.clone().cached(slot).into_any_element(),
+                    SidebarTab::Search => self.body.clone().cached(slot).into_any_element(),
                 }
             })
             .into_any_element()

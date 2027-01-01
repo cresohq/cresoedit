@@ -298,7 +298,7 @@ pub(super) fn confirm_updates(
                                     if ws.addon_generation() != generation {
                                         return;
                                     }
-                                    ws.open_filtered_extensions("", window, cx);
+                                    super::pages::show_extensions(ws, "", window, cx);
                                     super::batch::enqueue(ws, releases.to_vec(), window, cx);
                                 });
                             }),

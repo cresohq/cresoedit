@@ -71,8 +71,6 @@ pub enum SidebarTab {
     Git,
     /// Symbols of the active file.
     Outline,
-    /// Installed extension packages.
-    Extensions,
     /// The selected extension's contributed sidebar.
     Extension,
 }
@@ -673,7 +671,6 @@ mod tests {
             SidebarTab::Files,
             SidebarTab::Search,
             SidebarTab::Git,
-            SidebarTab::Extensions,
             SidebarTab::Extension,
         ] {
             assert_eq!(tab.available(false), tab);

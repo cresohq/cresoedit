@@ -94,7 +94,7 @@ Then rename it:
    ```
 3. Run `cargo test` and `cargo clippy --all-targets -- -D warnings`.
 4. Compare every key and value of `extension.toml` with the guide and with the example's manifest. Nothing outside CresoEdit checks them: the packager accepts misspelled keys. CresoEdit names the wrong field when it loads the folder.
-5. Ask the user to try it, because only CresoEdit can show it: **Extensions → Load Extension Folder…**, choose the folder, and run the command. After every `cargo build`, click **Reload**. Errors are under **··· → Show Log**.
+5. Ask the user to try it, because only CresoEdit can show it: **Settings → Extensions → ⋯ → Load Extension Folder…**, choose the folder, and run the command. After every `cargo build`, click **Reload**. Errors are under **Show Log** in its details.
 
 Do not say it works in the editor before the user has seen it there.
 
@@ -109,8 +109,8 @@ cargo build --release
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
-The user installs the ZIP with **Extensions → Install Trusted Native ZIP…**. Add `package-addon.py` to `.gitignore`.
+The user installs the ZIP with **Settings → Extensions → ⋯ → Install Trusted Native ZIP…**. Add `package-addon.py` to `.gitignore`.
 
 For others, ask the user before each step, because it is public:
-- **Release:** commit with `Cargo.lock` and a license file, set `version` in `extension.toml`, and push the matching tag. The workflow builds macOS, Linux, and Windows packages. People install them with **Extensions → Install from URL…**.
+- **Release:** commit with `Cargo.lock` and a license file, set `version` in `extension.toml`, and push the matching tag. The workflow builds macOS, Linux, and Windows packages. People install them with **Settings → Extensions → ⋯ → Install from URL…**.
 - **Catalog:** a pull request on [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) with one file, described in the guide's section "Publish your extension".

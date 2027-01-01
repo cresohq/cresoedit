@@ -75,7 +75,7 @@ use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
 pub(crate) use speech::{live_voice_row, read_aloud_row};
 
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, extension_pages};
 
 /// Active category inside the Settings modal sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -99,6 +99,7 @@ pub(crate) enum SettingsCategory {
     Remote,
     Speech,
     Extensions,
+    Languages,
     Application,
 }
 
@@ -138,8 +139,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_saved_folders: SavedProjectFolders,
     /// Settings → Environments editor, created when that page opens.
     pub(crate) environments: Option<Entity<crate::environments::EnvironmentEditor>>,
-    /// Settings → Extensions editor, created when that page opens.
-    pub(crate) extensions: Option<Entity<crate::extension_settings::ExtensionSettingsEditor>>,
+    /// Settings → Extensions and Languages: what the pages show, prepared when one opens.
+    pub(crate) extensions: crate::workspace::extension_pages::ExtensionPages,
     /// Settings → Workspace Profiles editor, created when that page opens.
     pub(crate) profiles: Option<Entity<crate::workspace_profiles::ProfileEditor>>,
     /// Settings → Creso Pilot editor, created when that page opens.
@@ -178,8 +179,9 @@ pub(crate) fn page_opened(
             custom_servers::open_settings_page(ws, cx);
         }
         SettingsCategory::Extensions => {
-            crate::extension_settings::open_settings_page(ws, window, cx);
+            extension_pages::open_extensions(ws, window, cx);
         }
+        SettingsCategory::Languages => extension_pages::open_languages(ws, window, cx),
         SettingsCategory::Application => crate::cli_command::look(true, cx),
         _ => {}
     }
@@ -301,7 +303,13 @@ impl CresoWorkspace {
                     .map(|page| (category, label, id, page))
             })
             .collect();
-        let nav = navigation::render_settings_category_nav(settings, searching, &pages, cx);
+        let nav = navigation::render_settings_category_nav(
+            settings,
+            searching,
+            &pages,
+            extension_pages::update_count(self),
+            cx,
+        );
         if searching && let Some(scope) = settings.search_scope {
             pages.retain(|(category, ..)| *category == scope);
         }
@@ -419,6 +427,9 @@ impl CresoWorkspace {
             SettingsCategory::Speech => self.render_settings_speech(settings, query, cx),
             SettingsCategory::Extensions => {
                 extensions::render_settings_extensions(self, settings, query, cx)
+            }
+            SettingsCategory::Languages => {
+                languages::render_settings_languages(self, settings, query, cx)
             }
             SettingsCategory::Application => self.render_settings_application(query, cx),
         }

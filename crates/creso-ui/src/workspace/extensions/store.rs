@@ -9,7 +9,7 @@ mod disclosure;
 mod filter;
 mod languages;
 mod local_install;
-mod manage;
+pub(crate) mod pages;
 mod recovery;
 pub(in crate::workspace) use recovery::check_extension_updates;
 mod remove;
@@ -18,30 +18,21 @@ mod update_all;
 pub(in crate::workspace) mod update_ui;
 mod updates;
 
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use creso_extensions::Extension;
 use creso_extensions::addons::{
-    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, InstalledAddon,
-    Inventory, Release, StoreCatalog,
+    AddonError, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, InstalledAddon, Inventory,
+    Release, StoreCatalog,
 };
-use creso_kit::component::button::Button;
-use creso_kit::component::input::{Input, InputEvent, InputState};
-use creso_kit::component::{Disableable, Sizable};
-use creso_kit::{
-    AppContext, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
-};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::super::CresoWorkspace;
-use super::panel::{extension_row, message};
+use super::panel::message;
 pub(crate) use commands::CommandOrigin;
 pub(super) use commands::{answer as answer_command, run as run_command};
-pub(super) use developer::{render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
-use filter::matches_type;
-pub(super) use local_install::{import_addon, load_extension_folder};
 
 /// Whether the add-on store is being changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,14 +66,10 @@ pub(super) struct Addons {
     preparing: Option<String>,
     /// Queued official extensions chosen in the setup wizard.
     batch: batch::BatchInstall,
-    search: Entity<InputState>,
-    _search_sub: Subscription,
     /// The **Install from URL…** field.
     url: Entity<InputState>,
     url_open: bool,
     _url_sub: Subscription,
-    /// Extensions whose details (what they can do and add) are open.
-    expanded: HashSet<String>,
 }
 
 impl Addons {
@@ -95,18 +82,6 @@ impl Addons {
     }
 
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
-        let search = cx.new(|cx| {
-            InputState::new(window, cx).localized_placeholder(
-                || tr!("extensions.extensions.search_extensions"),
-                window,
-                cx,
-            )
-        });
-        let search_sub = cx.subscribe(&search, |_, _, event, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
-        });
         let url = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("https://github.com/owner/repository/releases/tag/v1.0.0")
@@ -134,12 +109,9 @@ impl Addons {
             catalog_error: None,
             preparing: None,
             batch: batch::BatchInstall::default(),
-            search,
-            _search_sub: search_sub,
             url,
             url_open: false,
             _url_sub: url_sub,
-            expanded: HashSet::new(),
         }
     }
 
@@ -299,7 +271,7 @@ impl CresoWorkspace {
                 if ws.sidebar_tab == super::SidebarTab::Extension
                     && !ws.extensions.has_active_panel()
                 {
-                    ws.open_extensions_manager(window, cx);
+                    ws.close_extension_panel(window, cx);
                 }
                 // The color tool of the picked literal was turned off or replaced.
                 if let Some(crate::modals::ActiveModal::ColorPicker { doc_id, .. }) =
@@ -317,6 +289,7 @@ impl CresoWorkspace {
                 // After the batch step: a finished batch is checked on its final inventory (also
                 // when its last install failed), while a running one waits for its next load.
                 recovery::check_extension_updates(ws, window, cx);
+                pages::sync_details(ws, window, cx);
                 cx.notify();
             });
         })
@@ -390,127 +363,6 @@ impl CresoWorkspace {
         );
     }
 
-    pub(super) fn render_addons(&self, filter: &str, cx: &Context<'_, Self>) -> (Div, bool) {
-        let state = &self.extensions.addons;
-        let mut content = div().flex().flex_col().gap_2();
-        content = content.children(
-            Self::addon_status_messages(state)
-                .into_iter()
-                .map(|text| message(text, cx)),
-        );
-        let mut rendered = false;
-        if let Some(bundled) = &state.bundled_color_picker {
-            let installed = state.find(COLOR_PICKER);
-            let release = state.release(COLOR_PICKER);
-            let manifest = installed.map_or_else(
-                || state.incompatible(COLOR_PICKER).unwrap_or(bundled),
-                |addon| &addon.manifest,
-            );
-            if matches_type(
-                filter,
-                "extension",
-                &[&manifest.name, &manifest.id, &manifest.description],
-            ) {
-                content = content.child(self.render_addon(manifest, installed, release, cx));
-                rendered = true;
-            }
-        }
-        for installed in state
-            .installed()
-            .iter()
-            .filter(|addon| addon.manifest.id != COLOR_PICKER)
-        {
-            let manifest = &installed.manifest;
-            if matches_type(
-                filter,
-                "extension",
-                &[&manifest.name, &manifest.id, &manifest.description],
-            ) {
-                // A development folder is never replaced from the catalog.
-                let release = installed
-                    .development
-                    .is_none()
-                    .then(|| state.release(&manifest.id))
-                    .flatten();
-                content = content.child(self.render_addon(manifest, Some(installed), release, cx));
-                rendered = true;
-            }
-        }
-        if let Some(inventory) = &state.inventory {
-            for manifest in &inventory.incompatible {
-                if manifest.id != COLOR_PICKER
-                    && matches_type(
-                        filter,
-                        "extension",
-                        &[&manifest.name, &manifest.id, &manifest.description],
-                    )
-                {
-                    content = content.child(self.render_addon(
-                        manifest,
-                        None,
-                        state.release(&manifest.id),
-                        cx,
-                    ));
-                    rendered = true;
-                }
-            }
-            let broken = developer::render_development_errors(
-                &inventory.development_errors,
-                filter,
-                state.change != Change::Idle,
-                cx,
-            );
-            rendered |= !broken.is_empty();
-            content = content.children(broken);
-        }
-        let mut previous_id = "";
-        for release in state.releases() {
-            let id = &release.manifest.id;
-            if release.manifest.kind == AddonKind::Language
-                || id == previous_id
-                || id == COLOR_PICKER
-                || state.find(id).is_some()
-                || state.incompatible(id).is_some()
-            {
-                continue;
-            }
-            previous_id = id;
-            let release = state.release(id).unwrap_or(release);
-            let manifest = &release.manifest;
-            if matches_type(
-                filter,
-                "extension",
-                &[&manifest.name, &manifest.id, &manifest.description],
-            ) {
-                content = content.child(self.render_addon(manifest, None, Some(release), cx));
-                rendered = true;
-            }
-        }
-        (content, rendered)
-    }
-
-    pub(crate) fn open_language_extensions(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.open_filtered_extensions("type:language", window, cx);
-    }
-
-    /// Shows the Extensions view with `filter` in its search field.
-    pub(crate) fn open_filtered_extensions(
-        &mut self,
-        filter: &str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.dismiss_modal(window, cx);
-        self.config.sidebar_visible = true;
-        self.open_extensions_manager(window, cx);
-        let search = &self.extensions.addons.search;
-        search.update(cx, |input, cx| input.set_value(filter, window, cx));
-    }
-
     fn addon_status_messages(state: &Addons) -> Vec<&str> {
         let mut messages: Vec<_> = state
             .local_error
@@ -537,131 +389,14 @@ impl CresoWorkspace {
         messages
     }
 
-    pub(super) fn render_addon_search(&self) -> Input {
-        Input::new(&self.extensions.addons.search)
-    }
-
-    pub(super) fn addon_filter(&self, cx: &Context<'_, Self>) -> String {
-        self.extensions
-            .addons
-            .search
-            .read(cx)
-            .value()
-            .to_lowercase()
-    }
-
-    pub(super) fn native_addon_matches(&self, name: &str, id: &str, filter: &str) -> bool {
+    /// Whether the package `id` of the old extensions folder is listed on its own, and `filter`
+    /// finds it.
+    fn unmanaged_addon_matches(&self, name: &str, id: &str, filter: &str) -> bool {
         let addons = &self.extensions.addons;
         !((id == COLOR_PICKER && addons.bundled_color_picker.is_some())
             || addons.find(id).is_some()
             || addons.incompatible(id).is_some()
             || addons.release(id).is_some())
-            && matches_type(filter, "extension", &[name, id])
-    }
-
-    fn render_addon(
-        &self,
-        manifest: &AddonManifest,
-        installed: Option<&InstalledAddon>,
-        release: Option<&Release>,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let busy = self.extensions.addons.change != Change::Idle;
-        let extension = if manifest.document_search.is_some() {
-            self.extensions.find_extension(&manifest.id).cloned()
-        } else {
-            None
-        };
-        let broken = self.extensions.addons.incompatible(&manifest.id);
-        let current = installed.map(|addon| &addon.manifest).or(broken);
-        let is_installed = current.is_some() || extension.is_some();
-        let uses_unmanaged_package = current.is_none() && extension.is_some();
-        let id = manifest.id.clone();
-        let mut actions = div().flex().flex_wrap().items_center().gap_1();
-        let remote = release.filter(|release| updates::offer(current, &release.manifest));
-        let offered = remote.map_or(manifest, |release| &release.manifest);
-        let expanded = self.extensions.addons.expanded.contains(&id);
-        let mut details = details::render(
-            manifest,
-            offered,
-            current,
-            uses_unmanaged_package,
-            expanded,
-            cx,
-        );
-        details =
-            details.children(release.and_then(|release| community::render_community(release, cx)));
-        actions = actions.child(details::render_toggle(&id, expanded, cx));
-        if let Some(reason) = broken.and_then(AddonManifest::incompatibility) {
-            details = details.child(message(&updates::reason(reason, remote.is_some()), cx));
-        }
-        if let Some(release) = remote {
-            let release = release.clone();
-            actions = actions.child(
-                Button::new(format!("addon-install-{id}"))
-                    .small()
-                    .label(if is_installed {
-                        tr!("common.update")
-                    } else {
-                        tr!("common.install")
-                    })
-                    .disabled(busy)
-                    .on_click(cx.listener(move |ws, _, window, cx| {
-                        trust::install_from_catalog(ws, release.clone(), window, cx);
-                    })),
-            );
-        } else if current.is_none()
-            && id == COLOR_PICKER
-            && self
-                .extensions
-                .addons
-                .inventory
-                .as_ref()
-                .is_some_and(|inventory| inventory.bundled_color_available)
-        {
-            actions = actions.child(
-                Button::new("addon-restore-color-picker")
-                    .small()
-                    .label(tr!("common.install"))
-                    .disabled(busy)
-                    .on_click(cx.listener(|ws, _, window, cx| {
-                        ws.change_addons(window, cx, AddonStore::restore_color_picker);
-                    })),
-            );
-        } else if !is_installed {
-            let status = release
-                .and_then(|release| release.manifest.incompatibility())
-                .map_or_else(
-                    || tr!("extensions.extensions.available_as_a_standalone_zip").to_owned(),
-                    |why| updates::reason(why, false),
-                );
-            details = details.child(message(&status, cx));
-        }
-        if let Some(addon) = installed {
-            if let Some(folder) = &addon.development {
-                actions = actions.child(developer::render_reload_button(&id, busy, cx));
-                details = details.child(message(&folder.display().to_string(), cx));
-            }
-            actions = actions.child(manage::render_addon_manage_menu(addon, busy, cx));
-        }
-
-        if let Some(extension) = extension {
-            actions = actions.child(
-                Button::new(format!("extension-open-{}", manifest.id))
-                    .small()
-                    .label(tr!("extensions.shared.open"))
-                    .on_click(cx.listener(move |ws, _, window, cx| {
-                        ws.select_extension(&extension, window, cx);
-                    })),
-            );
-        }
-        let status = if installed.is_some_and(|addon| !addon.enabled) {
-            Some(tr!("extensions.extensions.disabled"))
-        } else if installed.is_some_and(|addon| addon.development.is_some()) {
-            Some(tr!("extensions.shared.development"))
-        } else {
-            is_installed.then_some(tr!("extensions.shared.installed"))
-        };
-        extension_row(manifest.name.clone(), status, details, actions, cx)
+            && filter::matches(filter, &[name, id])
     }
 }

@@ -69,7 +69,6 @@ new_folder = "新建文件夹"
 [sidebar]
 explorer_gitignore_off_showing_ignored = "资源管理器 .gitignore：关（显示已忽略的文件）"
 explorer_gitignore_on = "资源管理器 .gitignore：开"
-extensions = "扩展"
 files = "文件"
 outline = "大纲"
 outline_in_sidebar_off = "侧边栏中的大纲：关"

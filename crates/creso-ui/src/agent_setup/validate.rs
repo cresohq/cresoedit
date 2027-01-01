@@ -177,7 +177,7 @@ fn extension(
     };
     if action == ExtensionAction::Install {
         let catalog = ctx.catalog.as_ref().ok_or(
-            "The extension catalog is not loaded yet. Ask the user to open the Extensions sidebar, then propose again.",
+            "The extension catalog is not loaded yet. Ask the user to open Settings → Extensions, then propose again.",
         )?;
         let entry = catalog
             .iter()

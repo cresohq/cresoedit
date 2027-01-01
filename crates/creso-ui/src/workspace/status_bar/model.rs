@@ -95,6 +95,8 @@ pub(super) struct StatusBarModel {
     pub agent_badge: AgentStatusBadge,
     pub agent_visible: bool,
     pub chat_fullscreen: Option<bool>,
+    /// Updates waiting under Settings → Extensions, shown as a number on the gear.
+    pub extension_updates: usize,
 }
 
 impl StatusBarModel {
@@ -168,6 +170,7 @@ impl StatusBarModel {
             agent_badge: ws.status.badge,
             agent_visible: ws.chat().places().has_chat(),
             chat_fullscreen: (!ws.is_away()).then_some(ws.agent_fullscreen_open),
+            extension_updates: super::super::extensions::update_count(ws),
         }
     }
 }

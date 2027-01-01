@@ -19,6 +19,7 @@ pub(crate) mod settings_sync;
 mod store;
 pub(crate) use store::agent as agent_extensions;
 pub(crate) use store::batch as addon_store;
+pub(crate) use store::pages;
 pub(super) use store::update_ui::render_toast as render_extension_update_toast;
 pub(super) use store::{StatusCommand, check_extension_updates, update_ui::update_count};
 mod language_tools;
@@ -217,7 +218,7 @@ impl CresoWorkspace {
                         if ws.sidebar_tab == SidebarTab::Extension
                             && ws.extensions.active_extension().is_none()
                         {
-                            ws.open_extensions_manager(window, cx);
+                            ws.close_extension_panel(window, cx);
                         }
                     }
                     Err(error) => ws.extensions.discovery_error = Some(error.to_string()),
@@ -249,13 +250,8 @@ impl CresoWorkspace {
         .detach();
     }
 
-    pub(super) fn open_extensions_manager(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.sidebar_tab = SidebarTab::Extensions;
-        self.refresh_addon_catalog_if_needed(window, cx);
+    /// Forgets the open extension panel: a running request no longer arrives.
+    fn reset_extension_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.extensions.request = self.extensions.request.wrapping_add(1);
         self.extensions.busy = false;
         self.extensions.active = None;
@@ -263,7 +259,25 @@ impl CresoWorkspace {
         self.extensions
             .secret
             .update(cx, |input, cx| input.clean(window, cx));
+    }
+
+    /// Shows the files instead of a panel whose extension is gone.
+    fn close_extension_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.reset_extension_panel(window, cx);
+        self.sidebar_tab = SidebarTab::Files;
         cx.notify();
+    }
+
+    /// Leaves Settings for the sidebar panel of `extension`.
+    fn open_extension_in_sidebar(
+        &mut self,
+        extension: &Extension,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.dismiss_modal(window, cx);
+        self.config.sidebar_visible = true;
+        self.select_extension(extension, window, cx);
     }
 
     /// Opens the panel of the extension `id`, if it still contributes one.
@@ -292,7 +306,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
-        self.open_extensions_manager(window, cx);
+        self.reset_extension_panel(window, cx);
         self.sidebar_tab = SidebarTab::Extension;
         self.extensions.active = Some(extension.id.clone());
         self.extensions.root = ExtensionList::default();

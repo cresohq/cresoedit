@@ -76,11 +76,9 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 Read https://edit.creso.dev/extension-skill.md and build a CresoEdit extension that …
 ```
 
-Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
+Browse, install, update, or remove add-ons under **Settings → Extensions**. Languages have their own page, **Settings → Languages**.
 
-![The Extensions sidebar searching for Rust, with the installed Rust language pack shown next to the editor.](media/language-extensions.webp)
-
-- **Tree-sitter language packs** add syntax highlighting to open files as soon as you install them. When you open a file without its pack, CresoEdit offers to install it.
+- **Tree-sitter language packs** add syntax highlighting. When you open a file whose language is missing, CresoEdit downloads the pack and colors the file (turn off under **Settings → Languages**).
 - **Color Picker** ships with CresoEdit and edits color literals directly in your code. **PDF Viewer** opens PDFs in a tab where you zoom, search, copy text, highlight, and rotate, delete, or reorder pages. **Joplin** opens and edits the notes of Joplin Desktop, and creates, renames, and moves notes and notebooks.
 - **Creso Tables** opens CSV and TSV files in an editable grid with sorting, filters, and search, and Excel workbooks (`.xlsx`, `.xlsm`) with sheets, formatting, and formulas, keeping macros when you save.
 - **Hex Editor** opens binary files with offsets, hex bytes, and text side by side. Overwrite or insert bytes, search for bytes or text, and jump to an offset; only the rows on screen are read, so huge files open at once.
@@ -101,7 +99,7 @@ CresoEdit only connects to the network for:
 | --- | --- | --- |
 | App updates | GitHub: the signed Sparkle feed on macOS, the latest release on Linux and Windows | macOS: hourly while open. Linux and Windows: once a day. Turn off under **Settings → Application → Updates** |
 | `cresocli` | GitHub | At most once a day when you start a chat in the terminal, to look for a new version (same switch), and when you install or update it |
-| Extensions and language packs | GitHub (signed catalog) | Once on each start, to check your installed extensions for updates (turn off under **Settings → Extensions**), and when you browse or install extensions |
+| Extensions and language packs | GitHub (signed catalog) | Once on each start, to check your installed extensions for updates (turn off under **Settings → Extensions**), when you browse or install extensions, and when you open a file whose language pack is missing (turn off under **Settings → Languages**) |
 | Speech models and the voice (about 1.3 GB) | Hugging Face | Only when you download one |
 | Agent CLIs | GitHub for Claude Code, the npm registry for Pi's adapter, and the provider's own install script, release feed, or update check for the others | When you install one. New versions are looked for the first time you use an agent feature, then every four hours, and installed on their own (turn off under **Settings → Application → Updates**) |
 | Automatic Git fetches | Configured Git remotes | CresoEdit fetches the upstream every five minutes with the Git panel hidden, every minute when visible, or every 20 seconds when focused. While visible, the panel also fetches all remotes every five minutes |

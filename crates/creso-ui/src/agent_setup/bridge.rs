@@ -128,7 +128,7 @@ pub(super) fn category(section: &str) -> Option<SettingsCategory> {
             .replace([' ', '-'], "_")
             .as_str()
         {
-            "editor" | "font" | "languages" => SettingsCategory::Editor,
+            "editor" | "font" => SettingsCategory::Editor,
             "appearance" => SettingsCategory::Appearance,
             "files" => SettingsCategory::Files,
             "shortcuts" | "keybindings" => SettingsCategory::Shortcuts,
@@ -146,6 +146,7 @@ pub(super) fn category(section: &str) -> Option<SettingsCategory> {
             "remote" => SettingsCategory::Remote,
             "speech" => SettingsCategory::Speech,
             "extensions" => SettingsCategory::Extensions,
+            "languages" | "language_packs" => SettingsCategory::Languages,
             "application" => SettingsCategory::Application,
             _ => return None,
         },

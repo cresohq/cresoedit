@@ -442,6 +442,7 @@ SETTINGS = {
     "appearance": 309, "files": 338, "shortcuts": 367, "profiles": 425, "git": 454, "terminal": 483,
     "tasks": 512, "environments": 541, "providers": 599, "agents": 628, "delegation": 657, "pilot": 686,
     "mcp-servers": 715, "skills": 744, "speech": 773, "extensions": 831,
+    "languages": 860,
 }
 
 
@@ -496,7 +497,6 @@ VIEWS = (
     view("git-history", press("ctrl+shift+g"), pause(600), click(1836, 47)),
     view("git-diff", press("ctrl+shift+g"), pause(600), click(1700, 221)),
     view("outline", press("ctrl+shift+e")),
-    view("extensions", click(1890, 20), config=SIDEBAR),
     view("problems", command("Problems")),
     view("terminal", press("ctrl+j"), pause(600), write("printf '\\033[31mred \\033[42mgreen\\033[0m\\n'"),
          press("Return")),

@@ -38,7 +38,11 @@ announcement start with these bullets.
 
 - Linux now always uses Ctrl shortcuts and leaves desktop shortcuts to the desktop. You can still assign individual Super shortcuts in Settings.
 
-- Language packs now appear in extension update notifications and **Update all**. The Extensions icon shows how many updates are available, and each row shows the installed and new versions.
+- **Extensions moved into Settings.** **Settings → Extensions** has one line per extension with a switch, under **Installed** and **Discover**; click one for its details, settings, log, and **Remove**. Panels such as Joplin keep their icon in the sidebar.
+
+- **Missing languages install themselves:** open a file and CresoEdit downloads its language pack and colors it. Languages have their own page, **Settings → Languages**, where you can turn this off. If you had turned off the suggestions for language packs, nothing is downloaded.
+
+- Language packs now appear in extension update notifications and **Update all**. A number on the gear in the status bar shows how many updates are available, and each row shows the installed and new versions.
 
 - Choose Agent or Editor in setup. In Agent, closing the last editor tab brings you back to the conversation.
 - Project Search keeps its option buttons visible in a narrow sidebar by shortening the heading.

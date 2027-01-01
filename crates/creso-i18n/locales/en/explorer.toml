@@ -69,7 +69,6 @@ new_folder = "New Folder"
 [sidebar]
 explorer_gitignore_off_showing_ignored = "Explorer .gitignore: Off (showing ignored files)"
 explorer_gitignore_on = "Explorer .gitignore: On"
-extensions = "Extensions"
 files = "Files"
 outline = "Outline"
 outline_in_sidebar_off = "Outline in sidebar: Off"

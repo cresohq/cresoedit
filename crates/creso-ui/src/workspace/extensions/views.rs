@@ -426,7 +426,7 @@ pub(in crate::workspace) fn sync_extension_views(
 }
 
 /// Closes the open tree panel when its view no longer exists, is no tree, or does not
-/// apply here, and falls back to the extension manager.
+/// apply here, and falls back to the Explorer.
 fn drop_unavailable_tree(
     ws: &mut CresoWorkspace,
     context: &WindowContext,
@@ -449,7 +449,7 @@ fn drop_unavailable_tree(
     }
     ws.extensions.views.active_tree = None;
     if ws.sidebar_tab == SidebarTab::Extension && !ws.extensions.has_active_panel() {
-        ws.sidebar_tab = SidebarTab::Extensions;
+        ws.sidebar_tab = SidebarTab::Files;
     }
     cx.notify();
 }

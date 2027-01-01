@@ -66,8 +66,8 @@ access = "read-selection"
 A git dependency on a CresoEdit release tag (`{ git = "https://github.com/cresohq/cresoedit",
 tag = "vX.Y.Z" }`) works as well and gives the SDK of that app release.
 
-Build it with `cargo build`, then choose the folder in CresoEdit with **Extensions → Load
-Extension Folder…** and run **Say Hello** from the command palette.
+Build it with `cargo build`, then choose the folder in CresoEdit with **Settings → Extensions →
+⋯ → Load Extension Folder…** and run **Say Hello** from the command palette.
 
 The [template](https://github.com/cresohq/cresoedit/tree/main/crates/creso-extension-api/template)
 is the same extension as a complete repository, with a GitHub Actions workflow that builds and

@@ -9,7 +9,7 @@ use crate::path_picker::{pick_file, pick_folder};
 use crate::workspace::CresoWorkspace;
 
 /// Asks for an extension package and installs it; `trusted_native` for one with executable code.
-pub(in crate::workspace::extensions) fn import_addon(
+pub(super) fn import_addon(
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
     trusted_native: bool,
@@ -46,10 +46,7 @@ pub(in crate::workspace::extensions) fn import_addon(
 }
 
 /// Asks for an unpacked extension folder and loads it as a development extension.
-pub(in crate::workspace::extensions) fn load_extension_folder(
-    window: &Window,
-    cx: &Context<'_, CresoWorkspace>,
-) {
+pub(super) fn load_extension_folder(window: &Window, cx: &Context<'_, CresoWorkspace>) {
     let picked = pick_folder(
         tr!("extensions.developer.load_extension_folder_runs_its_dev"),
         cx,

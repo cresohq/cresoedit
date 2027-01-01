@@ -301,9 +301,7 @@ open_a_project_folder_to_define = "打开项目文件夹后即可为其定义环
 project_environments = "项目环境"
 
 [extensions]
-extension_settings = "扩展设置"
 look_for_newer_extension_versions_once = "每次启动时检查一次扩展的新版本，并显示通知"
-settings_secrets_and_mcp_servers_that = "已安装的扩展所声明的设置、机密和 MCP 服务器"
 
 [files]
 after_1_s = "1 秒后"
@@ -402,11 +400,8 @@ let_installed_extensions_check_open = "允许已安装的扩展检查打开的�
 which_formatter_format_document_and = "“格式化文档”和“保存时格式化”对每种语言使用的格式化工具"
 
 [languages]
-install_and_update_syntax_highlighting = "在“扩展”中安装和更新语法高亮"
+installs_the_language_when_you_open = "打开需要语法高亮的文件时自动下载；重新开启此设置后，也会包括你移除过的语言"
 languages = "语言"
-manage_language_extensions = "管理语言扩展"
-offer_to_install_the_language_pack = "打开需要语言包的文件时提示安装；重新开启此设置后，也会再次询问你之前忽略的语言"
-open_extensions = "打开扩展"
 
 [lookup]
 built_in_actions_read_only = "内置操作（只读）"
@@ -613,6 +608,7 @@ import_chats_when_adding_a_project = "添加项目时导入对话"
 indent_guides = "缩进参考线"
 indentation = "缩进"
 install = "安装…"
+install_missing_languages_automatically = "自动安装缺少的语言"
 interface_language = "界面语言"
 interface_zoom = "界面缩放"
 keep_computer_awake = "保持计算机唤醒"
@@ -650,7 +646,6 @@ speaking_speed = "语速"
 speaking_voice = "语音音色"
 sticky_scroll = "粘性滚动"
 sticky_scroll_max_lines = "粘性滚动最大行数"
-suggest_missing_language_packs = "建议安装缺少的语言包"
 suggest_next_message = "建议下一条消息"
 surround_selection_with_quotes_and = "用引号和括号包围所选内容"
 symbol_search_go_to_definition = "符号搜索和转到定义"

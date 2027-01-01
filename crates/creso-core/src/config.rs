@@ -219,9 +219,11 @@ pub struct AppConfig {
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
     /// ("Don't show again"). Saves skip formatting silently for them.
     pub formatter_prompts_dismissed: Vec<String>,
-    /// Whether opening a file offers its language pack when that is not installed.
+    /// Whether opening a file installs its language pack when that is missing. (Until 5.x it only
+    /// offered to, hence the name.)
     pub suggest_language_packs: bool,
-    /// Language pack IDs the user answered with "Don't ask again".
+    /// Language pack IDs the user removed or answered with "Don't ask again": never installed
+    /// on their own.
     pub language_prompts_dismissed: Vec<String>,
     /// Per language key: the formatter the user picked, `builtin` or `<extension>/<tool>`
     /// (see [`crate::formatter::choice`]). Languages without an entry use the default.

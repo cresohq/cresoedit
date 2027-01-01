@@ -4,15 +4,17 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId, LanguageId};
-use creso_extensions::addons::DevelopmentError;
 use creso_extensions::logs;
+use creso_kit::assets::IconName;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::input::Input;
-use creso_kit::component::{Disableable, Sizable};
-use creso_kit::{Context, Div, ParentElement, Styled, Window, div, px};
+use creso_kit::component::{ActiveTheme, Disableable, Sizable};
+use creso_kit::{AnyElement, Context, Div, IntoElement, ParentElement, Styled, Window, div, px};
 
-use super::super::panel::{extension_row, message};
-use super::filter::matches_type;
+use super::super::panel::message;
+use super::Change;
+use super::filter::matches;
+use super::pages::{RowLook, row_look};
 use crate::workspace::CresoWorkspace;
 
 /// Text of an extension's log tab.
@@ -66,45 +68,36 @@ pub(super) fn show_log(
     cx.notify();
 }
 
-/// The **Reload** button of a development extension.
-pub(super) fn render_reload_button(
-    id: &str,
-    busy: bool,
-    cx: &Context<'_, CresoWorkspace>,
-) -> Button {
-    Button::new(format!("addon-reload-{id}"))
-        .small()
-        .label(tr!("extensions.developer.reload"))
-        .tooltip(tr!(
-            "extensions.developer.read_the_manifest_again_and_restart"
-        ))
-        .disabled(busy)
-        .on_click(cx.listener(|ws, _, window, cx| {
-            reload(ws, window, cx);
-        }))
-}
-
 /// Rows for remembered development folders that could not be loaded.
 pub(super) fn render_development_errors(
-    errors: &[DevelopmentError],
+    ws: &CresoWorkspace,
     filter: &str,
-    busy: bool,
     cx: &Context<'_, CresoWorkspace>,
-) -> Vec<Div> {
+) -> Vec<AnyElement> {
+    let addons = &ws.extensions.addons;
+    let busy = addons.change != Change::Idle;
+    let errors = addons
+        .inventory
+        .as_ref()
+        .map_or(&[][..], |inventory| &inventory.development_errors);
     errors
         .iter()
         .enumerate()
         .filter_map(|(index, broken)| {
             let label = creso_core::text::file_label(&broken.folder);
             let path = broken.folder.display().to_string();
-            if !matches_type(filter, "extension", &[&label, &path]) {
+            if !matches(filter, &[&label, &path]) {
                 return None;
             }
             let folder = broken.folder.clone();
-            let actions = div()
-                .flex()
-                .items_center()
-                .gap_1()
+            let look = RowLook {
+                icon: IconName::Puzzle,
+                name: label,
+                badge: Some(tr!("extensions.shared.development").to_owned()),
+                line: path,
+                line_color: cx.theme().muted_foreground,
+            };
+            let row = row_look(look, cx)
                 .child(
                     Button::new(("addon-reload-broken", index))
                         .small()
@@ -124,24 +117,26 @@ pub(super) fn render_development_errors(
                             remove_folder(ws, folder.clone(), window, cx);
                         })),
                 );
-            let details = div()
-                .flex()
-                .flex_col()
-                .child(message(&broken.error, cx))
-                .child(message(&path, cx));
-            Some(extension_row(
-                label,
-                Some(tr!("extensions.shared.development")),
-                details,
-                actions,
-                cx,
-            ))
+            Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(row)
+                    // In full: it says what to fix.
+                    .child(
+                        message(&broken.error, cx)
+                            .px_2p5()
+                            .text_color(cx.theme().warning),
+                    )
+                    .into_any_element(),
+            )
         })
         .collect()
 }
 
 /// The **Install from URL…** field, while it is open.
-pub(in crate::workspace::extensions) fn render_url_field(
+pub(super) fn render_url_field(
     ws: &CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
@@ -188,7 +183,7 @@ pub(in crate::workspace::extensions) fn render_url_field(
 }
 
 /// Opens or closes the **Install from URL…** field.
-pub(in crate::workspace::extensions) fn toggle_url_field(
+pub(super) fn toggle_url_field(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,

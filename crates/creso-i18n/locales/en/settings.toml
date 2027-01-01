@@ -301,9 +301,7 @@ open_a_project_folder_to_define = "Open a project folder to define environments 
 project_environments = "Project environments"
 
 [extensions]
-extension_settings = "Extension settings"
 look_for_newer_extension_versions_once = "Look for newer extension versions once on each start and show a toast"
-settings_secrets_and_mcp_servers_that = "Settings, secrets and MCP servers that installed extensions declare"
 
 [files]
 after_1_s = "After 1 s"
@@ -402,11 +400,8 @@ let_installed_extensions_check_open = "Let installed extensions check open files
 which_formatter_format_document_and = "Which formatter Format Document and Format on save use for each language"
 
 [languages]
-install_and_update_syntax_highlighting = "Install and update syntax highlighting in Extensions"
+installs_the_language_when_you_open = "Downloads the syntax highlighting when you open a file that needs it; turning this on also covers languages you removed"
 languages = "Languages"
-manage_language_extensions = "Manage language extensions"
-offer_to_install_the_language_pack = "Offer to install the language pack when you open a file that needs it; turning this on also asks again about languages you dismissed"
-open_extensions = "Open Extensions"
 
 [lookup]
 built_in_actions_read_only = "Built-in actions (read-only)"
@@ -613,6 +608,7 @@ import_chats_when_adding_a_project = "Import chats when adding a project"
 indent_guides = "Indent guides"
 indentation = "Indentation"
 install = "Install…"
+install_missing_languages_automatically = "Install missing languages automatically"
 interface_language = "Interface language"
 interface_zoom = "Interface zoom"
 keep_computer_awake = "Keep computer awake"
@@ -650,7 +646,6 @@ speaking_speed = "Speaking speed"
 speaking_voice = "Speaking voice"
 sticky_scroll = "Sticky scroll"
 sticky_scroll_max_lines = "Sticky scroll max lines"
-suggest_missing_language_packs = "Suggest missing language packs"
 suggest_next_message = "Suggest the next message"
 surround_selection_with_quotes_and = "Surround selection with quotes and brackets"
 symbol_search_go_to_definition = "Symbol search & Go to Definition"

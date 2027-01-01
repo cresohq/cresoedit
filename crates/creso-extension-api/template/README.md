@@ -15,13 +15,13 @@ To do it yourself, copy this folder into a new repository (it is self-contained)
 1. Change `id` in `extension.toml` to `your-name.something`, and `name`, `description`, and the
    package `name` in `Cargo.toml` (also update `dev_binary` to match it).
 2. Build it: `cargo build`.
-3. In CresoEdit, open **Extensions → Load Extension Folder…** and choose this folder. The
+3. In CresoEdit, open **Settings → Extensions → ⋯ → Load Extension Folder…** and choose this folder. The
    extension appears with the **Development** label. Run **Say Hello** from the command palette
    or press the shortcut.
 4. Change the code, run `cargo build`, and click **Reload** in the Extensions list. Changes to
    `extension.toml` are picked up the same way. If the manifest has a mistake, the list names the
    field, for example `commands[0].keybinding: unknown key …`.
-5. Open **··· → Show Log** on the extension to see what it wrote to stderr and its recent errors,
+5. Click the extension and then **Show Log** to see what it wrote to stderr and its recent errors,
    crashes, and timeouts.
 
 ## Package it yourself
@@ -41,7 +41,7 @@ On Windows, run the same commands in Git Bash with `python` instead of `python3`
 `export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static"`, as the
 workflow does: otherwise the extension needs the Visual C++ Redistributable.
 
-Then use **Extensions → Install Trusted Native ZIP…**. The packager sets `platform` in the ZIP to
+Then use **Settings → Extensions → ⋯ → Install Trusted Native ZIP…**. The packager sets `platform` in the ZIP to
 your machine; the value in `extension.toml` only matters for the ZIP, never for a folder you load.
 
 ## Publish a release
@@ -55,8 +55,8 @@ git push origin v0.1.0
 
 The `Release` workflow builds the extension on each platform and attaches
 `your-name.hello-0.1.0-<platform>.zip` files to the release. Others install it with
-**Extensions → Install from URL…** and the link of the release page (CresoEdit picks the package
-for their machine) or of one ZIP. **··· → Check for Updates** later looks for a newer release in
+**Settings → Extensions → ⋯ → Install from URL…** and the link of the release page (CresoEdit picks the package
+for their machine) or of one ZIP. **Check for Updates** in its details later looks for a newer release in
 the same repository.
 
 Native extensions run with the user's permissions. CresoEdit shows who published the package
