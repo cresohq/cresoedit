@@ -168,10 +168,7 @@ fn tabs_that_were_still_opening_stay_saved(cx: &TestAppContext) {
     assert!(is_loading(cx), "the tabs opened with the project");
     // Another computer shows at once.
     focus(&harness, &away(), cx);
-    assert_eq!(
-        harness.read_workspace(cx, |ws, _| ws.open_file_paths()),
-        [PathBuf::new(); 0]
-    );
+    assert!(harness.read_workspace(cx, |ws, _| ws.open_file_paths().is_empty()));
     focus(&harness, &first, cx);
     assert_eq!(
         harness.read_workspace(cx, |ws, _| ws.open_file_paths()),

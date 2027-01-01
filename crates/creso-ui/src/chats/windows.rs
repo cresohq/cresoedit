@@ -58,7 +58,7 @@ fn show_changes(window: &OpenWindow, touched: &Touched, cx: &mut App) {
     };
     let panel = workspace.read(cx).agent_panel.clone();
     if touched.chats || touched.loaded {
-        panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+        panel.update(cx, AgentPanelView::reconcile_visible_chats);
     }
     if touched.archive {
         AgentPanelView::refresh_chat_search(&panel, cx);

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_agents::{AgentRunState, ProviderId};
 use creso_ui_chat::ChatStatus;
@@ -300,7 +300,7 @@ fn projects_stay_where_they_are_while_the_list_is_open() {
     ] {
         let mut projects: Vec<Project> = now.split(' ').map(|path| project(path, None)).collect();
         for project in &mut projects {
-            project.pinned = project.path == PathBuf::from(pinned);
+            project.pinned = project.path.as_path() == Path::new(pinned);
         }
         keep_order(&mut projects, &mut order);
         let shown: Vec<_> = projects.iter().map(|p| p.path.to_string_lossy()).collect();

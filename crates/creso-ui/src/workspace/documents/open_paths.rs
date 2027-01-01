@@ -2,7 +2,7 @@
 //! for the project that opens.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, Document, DocumentId, RestoredBuffer, RestoredDocument};
 use creso_kit::{Context, Window};
@@ -191,16 +191,7 @@ pub(in crate::workspace) fn open_paths(
                         }
                     }
                     Err(err) => {
-                        let path = item.path.unwrap_or_default();
-                        if open_binary_file(ws, &path, &err, Load::OPEN, window, cx) {
-                            continue;
-                        }
-                        error!(?path, ?err, "Failed to load file");
-                        ws.set_error(tr!(
-                            "workspace.open_paths.could_not_open",
-                            path = path.display(),
-                            err
-                        ));
+                        open_other_or_report(ws, &item.path.unwrap_or_default(), &err, window, cx);
                     }
                 }
             }
@@ -228,6 +219,25 @@ pub(in crate::workspace) fn open_paths(
         }
     })
     .detach();
+}
+
+/// Opens a file that is no text in the viewer for it, or says why it could not be opened.
+fn open_other_or_report(
+    ws: &mut CresoWorkspace,
+    path: &Path,
+    err: &CoreError,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    if open_binary_file(ws, path, err, Load::OPEN, window, cx) {
+        return;
+    }
+    error!(?path, ?err, "Failed to load file");
+    ws.set_error(tr!(
+        "workspace.open_paths.could_not_open",
+        path = path.display(),
+        err
+    ));
 }
 
 /// Restoring a saved tab should not pull the user out of Chat. Opening a file should.

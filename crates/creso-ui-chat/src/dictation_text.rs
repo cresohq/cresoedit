@@ -38,9 +38,7 @@ pub(super) fn with_transcript(content: &InputContent, transcript: &str) -> Input
     tokens.fold(text, |text, span| {
         // The text before the addition is the same, so every token fits. Without it, its text
         // would still be there.
-        let with_token = text
-            .clone()
-            .with_token(span.range().clone(), span.token().clone());
+        let with_token = text.clone().with_token(span.range(), span.token().clone());
         with_token.unwrap_or(text)
     })
 }

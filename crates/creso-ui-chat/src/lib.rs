@@ -404,7 +404,7 @@ impl Chat {
 
     pub(crate) fn ensure_agent_ui_entries(&self, cx: &mut App) {
         self.panel()
-            .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+            .update(cx, AgentPanelView::reconcile_visible_chats);
     }
 
     /// The saved chats of this window's project are here: shows one of them. A chat search started

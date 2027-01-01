@@ -138,13 +138,14 @@ impl CresoWorkspace {
         let root = self.explorer.tree.as_ref()?.root_path.clone();
         let loading = &self.pending_restore.tabs;
         let mut open_files = self.open_file_paths();
-        let mut editor = super::session::editor_state::capture_for_project(self, cx);
-        if !loading.is_empty() {
+        let editor = if loading.is_empty() {
+            super::session::editor_state::capture_for_project(self, cx)
+        } else {
             // The saved tabs are not open yet: they stay saved, and what opened meanwhile too.
             open_files.retain(|file| !loading.files.contains(file));
             open_files.splice(0..0, loading.files.iter().cloned());
-            editor = loading.editor.clone();
-        }
+            loading.editor.clone()
+        };
         let session = ProjectSession {
             open_files,
             expanded_dirs: self.explorer.expanded_dirs.iter().cloned().collect(),

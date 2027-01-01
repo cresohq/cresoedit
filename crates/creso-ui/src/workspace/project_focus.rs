@@ -445,10 +445,10 @@ impl CresoWorkspace {
 /// `shown` by now. Without a project, they come along into the one that opens here. A project of
 /// another computer has no place for them.
 pub(super) fn still_wanted(loaded_for: Option<&Path>, shown: Option<&Path>) -> bool {
-    match loaded_for {
-        Some(project) => shown == Some(project),
-        None => !shown.is_some_and(creso_chats_client::away::is_away),
-    }
+    loaded_for.map_or_else(
+        || !shown.is_some_and(creso_chats_client::away::is_away),
+        |project| shown == Some(project),
+    )
 }
 
 #[cfg(test)]

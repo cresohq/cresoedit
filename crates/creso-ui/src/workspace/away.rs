@@ -135,7 +135,7 @@ pub(super) fn follow_computers(window: &Window, cx: &mut Context<'_, CresoWorksp
         }
         // A computer that was removed takes its chats along.
         ws.agent_panel
-            .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
+            .update(cx, creso_ui_chat::AgentPanelView::reconcile_visible_chats);
         if status(ws, cx).is_some_and(|status| status.trouble.is_none()) {
             let refused = ChatError::ComputerNotReachable.text();
             ws.take_back_error(&user_message(ErrorDomain::Agent, refused));
