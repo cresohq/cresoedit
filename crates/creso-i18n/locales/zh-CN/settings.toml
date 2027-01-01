@@ -704,7 +704,7 @@ not_reachable = "中继没有响应。稍后会重试。局域网仍然可用。
 failed = "Smart Connect 未运行：{error}"
 copy_invitation = "复制邀请"
 copied_invitation = "已复制邀请。在过期之前，持有者可以配对一台设备。"
-invitation_explained = "二维码和邀请也可在其他网络中使用。链接和配对码只能在此网络中使用。"
+invitation_explained = "Android 应用和其他计算机上的 CresoEdit 可以在任何网络中使用二维码或邀请。iPhone 应用、链接和配对码只能在此网络中使用。"
 
 [speech]
 active = "{blurb} · 使用中"

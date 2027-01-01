@@ -704,7 +704,7 @@ not_reachable = "The relay does not answer. It is tried again later. The local n
 failed = "Smart Connect does not run: {error}"
 copy_invitation = "Copy Invitation"
 copied_invitation = "Copied the invitation. Whoever has it can pair one device until it expires."
-invitation_explained = "The QR code and the invitation also work from another network. Link and code only work in this one."
+invitation_explained = "The Android app and CresoEdit on another computer can use the QR code or the invitation from any network. The iPhone app, the link, and the code need this network."
 
 [speech]
 active = "{blurb} · Active"

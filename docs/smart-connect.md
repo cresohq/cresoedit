@@ -15,6 +15,8 @@ part of every build, and off until the user turns it on. How to use it is in
 - **The invitation** (`CRESO-CONNECT-1.…`) has the public key of the computer, its addresses, the relay, and the one-time
   code. The device proves that it talks to the owner of that key before it sends the code. So an invitation is as secret as
   the code: it works once and for two minutes.
+  The QR code has it behind the `#` of the usual link (`build_pairing_qr_text`), so an app that does not know invitations reads
+  the link.
 - **The way** is chosen by iroh and can change at any time: straight in the same network, straight through the internet, or
   the relay. CresoEdit shows what is in use. It tries nothing else when a computer refuses a device or is another one
   than at pairing.
