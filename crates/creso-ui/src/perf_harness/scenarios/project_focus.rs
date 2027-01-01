@@ -211,9 +211,9 @@ fn a_project_comes_back_as_it_was_left(cx: &mut TestAppContext) {
     assert_eq!(shown(&harness, cx), (first, false, false, true));
 }
 
-// Only recorded in `perf-baseline.json` (macOS) yet: record it on Linux and Windows with
+// Not recorded in `perf-baseline-windows.json` yet: record it there with
 // `./scripts/perf-check.sh --update`, then drop this `cfg`.
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "windows"))]
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn switching_between_agent_and_editor(cx: &mut TestAppContext) {
@@ -227,9 +227,9 @@ fn switching_between_agent_and_editor(cx: &mut TestAppContext) {
     check("switch_view", &counts);
 }
 
-// Only recorded in `perf-baseline.json` (macOS) yet: record it on Linux and Windows with
+// Not recorded in `perf-baseline-windows.json` yet: record it there with
 // `./scripts/perf-check.sh --update`, then drop this `cfg`.
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "windows"))]
 #[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn switching_projects(cx: &mut TestAppContext) {
@@ -273,8 +273,8 @@ fn scrolling_the_overview(cx: &mut TestAppContext) {
     open_overview(&harness, cx);
     open_overview(&harness, cx);
     assert!((offset(cx) - scrolled).abs() < 1.0);
-    // Only recorded in `perf-baseline.json` (macOS) yet, like the two above.
-    if cfg!(target_os = "macos") {
+    // Not recorded in `perf-baseline-windows.json` yet, like the two above.
+    if cfg!(not(target_os = "windows")) {
         check("scroll_overview", &counts);
     }
 }

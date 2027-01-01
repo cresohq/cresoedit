@@ -153,6 +153,7 @@ fn begin(project: &Path, cx: &TestAppContext) {
 #[ignore = "run through scripts/perf-check.sh"]
 fn tabs_that_were_still_opening_stay_saved(cx: &TestAppContext) {
     let (harness, first, other) = boot("left_loading", cx);
+    enlist(ComputerState::Connecting, cx);
     let tabs = harness.read_workspace(cx, |ws, _| ws.open_file_paths());
     assert_eq!(tabs.len(), 2);
     focus(&harness, &other, cx);
@@ -165,7 +166,8 @@ fn tabs_that_were_still_opening_stay_saved(cx: &TestAppContext) {
     };
     while !is_loading(cx) && cx.executor().tick() {}
     assert!(is_loading(cx), "the tabs opened with the project");
-    focus(&harness, &other, cx);
+    // Another computer shows at once.
+    focus(&harness, &away(), cx);
     assert_eq!(
         harness.read_workspace(cx, |ws, _| ws.open_file_paths()),
         [PathBuf::new(); 0]
