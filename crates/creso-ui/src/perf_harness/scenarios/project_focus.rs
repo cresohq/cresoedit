@@ -11,12 +11,23 @@ use crate::app_state;
 const MENU_ITEM_Y: f32 = 87.0;
 
 /// Saves `count` more projects beside the one of `harness`.
-#[expect(clippy::disallowed_methods, reason = "test: writes a fixture")]
 pub(super) fn add_projects(harness: &Harness, count: usize, cx: &TestAppContext) -> Vec<PathBuf> {
+    add_named_projects(harness, "other", count, cx)
+}
+
+/// Like [`add_projects`] with names of their own, for a scenario that leaves chats in them: those
+/// are saved, and other scenarios use the same folders.
+#[expect(clippy::disallowed_methods, reason = "test: writes a fixture")]
+pub(super) fn add_named_projects(
+    harness: &Harness,
+    name: &str,
+    count: usize,
+    cx: &TestAppContext,
+) -> Vec<PathBuf> {
     let first = harness.read_workspace(cx, |ws, _| ws.launch_project_root());
     let first = first.unwrap_or_default();
     let projects: Vec<_> = (0..count)
-        .map(|index| first.with_file_name(format!("other-{index:03}")))
+        .map(|index| first.with_file_name(format!("{name}-{index:03}")))
         .collect();
     for project in &projects {
         let written = std::fs::create_dir_all(project)

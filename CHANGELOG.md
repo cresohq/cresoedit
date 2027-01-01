@@ -14,7 +14,9 @@ announcement start with these bullets.
 
 - **All projects** (`⌘⇧P`, `Ctrl+Shift+P`) lists your projects, those of connected computers, and the chats of each, next to the conversation or the code. Look at the chats of another project without leaving yours, open one, or focus a single project. It replaces the Projects tab of the sidebar.
 
-- In **All projects**, archive a chat with the button that shows under the mouse, or right-click it to rename, mark, or archive it, without leaving your project. Marked chats stand out there too, a speaker shows which chat is being read aloud, a right click on a project opens its menu, and the projects of other computers have their own heading.
+- In **All projects**, archive a chat with the button that shows under the mouse, or right-click it to rename, mark, or archive it, without leaving your project. Marked chats stand out there too, a right click on a project opens its menu, and the projects of other computers have their own heading.
+
+- A speaker beside a chat in the chat list of Agent and in **All projects** shows which chat is being read aloud.
 
 - Set aside projects you rarely need: in **All projects**, they move to a folder below the others. Use the **…** menu of a project.
 

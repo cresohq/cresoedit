@@ -90,7 +90,7 @@ The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not r
 
 ## Listening to replies
 
-Click the speaker next to **Copy** on a finished reply to listen, then click again to stop. If reading aloud is off or the voice is missing, the button opens **Settings → Speech**. See [Read replies aloud](speech-input.md#read-replies-aloud).
+Click the speaker next to **Copy** on a finished reply to listen, then click again to stop. Meanwhile, a speaker marks the chat in the chat list of Agent and in **All projects**. If reading aloud is off or the voice is missing, the button opens **Settings → Speech**. See [Read replies aloud](speech-input.md#read-replies-aloud).
 
 ## Approvals
 

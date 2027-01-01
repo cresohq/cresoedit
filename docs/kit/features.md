@@ -336,7 +336,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 |---|---|---|
 | Dictation | The bar with level and clock moves smoothly, the text lands at the caret. | [Language](../user/speech-input.md#language) [Vocabulary](../user/speech-input.md#vocabulary) [Privacy](../user/speech-input.md#privacy) `setting:speech_locale` `setting:speech_vocabulary` |
 | Models | Download with progress, cancel, choose, remove. | [Whisper models](../user/speech-input.md#whisper-models) [Settings](../user/settings.md#speech) `setting:speech_model` |
-| Read aloud | With reading off or the voice missing, click the speaker on a finished reply to open Speech settings. Once set up, start and stop playback. Choose another speaking voice: the next reply and the next Live call use it. | [Read replies aloud](../user/speech-input.md#read-replies-aloud) [Voice](../user/speech-input.md#voice) [In chats](../user/agents.md#listening-to-replies) `setting:read_aloud` `setting:voice` `setting:voice_speed` |
+| Read aloud | With reading off or the voice missing, click the speaker on a finished reply to open Speech settings. Once set up, start and stop playback; the chat has a speaker in the chat list of Agent and under All projects meanwhile. Choose another speaking voice: the next reply and the next Live call use it. | [Read replies aloud](../user/speech-input.md#read-replies-aloud) [Voice](../user/speech-input.md#voice) [In chats](../user/agents.md#listening-to-replies) `setting:read_aloud` `setting:voice` `setting:voice_speed` |
 
 ## Extensions
 

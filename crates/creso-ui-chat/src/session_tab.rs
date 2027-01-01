@@ -45,6 +45,9 @@ impl AgentPanelView {
         );
         let (bg, border) =
             super::fullscreen_rail::row_colors(is_active, selected, session.marked, theme);
+        // Tabs have a fixed width without room for it.
+        let is_read_aloud =
+            full_width && (self.state.chats_read_aloud()).any(|chat_id| chat_id == session.chat_id);
         // Same outer width in both states, so switching chats never re-wraps the strip.
         let tab_box = TabBox::new(is_active, f32::from(rem));
 
@@ -80,6 +83,18 @@ impl AgentPanelView {
             )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             .when(session.marked, |tab| tab.child(super::fullscreen_rail::mark_line(theme.warning)))
+            .when(is_read_aloud, |row| {
+                row.child(
+                    div()
+                        .debug_selector(|| format!("ai-full-rail-speaker-{}", session.chat_id))
+                        .flex_shrink_0()
+                        .child(
+                            Icon::new(LucideIcon::Volume2)
+                                .xsmall()
+                                .text_color(theme.primary),
+                        ),
+                )
+            })
             .child(provider_icon(session.provider))
             .child(
                 div()

@@ -6,7 +6,7 @@ use creso_kit::{Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTe
 use creso_ui_agents::chats;
 
 use super::super::fixture::{Harness, OpenFile};
-use super::project_focus::{add_projects, open_overview, origin, shown};
+use super::project_focus::{add_named_projects, add_projects, open_overview, origin, shown};
 use crate::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 use crate::app_state;
 use crate::modals::ActiveModal;
@@ -22,7 +22,9 @@ struct Listed {
 
 fn list_chats_of_another_project(scenario: &str, cx: &mut TestAppContext) -> Listed {
     let harness = Harness::boot(scenario, OpenFile::Main, cx);
-    let other = add_projects(&harness, 1, cx).first().cloned();
+    let other = add_named_projects(&harness, "chats", 1, cx)
+        .first()
+        .cloned();
     let other = other.unwrap_or_default();
     let (own, ..) = shown(&harness, cx);
     harness.update_workspace(cx, |ws, window, cx| ws.focus_project(&other, window, cx));
@@ -38,7 +40,7 @@ fn list_chats_of_another_project(scenario: &str, cx: &mut TestAppContext) -> Lis
     harness.update_workspace(cx, |ws, window, cx| ws.focus_project(&own, window, cx));
     open_overview(&harness, cx);
     if open_chats(&other, cx).is_empty() || !is_listed(&harness, &other, cx) {
-        harness.click(cx, "overview-project-other-000");
+        harness.click(cx, "overview-project-chats-000");
     }
     let mut chats = open_chats(&other, cx);
     chats.retain(|chat| !earlier.contains(chat));
@@ -228,4 +230,34 @@ fn the_chat_that_is_read_aloud_has_a_speaker(cx: &mut TestAppContext) {
     assert_eq!(speakers(cx), [false, true, false]);
     read(None, cx);
     assert_eq!(speakers(cx), [false; 3]);
+}
+
+/// The chat list of a single project has the speaker too.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn the_chat_list_of_a_project_has_the_speaker(cx: &mut TestAppContext) {
+    let harness = Harness::boot("rail_chat_speaker", OpenFile::Main, cx);
+    let (own, ..) = shown(&harness, cx);
+    harness.update_workspace(cx, |ws, _, cx| {
+        ws.agent_panel.update(cx, |panel, cx| {
+            assert!(panel.add_idle_chats_for_perf(2, cx));
+        });
+    });
+    cx.simulate_keystrokes(harness.window, "secondary-i");
+    cx.run_until_parked();
+    let chats = open_chats(&own, cx);
+    let speakers = |cx: &TestAppContext| -> Vec<bool> {
+        let rows = chats.iter().map(|chat| {
+            let speaker = format!("ai-full-rail-speaker-{chat}").leak();
+            origin(&harness, speaker, cx).is_some()
+        });
+        rows.collect()
+    };
+    assert_eq!(speakers(cx), [false; 2]);
+    harness.update_workspace(cx, |ws, _, cx| {
+        ws.agent_panel.update(cx, |panel, cx| {
+            panel.read_aloud_for_perf(chats.last().map(String::as_str), cx);
+        });
+    });
+    assert_eq!(speakers(cx), [false, true]);
 }
